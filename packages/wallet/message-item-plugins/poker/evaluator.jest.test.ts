@@ -1,8 +1,4 @@
-import {
-  evaluate5CardHand,
-  evaluate7CardHand,
-  HandCategory,
-} from './evaluator'
+import { evaluate7CardHand, HandCategory } from './evaluator'
 
 describe('7-Card Poker Hand Evaluator', () => {
   // Helper to map card notation to number:
@@ -10,11 +6,26 @@ describe('7-Card Poker Hand Evaluator', () => {
   function parseCard(str: string): number {
     const rankStr = str.slice(0, -1)
     const suitStr = str.slice(-1)
-    const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']
+    const ranks = [
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+      '10',
+      'J',
+      'Q',
+      'K',
+      'A',
+    ]
     const suits = ['♣', '♦', '♥', '♠']
     const rank = ranks.indexOf(rankStr)
     const suit = suits.indexOf(suitStr)
-    if (rank === -1 || suit === -1) throw new Error(`Invalid card notation: ${str}`)
+    if (rank === -1 || suit === -1)
+      throw new Error(`Invalid card notation: ${str}`)
     return suit * 13 + rank
   }
 
@@ -69,15 +80,33 @@ describe('7-Card Poker Hand Evaluator', () => {
   })
 
   it('correctly ranks hand categories monotonically', () => {
-    const royal = evaluate7CardHand(parseCards(['A♠', 'K♠', 'Q♠', 'J♠', '10♠', '2♣', '3♦'])).score
-    const quads = evaluate7CardHand(parseCards(['9♠', '9♥', '9♦', '9♣', 'K♠', '2♣', '4♦'])).score
-    const fullHouse = evaluate7CardHand(parseCards(['K♠', 'K♥', 'K♦', '10♣', '10♠', '2♣', '4♦'])).score
-    const flush = evaluate7CardHand(parseCards(['A♥', '10♥', '7♥', '6♥', '2♥', 'K♠', 'Q♣'])).score
-    const straight = evaluate7CardHand(parseCards(['9♠', '8♥', '7♦', '6♣', '5♠', '2♣', 'K♦'])).score
-    const trips = evaluate7CardHand(parseCards(['8♠', '8♥', '8♦', 'K♣', '2♠', '3♣', '4♦'])).score
-    const twoPair = evaluate7CardHand(parseCards(['8♠', '8♥', '7♦', '7♣', 'A♠', '2♣', '3♦'])).score
-    const onePair = evaluate7CardHand(parseCards(['8♠', '8♥', 'A♦', 'K♣', 'Q♠', '2♣', '3♦'])).score
-    const highCard = evaluate7CardHand(parseCards(['A♠', 'K♥', 'Q♦', 'J♣', '9♠', '2♣', '3♦'])).score
+    const royal = evaluate7CardHand(
+      parseCards(['A♠', 'K♠', 'Q♠', 'J♠', '10♠', '2♣', '3♦']),
+    ).score
+    const quads = evaluate7CardHand(
+      parseCards(['9♠', '9♥', '9♦', '9♣', 'K♠', '2♣', '4♦']),
+    ).score
+    const fullHouse = evaluate7CardHand(
+      parseCards(['K♠', 'K♥', 'K♦', '10♣', '10♠', '2♣', '4♦']),
+    ).score
+    const flush = evaluate7CardHand(
+      parseCards(['A♥', '10♥', '7♥', '6♥', '2♥', 'K♠', 'Q♣']),
+    ).score
+    const straight = evaluate7CardHand(
+      parseCards(['9♠', '8♥', '7♦', '6♣', '5♠', '2♣', 'K♦']),
+    ).score
+    const trips = evaluate7CardHand(
+      parseCards(['8♠', '8♥', '8♦', 'K♣', '2♠', '3♣', '4♦']),
+    ).score
+    const twoPair = evaluate7CardHand(
+      parseCards(['8♠', '8♥', '7♦', '7♣', 'A♠', '2♣', '3♦']),
+    ).score
+    const onePair = evaluate7CardHand(
+      parseCards(['8♠', '8♥', 'A♦', 'K♣', 'Q♠', '2♣', '3♦']),
+    ).score
+    const highCard = evaluate7CardHand(
+      parseCards(['A♠', 'K♥', 'Q♦', 'J♣', '9♠', '2♣', '3♦']),
+    ).score
 
     expect(royal).toBeGreaterThan(quads)
     expect(quads).toBeGreaterThan(fullHouse)
@@ -91,13 +120,21 @@ describe('7-Card Poker Hand Evaluator', () => {
 
   it('correctly breaks ties with kickers', () => {
     // Pair of Aces with King kicker beats Pair of Aces with Queen kicker
-    const pairAceKing = evaluate7CardHand(parseCards(['A♠', 'A♥', 'K♦', '8♣', '4♠', '2♣', '3♦']))
-    const pairAceQueen = evaluate7CardHand(parseCards(['A♦', 'A♣', 'Q♦', '8♠', '4♥', '2♣', '3♦']))
+    const pairAceKing = evaluate7CardHand(
+      parseCards(['A♠', 'A♥', 'K♦', '8♣', '4♠', '2♣', '3♦']),
+    )
+    const pairAceQueen = evaluate7CardHand(
+      parseCards(['A♦', 'A♣', 'Q♦', '8♠', '4♥', '2♣', '3♦']),
+    )
     expect(pairAceKing.score).toBeGreaterThan(pairAceQueen.score)
 
     // Equal hands tie exactly
-    const handA = evaluate7CardHand(parseCards(['A♠', 'K♥', 'Q♦', 'J♣', '9♠', '2♣', '3♦']))
-    const handB = evaluate7CardHand(parseCards(['A♦', 'K♣', 'Q♠', 'J♥', '9♦', '2♥', '3♠']))
+    const handA = evaluate7CardHand(
+      parseCards(['A♠', 'K♥', 'Q♦', 'J♣', '9♠', '2♣', '3♦']),
+    )
+    const handB = evaluate7CardHand(
+      parseCards(['A♦', 'K♣', 'Q♠', 'J♥', '9♦', '2♥', '3♠']),
+    )
     expect(handA.score).toBe(handB.score)
   })
 })

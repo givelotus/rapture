@@ -140,8 +140,8 @@ export function promptConnectApproval(
     approval.action === 'signup'
       ? locale.consent_signup
       : approval.action === 'link'
-      ? locale.consent_link
-      : locale.consent
+        ? locale.consent_link
+        : locale.consent
   renderConnectStatus(root, consentCopy, {
     origin: approval.origin,
     statement: approval.statement,
@@ -153,8 +153,8 @@ export function promptConnectApproval(
 
   const hasScopeExpansion = Boolean(
     (approval.requestedChains && approval.requestedChains.length > 0) ||
-      (approval.requestedCustomerInfo &&
-        approval.requestedCustomerInfo.fields.length > 0),
+    (approval.requestedCustomerInfo &&
+      approval.requestedCustomerInfo.fields.length > 0),
   )
   const canRemember =
     Boolean(options.allowRememberOrigin) &&

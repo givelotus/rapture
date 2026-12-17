@@ -28,8 +28,7 @@ export function previewDirectoryContext(): ValidationContext {
 }
 
 /** Required typed roles in the allocated projection, including future optional retention. */
-export interface PreviewDirectoryStatement
-  extends DirectoryStatement<ParsedFrame> {
+export interface PreviewDirectoryStatement extends DirectoryStatement<ParsedFrame> {
   stampKey: AccountRef
   expiry: Timestamp
   preview: PreviewDirectoryRoles

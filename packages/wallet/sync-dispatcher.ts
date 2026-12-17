@@ -10,4 +10,4 @@
 export {
   applyWalletSyncItem,
   type WalletSyncDispatchResult,
-} from "@frank/cashweb/sync-dispatcher";
+} from '@frank/cashweb/sync-dispatcher'

@@ -68,8 +68,8 @@ const pack = value =>
     typeof item === 'bigint'
       ? { bigint: item.toString() }
       : item instanceof Uint8Array
-      ? { bytes: Array.from(item) }
-      : item,
+        ? { bytes: Array.from(item) }
+        : item,
   )
 const unpack = value =>
   JSON.parse(value, (_, item) =>
@@ -77,8 +77,8 @@ const unpack = value =>
       ? 'bigint' in item
         ? BigInt(item.bigint)
         : 'bytes' in item
-        ? Uint8Array.from(item.bytes)
-        : item
+          ? Uint8Array.from(item.bytes)
+          : item
       : item,
   )
 const factory = (name, installed, mode) =>

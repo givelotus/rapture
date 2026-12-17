@@ -128,8 +128,7 @@ export interface MessageItemTransactionRequest {
   /** Narrows which coins may fund the call: only coins of this plugin's kind, or specific coins
    * this plugin added earlier through `addCoin`. Absent: the wallet chooses freely. */
   spendFrom?:
-    | { kind: 'own-plugin-coins' }
-    | { kind: 'coins'; coinIds: string[] }
+    { kind: 'own-plugin-coins' } | { kind: 'coins'; coinIds: string[] }
   /** Plain-language reason, shown to the user when the wallet asks for confirmation. */
   purpose: string
 }
@@ -148,9 +147,7 @@ export interface MessageItemTransactionHandle {
 }
 
 export type MessageItemCapabilityName =
-  | 'spendPublicKey'
-  | 'addCoin'
-  | 'requestTransaction'
+  'spendPublicKey' | 'addCoin' | 'requestTransaction'
 
 /**
  * Everything one plugin is lent at `init`, already bound to that plugin's type by composition.
@@ -545,7 +542,8 @@ export function createMessageItemRegistry(): MessageItemRegistry {
       if (!plugin) throw new MessageItemUnsupportedError(messageItemType(item))
       let bytes: Uint8Array
       try {
-        if (item.mimeType !== undefined && !isMimeType(item.mimeType)) throw new Error('Invalid MIME metadata')
+        if (item.mimeType !== undefined && !isMimeType(item.mimeType))
+          throw new Error('Invalid MIME metadata')
         bytes = plugin.encode(item)
       } catch (error) {
         if (error instanceof MessageItemEncodeError) throw error
@@ -559,7 +557,11 @@ export function createMessageItemRegistry(): MessageItemRegistry {
           messageItemType(item),
           'the plugin wrote no bytes',
         )
-      return { type: messageItemType(item), bytes, ...(item.mimeType === undefined ? {} : { mimeType: item.mimeType }) }
+      return {
+        type: messageItemType(item),
+        bytes,
+        ...(item.mimeType === undefined ? {} : { mimeType: item.mimeType }),
+      }
     },
     decodeItem(type, bytes, context) {
       const plugin = plugins.get(type)
@@ -567,7 +569,8 @@ export function createMessageItemRegistry(): MessageItemRegistry {
       let item: MessageItem
       try {
         item = plugin.decode(bytes, context) as MessageItem
-        if (context.mimeType !== undefined) item = { ...item, mimeType: context.mimeType }
+        if (context.mimeType !== undefined)
+          item = { ...item, mimeType: context.mimeType }
         if (
           item === null ||
           typeof item !== 'object' ||

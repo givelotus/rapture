@@ -1,14 +1,14 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from 'node:child_process'
 
 // The actual published SDK loads WASM ESM glue that cannot run inside Jest's CJS wrapper.
 // This child uses production custody code, synthetic Chronik responses and no network sockets.
-it("discovers imported coins and signs an immutable excluded-input construction with the actual SDK", () => {
+it('discovers imported coins and signs an immutable excluded-input construction with the actual SDK', () => {
   const output = execFileSync(
     process.execPath,
     [
-      "--import",
-      "tsx",
-      "--eval",
+      '--import',
+      'tsx',
+      '--eval',
       `
 const assert = require('node:assert/strict');
 const { Wallet } = require('ecash-wallet');
@@ -160,11 +160,11 @@ const chronik = {
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `,
     ],
-    { cwd: __dirname, encoding: "utf8", timeout: 30_000 }
-  );
+    { cwd: __dirname, encoding: 'utf8', timeout: 30_000 },
+  )
   expect(JSON.parse(output)).toMatchObject({
-    selectedInputs: [`${"2".repeat(64)}:2`],
+    selectedInputs: [`${'2'.repeat(64)}:2`],
     nextChangeIndex: 1,
     broadcasts: 0,
-  });
-}, 35_000);
+  })
+}, 35_000)

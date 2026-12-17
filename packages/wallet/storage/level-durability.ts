@@ -111,15 +111,14 @@ function requireStrictIndexedDbTransactions(database: LevelDB): void {
   }
 }
 
-function fsyncNewLevelNamespace(
+async function fsyncNewLevelNamespace(
   rootLocation: string,
   component: string,
   existedBeforeOpen: boolean,
-): void {
+): Promise<void> {
   if (existedBeforeOpen) return
   // Keep Node's filesystem module outside browser bundles.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const fs = require('fs') as typeof import('fs')
+  const fs = await import('fs')
   const componentPath = join(rootLocation, component)
   for (const path of [componentPath, rootLocation]) {
     const descriptor = fs.openSync(path, 'r')
@@ -138,15 +137,14 @@ export async function openDurableLevel(
 ): Promise<void> {
   let existedBeforeOpen = true
   if (!browserStorageRuntime()) {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const fs = require('fs') as typeof import('fs')
+    const fs = await import('fs')
     existedBeforeOpen = fs.existsSync(join(rootLocation, component))
   }
   await (database as any).open()
   if (browserStorageRuntime()) {
     requireStrictIndexedDbTransactions(database)
   } else {
-    fsyncNewLevelNamespace(rootLocation, component, existedBeforeOpen)
+    await fsyncNewLevelNamespace(rootLocation, component, existedBeforeOpen)
   }
 }
 

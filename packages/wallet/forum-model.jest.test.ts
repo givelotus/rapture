@@ -42,11 +42,14 @@ export const policy: ForumReadPolicy = {
 
 it('uses the hash domain of the exact preview.5 shared node vectors', () => {
   // fee_vectors.json, schema 11, keyhash-payment-1in-2out and its profile.chain_id.
-  const raw = getBytes('0x' + [
-    '0700000000000000000000000100020006fac525c6c07ea27ad1757ce97da08702b1ed54cb838aa7638dc1bf7783f63f00000000ffffffff010001257aba20f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f792bb0002406699',
-    '4ed98700075c8bb91d740de3dfd2b7f78172a9beba9429e21e96a295cec994194d74e76df56d7f29f5ed7efeb601fd117f48c645a0c0e1c6781bd6fddd0b2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
-    '00c0c62d0000000000011ab73900ea2d2d1fd0299add2cf4efb02728b16a678a8946ec3621e84dbe471401010000c49f6a000000000001ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48010100',
-  ].join(''))
+  const raw = getBytes(
+    '0x' +
+      [
+        '0700000000000000000000000100020006fac525c6c07ea27ad1757ce97da08702b1ed54cb838aa7638dc1bf7783f63f00000000ffffffff010001257aba20f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f792bb0002406699',
+        '4ed98700075c8bb91d740de3dfd2b7f78172a9beba9429e21e96a295cec994194d74e76df56d7f29f5ed7efeb601fd117f48c645a0c0e1c6781bd6fddd0b2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+        '00c0c62d0000000000011ab73900ea2d2d1fd0299add2cf4efb02728b16a678a8946ec3621e84dbe471401010000c49f6a000000000001ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48010100',
+      ].join(''),
+  )
   const chain = {
     ...lotusForumReadChain('testnet'),
     chainId: 'a7bd277d9688ca15fc3f9f699a1c73b16c871bfe920ef0651b2a81052f28ef28',
@@ -65,7 +68,9 @@ it('admits a native Lotus post burn and refuses mismatched network, commitment o
     network,
     topic: 'general',
     authored: { seconds: 1n, nanoseconds: 0 },
-    entries: [{ title: 'Lotus forum', message: 'Content for the configured forum' }],
+    entries: [
+      { title: 'Lotus forum', message: 'Content for the configured forum' },
+    ],
   })
   const parsedPost = validateFrame(post, defaultContext())
   if (parsedPost.kind !== 'parsed') throw Error('post fixture')
@@ -77,30 +82,61 @@ it('admits a native Lotus post burn and refuses mismatched network, commitment o
   const normalize = (burn: Uint8Array, sender = payer) => {
     const tx = {
       lock: LOTUS_NO_LOCK,
-      inputs: [{
-        kind: 'spend' as const, prevTxid, prevIndex, sequence: LOTUS_SEQUENCE_FINAL,
-        pathIndex: 0,
-        witnesses: [{ script: Uint8Array.of(0x51), siblings: [], arguments: [] }],
-      }],
+      inputs: [
+        {
+          kind: 'spend' as const,
+          prevTxid,
+          prevIndex,
+          sequence: LOTUS_SEQUENCE_FINAL,
+          pathIndex: 0,
+          witnesses: [
+            { script: Uint8Array.of(0x51), siblings: [], arguments: [] },
+          ],
+        },
+      ],
       outputs: [{ burn: true, value: 100n, branches: [burn], paths: [] }],
     }
-    const view = encodeForumReadFrame(TYPE_FORUM_VIEW, new Map<number, Encodable>([
-      [0, network], [1, post], [2, sender],
-      [3, encodeLotusTransaction(chain, tx)], [4, lotusTransactionIdentities(chain, tx).txid],
-      [5, time(1n)], [8, new Map<number, Encodable>([[0, false], [1, getBytes('0x' + '64'.padStart(64, '0'))]])],
-      [9, 3n], [10, new Uint8Array(16).fill(1)],
-    ]))
+    const view = encodeForumReadFrame(
+      TYPE_FORUM_VIEW,
+      new Map<number, Encodable>([
+        [0, network],
+        [1, post],
+        [2, sender],
+        [3, encodeLotusTransaction(chain, tx)],
+        [4, lotusTransactionIdentities(chain, tx).txid],
+        [5, time(1n)],
+        [
+          8,
+          new Map<number, Encodable>([
+            [0, false],
+            [1, getBytes('0x' + '64'.padStart(64, '0'))],
+          ]),
+        ],
+        [9, 3n],
+        [10, new Uint8Array(16).fill(1)],
+      ]),
+    )
     const result = validateFrame(view, defaultContext())
     if (result.kind !== 'parsed') throw Error('view fixture')
     return result
   }
   const view = normalize(commitment)
   expect(projectForumView(view, lotusPolicy)).toMatchObject({
-    poster: '', topic: 'general', voteWeightWei: '100', payloadDigest: toHex(payloadHash),
+    poster: '',
+    topic: 'general',
+    voteWeightWei: '100',
+    payloadDigest: toHex(payloadHash),
   })
   expect(() => projectForumView(view, policy)).toThrow('network mismatch')
-  expect(() => projectForumView(normalize(new Uint8Array(32).fill(2)), lotusPolicy)).toThrow()
-  expect(() => projectForumView(normalize(commitment, new Uint8Array(20).fill(1)), lotusPolicy)).toThrow()
+  expect(() =>
+    projectForumView(normalize(new Uint8Array(32).fill(2)), lotusPolicy),
+  ).toThrow()
+  expect(() =>
+    projectForumView(
+      normalize(commitment, new Uint8Array(20).fill(1)),
+      lotusPolicy,
+    ),
+  ).toThrow()
 })
 
 it('reads an actual native view emitted by the historical relay after verifying its chain binding', () => {
@@ -112,24 +148,51 @@ it('reads an actual native view emitted by the historical relay after verifying 
   const verification = {
     binding,
     advertisedAlias: `bip122:${binding.genesis.slice(0, 32)}`,
-    genesisBlock: getBytes('0x' + binding.genesis).reverse().reduce(
-      (hex, byte) => hex + byte.toString(16).padStart(2, '0'), '',
-    ),
+    genesisBlock: getBytes('0x' + binding.genesis)
+      .reverse()
+      .reduce((hex, byte) => hex + byte.toString(16).padStart(2, '0'), ''),
   }
   const { chain, historical } = lotusForumTestnetBinding(verification)
   expect(historical).toBe(true)
   // The relay at 7e9f28b373ff emitted this view through Owner::view after its mock node accepted the burn.
-  const fixture = readFileSync(resolve(__dirname, 'fixtures/historical-lotus-forum-view.hex'), 'utf8')
+  const fixture = readFileSync(
+    resolve(__dirname, 'fixtures/historical-lotus-forum-view.hex'),
+    'utf8',
+  )
   const view = validateFrame(getBytes('0x' + fixture.trim()), defaultContext())
   if (view.kind !== 'parsed') throw Error('historical relay view fixture')
   expect(projectForumView(view, { network, lotusChain: chain })).toMatchObject({
-    poster: '', topic: 'lotus', voteWeightWei: '5000',
-    entries: [{ kind: 'post', title: 'hello v7', message: 'lotus v7 burn test' }],
+    poster: '',
+    topic: 'lotus',
+    voteWeightWei: '5000',
+    entries: [
+      { kind: 'post', title: 'hello v7', message: 'lotus v7 burn test' },
+    ],
   })
-  expect(() => projectForumView(view, { network, lotusChain: lotusForumReadChain('testnet') })).toThrow()
-  expect(() => lotusForumTestnetBinding({ ...verification, advertisedAlias: 'bip122:' + '00'.repeat(16) })).toThrow()
-  expect(() => lotusForumTestnetBinding({ ...verification, genesisBlock: '01'.repeat(32) })).toThrow()
-  expect(() => lotusForumTestnetBinding({ ...verification, binding: { ...binding, genesis: '02'.repeat(32) } })).toThrow()
+  expect(() =>
+    projectForumView(view, {
+      network,
+      lotusChain: lotusForumReadChain('testnet'),
+    }),
+  ).toThrow()
+  expect(() =>
+    lotusForumTestnetBinding({
+      ...verification,
+      advertisedAlias: 'bip122:' + '00'.repeat(16),
+    }),
+  ).toThrow()
+  expect(() =>
+    lotusForumTestnetBinding({
+      ...verification,
+      genesisBlock: '01'.repeat(32),
+    }),
+  ).toThrow()
+  expect(() =>
+    lotusForumTestnetBinding({
+      ...verification,
+      binding: { ...binding, genesis: '02'.repeat(32) },
+    }),
+  ).toThrow()
 })
 export async function viewFixture(
   index = 1,
@@ -250,7 +313,7 @@ describe('canonical observation model', () => {
           8,
           new Map<number, Encodable>([
             [0, false],
-            [1, getBytes('0x' + (1000000n).toString(16).padStart(64, '0'))],
+            [1, getBytes('0x' + 1000000n.toString(16).padStart(64, '0'))],
           ]),
         ],
         [9, 1n],
@@ -315,7 +378,7 @@ describe('canonical observation model', () => {
           8,
           new Map<number, Encodable>([
             [0, false],
-            [1, getBytes('0x' + (1000000n).toString(16).padStart(64, '0'))],
+            [1, getBytes('0x' + 1000000n.toString(16).padStart(64, '0'))],
           ]),
         ],
         [9, 1n],
@@ -340,4 +403,3 @@ describe('canonical observation model', () => {
     })
   })
 })
-

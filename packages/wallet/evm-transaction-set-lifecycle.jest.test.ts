@@ -12,7 +12,7 @@ const change = new Wallet('0x' + '33'.repeat(32)).address
 
 async function fixture(paymentNonce: number) {
   const members = await Promise.all(
-    [0, 1].map(async (nonce) => {
+    [0, 1].map(async nonce => {
       const raw = await source.signTransaction({
         chainId: 10143,
         nonce,
@@ -115,7 +115,7 @@ test('releases lower nonce change separately and retries the original exact byte
   expect(
     f.broadcast.mock.calls.map(([raw]) => Transaction.from(raw).to),
   ).toEqual([change])
-  const original = f.operation.members.map((m) => m.signed!.rawTransaction)
+  const original = f.operation.members.map(m => m.signed!.rawTransaction)
   await f.lifecycle.replay('message', { payments: true })
   expect(f.broadcast.mock.calls.map(([raw]) => raw)).toEqual(original)
   // Each member is marked exposed once, before its first broadcast; the change already on the
@@ -132,7 +132,12 @@ test('a failed handoff does not stop the rest of the set: every other member is 
   // transaction, already on the node once member 1 is).
   const other = new Wallet('0x' + '44'.repeat(32))
   const otherRaw = await other.signTransaction({
-    chainId: 10143, nonce: 0, to: change, value: 1000n, gasLimit: 21000n, gasPrice: 1n,
+    chainId: 10143,
+    nonce: 0,
+    to: change,
+    value: 1000n,
+    gasLimit: 21000n,
+    gasPrice: 1n,
   })
   const otherTx = Transaction.from(otherRaw)
   const unrelated = {
@@ -155,7 +160,9 @@ test('a failed handoff does not stop the rest of the set: every other member is 
     otherRaw,
   ])
   await f.lifecycle.replay('message', { payments: true })
-  expect(f.broadcast.mock.calls.map(([raw]) => raw).slice(3)).toContain(f.operation.members[0]!.signed!.rawTransaction)
+  expect(f.broadcast.mock.calls.map(([raw]) => raw).slice(3)).toContain(
+    f.operation.members[0]!.signed!.rawTransaction,
+  )
 })
 
 test('waits for the actual predecessor inclusion and quiet-block eligibility before the private final drain', async () => {
@@ -183,14 +190,38 @@ test('waits for the actual predecessor inclusion and quiet-block eligibility bef
   ).toEqual([0, 1])
 })
 
-test.each(['included-revert', 'superseded'] as const)('never declares a %s payment ready for relay exposure', async failure => {
-  const f = await fixture(0)
-  const member = f.operation.members[0]!, tx = Transaction.from(member.signed!.rawTransaction)
-  member.observation = failure === 'included-revert' ? {
-    state: 'included-revert', transactionHash: tx.hash!, blockHash: '0x' + '11'.repeat(32), blockNumber: 1, transactionIndex: 0, feeWei: '21000',
-  } : { state: 'missing' }
-  member.account = { blockHash: '0x' + '11'.repeat(32), blockNumber: 1, nonce: tx.nonce + 1, balanceWei: '0' }
-  expect(f.lifecycle.canSubmitPayments('message')).toBe(false)
-  member.observation = { state: 'included-success', transactionHash: tx.hash!, blockHash: '0x' + '11'.repeat(32), blockNumber: 1, transactionIndex: 0, feeWei: '21000' }
-  expect(f.lifecycle.canSubmitPayments('message')).toBe(true)
-})
+test.each(['included-revert', 'superseded'] as const)(
+  'never declares a %s payment ready for relay exposure',
+  async failure => {
+    const f = await fixture(0)
+    const member = f.operation.members[0]!,
+      tx = Transaction.from(member.signed!.rawTransaction)
+    member.observation =
+      failure === 'included-revert'
+        ? {
+            state: 'included-revert',
+            transactionHash: tx.hash!,
+            blockHash: '0x' + '11'.repeat(32),
+            blockNumber: 1,
+            transactionIndex: 0,
+            feeWei: '21000',
+          }
+        : { state: 'missing' }
+    member.account = {
+      blockHash: '0x' + '11'.repeat(32),
+      blockNumber: 1,
+      nonce: tx.nonce + 1,
+      balanceWei: '0',
+    }
+    expect(f.lifecycle.canSubmitPayments('message')).toBe(false)
+    member.observation = {
+      state: 'included-success',
+      transactionHash: tx.hash!,
+      blockHash: '0x' + '11'.repeat(32),
+      blockNumber: 1,
+      transactionIndex: 0,
+      feeWei: '21000',
+    }
+    expect(f.lifecycle.canSubmitPayments('message')).toBe(true)
+  },
+)

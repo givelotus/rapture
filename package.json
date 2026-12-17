@@ -24,6 +24,16 @@
     "typecheck": "node --import tsx scripts/typecheck.ts",
     "typecheck:fast": "node --import tsx scripts/typecheck.ts --fast",
     "typecheck:tsc": "node --import tsx scripts/typecheck.ts --tsc",
+    "lint:js": "eslint --max-warnings=0 .",
+    "lint:js:fix": "eslint --max-warnings=0 --fix .",
+    "lint:format": "prettier --check --log-level warn .",
+    "lint:format:fix": "prettier --write .",
+    "lint:py": "bash scripts/lint-python.sh",
+    "lint:rust": "bash scripts/lint-rust.sh",
+    "lint:shell": "bash scripts/lint-shell.sh",
+    "lint": "yarn lint:js && yarn lint:format",
+    "lint:all": "yarn lint && yarn typecheck:fast && yarn message-types:check && yarn vectors:check && yarn lint:py && yarn lint:shell && yarn lint:rust",
+    "prepare": "bash scripts/setup-git-hooks.sh",
     "message-types:generate": "python3 docs/protocol/message-types/generate.py",
     "message-types:check": "python3 docs/protocol/message-types/generate.py --check",
     "vectors:generate": "node --import tsx packages/frank-codec/scripts/vectors.mts",
@@ -51,8 +61,16 @@
     "docs:dist": "DOCS_BASE=/docs/ yarn docs:build"
   },
   "devDependencies": {
+    "@eslint/js": "^9",
     "@frank/nakamoto": "npm:@givelotus/nakamoto@0.3.0",
     "@types/bluebird": "^3.5.42",
-    "@typescript/native-preview": "^7.0.0-dev.20260707.2"
+    "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+    "eslint": "^9",
+    "eslint-config-prettier": "^10",
+    "eslint-plugin-vue": "^10",
+    "globals": "^16",
+    "prettier": "^3",
+    "typescript-eslint": "^8",
+    "vue-eslint-parser": "^10"
   }
 }

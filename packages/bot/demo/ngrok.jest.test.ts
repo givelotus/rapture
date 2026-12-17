@@ -1,18 +1,17 @@
 import { mkdirSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import {
-  locateUserNgrokConfig,
-  renderDemoNgrokYaml,
-  startNgrok,
-} from './ngrok'
+import { locateUserNgrokConfig, renderDemoNgrokYaml, startNgrok } from './ngrok'
 import { Supervisor } from './supervisor'
 
 describe('ngrok launcher helper', () => {
   let tmpDir: string
 
   beforeEach(() => {
-    tmpDir = join(tmpdir(), `ngrok-test-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    tmpDir = join(
+      tmpdir(),
+      `ngrok-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    )
     mkdirSync(tmpDir, { recursive: true })
   })
 
@@ -100,8 +99,16 @@ describe('ngrok launcher helper', () => {
           ok: true,
           json: async () => ({
             tunnels: [
-              { name: 'relay', public_url: 'https://relay-123.ngrok-free.dev', proto: 'https' },
-              { name: 'app', public_url: 'https://app-456.ngrok-free.dev', proto: 'https' },
+              {
+                name: 'relay',
+                public_url: 'https://relay-123.ngrok-free.dev',
+                proto: 'https',
+              },
+              {
+                name: 'app',
+                public_url: 'https://app-456.ngrok-free.dev',
+                proto: 'https',
+              },
             ],
             uri: '/api/tunnels',
           }),

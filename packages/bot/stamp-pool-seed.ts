@@ -94,7 +94,9 @@ export function ensurePrivateDir(dir: string): boolean {
   try {
     const stat = lstatSync(dir)
     if (!stat.isDirectory()) {
-      throw new Error(`Stamp pool state path ${dir} is not a directory (symlinks are refused)`)
+      throw new Error(
+        `Stamp pool state path ${dir} is not a directory (symlinks are refused)`,
+      )
     }
     assertOwnedAndPrivate(stat, currentUid(), dir, 'directory')
   } catch (err) {
@@ -127,7 +129,8 @@ export function removeOrphanTemps(dir: string, now: number = Date.now()): void {
     if (!ORPHAN_TEMP.test(name)) continue
     const path = join(dir, name)
     const stat = lstatSync(path)
-    if (stat.isFile() && now - stat.mtimeMs > ORPHAN_MIN_AGE_MS) unlinkSync(path)
+    if (stat.isFile() && now - stat.mtimeMs > ORPHAN_MIN_AGE_MS)
+      unlinkSync(path)
   }
 }
 
@@ -135,7 +138,8 @@ function readSeed(path: string, label: string): string {
   const stat = lstatSync(path)
   if (!stat.isFile()) throw seedError(path, 'is not a regular file')
   assertOwnedAndPrivate(stat, currentUid(), path, 'file')
-  if (stat.size > MAX_SEED_FILE_BYTES) throw seedError(path, 'is unexpectedly large')
+  if (stat.size > MAX_SEED_FILE_BYTES)
+    throw seedError(path, 'is unexpectedly large')
   if ((stat.mode & 0o077) !== 0) {
     chmodSync(path, 0o600)
     console.warn(`[${label}] tightened permissions on ${path} to 0600`)
@@ -159,7 +163,10 @@ function readSeed(path: string, label: string): string {
 
 /** Returns the persisted pool mnemonic for `stateDir`, creating (and durably writing) one on first
  * use. Concurrent first starts converge on one file: the loser of the race reads the winner's. */
-export function loadOrCreatePoolMnemonic(stateDir: string, label: string): string {
+export function loadOrCreatePoolMnemonic(
+  stateDir: string,
+  label: string,
+): string {
   ensurePrivateDir(stateDir)
   removeOrphanTemps(stateDir)
   const path = join(stateDir, POOL_SEED_FILE)
@@ -214,7 +221,9 @@ function markerState(stateDir: string): 'absent' | 'valid' | 'corrupt' {
   if (!existsSync(path)) return 'absent'
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<PoolMeta>
-    return parsed.version === 1 && parsed.recordsCreated === true ? 'valid' : 'corrupt'
+    return parsed.version === 1 && parsed.recordsCreated === true
+      ? 'valid'
+      : 'corrupt'
   } catch {
     return 'corrupt'
   }
@@ -237,7 +246,10 @@ function writeMeta(stateDir: string): void {
 /** Opens the pool for `stateDir`: the same seed and the same records on every start. Refuses to
  * start when the seed survives but the records directory is gone while the marker says records
  * existed: the pool would restart at index 0 and reuse accounts that were already spent. */
-export async function openPersistentStampPool(stateDir: string, label: string): Promise<StampPool> {
+export async function openPersistentStampPool(
+  stateDir: string,
+  label: string,
+): Promise<StampPool> {
   const mnemonic = loadOrCreatePoolMnemonic(stateDir, label)
   if (markerState(stateDir) !== 'absent') {
     for (const name of [SUB_ACCOUNT_RECORDS_DIR, CHANGE_RECORDS_DIR]) {

@@ -41,11 +41,19 @@ export class ChainUnreachableError extends Error {
     )
     this.name = 'ChainUnreachableError'
     const facts = describeWalletFailure(cause)
-    recordWalletFailure(this, { observationUnavailable: true,
-      ...(facts.retry === 'transient' ? { transientTransport: true } : {}),
-      ...(facts.retry === 'forbidden' ? { retryVeto: 'nontransient-transport' } : {}),
-    }, { cause })
-    for (const retryVeto of facts.retryVetoes) recordWalletFailure(this, { retryVeto })
+    recordWalletFailure(
+      this,
+      {
+        observationUnavailable: true,
+        ...(facts.retry === 'transient' ? { transientTransport: true } : {}),
+        ...(facts.retry === 'forbidden'
+          ? { retryVeto: 'nontransient-transport' }
+          : {}),
+      },
+      { cause },
+    )
+    for (const retryVeto of facts.retryVetoes)
+      recordWalletFailure(this, { retryVeto })
   }
 }
 
@@ -92,7 +100,6 @@ export function isChainUnreachableError(error: unknown): boolean {
     /no RPC endpoints available/i.test(message)
   )
 }
-
 
 interface Waiter {
   /** Called on every look with the head, or `undefined` when the look failed. True: done. */
@@ -149,8 +156,7 @@ export class EvmBlockWatcher {
         errorKind: errorKindOf(error),
       }
       this.config.onHealth?.(this.state)
-    } else
-      this.state = { ...this.state, errorKind: errorKindOf(error) }
+    } else this.state = { ...this.state, errorKind: errorKindOf(error) }
   }
 
   /** A read of this chain succeeded. */

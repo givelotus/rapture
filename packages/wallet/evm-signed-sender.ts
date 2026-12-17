@@ -24,7 +24,10 @@ export function signedTransactionSender(
 }
 
 /** Records the sender a full recovery of these exact bytes found. */
-export function recordSignedTransactionSender(raw: string, sender: string): void {
+export function recordSignedTransactionSender(
+  raw: string,
+  sender: string,
+): void {
   if (senders.has(raw)) return
   if (senders.size >= SENDERS_KEPT) senders.clear()
   senders.set(raw, sender)

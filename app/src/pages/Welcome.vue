@@ -512,7 +512,9 @@ export default defineComponent({
   min-height: 32px;
 }
 .feature-card {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
   border-radius: 8px;
   &:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);

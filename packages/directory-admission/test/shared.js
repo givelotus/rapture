@@ -11,8 +11,8 @@ export const canonical = value =>
     typeof item === 'bigint'
       ? item.toString()
       : item instanceof Uint8Array
-      ? toHex(item)
-      : item,
+        ? toHex(item)
+        : item,
   )
 export function equal(actual, expected, label) {
   if (canonical(actual) !== canonical(expected))

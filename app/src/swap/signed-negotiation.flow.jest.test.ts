@@ -1,5 +1,5 @@
 /** @jest-environment node */
-/* eslint-disable @typescript-eslint/no-var-requires, @typescript-eslint/no-empty-function */
+
 /** Real SFCs, restored session signer, Level owner, canonical envelopes and authenticated journal.
  * DOM controls, chain RPC and relay HTTP are owned local stand-ins. */
 const { JSDOM } = require('jsdom')
@@ -353,9 +353,9 @@ beforeEach(async () => {
             toHex(context.recipient.keyBytes) === auth.subject
               ? 'in'
               : context.sender &&
-                toHex(context.sender.keyBytes) === auth.subject
-              ? 'out'
-              : undefined
+                  toHex(context.sender.keyBytes) === auth.subject
+                ? 'out'
+                : undefined
           return direction === undefined
             ? []
             : [

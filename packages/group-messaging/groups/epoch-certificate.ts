@@ -2,7 +2,7 @@ import type {
   GroupAdminRecoveryBox,
   GroupEpochAuthorityHeader,
   GroupEpochCertificate,
-} from "@frank/cashweb/groups/types";
+} from '@frank/cashweb/groups/types'
 import {
   hash32,
   hex,
@@ -11,12 +11,12 @@ import {
   listOf,
   req,
   struct,
-} from "@frank/cashweb/message-items/cbor-fields";
+} from '@frank/cashweb/message-items/cbor-fields'
 
 const adminRecoveryBox = struct<GroupAdminRecoveryBox>({
   recipient_pubkey: req(0, hexBytes(33, 33)),
   sealed_box: req(1, hexBytes(1, 1024)),
-});
+})
 
 export const groupEpochCertificate = struct<GroupEpochCertificate>({
   epoch: req(0, int(0, 1_000_000_000)),
@@ -30,10 +30,10 @@ export const groupEpochCertificate = struct<GroupEpochCertificate>({
   admin_pubkeys: req(8, listOf(hex(33), 16, 1)),
   signer_pubkey: req(9, hex(33)),
   admin_recovery_boxes: req(10, listOf(adminRecoveryBox, 16)),
-});
+})
 
 /** Epoch headers carried in a welcome: at most this many fit any plugin item budget. */
-export const MAX_WELCOME_EPOCH_HEADERS = 512;
+export const MAX_WELCOME_EPOCH_HEADERS = 512
 
 export const groupEpochAuthorityHeader = struct<GroupEpochAuthorityHeader>({
   epoch: req(0, int(0, 1_000_000_000)),
@@ -47,4 +47,4 @@ export const groupEpochAuthorityHeader = struct<GroupEpochAuthorityHeader>({
   signer_pubkey: req(8, hex(33)),
   authority_sig: req(9, hex(64)),
   epoch_hash: req(10, hash32),
-});
+})

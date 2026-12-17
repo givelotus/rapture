@@ -122,7 +122,10 @@ export async function discoverRelayOrigins(
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       })
-      if (!response.ok || (response.url && response.url !== `${base}/api/v1/peers`))
+      if (
+        !response.ok ||
+        (response.url && response.url !== `${base}/api/v1/peers`)
+      )
         throw new Error('Relay discovery request failed')
       const length = response.headers.get('content-length')
       if (length && (!/^\d+$/.test(length) || Number(length) > maxBytes))

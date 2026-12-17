@@ -17,7 +17,10 @@ import {
   TYPE_TOPIC_POST_SUBMISSION,
 } from '@frank/codec'
 import { createInMemoryMonadWalletBundle } from './storage/evm-wallet-bundle'
-import { EvmNativeOperationJournal, type EvmNativeMember } from './storage/evm-native-operation-journal'
+import {
+  EvmNativeOperationJournal,
+  type EvmNativeMember,
+} from './storage/evm-native-operation-journal'
 import { MemoryRecordStore, LevelRecordStore } from './storage/evm-coin-store'
 import {
   EvmCoinList,
@@ -240,10 +243,11 @@ async function fixture(location?: string, entropy = 0.01) {
     for (const [index, member] of preparer
       .getOperation('forum-test')!
       .members.entries())
-      if (include(member)) included.set(member.signed!.transactionHash, {
-        tx: Transaction.from(member.signed!.rawTransaction),
-        index,
-      })
+      if (include(member))
+        included.set(member.signed!.transactionHash, {
+          tx: Transaction.from(member.signed!.rawTransaction),
+          index,
+        })
   }
   return {
     bundle: state,
@@ -534,8 +538,8 @@ test.each(['arraybuffer', 'buffer', 'uint8array'] as const)(
       representation === 'arraybuffer'
         ? Uint8Array.from(bytes).buffer
         : representation === 'uint8array'
-        ? Uint8Array.from(bytes)
-        : bytes
+          ? Uint8Array.from(bytes)
+          : bytes
     const original = relayError(503, data, 'application/json; charset=utf-8')
     http.mockRejectedValue(original)
     await submitForumOperation(f.wallet, f.params).catch(() => undefined)
@@ -810,12 +814,11 @@ test('an intent write that commits then rejects is pending to the generic client
   }
 })
 
-
 test('acknowledged Forum publication remains acknowledged while old exposed own moves retain financial recovery', async () => {
   const f = await fixture(undefined, 0.99)
   try {
     http.mockImplementation(async () => {
-      f.mine((member) => member.transactionSet?.role === 'payment')
+      f.mine(member => member.transactionSet?.role === 'payment')
       return response(f.status()) as never
     })
     const published = await submitForumOperation(f.wallet, f.params)
@@ -823,14 +826,14 @@ test('acknowledged Forum publication remains acknowledged while old exposed own 
     const row = (await f.preparer.readOperation('forum-test'))!
     expect(row.members[0]!.transactionSet?.role).toBe('payment')
     const index = row.members.findIndex(
-      (member) => member.transactionSet?.role === 'change'
+      member => member.transactionSet?.role === 'change',
     )
     expect(index).toBeGreaterThan(0)
     f.mine(
-      (member) =>
+      member =>
         member !== row.members[index] &&
         member.signed!.transactionHash !==
-          row.members[index]!.signed!.transactionHash
+          row.members[index]!.signed!.transactionHash,
     )
     for (const [at, member] of row.members.entries())
       if (at !== index)
@@ -844,7 +847,7 @@ test('acknowledged Forum publication remains acknowledged while old exposed own 
             blockNumber: 12,
             transactionIndex: at,
             feeWei: Transaction.from(
-              member.unsignedTransaction
+              member.unsignedTransaction,
             ).gasLimit.toString(),
           },
           {
@@ -852,7 +855,7 @@ test('acknowledged Forum publication remains acknowledged while old exposed own 
             blockNumber: 12,
             nonce: Transaction.from(member.unsignedTransaction).nonce + 1,
             balanceWei: '0',
-          }
+          },
         )
     const member = (await f.preparer.readOperation('forum-test'))!.members[
       index
@@ -863,7 +866,7 @@ test('acknowledged Forum publication remains acknowledged while old exposed own 
       index,
       { state: 'abandoned', blockNumber: 10 },
       { blockHash, blockNumber: 12, nonce: 1, balanceWei: '0' },
-      member
+      member,
     )
     // Receipt RPC cannot currently settle own redistribution. The normal submission facade
     // returns its pending report; this must not fail an already accepted public publication.
@@ -880,14 +883,14 @@ test('acknowledged Forum publication remains acknowledged while old exposed own 
     const again = await submitForumOperation(f.wallet, f.params)
     expect(again.status.state).toBe(2)
     expect(again.operation.requestBytes).toEqual(
-      published.operation.requestBytes
+      published.operation.requestBytes,
     )
     expect(f.bundle.topicOperationJournal.getAll()).toHaveLength(1)
     expect(
       (await f.preparer.readOperation('forum-test'))!.members.map(
-        (member) => member.signed
-      )
-    ).toEqual(row.members.map((member) => member.signed))
+        member => member.signed,
+      ),
+    ).toEqual(row.members.map(member => member.signed))
     expect(pending).toHaveBeenCalled()
   } finally {
     await f.close()
@@ -945,7 +948,9 @@ test('a relay that takes a Forum request and never answers is abandoned at the b
     expect(f.bundle.topicOperationJournal.getAll()).toEqual([])
     expect(f.journal.list()).toHaveLength(1)
     expect(
-      f.preparer.getOperation('forum-test')!.members.map(member => member.signed),
+      f.preparer
+        .getOperation('forum-test')!
+        .members.map(member => member.signed),
     ).toEqual(members)
   } finally {
     jest.useRealTimers()

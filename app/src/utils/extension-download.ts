@@ -80,9 +80,9 @@ export function canInstallDesktopExtension(userAgent?: string): boolean {
     typeof userAgent === 'string'
       ? userAgent
       : typeof navigator !== 'undefined' &&
-        typeof navigator.userAgent === 'string'
-      ? navigator.userAgent
-      : ''
+          typeof navigator.userAgent === 'string'
+        ? navigator.userAgent
+        : ''
   if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return false
   // iPadOS reports a desktop Safari user agent; it still has touch points.
   if (
@@ -102,9 +102,9 @@ export function detectPreferredExtensionTarget(
     typeof userAgent === 'string'
       ? userAgent
       : typeof navigator !== 'undefined' &&
-        typeof navigator.userAgent === 'string'
-      ? navigator.userAgent
-      : ''
+          typeof navigator.userAgent === 'string'
+        ? navigator.userAgent
+        : ''
   if (/Firefox\//i.test(ua)) {
     return 'firefox'
   }

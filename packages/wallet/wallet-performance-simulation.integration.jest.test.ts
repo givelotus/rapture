@@ -55,7 +55,8 @@ function percentile(sortedMs: readonly number[], p: number): number {
 /** How many requests of each method, keyed in sorted order so they compare and print stably. */
 function countByMethod(methods: readonly string[]): Record<string, number> {
   const counts: Record<string, number> = {}
-  for (const method of [...methods].sort()) counts[method] = (counts[method] ?? 0) + 1
+  for (const method of [...methods].sort())
+    counts[method] = (counts[method] ?? 0) + 1
   return counts
 }
 
@@ -64,7 +65,9 @@ function countByMethod(methods: readonly string[]): Record<string, number> {
  * it counts only the work this process did, so a busy or descheduled runner does not inflate
  * it. Wall is printed beside it for reading, never asserted.
  */
-async function measured<T>(run: () => Promise<T> | T): Promise<{ value: T; wallMs: number; cpuMs: number }> {
+async function measured<T>(
+  run: () => Promise<T> | T,
+): Promise<{ value: T; wallMs: number; cpuMs: number }> {
   const cpuBefore = process.cpuUsage()
   const t0 = performance.now()
   const value = await run()
@@ -105,7 +108,9 @@ describe('Wallet real-world performance & reliability simulation (integration)',
     const FUNDED_ACCOUNTS = 6
     const reads = () => {
       const balance = providerRequests.filter(r => r === 'getBalance').length
-      const nonce = providerRequests.filter(r => r === 'getTransactionCount').length
+      const nonce = providerRequests.filter(
+        r => r === 'getTransactionCount',
+      ).length
       providerRequests.length = 0
       return { balance, nonce }
     }
@@ -138,7 +143,9 @@ describe('Wallet real-world performance & reliability simulation (integration)',
 
     // The store keeps what the walk found: a reopened wallet's first balance needs no walk.
     await f.alice.close()
-    const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+    const reopened = (await f.chain.createWallet(
+      roots(0),
+    )) as EvmChainWalletHandle
     try {
       providerRequests.length = 0
       const reopenedReads = await twelveReads(reopened)
@@ -168,7 +175,9 @@ describe('Wallet real-world performance & reliability simulation (integration)',
     let entropy = 1
     jest
       .spyOn(Math, 'random')
-      .mockImplementation(() => (entropy = (entropy * 48_271) % 2_147_483_647) / 2_147_483_647)
+      .mockImplementation(
+        () => (entropy = (entropy * 48_271) % 2_147_483_647) / 2_147_483_647,
+      )
     f = await fixture({ subAccountPoolSize: 6 })
     installCanonicalDirectory(
       f.alice,
@@ -209,7 +218,11 @@ describe('Wallet real-world performance & reliability simulation (integration)',
       const relayed = offlineChain.relayBroadcasts
         ? f!.requests
             .slice(requestsBefore)
-            .reduce((n, request) => n + restoreCanonicalRequest(request).parts.transactions.length, 0)
+            .reduce(
+              (n, request) =>
+                n + restoreCanonicalRequest(request).parts.transactions.length,
+              0,
+            )
         : 0
       return {
         wallMs,
@@ -219,7 +232,9 @@ describe('Wallet real-world performance & reliability simulation (integration)',
         work: {
           transactions: providerBroadcasts.length + relayed,
           signatures: signatures.mock.calls.length - signaturesBefore,
-          provider: countByMethod(providerRequests.slice(providerRequestsBefore)),
+          provider: countByMethod(
+            providerRequests.slice(providerRequestsBefore),
+          ),
           // Every message spends coins the wallet already holds: no on-the-spot funding.
           chain: countByMethod(chainHttpRequests),
           relayRequests: f!.requests.length - requestsBefore,
@@ -246,7 +261,8 @@ describe('Wallet real-world performance & reliability simulation (integration)',
     // Then sequential paid messages: their counted work and their CPU time are the budget.
     const messageCount = 5
     const samples: Awaited<ReturnType<typeof send>>[] = []
-    for (let i = 0; i < messageCount; i++) samples.push(await send(`fast-message-${i}`))
+    for (let i = 0; i < messageCount; i++)
+      samples.push(await send(`fast-message-${i}`))
 
     const sortedWall = samples.map(s => s.wallMs).sort((a, b) => a - b)
     const sortedCpu = samples.map(s => s.cpuMs).sort((a, b) => a - b)
@@ -262,7 +278,10 @@ describe('Wallet real-world performance & reliability simulation (integration)',
     )
     console.log(
       `offline fixture paid DM diagnostics: ${samples
-        .map((s, i) => `sample ${i + 1}: wall ${s.wallMs.toFixed(1)} ms, CPU user ${s.cpuUserMs.toFixed(1)} ms, system ${s.cpuSystemMs.toFixed(1)} ms, work ${JSON.stringify(s.work)}`)
+        .map(
+          (s, i) =>
+            `sample ${i + 1}: wall ${s.wallMs.toFixed(1)} ms, CPU user ${s.cpuUserMs.toFixed(1)} ms, system ${s.cpuSystemMs.toFixed(1)} ms, work ${JSON.stringify(s.work)}`,
+        )
         .join('; ')}`,
     )
 
@@ -275,7 +294,13 @@ describe('Wallet real-world performance & reliability simulation (integration)',
     const steady = {
       transactions: 1,
       signatures: 1,
-      provider: { getBalance: 6, getBlock: 2, getBlockNumber: 2, getTransactionCount: 10, getTransactionReceipt: 2 },
+      provider: {
+        getBalance: 6,
+        getBlock: 2,
+        getBlockNumber: 2,
+        getTransactionCount: 10,
+        getTransactionReceipt: 2,
+      },
       chain: {},
       relayRequests: 1,
     }
@@ -283,14 +308,28 @@ describe('Wallet real-world performance & reliability simulation (integration)',
       {
         transactions: 3,
         signatures: 3,
-        provider: { broadcastTransaction: 2, getBalance: 12, getBlock: 6, getBlockNumber: 5, getTransactionCount: 18, getTransactionReceipt: 6 },
+        provider: {
+          broadcastTransaction: 2,
+          getBalance: 12,
+          getBlock: 6,
+          getBlockNumber: 5,
+          getTransactionCount: 18,
+          getTransactionReceipt: 6,
+        },
         chain: {},
         relayRequests: 1,
       },
       {
         transactions: 2,
         signatures: 2,
-        provider: { broadcastTransaction: 1, getBalance: 10, getBlock: 4, getBlockNumber: 4, getTransactionCount: 16, getTransactionReceipt: 4 },
+        provider: {
+          broadcastTransaction: 1,
+          getBalance: 10,
+          getBlock: 4,
+          getBlockNumber: 4,
+          getTransactionCount: 16,
+          getTransactionReceipt: 4,
+        },
         chain: {},
         relayRequests: 1,
       },
@@ -349,8 +388,13 @@ describe('Wallet real-world performance & reliability simulation (integration)',
     const poll = await measured(() =>
       f!.chain.directMessages.fetchSince({ wallet: f!.bob, sinceMs: 0 }),
     )
-    const pollWork = { provider: countByMethod(providerRequests), chain: countByMethod(chainHttpRequests) }
-    console.log(`20-message inbox poll: ${timing(poll)}; work ${JSON.stringify(pollWork)}`)
+    const pollWork = {
+      provider: countByMethod(providerRequests),
+      chain: countByMethod(chainHttpRequests),
+    }
+    console.log(
+      `20-message inbox poll: ${timing(poll)}; work ${JSON.stringify(pollWork)}`,
+    )
 
     expect(poll.value).toHaveLength(batchSize)
     // Stamps are verified from the transactions the messages carry: the poll asks the node

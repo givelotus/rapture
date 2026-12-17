@@ -869,7 +869,10 @@ async function estimateStampNetworkFee(
         recipient,
         value: stampValue,
       })
-      if (typeof result?.estimatedFee === 'bigint' && result.estimatedFee > 0n) {
+      if (
+        typeof result?.estimatedFee === 'bigint' &&
+        result.estimatedFee > 0n
+      ) {
         estimated = result.estimatedFee
       }
     } catch {
@@ -1129,8 +1132,7 @@ export default defineComponent({
       typeof (
         this as unknown as {
           registerWebRtcCallHandler?:
-            | ((fn: (options: { withVideo: boolean }) => void) => void)
-            | null
+            ((fn: (options: { withVideo: boolean }) => void) => void) | null
         }
       ).registerWebRtcCallHandler === 'function'
     ) {
@@ -1366,15 +1368,13 @@ export default defineComponent({
       if (!this.composeAutofocusAllowed(force)) return false
       if (this.isEmailThread) {
         const emailView = this.$refs.emailThreadView as
-          | { focusReply?: () => void }
-          | undefined
+          { focusReply?: () => void } | undefined
         emailView?.focusReply?.()
         return this.hasComposeFocus()
       }
       ;(
         this.$refs.chatInput as
-          | { focus?: (options?: { forceRefocus?: boolean }) => void }
-          | undefined
+          { focus?: (options?: { forceRefocus?: boolean }) => void } | undefined
       )?.focus?.({ forceRefocus: force })
       return this.hasComposeFocus()
     },
@@ -1467,8 +1467,7 @@ export default defineComponent({
       const anchor = this.chunkedMessages
         .map(message => {
           const ref = this.$refs[message.payloadDigest] as
-            | { $el: HTMLElement }[]
-            | undefined
+            { $el: HTMLElement }[] | undefined
           return ref?.[0]?.$el
         })
         .find(
@@ -1675,7 +1674,7 @@ export default defineComponent({
         if (!digest) {
           return
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const message = (this.$refs[digest] as (typeof ChatMessageComponent)[])
           .slice()
           .shift()
@@ -1933,8 +1932,8 @@ export default defineComponent({
         typeof rawPrice === 'number' && Number.isFinite(rawPrice)
           ? BigInt(Math.trunc(rawPrice))
           : typeof rawPrice === 'bigint'
-          ? rawPrice
-          : BigInt(defaultAcceptancePrice)
+            ? rawPrice
+            : BigInt(defaultAcceptancePrice)
       // A message deliberately sent free is not a stamp that fell short: nothing is said.
       if (stampValue > 0n && stampValue < acceptancePrice) {
         insufficientStampNotify()
@@ -2122,8 +2121,7 @@ export default defineComponent({
       const applyDraftSubjectRename = () => {
         if (renamedDraft) return
         const emailItem = payload.items.find(it => it.type === 'email') as
-          | EmailItem
-          | undefined
+          EmailItem | undefined
         const owner = this.chatStore.conversations[conversation.id]
         if (
           owner === conversation &&
@@ -2162,29 +2160,31 @@ export default defineComponent({
             }
           },
         })
+        const sendOutcome = outcome as
+          { state?: string; reason?: string } | null | undefined
         if (
-          outcome &&
-          (outcome as any).state === 'failed' &&
-          (outcome as any).reason === 'funds-in-pending-send'
+          sendOutcome &&
+          sendOutcome.state === 'failed' &&
+          sendOutcome.reason === 'funds-in-pending-send'
         ) {
           // The money is in an earlier send's change that has not gone out yet: said plainly;
           // the email stays failed until the user retries it.
           const text = this.$t('outgoing.reasonFundsInPendingSendNoAmount')
           errorNotify(new Error(text), { safeMessage: text })
-        } else if (outcome && (outcome as any).state === 'failed') {
-          const reason = (outcome as any).reason
+        } else if (sendOutcome && sendOutcome.state === 'failed') {
+          const reason = sendOutcome.reason
           // Only the reasons this app words are shown; any other reason stays generic.
           const text =
             reason === 'blocked'
               ? // An earlier stuck message holds the funds: the words a chat bubble shows.
                 this.$t('outgoing.reasonBlocked')
               : reason === 'insufficient-funds'
-              ? this.$t('chatInput.emailSendInsufficientFunds', {
-                  unit: chain.unit,
-                })
-              : reason === 'stamp-below-fee'
-              ? this.$t('chatInput.emailSendStampBelowFee')
-              : undefined
+                ? this.$t('chatInput.emailSendInsufficientFunds', {
+                    unit: chain.unit,
+                  })
+                : reason === 'stamp-below-fee'
+                  ? this.$t('chatInput.emailSendStampBelowFee')
+                  : undefined
           errorNotify(
             new Error(text ?? 'Failed to send email'),
             text ? { safeMessage: text } : {},
@@ -2742,7 +2742,7 @@ export default defineComponent({
         }
         const stampValue = groupConversation
           ? 0n
-          : stampValueWei ?? chain.fromDisplayAmount(this.stampAmount)
+          : (stampValueWei ?? chain.fromDisplayAmount(this.stampAmount))
         // Content a person writes is stamped like typed text: at the composer's default, only
         // the delivery fee. An amount the renderer or game names is the message's own.
         const stampIsDeliveryFee =
@@ -2898,7 +2898,7 @@ export default defineComponent({
           currentStampChain.chainId === activeChain.chainIdentifier
         const spendableWei = usesActiveEvmChain
           ? await wallet.getSpendableBalance?.()
-          : this.stampBalanceAtomic ?? undefined
+          : (this.stampBalanceAtomic ?? undefined)
         if (!current() || wallet !== useMonadWallet()) return
         if (spendableWei === undefined) {
           errorNotify(new Error(this.$t('blackjackP2p.balanceUnknown')), {
@@ -2939,7 +2939,10 @@ export default defineComponent({
         this.blackjackPreparing = false
         this.blackjackDialog = false
         // A challenge carries no money: the bet is the player's own later message.
-        await this.sendFollowUpItems({ items: blackjackItems(built.item), stampValueWei: 0n })
+        await this.sendFollowUpItems({
+          items: blackjackItems(built.item),
+          stampValueWei: 0n,
+        })
       } catch (err) {
         if (current())
           errorNotify(err instanceof Error ? err : new Error(String(err)))
@@ -3060,7 +3063,11 @@ export default defineComponent({
       )
       this.rpsDialog = false
       // The challenge states the stake; the opponent's move pays it. The challenge pays nothing.
-      await this.sendFollowUpItems({ items: [built.item], stampValueWei: 0n, stampNetwork })
+      await this.sendFollowUpItems({
+        items: [built.item],
+        stampValueWei: 0n,
+        stampNetwork,
+      })
     },
     async sendArticle(payload: ArticlePayload) {
       if (this.sendingMessage || !this.articleDialog) return
@@ -3287,8 +3294,7 @@ export default defineComponent({
     focusReplyComposer() {
       if (this.isEmailThread) {
         const emailView = this.$refs.emailThreadView as
-          | { focusReply?: () => void }
-          | undefined
+          { focusReply?: () => void } | undefined
         emailView?.focusReply?.()
         return
       }
@@ -3414,8 +3420,7 @@ export default defineComponent({
         : 0n
       const chain = stampChainOf(this)
       const asset = chain.oracleAsset as
-        | keyof NonNullable<typeof this.oracle.current>['rates']
-        | undefined
+        keyof NonNullable<typeof this.oracle.current>['rates'] | undefined
       return formatScreenerStampValue(totalWei, {
         chain: {
           chainIdentifier: chain.chainId,
@@ -3808,7 +3813,7 @@ export default defineComponent({
       // stamp level to converge with, so a bot is offered the default stamp.
       const peerIsBot = this.contact?.profile?.isBot === true
       return computePeerStampSuggestion({
-        messages: peerIsBot ? [] : this.peerMessages ?? [],
+        messages: peerIsBot ? [] : (this.peerMessages ?? []),
         defaultStampWei: this.effectiveDefaultStampWei,
         minimumStampWei: this.minimumStampWei ?? 0n,
       })
@@ -3825,7 +3830,7 @@ export default defineComponent({
     isSuggestedIncrease(): boolean {
       return Boolean(
         this.isDefaultStampMode &&
-          this.peerStampSuggestion?.isSuggestedIncrease,
+        this.peerStampSuggestion?.isSuggestedIncrease,
       )
     },
     /** The stamp the next message carries, in the chain's display unit. It is the user's own
@@ -3914,8 +3919,7 @@ export default defineComponent({
       immediate: true,
       handler(_next: unknown, prev: unknown) {
         const asset = stampChainOf(this).oracleAsset as
-          | keyof NonNullable<typeof this.oracle.current>['rates']
-          | undefined
+          keyof NonNullable<typeof this.oracle.current>['rates'] | undefined
         setStampOracleRate(
           asset ? this.oracle?.current?.rates?.[asset] : undefined,
         )
@@ -3929,9 +3933,7 @@ export default defineComponent({
       deep: true,
       handler(
         req:
-          | { conversationId: string | null; nonce: number }
-          | null
-          | undefined,
+          { conversationId: string | null; nonce: number } | null | undefined,
       ) {
         if (!req || req.nonce <= this.lastHandledFocusNonce) return
         this.expectingWindowFocusUntil = Date.now() + 2000
@@ -3946,8 +3948,8 @@ export default defineComponent({
         const req = this.chatStore?.composeFocusRequest
         const force = Boolean(
           req &&
-            req.nonce > this.lastHandledFocusNonce &&
-            this.matchesConversation(req.conversationId),
+          req.nonce > this.lastHandledFocusNonce &&
+          this.matchesConversation(req.conversationId),
         )
         if (force && req) {
           this.lastHandledFocusNonce = req.nonce
@@ -3982,8 +3984,8 @@ export default defineComponent({
       const req = this.chatStore?.composeFocusRequest
       const force = Boolean(
         req &&
-          req.nonce > this.lastHandledFocusNonce &&
-          this.matchesConversation(req.conversationId),
+        req.nonce > this.lastHandledFocusNonce &&
+        this.matchesConversation(req.conversationId),
       )
       if (force && req) {
         this.lastHandledFocusNonce = req.nonce

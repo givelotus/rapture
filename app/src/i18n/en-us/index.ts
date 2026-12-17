@@ -378,7 +378,8 @@ export const rawEnUS = {
     },
   },
   gameFairness: {
-    offerNetworkUnavailable: "Ask for a new offer to pay with your current wallet.",
+    offerNetworkUnavailable:
+      'Ask for a new offer to pay with your current wallet.',
     diceRejected: 'No roll was made.',
     diceRejectionReasons: {
       'roll-not-offered': 'This roll was not offered.',
@@ -536,7 +537,8 @@ export const rawEnUS = {
     balanceUnknown: 'Your balance is not loaded yet.',
     enterAmount: 'Enter an amount greater than zero.',
     belowMinimumBet: 'A bet cannot be below the smallest bet of {amount}.',
-    offerNetworkUnknown: 'Ask for a new challenge to play on your current network.',
+    offerNetworkUnknown:
+      'Ask for a new challenge to play on your current network.',
     aboveOwnLimit: 'That is more than you can cover (at most {amount}).',
     aboveMaxBet: 'That is above the maximum bet of this hand ({amount}).',
     lineUnpricedChallenge: 'Blackjack challenge',

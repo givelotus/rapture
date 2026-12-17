@@ -6,7 +6,11 @@ import {
   type NostrKeyMode,
   type NostrPendingApproval,
 } from './nostr-channel'
-import { onRuntimeMessage, sendRuntimeMessage } from './runtime-adapter'
+import {
+  onRuntimeMessage,
+  sendRuntimeMessage,
+  type ExtensionRuntimeScope,
+} from './runtime-adapter'
 
 const { productName } = getActiveBrand()
 
@@ -61,8 +65,8 @@ function formatEventPreview(request: NostrPendingApproval): string {
 
 export function mountNostrApprovalPage(
   root: HTMLElement,
-  globalScope: Record<string, any> = typeof window !== 'undefined'
-    ? (window as unknown as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof window !== 'undefined'
+    ? (window as unknown as ExtensionRuntimeScope)
     : {},
 ): { refresh: () => Promise<void>; dispose: () => void } {
   const doc = root.ownerDocument

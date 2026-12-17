@@ -67,9 +67,8 @@ suite('the app opens its Lotus main balance through the real relay', () => {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => void storage.set(key, value),
     }
-    const { startRegtestStack } = await import(
-      '../../../packages/bot/demo/regtest/regtest-stack'
-    )
+    const { startRegtestStack } =
+      await import('../../../packages/bot/demo/regtest/regtest-stack')
     stack = await startRegtestStack({ chains: ['lotus-regtest'] })
     mockRelayUrl = stack.relayUrl
   }, 300_000)
@@ -81,9 +80,8 @@ suite('the app opens its Lotus main balance through the real relay', () => {
     const { resolveMainWalletChain } = await import('./base-wallet')
     const { buildWalletConfigs } = await import('../utils/wallet-configs')
     const { openUtxoWallet } = await import('./utxo-wallets')
-    const { loadNativeTransfers } = await import(
-      '../components/wallet/wallet-history'
-    )
+    const { loadNativeTransfers } =
+      await import('../components/wallet/wallet-history')
 
     const main = resolveMainWalletChain('lotus-regtest', {
       chainIdentifier: 'monad-regtest',

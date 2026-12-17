@@ -90,10 +90,14 @@ it('shows no amount for a group message that carries no payment', () => {
 it.each([
   { stampNetwork: 'lotus-testnet' },
   {
-    stampPayments: [{
-      network: 'lotus-testnet', txHash: 'ab'.repeat(32),
-      destinationAddress: 'txpi1recipient', valueWei: 1_000_000n,
-    }],
+    stampPayments: [
+      {
+        network: 'lotus-testnet',
+        txHash: 'ab'.repeat(32),
+        destinationAddress: 'txpi1recipient',
+        valueWei: 1_000_000n,
+      },
+    ],
   },
 ])('shows a Lotus stamp in its own currency (%p)', stamp => {
   const vm = shown(mountGroupMessage({ ...stamp, stampValueWei: 1_000_000n }))

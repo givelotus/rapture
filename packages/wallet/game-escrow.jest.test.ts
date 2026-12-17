@@ -3,7 +3,6 @@ import GenericHTLCArtifact from '@frank/contracts/artifacts/GenericHTLC.json'
 import {
   deriveEscrowStealthPayout,
   buildChannelSettlementDigest,
-  buildTableSettlementDigest,
   prepareTableStealthSettlement,
   buildStateChannelCloseDigest,
   encodeStateChannelCloseCall,
@@ -13,7 +12,7 @@ import {
 import { MonadIdentity } from './evm-identity'
 import { stealthCoinFromItem } from './evm-stealth'
 import type { StealthItem } from '@frank/cashweb/types/messages'
-import type { EvmChainWalletHandle } from "./evm-wallet-handle";
+import type { EvmChainWalletHandle } from './evm-wallet-handle'
 describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
   const dummyVault = '0xB0ae4A94A7616029CD99Cf3Ab9Bf417be1DfD9E9'
   const chainId = 10143n // Monad testnet
@@ -22,13 +21,19 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
     const recipientIdentity = MonadIdentity.generate()
     const spendPubKey = recipientIdentity.compressedPubKey
 
-    const payoutA = deriveEscrowStealthPayout({ recipientSpendPubKey: spendPubKey })
-    const payoutB = deriveEscrowStealthPayout({ recipientSpendPubKey: spendPubKey })
+    const payoutA = deriveEscrowStealthPayout({
+      recipientSpendPubKey: spendPubKey,
+    })
+    const payoutB = deriveEscrowStealthPayout({
+      recipientSpendPubKey: spendPubKey,
+    })
 
     expect(payoutA.stealthAddress).toMatch(/^0x[a-fA-F0-9]{40}$/)
     expect(payoutB.stealthAddress).toMatch(/^0x[a-fA-F0-9]{40}$/)
     // Distinct ephemeral keys produce distinct one-time stealth addresses
-    expect(payoutA.stealthAddress.toLowerCase()).not.toBe(payoutB.stealthAddress.toLowerCase())
+    expect(payoutA.stealthAddress.toLowerCase()).not.toBe(
+      payoutB.stealthAddress.toLowerCase(),
+    )
   })
 
   it('computes ChannelVault settlement digest matching EIP-191 personal_sign recover format', async () => {
@@ -62,8 +67,14 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
     const plan = prepareTableStealthSettlement({
       tableId,
       winners: [
-        { recipientSpendPubKey: player1.compressedPubKey, amountWei: ethers.parseEther('10.0') },
-        { recipientSpendPubKey: player2.compressedPubKey, amountWei: ethers.parseEther('5.0') },
+        {
+          recipientSpendPubKey: player1.compressedPubKey,
+          amountWei: ethers.parseEther('10.0'),
+        },
+        {
+          recipientSpendPubKey: player2.compressedPubKey,
+          amountWei: ethers.parseEther('5.0'),
+        },
       ],
       vaultAddress: dummyVault,
       chainId,
@@ -111,7 +122,9 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
       networkTag: 'MONT',
     })
 
-    expect(record.address.toLowerCase()).toBe(payout.stealthAddress.toLowerCase())
+    expect(record.address.toLowerCase()).toBe(
+      payout.stealthAddress.toLowerCase(),
+    )
     expect(recorded).toHaveLength(1)
     // What the wallet is handed is enough to derive the same one-time account and its key.
     const coin = stealthCoinFromItem({
@@ -120,7 +133,9 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
       discoveredAtMs: 1,
     })
     expect(coin?.address).toBe(payout.stealthAddress.toLowerCase())
-    expect(new Wallet(coin!.privateKey).address.toLowerCase()).toBe(coin!.address)
+    expect(new Wallet(coin!.privateKey).address.toLowerCase()).toBe(
+      coin!.address,
+    )
     // The stated amount is only a claim: the coin is pending and holds nothing until read.
     expect(coin?.state).toBe('pending')
     expect(coin?.amountWei).toBe('0')
@@ -133,7 +148,10 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
     const stealthWinner = Wallet.createRandom().address
     const channelId = ethers.id('channel.symmetric.101')
     const seq = 10n
-    const balances = [ethers.parseEther('1.25'), ethers.parseEther('0.75')] as [bigint, bigint]
+    const balances = [ethers.parseEther('1.25'), ethers.parseEther('0.75')] as [
+      bigint,
+      bigint,
+    ]
 
     const { messageHash, digestBytes } = buildStateChannelCloseDigest({
       channelId,
@@ -148,8 +166,12 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
     const sig0 = await alice.signMessage(digestBytes)
     const sig1 = await bob.signMessage(digestBytes)
 
-    expect(ethers.recoverAddress(messageHash, sig0).toLowerCase()).toBe(alice.address.toLowerCase())
-    expect(ethers.recoverAddress(messageHash, sig1).toLowerCase()).toBe(bob.address.toLowerCase())
+    expect(ethers.recoverAddress(messageHash, sig0).toLowerCase()).toBe(
+      alice.address.toLowerCase(),
+    )
+    expect(ethers.recoverAddress(messageHash, sig1).toLowerCase()).toBe(
+      bob.address.toLowerCase(),
+    )
 
     const calldata = encodeStateChannelCloseCall({
       channelId,
@@ -167,8 +189,14 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
     const lock1 = ethers.id('lock.p1')
     const lock2 = ethers.id('lock.p2')
     const payouts = [
-      { recipient: ethers.Wallet.createRandom().address, amount: ethers.parseEther('7.0') },
-      { recipient: ethers.Wallet.createRandom().address, amount: ethers.parseEther('3.0') },
+      {
+        recipient: ethers.Wallet.createRandom().address,
+        amount: ethers.parseEther('7.0'),
+      },
+      {
+        recipient: ethers.Wallet.createRandom().address,
+        amount: ethers.parseEther('3.0'),
+      },
     ]
     const preimage = '0x' + '5a'.repeat(32)
 
@@ -180,21 +208,32 @@ describe('Game Escrow DKSAP Stealth Payouts (GAME-3)', () => {
     // What the compiled contract decodes from it.
     const compiled = new ethers.Interface(GenericHTLCArtifact.abi)
     const parsed = compiled.parseTransaction({ data: calldata })
-    expect(parsed?.signature).toBe('batchDistribute(bytes32[],(address,uint256)[],bytes32)')
+    expect(parsed?.signature).toBe(
+      'batchDistribute(bytes32[],(address,uint256)[],bytes32)',
+    )
     expect([...parsed!.args[0]]).toEqual([lock1, lock2])
     expect(parsed!.args[1].map((p: any) => [p.recipient, p.amount])).toEqual(
       payouts.map(p => [p.recipient, p.amount]),
     )
     expect(parsed!.args[2]).toBe(preimage)
     expect(
-      encodeBatchDistributeCall({ lockIds: [lock1, lock2], payouts, preimage: ethers.getBytes(preimage) }),
+      encodeBatchDistributeCall({
+        lockIds: [lock1, lock2],
+        payouts,
+        preimage: ethers.getBytes(preimage),
+      }),
     ).toBe(calldata)
 
     // Only a 32-byte preimage: text and other lengths are refused, never hashed or padded.
-    for (const bad of ['secret-preimage-data', '0x' + '5a'.repeat(31), '0x' + '5a'.repeat(33), new Uint8Array(31)]) {
-      expect(() => encodeBatchDistributeCall({ lockIds: [lock1], payouts, preimage: bad })).toThrow(
-        'batchDistribute needs a 32-byte preimage',
-      )
+    for (const bad of [
+      'secret-preimage-data',
+      '0x' + '5a'.repeat(31),
+      '0x' + '5a'.repeat(33),
+      new Uint8Array(31),
+    ]) {
+      expect(() =>
+        encodeBatchDistributeCall({ lockIds: [lock1], payouts, preimage: bad }),
+      ).toThrow('batchDistribute needs a 32-byte preimage')
     }
     expect(() =>
       encodeBatchDistributeCall({ lockIds: ['lock.p1'], payouts, preimage }),

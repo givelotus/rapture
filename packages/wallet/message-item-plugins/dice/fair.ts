@@ -69,7 +69,12 @@ export function verifyDiceResult(
   bet: SatoshiDiceItem | undefined,
   otherResults: readonly SatoshiDiceItem[] = [],
 ): FairCheck {
-  if (!bet || bet.action !== 'roll' || !bet.rollId || bet.rollId !== result.rollId)
+  if (
+    !bet ||
+    bet.action !== 'roll' ||
+    !bet.rollId ||
+    bet.rollId !== result.rollId
+  )
     return no('No bet of yours matches this result.')
   if (!bet.commitment || !bet.clientSeed || !isDiceTarget(bet.target))
     return no('Your bet named no commitment, seed or target.')
@@ -86,7 +91,8 @@ export function verifyDiceResult(
   if (result.luckyNumber !== rolled)
     return no(`The secret and your value give ${rolled}, not the number shown.`)
   const won = rolled < bet.target
-  if (result.isWin !== won) return no('The outcome shown is not what was rolled.')
+  if (result.isWin !== won)
+    return no('The outcome shown is not what was rolled.')
   const wager = BigInt(bet.wagerWei ?? '0')
   if (BigInt(result.wagerWei ?? '0') !== wager)
     return no('The result is for a different stake than you bet.')

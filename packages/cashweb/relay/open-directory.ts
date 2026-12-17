@@ -212,9 +212,10 @@ export interface OpenDirectory {
   /**
    * Looks up historical directory evidence for a subject by statement hash.
    */
-  peerHistorical?(
-    peer: { subject: string; statementHash: string },
-  ): Promise<HistoricalEvidence | undefined>
+  peerHistorical?(peer: {
+    subject: string
+    statementHash: string
+  }): Promise<HistoricalEvidence | undefined>
   /**
    * Whether the configured relay says it delivers to accounts that live on other relays
    * (`forwarding: true` in `/api/v1/relay/info`). Absent or unreadable counts as no.
@@ -360,10 +361,10 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
           headers: options.body
             ? {
                 'Content-Type': MEDIA,
-                Accept: options.accept,
+                'Accept': options.accept,
                 'ngrok-skip-browser-warning': '1',
               }
-            : { Accept: options.accept, 'ngrok-skip-browser-warning': '1' },
+            : { 'Accept': options.accept, 'ngrok-skip-browser-warning': '1' },
           body: options.body ? Uint8Array.from(options.body) : undefined,
           redirect: 'error',
           credentials: 'omit',
@@ -551,7 +552,7 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
           // Discard the broken store and checkpoint, then fall through to mode: 'new'.
           checkpoint = null
           try {
-            await deps.checkpoints.save(name, null as any)
+            await deps.checkpoints.save(name, null as unknown as Checkpoint)
           } catch {
             // ignore
           }
@@ -797,8 +798,9 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
         !/^([0-9a-f]{2}){16,64}$/.test(info.relayId) ||
         typeof info.endpoint !== 'string' ||
         // The relay may only describe itself: an entry is never signed for some other host.
-        (!['https:', 'http:'].includes(new URL(info.endpoint).protocol) ||
-          (new URL(info.endpoint).protocol === 'http:' && !isLoopbackHostname(new URL(info.endpoint).hostname))) ||
+        !['https:', 'http:'].includes(new URL(info.endpoint).protocol) ||
+        (new URL(info.endpoint).protocol === 'http:' &&
+          !isLoopbackHostname(new URL(info.endpoint).hostname)) ||
         !matchesRelayOrigin(info.endpoint, origin) ||
         typeof info.relayKey !== 'string' ||
         !directoryAddress(info.relayKey) ||
@@ -897,7 +899,10 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
         if (oldHandle) {
           await drop(oldHandle)
           try {
-            await deps.checkpoints.save(oldHandle.name, null as any)
+            await deps.checkpoints.save(
+              oldHandle.name,
+              null as unknown as Checkpoint,
+            )
           } catch {
             // ignore
           }
@@ -920,7 +925,10 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
         if (stalePin && /^[0-9a-f]{64}$/.test(stalePin)) {
           const staleName = `frank-directory:${network}:${selfSubject}:${stalePin}`
           try {
-            await deps.checkpoints.save(staleName, null as any)
+            await deps.checkpoints.save(
+              staleName,
+              null as unknown as Checkpoint,
+            )
           } catch {
             // ignore
           }
@@ -1154,7 +1162,8 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
     try {
       const normEndpoint = endpoint.replace(/\/$/, '')
       const peerOrigin = new URL(normEndpoint).origin
-      if (peerOrigin === origin || matchesRelayOrigin(endpoint, origin)) return true
+      if (peerOrigin === origin || matchesRelayOrigin(endpoint, origin))
+        return true
       if (!bindingEndpoint) {
         await relayBinding().catch(() => undefined)
       }

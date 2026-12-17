@@ -1,16 +1,32 @@
-import { sharedStampOperationId, validateSharedStoredMessage } from '../storage/outgoing-message-store'
+import {
+  sharedStampOperationId,
+  validateSharedStoredMessage,
+} from '../storage/outgoing-message-store'
 import { recordWalletFailure } from '../wallet-failure'
-import { contactRecoveryBudget, detachPaidContactStamp, originalContactOperation } from './canonical-contact-recovery'
+import {
+  contactRecoveryBudget,
+  detachPaidContactStamp,
+  originalContactOperation,
+} from './canonical-contact-recovery'
 import type {
   StoredPayment,
   StoredMessage,
   OutgoingMessageStore,
   UnpaidEnvelope,
 } from '../storage/outgoing-message-store'
-import { EvmTransactionSetInsufficientFundsError, FundsInPendingSendError } from '../evm-transaction-set-types'
-import { constructWhenSpendable, EvmTransactionSetFeeExceededError } from '../evm-transaction-set'
+import {
+  EvmTransactionSetInsufficientFundsError,
+  FundsInPendingSendError,
+} from '../evm-transaction-set-types'
+import {
+  constructWhenSpendable,
+  EvmTransactionSetFeeExceededError,
+} from '../evm-transaction-set'
 import { NativeFeeExceededError } from './chain-wallet'
-import { DefaultStampUnavailableError, type DefaultStampQuote } from "../oracle/stamp-policy"
+import {
+  DefaultStampUnavailableError,
+  type DefaultStampQuote,
+} from '../oracle/stamp-policy'
 /**
  * Canonical (#778) direct messages for a typed Monad wallet: type20 -> type12 -> type11/schema2/suite1
  * sealed by `@frank/cashweb/relay/canonical-dm`, paid and journaled by the wallet's own
@@ -49,10 +65,8 @@ import {
   decodeDirectMessageCryptoContext,
   encodeFrame,
   fromHex,
-  isStealthMessageItemFrame,
   parseFrame,
   paymentCommitment,
-  projectStealthMessageItem,
   recipientPayloadDigest,
   standaloneItemBudget,
   toHex,
@@ -60,7 +74,6 @@ import {
   type ChildFrame,
   type Encodable,
   type NestedItemBudget,
-  type PaymentMember,
 } from '@frank/codec'
 import { randomBytes } from '@frank/crypto-box'
 import type { Current, HistoricalEvidence } from '../../directory-admission/src'
@@ -158,8 +171,11 @@ import {
   freezeLotusPaidDirectMessage,
   type LotusStampPayer,
 } from '../lotus/stamp-payer'
-import { LotusRelayStampExistsError, type LotusRelayStampAttempt } from '../lotus/wallet'
-import type { EvmStampPayer, StampClaim, StampPayment } from '../evm-stamp-payer'
+import {
+  LotusRelayStampExistsError,
+  type LotusRelayStampAttempt,
+} from '../lotus/wallet'
+import type { EvmStampPayer, StampClaim } from '../evm-stamp-payer'
 import { InsufficientStampFundsError } from '../evm-stamp-payer'
 import { ChainUnreachableError } from '../evm-block-watcher'
 import { inspectCanonicalPreparedEnvelope } from '../evm-stamp-stealth'
@@ -170,13 +186,14 @@ import {
   type EvmNativeMember,
 } from '../storage/evm-native-operation-journal'
 import { findNonceConsumer } from '../evm-nonce-consumer'
-import { abandonTakenMembers, paymentsEnded, takenMembers } from '../evm-transaction-set-taken'
-import { EVM_FAILURE_CONFIRMATIONS } from './evm-settlement'
+import {
+  abandonTakenMembers,
+  paymentsEnded,
+  takenMembers,
+} from '../evm-transaction-set-taken'
 import { RefusalLedger } from './evm-refused-resign'
 import type { MonadCanonicalRoleOwner } from '../evm-wallet-material'
-import { deriveEvmStealthPrivateKey } from '../evm-stealth'
-import type { EvmChainWalletHandle } from "../evm-wallet-handle";
-import type { NativeWalletHandle, WalletHandle } from './active-chain'
+import type { WalletHandle } from './active-chain'
 
 /** Public directory access owned by the caller. Every call must return a fresh admitted Current. */
 export interface CanonicalDirectory {
@@ -239,7 +256,10 @@ export class CanonicalRecipientNotPublishedError extends Error {
 /** The recipient lives on another relay and this wallet's relay does not forward there yet.
  * Raised before anything is funded, signed or sent. */
 export class CanonicalRelayCannotForwardError extends Error {
-  constructor(readonly address: string, readonly recipientRelay: string) {
+  constructor(
+    readonly address: string,
+    readonly recipientRelay: string,
+  ) {
     super(
       `Your relay cannot deliver to ${recipientRelay} yet, the relay ${address} lives on. Nothing was paid or sent.`,
     )
@@ -267,13 +287,7 @@ export class CanonicalSenderUnpublishedError extends MonadStampTerminalError {
   constructor(
     message = 'Your directory entry is not published on the relay. This message was not sent.',
   ) {
-    super(
-      message,
-      422,
-      'mailbox_terminal',
-      false,
-      'sender_unpublished',
-    )
+    super(message, 422, 'mailbox_terminal', false, 'sender_unpublished')
     this.name = 'CanonicalSenderUnpublishedError'
   }
 }
@@ -307,8 +321,13 @@ export interface CanonicalMessagingOwner {
      * and stays held. `endedMessage` is the digest of the message that ended without being
      * signed or handed to anyone: the payment's owner may release a payment that learned that
      * message's digest, since that message is now proved never to have left the wallet. */
-    releasePaymentOperation?: (id: string, endedMessage: string) => Promise<boolean>
-    sendTransaction: (prepared: import('../evm-transaction-set-types').PreparedEvmTransactionSet) => Promise<import('../transaction-set').TransactionSetSubmission>
+    releasePaymentOperation?: (
+      id: string,
+      endedMessage: string,
+    ) => Promise<boolean>
+    sendTransaction: (
+      prepared: import('../evm-transaction-set-types').PreparedEvmTransactionSet,
+    ) => Promise<import('../transaction-set').TransactionSetSubmission>
   }
   signDigest(digest: Uint8Array): Uint8Array
   /** Runs `operation` as part of the open wallet: close waits for it. Not a queue. */
@@ -369,7 +388,6 @@ function requireMessageItems(
 
 const MAX_INBOX_PAGES = 8
 
-
 function requireDirectory(owner: CanonicalMessagingOwner): CanonicalDirectory {
   const directory = owner.directory()
   if (!directory) throw new CanonicalMessagingPendingError()
@@ -407,7 +425,9 @@ const isUnresolved = (row: StoredMessage, owner?: CanonicalMessagingOwner) =>
   // A shared payment another transaction took, still to be paid again (or being paid again).
   sharedRepaymentCandidates(row).length > 0 ||
   (row.repayments?.some(repayment => repayment.state === 'pending') ?? false) ||
-  (owner !== undefined && row.originalCombinedOperationId !== undefined && replacedUnsettled(owner, row))
+  (owner !== undefined &&
+    row.originalCombinedOperationId !== undefined &&
+    replacedUnsettled(owner, row))
 /** The payments of a delivered message that the chain reverted and that have not been repeated
  * yet: positions in `payments`. The message arrived, so its payment is still owed. */
 function owedRepayments(row: StoredMessage): number[] {
@@ -464,7 +484,10 @@ interface Pace {
   gap: number
 }
 const works = new WeakMap<object, Map<string, MessageWork>>()
-function workOf(owner: CanonicalMessagingOwner, consumerId: string): MessageWork {
+function workOf(
+  owner: CanonicalMessagingOwner,
+  consumerId: string,
+): MessageWork {
   let map = works.get(owner.messages)
   if (!map) works.set(owner.messages, (map = new Map()))
   let work = map.get(consumerId)
@@ -486,7 +509,10 @@ function workOf(owner: CanonicalMessagingOwner, consumerId: string): MessageWork
 /** How often the resend pass looks at each transaction set another transaction took a nonce
  * of (`abandonTakenMembers`). Process memory. */
 const takenSetPaces = new WeakMap<object, Map<string, Pace>>()
-function takenSetPace(owner: CanonicalMessagingOwner, operationId: string): Pace {
+function takenSetPace(
+  owner: CanonicalMessagingOwner,
+  operationId: string,
+): Pace {
   let map = takenSetPaces.get(owner.messages)
   if (!map) takenSetPaces.set(owner.messages, (map = new Map()))
   let pace = map.get(operationId)
@@ -512,7 +538,7 @@ function statusOf(
   const unpaid = row ? undefined : owner.messages.unpaidByDigest(digest)
   if (!row && !unpaid) return 'unknown'
   const original = (row ?? unpaid)!
-  return original.exposurePending ? 'live' : original.outcome ?? 'live'
+  return original.exposurePending ? 'live' : (original.outcome ?? 'live')
 }
 
 /** Durably marks delivered attempts as accounted for. An attempt with no outcome is never marked:
@@ -577,10 +603,14 @@ export class UnpaidDirectMessageNotDeliveredError extends Error {
 /** The type 11 payload of a delivery frame when it is sealed-sender (names no sender). */
 function sealedOriginalPayload(delivery: Uint8Array): Uint8Array | undefined {
   const parsed = parseFrame(delivery)
-  if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+  if (
+    parsed.kind !== 'parsed' ||
+    parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+  )
     return undefined
   const payload = parsed.typed.payloadFrame.typed
-  return payload?.type === TYPE_RECIPIENT_ENCRYPTED_PAYLOAD && payload.sender === undefined
+  return payload?.type === TYPE_RECIPIENT_ENCRYPTED_PAYLOAD &&
+    payload.sender === undefined
     ? parsed.typed.payloadFrame.frame
     : undefined
 }
@@ -604,12 +634,19 @@ function sealUnpaid(
   const roles = owner.roles.create(directory.network, message.senderCurrent)
   let sealed
   try {
-    sealed = prepareDirectMessage({ network: directory.network, ...message, roles })
+    sealed = prepareDirectMessage({
+      network: directory.network,
+      ...message,
+      roles,
+    })
   } finally {
     roles.dispose()
   }
   const payload = parseFrame(sealed.payload)
-  if (payload.kind !== 'parsed' || payload.typed?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD)
+  if (
+    payload.kind !== 'parsed' ||
+    payload.typed?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD
+  )
     throw new Error('canonical-wallet:payload-required')
   const digest = recipientPayloadDigest(directory.network, sealed.payload)
   const account = (ref: { keyType: number; keyBytes: Uint8Array }) =>
@@ -620,10 +657,17 @@ function sealUnpaid(
   // The paid delivery's fields in the same order, without payment members.
   const D = DIRECT_MESSAGE_DELIVERY
   const delivery = encodeFrame(
-    { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 2, minReaderVersion: 1 },
+    {
+      typeId: TYPE_DIRECT_MESSAGE_DELIVERY,
+      schemaVersion: 2,
+      minReaderVersion: 1,
+    },
     cborMap([
       [D.network, directory.network],
-      [D.destination, account(decodeDirectMessageCryptoContext(sealed.context).stampKey)],
+      [
+        D.destination,
+        account(decodeDirectMessageCryptoContext(sealed.context).stampKey),
+      ],
       [D.payloadFrame, sealed.payload],
       [D.payloadDigest, digest],
       [D.payments, []],
@@ -671,7 +715,11 @@ function freezePaidMessage(
   })
   const D = DIRECT_MESSAGE_DELIVERY
   const delivery = encodeFrame(
-    { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 1, minReaderVersion: 1 },
+    {
+      typeId: TYPE_DIRECT_MESSAGE_DELIVERY,
+      schemaVersion: 1,
+      minReaderVersion: 1,
+    },
     cborMap([
       [D.network, network],
       [
@@ -742,7 +790,10 @@ async function fundStagePayments(
   const progress = async () => {
     const operation = await shared.preparer.readOperation(operationId)
     return JSON.stringify(
-      operation?.members.map(member => [member.exposed, member.observation.state]) ?? [],
+      operation?.members.map(member => [
+        member.exposed,
+        member.observation.state,
+      ]) ?? [],
     )
   }
   // Readiness counts blocks from the wallet's last look at the head (after a reopen there is
@@ -752,7 +803,11 @@ async function fundStagePayments(
   // The head only grows, so a stage ready against the last look is ready against a fresh one:
   // the fresh look (a round of node reads) is taken only when the last one does not suffice.
   const ready = async () => {
-    if (await shared.lifecycle.readCanSubmitPayments(operationId, stageId).catch(() => false))
+    if (
+      await shared.lifecycle
+        .readCanSubmitPayments(operationId, stageId)
+        .catch(() => false)
+    )
       return true
     await shared.refresh().catch(() => undefined)
     return shared.lifecycle.readCanSubmitPayments(operationId, stageId)
@@ -763,16 +818,25 @@ async function fundStagePayments(
     try {
       await step()
     } catch (error) {
-      console.warn('[monad-canonical-dm] funding of a message payment did not go out yet:', error)
+      console.warn(
+        '[monad-canonical-dm] funding of a message payment did not go out yet:',
+        error,
+      )
     }
   }
   for (;;) {
     if (await ready()) return true
     const before = await progress()
-    await attempt(() => shared.lifecycle.replay(operationId, { payments: false }))
+    await attempt(() =>
+      shared.lifecycle.replay(operationId, { payments: false }),
+    )
     // A payment standing only on moves of its own account is ready once they left the wallet:
     // reading the chain is then left to the pass after the relay stored the message.
-    if (await shared.lifecycle.readCanSubmitPayments(operationId, stageId).catch(() => false))
+    if (
+      await shared.lifecycle
+        .readCanSubmitPayments(operationId, stageId)
+        .catch(() => false)
+    )
       return true
     await attempt(() => shared.lifecycle.observe(operationId, shared.provider))
     // A self-send included now may make the next one on its account ready. A pass that
@@ -802,12 +866,14 @@ async function submitStored(
   /** Not handed to the relay: the chain shows a payment's coin used by another transaction. */
   paymentTaken?: true
 }> {
-  if (row.originalCombinedOperationId) await originalContactOperation(owner, row)
+  if (row.originalCombinedOperationId)
+    await originalContactOperation(owner, row)
   if (
     row.exposurePending ||
     row.outcome !== undefined ||
     row.request === undefined
-  ) return { row }
+  )
+    return { row }
   if (row.transactionSetOperationId) {
     const shared = owner.transactionSets
     if (!shared) throw new Error('Shared stamp operation unavailable')
@@ -816,23 +882,45 @@ async function submitStored(
     // settleSharedPayments/sendTransaction. Background recovery must not pay it earlier.
     // This message's own payments still wait on their funding transactions: nothing failed
     // and no other attempt competes. It is handed to the relay on a later pass.
-    if (!await fundStagePayments(shared, row.transactionSetOperationId, row.transactionSetStageId)) {
+    if (
+      !(await fundStagePayments(
+        shared,
+        row.transactionSetOperationId,
+        row.transactionSetStageId,
+      ))
+    ) {
       // A payment whose nonce another transaction used is not waiting for anything: it can never
       // land, and the resend pass builds the payment again once the chain confirms that.
-      const operation = await shared.preparer.readOperation(row.transactionSetOperationId)
+      const operation = await shared.preparer.readOperation(
+        row.transactionSetOperationId,
+      )
       // So is one standing on a move whose nonce another transaction used.
-      const taken = operation?.members.some(member =>
-        carriedPayment(member, row.transactionSetStageId) &&
-        nativeMemberEnded(member)) ||
-        await carriedPaymentUsedElsewhere(owner, row.transactionSetOperationId, row.transactionSetStageId)
-      return taken ? { row, paymentTaken: true } : { row, awaitingFunding: true }
+      const taken =
+        operation?.members.some(
+          member =>
+            carriedPayment(member, row.transactionSetStageId) &&
+            nativeMemberEnded(member),
+        ) ||
+        (await carriedPaymentUsedElsewhere(
+          owner,
+          row.transactionSetOperationId,
+          row.transactionSetStageId,
+        ))
+      return taken
+        ? { row, paymentTaken: true }
+        : { row, awaitingFunding: true }
     }
     // The relay checks a combined message's stamp, not the contact payment inside it: the chain
     // is read first, and a message whose carried payment another transaction took is not handed
     // over. It ends saying so once the chain confirms the take (`rebuildTakenPayment`).
     if (
-      row.transactionSetStageId !== undefined && row.unstored === true &&
-      await carriedPaymentUsedElsewhere(owner, row.transactionSetOperationId, row.transactionSetStageId)
+      row.transactionSetStageId !== undefined &&
+      row.unstored === true &&
+      (await carriedPaymentUsedElsewhere(
+        owner,
+        row.transactionSetOperationId,
+        row.transactionSetStageId,
+      ))
     )
       return { row, paymentTaken: true }
   }
@@ -840,17 +928,27 @@ async function submitStored(
   // wallet yet: a first refusal before the relay stores anything frees it, as for version 1.
   let sharedUnexposed = false
   if (row.transactionSetOperationId && owner.transactionSets) {
-    const operation = await owner.transactionSets.preparer.readOperation(row.transactionSetOperationId)
+    const operation = await owner.transactionSets.preparer.readOperation(
+      row.transactionSetOperationId,
+    )
     if (!operation) throw new Error('Shared stamp operation unavailable')
     const carried = new Set(row.payments.map(payment => payment.rawTx))
-    sharedUnexposed = operation.members.every(member =>
-      !member.exposed &&
-      (member.transactionSet?.role !== 'payment' || carried.has(member.signed!.rawTransaction)),
+    sharedUnexposed = operation.members.every(
+      member =>
+        !member.exposed &&
+        (member.transactionSet?.role !== 'payment' ||
+          carried.has(member.signed!.rawTransaction)),
     )
     for (const payment of row.payments) {
-      const index = operation.members.findIndex(member => member.signed?.rawTransaction === payment.rawTx)
-      if (index < 0) throw new Error('Stamp bytes differ from original operation')
-      await owner.transactionSets.preparer.markExposed(row.transactionSetOperationId, index)
+      const index = operation.members.findIndex(
+        member => member.signed?.rawTransaction === payment.rawTx,
+      )
+      if (index < 0)
+        throw new Error('Stamp bytes differ from original operation')
+      await owner.transactionSets.preparer.markExposed(
+        row.transactionSetOperationId,
+        index,
+      )
     }
   }
   const request = row.request
@@ -860,8 +958,11 @@ async function submitStored(
   if (row.unexposed || row.unstored) {
     // From here the bytes may be out: a crash during the request leaves them possibly exposed,
     // and possibly stored by the relay.
-    const { unexposed: _unexposed, unstored: _unstored, ...possiblyOut } =
-      owner.messages.get(row.consumerId)!
+    const {
+      unexposed: _unexposed,
+      unstored: _unstored,
+      ...possiblyOut
+    } = owner.messages.get(row.consumerId)!
     await owner.messages.put(possiblyOut)
     // A carried payment reaches the chain only after the relay stores its message, so on a
     // first submission the relay is the only party a shared set's payments were handed to.
@@ -890,7 +991,9 @@ async function submitStored(
     if (accepted.phase !== 'dead') {
       // A later answer replaces an earlier refusal: the relay no longer gives that reason.
       if (row.reason === undefined) return { row }
-      const { reason: _reason, ...answered } = owner.messages.get(row.consumerId)!
+      const { reason: _reason, ...answered } = owner.messages.get(
+        row.consumerId,
+      )!
       await owner.messages.put(answered)
       return { row: answered }
     }
@@ -912,8 +1015,11 @@ async function submitStored(
     return { row: refused, dead, ...before }
   }
   // Delivery resolves the relay obligation, independently of the payments' chain state.
-  const { request: _request, reason: _reason, ...kept } =
-    owner.messages.get(row.consumerId)!
+  const {
+    request: _request,
+    reason: _reason,
+    ...kept
+  } = owner.messages.get(row.consumerId)!
   const answered: StoredMessage = {
     ...kept,
     outcome: 'delivered',
@@ -947,14 +1053,31 @@ async function setNonceUsedElsewhere(
     for (const member of operation.members) {
       if (!member.signed) continue
       const nonce = Transaction.from(member.signed.rawTransaction).nonce
-      if ((await shared.provider.getTransactionCount(member.source.address, 'latest')) <= nonce) continue
-      if (await shared.provider.getTransactionReceipt(member.signed.transactionHash)) continue
+      if (
+        (await shared.provider.getTransactionCount(
+          member.source.address,
+          'latest',
+        )) <= nonce
+      )
+        continue
+      if (
+        await shared.provider.getTransactionReceipt(
+          member.signed.transactionHash,
+        )
+      )
+        continue
       used = true
       break
     }
     if (!used) return false
-    await owner.lifetime(() => shared.lifecycle.observe(operationId, shared.provider))
-    return (await shared.preparer.readOperation(operationId))?.members.some(nativeMemberSuperseded) ?? false
+    await owner.lifetime(() =>
+      shared.lifecycle.observe(operationId, shared.provider),
+    )
+    return (
+      (await shared.preparer.readOperation(operationId))?.members.some(
+        nativeMemberSuperseded,
+      ) ?? false
+    )
   } catch {
     return false
   }
@@ -976,9 +1099,12 @@ async function endRefusedUnexposed(
     // coin of the set (another device spent it at the same moment): the chain is read first.
     // Such a message does not end here; once the chain confirms the take its payment is built
     // again from other coins (`rebuildTakenPayment`).
-    if (await setNonceUsedElsewhere(owner, row.transactionSetOperationId)) return row
+    if (await setNonceUsedElsewhere(owner, row.transactionSetOperationId))
+      return row
     const released = await owner.lifetime(() =>
-      shared.preparer.releaseRefusedBeforeBroadcast(row.transactionSetOperationId!),
+      shared.preparer.releaseRefusedBeforeBroadcast(
+        row.transactionSetOperationId!,
+      ),
     )
     if (!released) return row
   }
@@ -1003,32 +1129,6 @@ async function endRefusedUnexposed(
       owner.payer().releaseRefused(holderOf(owner, row.consumerId), refused),
     )
   return ended
-}
-
-/**
- * The message holding a coin a payment waits for, when its payment cannot finish by itself:
- * not delivered, nothing of it in the node's hands, and the relay's last answer a refusal (or
- * the host has not bound it). Retrying it is what can unblock the wait; its coin stays held.
- * `undefined`: it can still finish (the resend pass is submitting it, or the chain decides).
- */
-function blockedBy(
-  owner: CanonicalMessagingOwner,
-  holder: string,
-): StampBlockedError | undefined {
-  const prefix = `${owner.subject}:`
-  if (!holder.startsWith(prefix)) return undefined
-  const row = owner.messages.get(holder.slice(prefix.length))
-  if (!row || row.outcome === 'delivered') return undefined
-  const pending = row.payments.filter(isPending)
-  if (pending.length === 0) return undefined
-  if (pending.some(payment => knownToNode.has(payment.rawTx))) return undefined
-  // A send or a look in flight for it (an earlier send between its record and the host's
-  // binding, the resend pass submitting it) can still finish it.
-  const work = works.get(owner.messages)?.get(row.consumerId)
-  if (work?.creating || work?.busy) return undefined
-  if (row.exposurePending) return new StampBlockedError(row.digest)
-  if (row.reason !== undefined) return new StampBlockedError(row.digest, row.reason)
-  return undefined
 }
 
 /** Signed payments last seen in the mempool or awaiting canonical failure depth. Process memory. */
@@ -1057,12 +1157,17 @@ function paymentSummary(row: StoredMessage): DirectMessagePaymentSummary {
     // Taken by another transaction after delivery, and paid again (`repayments`).
     const again = row.repayments?.find(repayment => repayment.payment === slot)
     if (again)
-      return again.state === 'spent' ? 'repaid' : again.state === 'pending' ? 'pending' : 'failed'
+      return again.state === 'spent'
+        ? 'repaid'
+        : again.state === 'pending'
+          ? 'pending'
+          : 'failed'
     const reverted = signed.find(({ payment }) => payment.state === 'reverted')
     if (reverted) {
       // Its one repeat, however often that was signed.
       const repeats = row.payments.filter(
-        (_, index) => row.payments[slotOf(row, index)].repays === reverted.index,
+        (_, index) =>
+          row.payments[slotOf(row, index)].repays === reverted.index,
       )
       if (repeats.some(payment => payment.state === 'spent')) return 'repaid'
       return repeats.length === 0 || repeats.some(isPending)
@@ -1161,8 +1266,11 @@ export const REPLACED_AFTER_MS = { value: 0 }
  * it exists, so nothing of it has been handed to the node or the relay. */
 function unconstructed(row: StoredMessage): boolean {
   return Boolean(
-    row.version === 2 && row.construction && !row.request &&
-    row.payments.length === 0 && row.otherTransactions.length === 0,
+    row.version === 2 &&
+    row.construction &&
+    !row.request &&
+    row.payments.length === 0 &&
+    row.otherTransactions.length === 0,
   )
 }
 
@@ -1187,18 +1295,33 @@ async function endUnconstructed(
 ): Promise<boolean> {
   const shared = owner.transactionSets
   if (row.originalCombinedOperationId) return false
-  if (!shared || !sharedConstructionPending(row) || !row.transactionSetOperationId) return false
-  const operation = await shared.preparer.readOperation(row.transactionSetOperationId)
+  if (
+    !shared ||
+    !sharedConstructionPending(row) ||
+    !row.transactionSetOperationId
+  )
+    return false
+  const operation = await shared.preparer.readOperation(
+    row.transactionSetOperationId,
+  )
   if (row.transactionSetStageId === undefined) {
     // A stamp of its own: its operation is written only when its stage is signed.
     if (operation && !operation.cancelled) return false
   } else {
     if (!operation || !shared.releasePaymentOperation) return false
-    if (!operation.cancelled && (
-      operation.transactionSetStages?.some(stage => stage.stageId === row.transactionSetStageId) ||
-      operation.submissionAuthorized ||
-      operation.members.some(member => member.exposed || nativeMemberSuperseded(member) ||
-        !['unknown', 'missing'].includes(member.observation.state))))
+    if (
+      !operation.cancelled &&
+      (operation.transactionSetStages?.some(
+        stage => stage.stageId === row.transactionSetStageId,
+      ) ||
+        operation.submissionAuthorized ||
+        operation.members.some(
+          member =>
+            member.exposed ||
+            nativeMemberSuperseded(member) ||
+            !['unknown', 'missing'].includes(member.observation.state),
+        ))
+    )
       return false
   }
   const { exposurePending: _pending, unexposed: _unexposed, ...kept } = row
@@ -1206,7 +1329,9 @@ async function endUnconstructed(
     ...kept,
     outcome: 'dead',
     reason,
-    ...(reason === 'funds_tied_up' && tiedUpWei !== undefined ? { tiedUpWei: tiedUpWei.toString() } : {}),
+    ...(reason === 'funds_tied_up' && tiedUpWei !== undefined
+      ? { tiedUpWei: tiedUpWei.toString() }
+      : {}),
   }
   await owner.messages.put(ended)
   await releaseEndedPayment(owner, ended)
@@ -1218,15 +1343,28 @@ async function releaseEndedPayment(
   owner: CanonicalMessagingOwner,
   row: StoredMessage,
 ): Promise<void> {
-  if (row.outcome !== 'dead' || !unconstructed(row) || !row.paymentOperationId || row.paymentReleased)
+  if (
+    row.outcome !== 'dead' ||
+    !unconstructed(row) ||
+    !row.paymentOperationId ||
+    row.paymentReleased
+  )
     return
-  if (!(await owner.transactionSets?.releasePaymentOperation?.(row.paymentOperationId, row.digest))) {
+  if (
+    !(await owner.transactionSets?.releasePaymentOperation?.(
+      row.paymentOperationId,
+      row.digest,
+    ))
+  ) {
     console.warn(
       `[monad-canonical-dm] the payment of ended message ${row.digest} was not released: it may have been exposed, so its coins stay held.`,
     )
     return
   }
-  await owner.messages.put({ ...owner.messages.get(row.consumerId)!, paymentReleased: true })
+  await owner.messages.put({
+    ...owner.messages.get(row.consumerId)!,
+    paymentReleased: true,
+  })
 }
 
 /** A message with a stamp of its own that this wallet refused at once because the money that
@@ -1234,15 +1372,24 @@ async function releaseEndedPayment(
  * was signed or handed out. It stands for nothing: the user's Retry sends it afresh under the
  * same message ID (owner ruling 2026-10-26), and only that Retry does. */
 function refusedForTiedUpFunds(row: StoredMessage): boolean {
-  return row.version === 2 && row.outcome === 'dead' && row.reason === 'funds_tied_up' &&
-    row.paymentOperationId === undefined && unconstructed(row)
+  return (
+    row.version === 2 &&
+    row.outcome === 'dead' &&
+    row.reason === 'funds_tied_up' &&
+    row.paymentOperationId === undefined &&
+    unconstructed(row)
+  )
 }
 
 /** A shared message the relay refused before anything of it was broadcast: its set is cancelled
  * and the record keeps no signed bytes (`endRefusedUnexposed`). */
 function sharedRefusedAndReleased(row: StoredMessage): boolean {
-  return row.version === 2 && row.outcome === 'dead' &&
-    row.payments.length === 0 && row.otherTransactions.length === 0
+  return (
+    row.version === 2 &&
+    row.outcome === 'dead' &&
+    row.payments.length === 0 &&
+    row.otherTransactions.length === 0
+  )
 }
 
 /** A message with a stamp of its own whose first handoff the home relay refused before storing or
@@ -1252,10 +1399,13 @@ function sharedRefusedAndReleased(row: StoredMessage): boolean {
  * stands for no payment: the user's Retry pays it afresh from the coins there are now, under the
  * same message ID, and only that Retry does. */
 function refusedUnpaid(row: StoredMessage): boolean {
-  return sharedRefusedAndReleased(row) &&
+  return (
+    sharedRefusedAndReleased(row) &&
     (row.reason === 'stale_nonce' || row.reason === 'insufficient_total') &&
-    row.paymentOperationId === undefined && row.originalCombinedOperationId === undefined &&
+    row.paymentOperationId === undefined &&
+    row.originalCombinedOperationId === undefined &&
     row.transactionSetStageId === undefined
+  )
 }
 
 /** An ended message that stands for no payment, which the user's Retry sends afresh under the
@@ -1278,26 +1428,49 @@ async function finishSharedConstruction(
   const shared = owner.transactionSets
   validateSharedStoredMessage(row)
   if (!operationId) throw new Error('Stored stamp operation identity mismatch')
-  if (row.transactionSetStageId && (!shared?.resolvePaymentOperation ||
-      await shared.resolvePaymentOperation(row.paymentOperationId!, BigInt(intent.amountWei)) !== operationId))
+  if (
+    row.transactionSetStageId &&
+    (!shared?.resolvePaymentOperation ||
+      (await shared.resolvePaymentOperation(
+        row.paymentOperationId!,
+        BigInt(intent.amountWei),
+      )) !== operationId)
+  )
     throw new Error('Stored payment/stamp operation identity mismatch')
   if (row.originalCombinedOperationId) {
     const original = await originalContactOperation(owner, row)
-    if (original.members.some(member => member.transactionSet?.role === 'payment' &&
-        member.transactionSet.stageId === undefined && member.observation.state !== 'included-success'))
+    if (
+      original.members.some(
+        member =>
+          member.transactionSet?.role === 'payment' &&
+          member.transactionSet.stageId === undefined &&
+          member.observation.state !== 'included-success',
+      )
+    )
       throw new Error('Original paid contact recovery evidence changed')
   }
-  if (!shared) throw new Error('Shared stamp transaction preparation is unavailable')
-  const sealed = { payload: fromHex(intent.payload), context: fromHex(intent.context) }
-  const inspected = inspectCanonicalPreparedEnvelope(sealed.payload, sealed.context)
+  if (!shared)
+    throw new Error('Shared stamp transaction preparation is unavailable')
+  const sealed = {
+    payload: fromHex(intent.payload),
+    context: fromHex(intent.context),
+  }
+  const inspected = inspectCanonicalPreparedEnvelope(
+    sealed.payload,
+    sealed.context,
+  )
   const network = canonicalNetworkDescriptor(owner.installedNetworkTag).network
-  if (intent.network !== network || owner.chainId !== canonicalNetworkDescriptor(owner.installedNetworkTag).chainId ||
-      // A sealed-sender payload names no sender outside its ciphertext, so only an unsealed
-      // one can be compared with the owner here.
-      (inspected.payload.sender !== undefined &&
-        toHex(inspected.payload.sender.keyBytes) !== owner.subject) ||
-      toHex(inspected.payload.recipient.keyBytes) !== row.recipientSubject ||
-      toHex(recipientPayloadDigest(intent.network, sealed.payload)) !== row.digest)
+  if (
+    intent.network !== network ||
+    owner.chainId !==
+      canonicalNetworkDescriptor(owner.installedNetworkTag).chainId ||
+    // A sealed-sender payload names no sender outside its ciphertext, so only an unsealed
+    // one can be compared with the owner here.
+    (inspected.payload.sender !== undefined &&
+      toHex(inspected.payload.sender.keyBytes) !== owner.subject) ||
+    toHex(inspected.payload.recipient.keyBytes) !== row.recipientSubject ||
+    toHex(recipientPayloadDigest(intent.network, sealed.payload)) !== row.digest
+  )
     throw new Error('Stored stamp construction identity mismatch')
   // A sealed payload names its sender only inside the ciphertext. Before anything is signed for
   // it, the original must self-open with this wallet's own key and name this wallet as its
@@ -1305,7 +1478,10 @@ async function finishSharedConstruction(
   // rebuilds a stage that this check already passed when it was signed (and has no directory yet).
   if (inspected.payload.sender === undefined && mode === 'construct') {
     const directory = requireDirectory(owner)
-    const roles = owner.roles.create(directory.network, await directory.selfCurrent())
+    const roles = owner.roles.create(
+      directory.network,
+      await directory.selfCurrent(),
+    )
     let sealedSender: Uint8Array
     try {
       sealedSender = peekSealedDirectMessageSender({
@@ -1329,14 +1505,22 @@ async function finishSharedConstruction(
     const operation = await shared.preparer.readOperation(operationId)
     if (operation?.cancelled)
       throw new Error('Stored stamp refers to a cancelled transaction set')
-    if (!operation || (row.transactionSetStageId !== undefined &&
-        !operation.transactionSetStages?.some(stage => stage.stageId === row.transactionSetStageId)))
+    if (
+      !operation ||
+      (row.transactionSetStageId !== undefined &&
+        !operation.transactionSetStages?.some(
+          stage => stage.stageId === row.transactionSetStageId,
+        ))
+    )
       return row
     // The preparer's existing-stage path validates the original intent and reconstructs its
     // signed bytes from local authority; it does not select inputs, refresh fees or sign.
   } else {
     await shared.refresh()
-    if (row.originalCombinedOperationId && !(await shared.preparer.readOperation(operationId))) {
+    if (
+      row.originalCombinedOperationId &&
+      !(await shared.preparer.readOperation(operationId))
+    ) {
       const budget = await contactRecoveryBudget(owner, row)
       const remaining = budget.remaining.toString()
       if (intent.maxFeeWei !== remaining) {
@@ -1349,12 +1533,22 @@ async function finishSharedConstruction(
   // Existing signed stages replay exactly. An older unfinished intent captures its
   // floor durably before the first signature, without changing the authorized amount.
   const operation = await shared.preparer.readOperation(operationId)
-  const signedStage = operation?.members.some(member =>
-    member.transactionSet?.stageId === row.transactionSetStageId && member.signed !== null)
-  if (intent.minimumPaymentWei === undefined && !signedStage && mode === 'construct') {
+  const signedStage = operation?.members.some(
+    member =>
+      member.transactionSet?.stageId === row.transactionSetStageId &&
+      member.signed !== null,
+  )
+  if (
+    intent.minimumPaymentWei === undefined &&
+    !signedStage &&
+    mode === 'construct'
+  ) {
     const minimum = await owner.payer().minimumPaymentWei()
     if (BigInt(intent.amountWei) < minimum)
-      throw new DirectMessageStampBelowFeeError(BigInt(intent.amountWei), minimum)
+      throw new DirectMessageStampBelowFeeError(
+        BigInt(intent.amountWei),
+        minimum,
+      )
     intent = { ...intent, minimumPaymentWei: minimum.toString() }
     row = { ...row, construction: intent }
     await owner.messages.put(row)
@@ -1362,14 +1556,21 @@ async function finishSharedConstruction(
   const request = {
     operationId,
     amountWei: BigInt(intent.amountWei),
-    ...(intent.maxFeeWei === undefined ? {} : { maxFeeWei: BigInt(intent.maxFeeWei) }),
-    ...(intent.minimumPaymentWei === undefined ? {} : { minimumPaymentWei: BigInt(intent.minimumPaymentWei) }),
-    kdf: (childIndex: number) => hexlify(canonicalStampDestination({
-      network: intent.network,
-      stampKey: inspected.stampKey,
-      sharedPoint: inspected.payload.sharedPoint,
-      childIndex,
-    }).address),
+    ...(intent.maxFeeWei === undefined
+      ? {}
+      : { maxFeeWei: BigInt(intent.maxFeeWei) }),
+    ...(intent.minimumPaymentWei === undefined
+      ? {}
+      : { minimumPaymentWei: BigInt(intent.minimumPaymentWei) }),
+    kdf: (childIndex: number) =>
+      hexlify(
+        canonicalStampDestination({
+          network: intent.network,
+          stampKey: inspected.stampKey,
+          sharedPoint: inspected.payload.sharedPoint,
+          childIndex,
+        }).address,
+      ),
   }
   // Money that reached the wallet a few blocks ago may be spendable only from a later block
   // (Monad's spacing rule): the send waits for that block rather than report no funds.
@@ -1386,21 +1587,36 @@ async function finishSharedConstruction(
   // `inspected` is of these same sealed bytes (verified above): its stamp proof is not checked
   // a second time.
   const frozenRequest = freezePaidMessage(
-    intent.network, sealed, fromHex(row.digest),
-    prepared.bundle.map(payment => payment.rawTransaction), intent.boundary, inspected,
+    intent.network,
+    sealed,
+    fromHex(row.digest),
+    prepared.bundle.map(payment => payment.rawTransaction),
+    intent.boundary,
+    inspected,
   )
   const next: StoredMessage = {
     ...row,
-    request: { body: toHex(frozenRequest.body), contentType: frozenRequest.contentType },
+    request: {
+      body: toHex(frozenRequest.body),
+      contentType: frozenRequest.contentType,
+    },
     payments: prepared.bundle.map(payment => ({
-      source: 'coin', address: payment.sourceAccount,
-      rawTx: payment.rawTransaction, state: 'pending',
+      source: 'coin',
+      address: payment.sourceAccount,
+      rawTx: payment.rawTransaction,
+      state: 'pending',
     })),
     // Track every owned movement so primary change keeps recovering after the stamp settles.
-    otherTransactions: (await shared.preparer.readOperation(operationId))!.members
+    otherTransactions: (await shared.preparer.readOperation(
+      operationId,
+    ))!.members
       .filter(member => member.transactionSet?.role !== 'payment')
-      .map(member => ({ source: 'coin', address: member.source.address,
-        rawTx: member.signed!.rawTransaction, state: 'pending' })),
+      .map(member => ({
+        source: 'coin',
+        address: member.source.address,
+        rawTx: member.signed!.rawTransaction,
+        state: 'pending',
+      })),
   }
   await owner.messages.put(next)
   return next
@@ -1413,7 +1629,8 @@ async function settleSharedPayments(
 ): Promise<StoredMessage> {
   const shared = owner.transactionSets
   const operationId = row.transactionSetOperationId
-  if (!shared || !operationId) throw new Error('Stored stamp transaction set is unavailable')
+  if (!shared || !operationId)
+    throw new Error('Stored stamp transaction set is unavailable')
   let operation = await shared.preparer.readOperation(operationId)
   if (!operation) throw new Error('Stored stamp transaction set is unavailable')
   // Completed history supplies settlement facts without reopening submission authority.
@@ -1423,7 +1640,9 @@ async function settleSharedPayments(
       if (row.exposurePending || !broadcast)
         await shared.lifecycle.observe(operationId, shared.provider)
       else
-        await shared.sendTransaction(await shared.preparer.readTransactionSet(operationId))
+        await shared.sendTransaction(
+          await shared.preparer.readTransactionSet(operationId),
+        )
     } catch (error) {
       // Another recovery pass may archive the original operation while this pass awaits it.
       // Only validated completion makes its submission error obsolete.
@@ -1431,15 +1650,24 @@ async function settleSharedPayments(
       if (!operation || shared.preparer.getOperation(operationId)) throw error
     }
     operation = await shared.preparer.readOperation(operationId)
-    if (!operation) throw new Error('Stored stamp transaction set is unavailable')
+    if (!operation)
+      throw new Error('Stored stamp transaction set is unavailable')
   }
   const settledOperation = operation
   const stateOf = (payment: StoredPayment): StoredPayment => {
-    const member = settledOperation.members.find(candidate => candidate.signed?.rawTransaction === payment.rawTx)
-    if (!member) throw new Error('Stored stamp differs from durable transaction set')
-    const state = member.observation.state === 'included-success' ? 'spent'
-      : member.observation.state === 'included-revert' ? 'reverted'
-      : nativeMemberEnded(member) ? 'failed' : 'pending'
+    const member = settledOperation.members.find(
+      candidate => candidate.signed?.rawTransaction === payment.rawTx,
+    )
+    if (!member)
+      throw new Error('Stored stamp differs from durable transaction set')
+    const state =
+      member.observation.state === 'included-success'
+        ? 'spent'
+        : member.observation.state === 'included-revert'
+          ? 'reverted'
+          : nativeMemberEnded(member)
+            ? 'failed'
+            : 'pending'
     return { ...payment, state }
   }
   const next = {
@@ -1447,7 +1675,8 @@ async function settleSharedPayments(
     payments: row.payments.map(stateOf),
     otherTransactions: row.otherTransactions.map(stateOf),
   }
-  if (JSON.stringify(next) !== JSON.stringify(row)) await owner.messages.put(next)
+  if (JSON.stringify(next) !== JSON.stringify(row))
+    await owner.messages.put(next)
   return next
 }
 
@@ -1507,10 +1736,15 @@ async function paymentTaken(
  * stage of a combined payment operation also the operation's own payment (the contact payment,
  * no stage), which travels inside that message.
  */
-function carriedPayment(member: EvmNativeMember, stageId: string | undefined): boolean {
-  return member.transactionSet?.role === 'payment' &&
+function carriedPayment(
+  member: EvmNativeMember,
+  stageId: string | undefined,
+): boolean {
+  return (
+    member.transactionSet?.role === 'payment' &&
     (member.transactionSet.stageId === stageId ||
       (stageId !== undefined && member.transactionSet.stageId === undefined))
+  )
 }
 
 /**
@@ -1525,7 +1759,8 @@ async function carriedPaymentUsedElsewhere(
   stageId: string | undefined,
 ): Promise<boolean> {
   if (!(await setNonceUsedElsewhere(owner, operationId))) return false
-  const operation = await owner.transactionSets?.preparer.readOperation(operationId)
+  const operation =
+    await owner.transactionSets?.preparer.readOperation(operationId)
   if (!operation) return false
   const dead = new Set<number>()
   operation.members.forEach((member, index) => {
@@ -1572,15 +1807,21 @@ async function rebuildTakenPayment(
   const shared = owner.transactionSets
   const operationId = row.transactionSetOperationId
   if (
-    !shared || !operationId || row.version !== 2 || row.outcome !== undefined ||
-    row.unstored !== true || row.request === undefined || row.payments.length === 0 ||
+    !shared ||
+    !operationId ||
+    row.version !== 2 ||
+    row.outcome !== undefined ||
+    row.unstored !== true ||
+    row.request === undefined ||
+    row.payments.length === 0 ||
     (row.transactionSetStageId === undefined &&
       (row.replacedOperationIds?.length ?? 0) >= MAX_PAYMENT_REBUILDS)
   )
     return row
   const operation = await shared.preparer.readOperation(operationId)
   if (!operation || operation.cancelled) return row
-  if (!(await paymentTaken(owner, operationId, row.transactionSetStageId))) return row
+  if (!(await paymentTaken(owner, operationId, row.transactionSetStageId)))
+    return row
   const observed = await shared.preparer.readOperation(operationId)
   if (!observed) return row
   const recovered = await detachPaidContactStamp(owner, row)
@@ -1592,21 +1833,33 @@ async function rebuildTakenPayment(
   // untaken payment of such a graph may already be in flight independently of that relay's
   // refusal. Keep its bytes and claims until the chain decides them; never withdraw and pay
   // it again merely because a different payment of this set was taken.
-  if (observed.submissionAuthorized && observed.members.some(member =>
-    member.transactionSet?.role === 'payment' && member.exposed &&
-    !nativeMemberEnded(member) && member.observation.state !== 'included-revert'))
+  if (
+    observed.submissionAuthorized &&
+    observed.members.some(
+      member =>
+        member.transactionSet?.role === 'payment' &&
+        member.exposed &&
+        !nativeMemberEnded(member) &&
+        member.observation.state !== 'included-revert',
+    )
+  )
     return row
   if (row.transactionSetStageId !== undefined) {
     // The original contact payment lives inside the ciphertext. An included payment, or
     // exposed bytes whose outcome the chain has not decided, cannot be erased and called
     // "nothing paid" because its separate stamp was taken. Keep the original message and
     // journal obligation pending; a fresh contact payment would pay the recipient twice.
-    if (observed.members.some(member =>
-      member.transactionSet?.role === 'payment' &&
-      member.transactionSet.stageId === undefined &&
-      (member.observation.state === 'included-success' ||
-        (member.exposed && !nativeMemberEnded(member) &&
-          member.observation.state !== 'included-revert'))))
+    if (
+      observed.members.some(
+        member =>
+          member.transactionSet?.role === 'payment' &&
+          member.transactionSet.stageId === undefined &&
+          (member.observation.state === 'included-success' ||
+            (member.exposed &&
+              !nativeMemberEnded(member) &&
+              member.observation.state !== 'included-revert')),
+      )
+    )
       return row
   }
   // Nobody holds these payments: every one that has not landed is given up.
@@ -1620,14 +1873,22 @@ async function rebuildTakenPayment(
   if (!settled || !paymentsEnded(settled, row.transactionSetStageId)) return row
   const current = owner.messages.get(row.consumerId)!
   if (
-    current.transactionSetOperationId !== operationId || current.outcome !== undefined ||
+    current.transactionSetOperationId !== operationId ||
+    current.outcome !== undefined ||
     current.unstored !== true
   )
     return current
-  const hashes = current.payments.map(payment => Transaction.from(payment.rawTx).hash).join(', ')
+  const hashes = current.payments
+    .map(payment => Transaction.from(payment.rawTx).hash)
+    .join(', ')
   if (row.transactionSetStageId !== undefined) {
     // Part of a combined payment operation: ends, as a refusal before anything was stored would.
-    const { request: _request, unexposed: _unexposed, unstored: _unstored, ...kept } = current
+    const {
+      request: _request,
+      unexposed: _unexposed,
+      unstored: _unstored,
+      ...kept
+    } = current
     const ended: StoredMessage = {
       ...kept,
       payments: [],
@@ -1661,50 +1922,108 @@ async function rebuildTakenPayment(
 }
 
 /** Quotes from existing eligible inventory; no signing, reservation, relay request or mutation. */
-async function recoveryFeeReview(owner: CanonicalMessagingOwner, row: StoredMessage) {
-  if (!row.originalCombinedOperationId || row.outcome === 'dead' ||
-      row.reason !== 'stamp_recovery_fee_required') return undefined
+async function recoveryFeeReview(
+  owner: CanonicalMessagingOwner,
+  row: StoredMessage,
+) {
+  if (
+    !row.originalCombinedOperationId ||
+    row.outcome === 'dead' ||
+    row.reason !== 'stamp_recovery_fee_required'
+  )
+    return undefined
   validateSharedStoredMessage(row)
   const shared = owner.transactionSets!
   const budget = await contactRecoveryBudget(owner, row)
   const intent = row.construction!
-  const repayment = row.outcome === 'delivered'
-    ? row.repayments?.find(entry => entry.state === 'pending' && !budget.charges.has(entry.operationId)) ??
-      row.repayments?.find(entry => entry.state === 'pending') : undefined
-  if (row.outcome === 'delivered' ? !repayment : !sharedConstructionPending(row)) return undefined
-  const target = repayment && Transaction.from(row.payments[repayment.payment]!.rawTx)
+  const repayment =
+    row.outcome === 'delivered'
+      ? (row.repayments?.find(
+          entry =>
+            entry.state === 'pending' && !budget.charges.has(entry.operationId),
+        ) ?? row.repayments?.find(entry => entry.state === 'pending'))
+      : undefined
+  if (
+    row.outcome === 'delivered' ? !repayment : !sharedConstructionPending(row)
+  )
+    return undefined
+  const target =
+    repayment && Transaction.from(row.payments[repayment.payment]!.rawTx)
   const operationId = repayment?.operationId ?? row.transactionSetOperationId!
   const existing = budget.charges.get(operationId)
-  const inspected = !target ? inspectCanonicalPreparedEnvelope(fromHex(intent.payload), fromHex(intent.context)) : undefined
-  const quote = existing ? undefined : await shared.preparer.quoteTransactionSet(target ? {
-    amountWei: target.value, kdf: () => target.to!, maxPaymentParts: 1, minimumPaymentWei: target.value,
-  } : {
-    amountWei: BigInt(intent.amountWei),
-    ...(intent.minimumPaymentWei === undefined ? {} : { minimumPaymentWei: BigInt(intent.minimumPaymentWei) }),
-    kdf: childIndex => hexlify(canonicalStampDestination({
-      network: intent.network, stampKey: inspected!.stampKey,
-      sharedPoint: inspected!.payload.sharedPoint, childIndex,
-    }).address),
-  })
-  const paidStamp = row.payments.reduce((sum, payment, index) => sum +
-    (payment.state === 'spent' || row.repayments?.some(entry => entry.payment === index && entry.state === 'spent')
-      ? Transaction.from(payment.rawTx).value : 0n), 0n)
+  const inspected = !target
+    ? inspectCanonicalPreparedEnvelope(
+        fromHex(intent.payload),
+        fromHex(intent.context),
+      )
+    : undefined
+  const quote = existing
+    ? undefined
+    : await shared.preparer.quoteTransactionSet(
+        target
+          ? {
+              amountWei: target.value,
+              kdf: () => target.to!,
+              maxPaymentParts: 1,
+              minimumPaymentWei: target.value,
+            }
+          : {
+              amountWei: BigInt(intent.amountWei),
+              ...(intent.minimumPaymentWei === undefined
+                ? {}
+                : { minimumPaymentWei: BigInt(intent.minimumPaymentWei) }),
+              kdf: childIndex =>
+                hexlify(
+                  canonicalStampDestination({
+                    network: intent.network,
+                    stampKey: inspected!.stampKey,
+                    sharedPoint: inspected!.payload.sharedPoint,
+                    childIndex,
+                  }).address,
+                ),
+            },
+      )
+  const paidStamp = row.payments.reduce(
+    (sum, payment, index) =>
+      sum +
+      (payment.state === 'spent' ||
+      row.repayments?.some(
+        entry => entry.payment === index && entry.state === 'spent',
+      )
+        ? Transaction.from(payment.rawTx).value
+        : 0n),
+    0n,
+  )
   return {
-    chainIdentifier: canonicalNetworkDescriptor(owner.installedNetworkTag).network,
+    chainIdentifier: canonicalNetworkDescriptor(owner.installedNetworkTag)
+      .network,
     payloadDigest: row.digest,
     messageId: formatUuid(fromHex(row.consumerId.slice('frank-dm:'.length))),
     recoveryOperationId: operationId,
-    purpose: repayment ? 'repay-stamp' as const : 'deliver-message' as const,
+    purpose: repayment
+      ? ('repay-stamp' as const)
+      : ('deliver-message' as const),
     recipientAddress: computeAddress(`0x${row.recipientSubject}`),
-    paidContactAtomic: budget.original.members.reduce((sum, member) => sum +
-      (member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined &&
-        member.observation.state === 'included-success' ? Transaction.from(member.signed!.rawTransaction).value : 0n), 0n),
+    paidContactAtomic: budget.original.members.reduce(
+      (sum, member) =>
+        sum +
+        (member.transactionSet?.role === 'payment' &&
+        member.transactionSet.stageId === undefined &&
+        member.observation.state === 'included-success'
+          ? Transaction.from(member.signed!.rawTransaction).value
+          : 0n),
+      0n,
+    ),
     stampAtomic: target ? target.value : BigInt(intent.amountWei),
     paidStampAtomic: paidStamp,
-    pendingStampAtomic: BigInt(intent.amountWei) > paidStamp ? BigInt(intent.amountWei) - paidStamp : 0n,
+    pendingStampAtomic:
+      BigInt(intent.amountWei) > paidStamp
+        ? BigInt(intent.amountWei) - paidStamp
+        : 0n,
     priorNetworkFeeAtomic: budget.paidFees,
     reservedNetworkFeeAtomic: budget.committed - budget.paidFees,
-    additionalNetworkFeeAtomic: quote?.feeWei ?? existing!.committed - existing!.paid,
+    additionalNetworkFeeAtomic:
+      quote?.feeWei ?? existing!.committed - existing!.paid,
     maximumTotalNetworkFeeAtomic: budget.ceiling,
     requiredTotalNetworkFeeAtomic: budget.committed + (quote?.feeWei ?? 0n),
   }
@@ -1722,7 +2041,12 @@ async function settleReplacedOperations(
 ): Promise<void> {
   const shared = owner.transactionSets
   if (!shared) return
-  for (const id of [...(row.replacedOperationIds ?? []), ...(row.originalCombinedOperationId ? [row.originalCombinedOperationId] : [])]) {
+  for (const id of [
+    ...(row.replacedOperationIds ?? []),
+    ...(row.originalCombinedOperationId
+      ? [row.originalCombinedOperationId]
+      : []),
+  ]) {
     // A cancelled one (refused before anything of it left the wallet) holds nothing.
     const operation = shared.preparer.getOperation(id)
     if (!operation || operation.cancelled) continue
@@ -1730,32 +2054,57 @@ async function settleReplacedOperations(
       if (row.originalCombinedOperationId && row.outcome === 'delivered') {
         // Included contact and conclusively taken old stamps are never paid again; submission
         // completes only that original graph's remaining owned moves and sync checkpoints.
-        await shared.sendTransaction(await shared.preparer.readTransactionSet(id))
+        await shared.sendTransaction(
+          await shared.preparer.readTransactionSet(id),
+        )
         continue
       }
-      await shared.lifecycle.replay(id, { payments: false }).catch(() => undefined)
+      await shared.lifecycle
+        .replay(id, { payments: false })
+        .catch(() => undefined)
       await shared.lifecycle.observe(id, shared.provider)
-      await abandonTakenMembers({ authority: shared.preparer, provider: shared.provider, operationId: id })
+      await abandonTakenMembers({
+        authority: shared.preparer,
+        provider: shared.provider,
+        operationId: id,
+      })
     } catch (error) {
-      console.warn(`[monad-canonical-dm] earlier payment operation ${id} was not settled yet; looked at again later:`, error)
+      console.warn(
+        `[monad-canonical-dm] earlier payment operation ${id} was not settled yet; looked at again later:`,
+        error,
+      )
     }
   }
 }
 
 /** Whether an earlier payment operation of `row` (`replacedOperationIds`) is still active. */
-function replacedUnsettled(owner: CanonicalMessagingOwner, row: StoredMessage): boolean {
-  return [...(row.replacedOperationIds ?? []), ...(row.originalCombinedOperationId ? [row.originalCombinedOperationId] : [])]
-    .some(id => owner.transactionSets?.preparer.getOperation(id) !== undefined)
+function replacedUnsettled(
+  owner: CanonicalMessagingOwner,
+  row: StoredMessage,
+): boolean {
+  return [
+    ...(row.replacedOperationIds ?? []),
+    ...(row.originalCombinedOperationId
+      ? [row.originalCombinedOperationId]
+      : []),
+  ].some(id => owner.transactionSets?.preparer.getOperation(id) !== undefined)
 }
 
 /** Payments of a delivered shared-set message that ended without landing (`failed`) and are not
  * paid again yet: positions in `payments`. Whether one is owed is the chain's to say
  * (`repayTakenPayments`). */
 function sharedRepaymentCandidates(row: StoredMessage): number[] {
-  if (row.version !== 2 || row.outcome !== 'delivered' || row.transactionSetStageId !== undefined) return []
+  if (
+    row.version !== 2 ||
+    row.outcome !== 'delivered' ||
+    row.transactionSetStageId !== undefined
+  )
+    return []
   return row.payments.flatMap((payment, index) =>
-    (payment.state === 'failed' || (row.originalCombinedOperationId !== undefined && payment.state === 'reverted')) &&
-      !row.repayments?.some(repayment => repayment.payment === index)
+    (payment.state === 'failed' ||
+      (row.originalCombinedOperationId !== undefined &&
+        payment.state === 'reverted')) &&
+    !row.repayments?.some(repayment => repayment.payment === index)
       ? [index]
       : [],
   )
@@ -1787,30 +2136,51 @@ async function repayTakenPayments(
   const messageId = row.consumerId.slice('frank-dm:'.length)
   for (const index of candidates) {
     const rawTx = row.payments[index]!.rawTx
-    const memberIndex = operation.members.findIndex(member => member.signed?.rawTransaction === rawTx)
+    const memberIndex = operation.members.findIndex(
+      member => member.signed?.rawTransaction === rawTx,
+    )
     if (memberIndex < 0) continue
-    if (!taken.has(memberIndex) && !(row.originalCombinedOperationId && operation.members[memberIndex]!.observation.state === 'included-revert')) {
+    if (
+      !taken.has(memberIndex) &&
+      !(
+        row.originalCombinedOperationId &&
+        operation.members[memberIndex]!.observation.state === 'included-revert'
+      )
+    ) {
       // The block that used its nonce holds this very payment: it landed (on a node that has
       // since dropped it).
       const member = operation.members[memberIndex]!
       if (!nativeMemberSuperseded(member)) continue
       const found = await findNonceConsumer(
         shared.provider,
-        { account: member.source.address, nonce: Transaction.from(rawTx).nonce, transactionHash: member.signed!.transactionHash },
+        {
+          account: member.source.address,
+          nonce: Transaction.from(rawTx).nonce,
+          transactionHash: member.signed!.transactionHash,
+        },
         member.account!.blockNumber,
       )
       if (found?.by === 'this') {
         const current = owner.messages.get(row.consumerId)!
         await owner.messages.put({
           ...current,
-          payments: current.payments.map((payment, at) => (at === index ? { ...payment, state: 'spent' as const } : payment)),
+          payments: current.payments.map((payment, at) =>
+            at === index ? { ...payment, state: 'spent' as const } : payment,
+          ),
         })
       }
       continue
     }
     const current = owner.messages.get(row.consumerId)!
-    const repayment = { payment: index, operationId: `stamp-${messageId}-p${index}`, state: 'pending' as const }
-    await owner.messages.put({ ...current, repayments: [...(current.repayments ?? []), repayment] })
+    const repayment = {
+      payment: index,
+      operationId: `stamp-${messageId}-p${index}`,
+      state: 'pending' as const,
+    }
+    await owner.messages.put({
+      ...current,
+      repayments: [...(current.repayments ?? []), repayment],
+    })
     console.warn(
       `[monad-canonical-dm] payment ${Transaction.from(rawTx).hash} of delivered message ${row.digest} ${operation.members[memberIndex]!.observation.state === 'included-revert' ? 'was mined and reverted' : 'can never land: another transaction used its nonce'}. The same amount goes to the same destination from other coins, once, as ${repayment.operationId}.`,
     )
@@ -1835,9 +2205,19 @@ async function finishRepayments(
     try {
       let operation = await shared.preparer.readOperation(repayment.operationId)
       if (!operation) {
-        if (row.originalCombinedOperationId && owner.messages.get(row.consumerId)?.reason === 'stamp_recovery_fee_required') continue
+        if (
+          row.originalCombinedOperationId &&
+          owner.messages.get(row.consumerId)?.reason ===
+            'stamp_recovery_fee_required'
+        )
+          continue
         await shared.refresh()
-        const budget = row.originalCombinedOperationId ? await contactRecoveryBudget(owner, owner.messages.get(row.consumerId)!) : undefined
+        const budget = row.originalCombinedOperationId
+          ? await contactRecoveryBudget(
+              owner,
+              owner.messages.get(row.consumerId)!,
+            )
+          : undefined
         await shared.preparer.constructTransactionSet({
           operationId: repayment.operationId,
           amountWei: original.value,
@@ -1850,40 +2230,81 @@ async function finishRepayments(
       }
       if (!operation) continue
       if (row.originalCombinedOperationId) {
-        const payments = operation.members.filter(member => member.transactionSet?.role === 'payment')
-        if (payments.length !== 1 || Transaction.from(payments[0]!.signed!.rawTransaction).to !== original.to ||
-            Transaction.from(payments[0]!.signed!.rawTransaction).value !== original.value)
-          throw new Error('Stored stamp repayment differs from original destination or value')
+        const payments = operation.members.filter(
+          member => member.transactionSet?.role === 'payment',
+        )
+        if (
+          payments.length !== 1 ||
+          Transaction.from(payments[0]!.signed!.rawTransaction).to !==
+            original.to ||
+          Transaction.from(payments[0]!.signed!.rawTransaction).value !==
+            original.value
+        )
+          throw new Error(
+            'Stored stamp repayment differs from original destination or value',
+          )
         const observation = payments[0]!.observation.state
-        if (observation === 'included-success' || observation === 'included-revert') {
+        if (
+          observation === 'included-success' ||
+          observation === 'included-revert'
+        ) {
           // Receipts remain financial truth, including old over-budget attempts. Do not
           // hide money already received behind a fee prompt or authorize historical bytes.
           const current = owner.messages.get(row.consumerId)!
-          await owner.messages.put({ ...current, repayments: current.repayments!.map(entry =>
-            entry.payment === repayment.payment ? { ...entry, state: observation === 'included-success' ? 'spent' : 'reverted' } : entry) })
+          await owner.messages.put({
+            ...current,
+            repayments: current.repayments!.map(entry =>
+              entry.payment === repayment.payment
+                ? {
+                    ...entry,
+                    state:
+                      observation === 'included-success' ? 'spent' : 'reverted',
+                  }
+                : entry,
+            ),
+          })
           continue
         }
-        const budget = await contactRecoveryBudget(owner, owner.messages.get(row.consumerId)!)
-        if (budget.committed > budget.ceiling) throw new EvmTransactionSetFeeExceededError(budget.committed)
+        const budget = await contactRecoveryBudget(
+          owner,
+          owner.messages.get(row.consumerId)!,
+        )
+        if (budget.committed > budget.ceiling)
+          throw new EvmTransactionSetFeeExceededError(budget.committed)
       }
       await shared.preparer.authorizeSubmission(repayment.operationId)
-      await shared.sendTransaction(await shared.preparer.readTransactionSet(repayment.operationId))
-      const settled = (await shared.preparer.readOperation(repayment.operationId))!
-      const payment = settled.members.find(member => member.transactionSet?.role === 'payment')!
+      await shared.sendTransaction(
+        await shared.preparer.readTransactionSet(repayment.operationId),
+      )
+      const settled = (await shared.preparer.readOperation(
+        repayment.operationId,
+      ))!
+      const payment = settled.members.find(
+        member => member.transactionSet?.role === 'payment',
+      )!
       const state =
-        payment.observation.state === 'included-success' ? 'spent'
-        : payment.observation.state === 'included-revert' ? 'reverted'
-        : 'pending'
+        payment.observation.state === 'included-success'
+          ? 'spent'
+          : payment.observation.state === 'included-revert'
+            ? 'reverted'
+            : 'pending'
       if (state === 'pending') continue
       const current = owner.messages.get(row.consumerId)!
       await owner.messages.put({
         ...current,
         repayments: current.repayments!.map(entry =>
-          entry.payment === repayment.payment ? { ...entry, state } : entry),
+          entry.payment === repayment.payment ? { ...entry, state } : entry,
+        ),
       })
     } catch (error) {
-      if (row.originalCombinedOperationId && error instanceof EvmTransactionSetFeeExceededError) {
-        await owner.messages.put({ ...owner.messages.get(row.consumerId)!, reason: 'stamp_recovery_fee_required' })
+      if (
+        row.originalCombinedOperationId &&
+        error instanceof EvmTransactionSetFeeExceededError
+      ) {
+        await owner.messages.put({
+          ...owner.messages.get(row.consumerId)!,
+          reason: 'stamp_recovery_fee_required',
+        })
         break
       }
       console.warn(
@@ -1893,8 +2314,10 @@ async function finishRepayments(
     }
   }
   const current = owner.messages.get(row.consumerId)!
-  if (current.reason === 'stamp_recovery_fee_required' &&
-      current.repayments?.every(entry => entry.state !== 'pending')) {
+  if (
+    current.reason === 'stamp_recovery_fee_required' &&
+    current.repayments?.every(entry => entry.state !== 'pending')
+  ) {
     const { reason: _reason, ...settled } = current
     await owner.messages.put(settled)
   }
@@ -1914,7 +2337,8 @@ async function settlePayments(
   broadcast: boolean,
 ): Promise<StoredMessage> {
   if (row.version === 2) {
-    if (row.originalCombinedOperationId) await originalContactOperation(owner, row)
+    if (row.originalCombinedOperationId)
+      await originalContactOperation(owner, row)
     return settleSharedPayments(owner, row, broadcast)
   }
   const payer = owner.payer()
@@ -1999,7 +2423,11 @@ async function repayReverted(
           return settleHolder(owner, busyHolder)
         },
       })
-      const [signed] = await payer.sign(claim, owner.chainId, () => reverted.to!)
+      const [signed] = await payer.sign(
+        claim,
+        owner.chainId,
+        () => reverted.to!,
+      )
       if (claim.accounts.length !== 1 || signed === undefined)
         throw new Error('A repeated payment is one transfer')
       await payer.recordSigned(holder, [signed])
@@ -2018,7 +2446,8 @@ async function repayReverted(
       // Nothing signed left the wallet unless the row has it; then the row keeps the claim.
       // A failed claim let go of what it took itself.
       if (!recorded && claim !== undefined)
-        for (const account of claim.accounts) payer.releasePayment(holder, account)
+        for (const account of claim.accounts)
+          payer.releasePayment(holder, account)
       console.warn(
         `[monad-canonical-dm] the reverted payment ${reverted.hash} of a delivered message is still owed; it is tried again later:`,
         error,
@@ -2059,9 +2488,10 @@ async function settleHolder(
   if (row.outcome === 'delivered' && work.lookedAtWatch === watch) return
   if (
     work.lookedAtMs !== undefined &&
-    now - work.lookedAtMs < (row.outcome === 'delivered'
-      ? DELIVERED_LOOK_MS
-      : work.lookGapMs ?? HOLDER_LOOK_MS)
+    now - work.lookedAtMs <
+      (row.outcome === 'delivered'
+        ? DELIVERED_LOOK_MS
+        : (work.lookGapMs ?? HOLDER_LOOK_MS))
   )
     return
   work.lookedAtMs = now
@@ -2091,7 +2521,10 @@ async function authorizeEnvelope(
   callback: (digest: string, messageId?: string) => void | Promise<void>,
 ): Promise<StoredMessage> {
   await owner.lifetime(async () =>
-    callback(row.digest, formatUuid(fromHex(row.consumerId.slice('frank-dm:'.length)))),
+    callback(
+      row.digest,
+      formatUuid(fromHex(row.consumerId.slice('frank-dm:'.length))),
+    ),
   )
   const { exposurePending: _pending, ...authorized } = row
   await owner.lifetime(() => owner.messages.put(authorized))
@@ -2108,9 +2541,15 @@ async function validateOriginalEnvelope(
   network = directory.network,
 ): Promise<void> {
   const delivery = parseFrame(fromHex(envelope.delivery))
-  if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+  if (
+    delivery.kind !== 'parsed' ||
+    delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+  )
     throw new Error('Invalid original delivery')
-  if (delivery.typed.network !== network || toHex(delivery.typed.payloadDigest) !== envelope.digest)
+  if (
+    delivery.typed.network !== network ||
+    toHex(delivery.typed.payloadDigest) !== envelope.digest
+  )
     throw new Error('Original envelope affinity mismatch')
   await openOwnOriginal(owner, directory, {
     payload: delivery.typed.payloadFrame.frame,
@@ -2148,8 +2587,7 @@ async function openOwnOriginal(
     (payload.sender !== undefined &&
       toHex(payload.sender.keyBytes) !== owner.subject) ||
     toHex(payload.recipient.keyBytes) !== original.recipientSubject ||
-    toHex(recipientPayloadDigest(network, original.payload)) !==
-      original.digest
+    toHex(recipientPayloadDigest(network, original.payload)) !== original.digest
   )
     throw new Error('Original envelope affinity mismatch')
   const self = await directory.selfCurrent()
@@ -2274,7 +2712,9 @@ async function deliverSealedSelfCopy(
       owner,
       {
         recipient: { raw: owner.identityAddress },
-        items: original.transactions.map(rawTx => spentBySelfCopy(directory.network, rawTx)),
+        items: original.transactions.map(rawTx =>
+          spentBySelfCopy(directory.network, rawTx),
+        ),
         stampValue: 0n,
         messageId: formatUuid(outboxSpendsMessageId(original.digest)),
       },
@@ -2368,7 +2808,9 @@ async function requireSelfCopyFits(
   })
   let items: Uint8Array[]
   try {
-    items = encodeItemFrames(requireMessageItems(owner), [item], { selfAddressed: true })
+    items = encodeItemFrames(requireMessageItems(owner), [item], {
+      selfAddressed: true,
+    })
   } catch (error) {
     if (!selfCopyCannotSucceed(error)) throw error
     throw new SealedSelfCopyTooLargeError(detailOf(error))
@@ -2405,8 +2847,8 @@ const detailOf = (error: unknown): string =>
   error instanceof MessageItemEncodeError
     ? error.detail
     : error instanceof Error
-    ? error.message
-    : String(error)
+      ? error.message
+      : String(error)
 
 /** A note to self that cannot succeed: said loudly, once, and recorded on the message (by the
  * caller), never retried. */
@@ -2458,12 +2900,18 @@ async function deliverOwedFreeSelfCopy(
       // Kept, with the reason, so the failure stays visible (`selfCopyOf`); no longer owed.
       const reason = reportSelfCopyFailure(found.digest, error)
       await owner.lifetime(() =>
-        owner.messages.setUnpaid(messageId, { ...envelope, selfCopyFailed: reason }),
+        owner.messages.setUnpaid(messageId, {
+          ...envelope,
+          selfCopyFailed: reason,
+        }),
       )
       return
     }
   await owner.lifetime(() =>
-    owner.messages.setUnpaid(messageId, envelope.hostBound ? envelope : undefined),
+    owner.messages.setUnpaid(
+      messageId,
+      envelope.hostBound ? envelope : undefined,
+    ),
   )
 }
 
@@ -2496,7 +2944,8 @@ async function deliverOwedSelfCopy(
     failed = reportSelfCopyFailure(row.digest, error)
   }
   const { selfCopyOwed: _owed, ...copied } = owner.messages.get(row.consumerId)!
-  const next = failed === undefined ? copied : { ...copied, selfCopyFailed: failed }
+  const next =
+    failed === undefined ? copied : { ...copied, selfCopyFailed: failed }
   await owner.lifetime(() => owner.messages.put(next))
   return next
 }
@@ -2622,7 +3071,13 @@ async function resend(
   const releases = Promise.all(
     owner.messages
       .all()
-      .filter(row => row.outcome === 'dead' && unconstructed(row) && row.paymentOperationId && !row.paymentReleased)
+      .filter(
+        row =>
+          row.outcome === 'dead' &&
+          unconstructed(row) &&
+          row.paymentOperationId &&
+          !row.paymentReleased,
+      )
       .map(async row => {
         const work = workOf(owner, row.consumerId)
         if (work.creating || work.busy) return
@@ -2632,11 +3087,14 @@ async function resend(
   const paidResends = Promise.all(
     owner.messages
       .all()
-      .filter(row => isUnresolved(row, owner) || options.digests?.has(row.digest))
+      .filter(
+        row => isUnresolved(row, owner) || options.digests?.has(row.digest),
+      )
       .map(async stored => {
         // Validate this operation before any signed-row effect, including an explicitly
         // reconciled delivered row. Unrelated operations retain their own independent work.
-        if (stored.originalCombinedOperationId) await originalContactOperation(owner, stored)
+        if (stored.originalCombinedOperationId)
+          await originalContactOperation(owner, stored)
         const work = workOf(owner, stored.consumerId)
         if (work.creating) return
         if (work.busy) {
@@ -2655,29 +3113,53 @@ async function resend(
           // Its payments can never land and the relay never held it: its payment is built again
           // below, and the message is submitted with it in this same pass.
           if (
-            row.version === 2 && row.outcome === undefined && row.unstored &&
-            row.request !== undefined && row.payments.length > 0 &&
+            row.version === 2 &&
+            row.outcome === undefined &&
+            row.unstored &&
+            row.request !== undefined &&
+            row.payments.length > 0 &&
             due(work.rebuild, CHAIN_EVERY, now)
           ) {
-            const rebuilt = await owner.lifetime(() => rebuildTakenPayment(owner, row))
+            const rebuilt = await owner.lifetime(() =>
+              rebuildTakenPayment(owner, row),
+            )
             if (rebuilt !== row) work.submit = { passes: 0, next: 1, gap: 0 }
             row = rebuilt
           }
           if (sharedConstructionPending(row)) {
-            if (row.originalCombinedOperationId && row.reason === 'stamp_recovery_fee_required') return
+            if (
+              row.originalCombinedOperationId &&
+              row.reason === 'stamp_recovery_fee_required'
+            )
+              return
             try {
-              row = await owner.lifetime(() => finishSharedConstruction(owner, row))
+              row = await owner.lifetime(() =>
+                finishSharedConstruction(owner, row),
+              )
             } catch (error) {
-              if (error instanceof EvmTransactionSetFeeExceededError && row.originalCombinedOperationId) {
-                await owner.messages.put({ ...owner.messages.get(row.consumerId)!, reason: 'stamp_recovery_fee_required' })
+              if (
+                error instanceof EvmTransactionSetFeeExceededError &&
+                row.originalCombinedOperationId
+              ) {
+                await owner.messages.put({
+                  ...owner.messages.get(row.consumerId)!,
+                  reason: 'stamp_recovery_fee_required',
+                })
                 return
               }
               // The free coins do not cover it and this wallet's own earlier sends, not on the
               // chain yet, would (owner ruling 2026-10-26, as for a send refused at once): it
               // ends now, saying so and how much, and is never signed or sent by this pass.
               // Only the user's Retry, under the same message ID, sends it again.
-              if (error instanceof FundsInPendingSendError &&
-                  await endUnconstructed(owner, row, 'funds_tied_up', error.tiedUpWei)) {
+              if (
+                error instanceof FundsInPendingSendError &&
+                (await endUnconstructed(
+                  owner,
+                  row,
+                  'funds_tied_up',
+                  error.tiedUpWei,
+                ))
+              ) {
                 console.warn(
                   `[monad-canonical-dm] message ${row.digest} was not sent: ${error.tiedUpWei} wei is tied up in a previous send that has not reached the chain yet. It ends here; a Retry sends it again.`,
                 )
@@ -2685,11 +3167,15 @@ async function resend(
               }
               // This intent remains pending for its own retry. Other operations can still
               // settle and report their status; malformed or uncertain authority still fails.
-              if (error instanceof EvmTransactionSetInsufficientFundsError) return
+              if (error instanceof EvmTransactionSetInsufficientFundsError)
+                return
               // Over the fee the user authorized, before anything was signed: it ends, and the
               // payment it would have joined is given back.
-              if (error instanceof EvmTransactionSetFeeExceededError &&
-                  await endUnconstructed(owner, row, 'fee_exceeded')) return
+              if (
+                error instanceof EvmTransactionSetFeeExceededError &&
+                (await endUnconstructed(owner, row, 'fee_exceeded'))
+              )
+                return
               throw error
             }
           }
@@ -2698,7 +3184,10 @@ async function resend(
               return
             row = await authorizeEnvelope(owner, row, options.onEnvelopeDurable)
           }
-          if (row.outcome === undefined && due(work.submit, SUBMIT_EVERY, now)) {
+          if (
+            row.outcome === undefined &&
+            due(work.submit, SUBMIT_EVERY, now)
+          ) {
             const submitted = await submitStored(owner, directory, row)
             if (submitted.error)
               console.warn(
@@ -2715,7 +3204,8 @@ async function resend(
               work.chain = { passes: 0, next: 1, gap: 0 }
           }
           if (
-            (row.payments.some(isPending) || row.otherTransactions.some(isPending)) &&
+            (row.payments.some(isPending) ||
+              row.otherTransactions.some(isPending)) &&
             due(work.chain, CHAIN_EVERY, now)
           ) {
             const settled = await settlePayments(
@@ -2731,18 +3221,30 @@ async function resend(
             const current = owner.messages.get(stored.consumerId)!
             if (
               (sharedRepaymentCandidates(current).length > 0 ||
-                current.repayments?.some(repayment => repayment.state === 'pending')) &&
+                current.repayments?.some(
+                  repayment => repayment.state === 'pending',
+                )) &&
               due(work.repay, CHAIN_EVERY, now)
             )
-              await owner.lifetime(() => repayTakenPayments(owner, current)).catch(error =>
-                console.warn('[monad-canonical-dm] a taken payment was not paid again yet; tried later:', error),
-              )
+              await owner
+                .lifetime(() => repayTakenPayments(owner, current))
+                .catch(error =>
+                  console.warn(
+                    '[monad-canonical-dm] a taken payment was not paid again yet; tried later:',
+                    error,
+                  ),
+                )
           }
           // The earlier payment operations of a payment built again settle on the chain.
           {
             const current = owner.messages.get(stored.consumerId)!
-            if (replacedUnsettled(owner, current) && due(work.replaced, CHAIN_EVERY, now))
-              await owner.lifetime(() => settleReplacedOperations(owner, current))
+            if (
+              replacedUnsettled(owner, current) &&
+              due(work.replaced, CHAIN_EVERY, now)
+            )
+              await owner.lifetime(() =>
+                settleReplacedOperations(owner, current),
+              )
           }
           // A delivered sealed message whose note to self is still owed: sent now, paced like a
           // submission. Its failure leaves it owed for a later pass.
@@ -2753,11 +3255,12 @@ async function resend(
               current.selfCopyOwed &&
               due(work.submit, SUBMIT_EVERY, now)
             )
-              await deliverOwedSelfCopy(owner, directory, current).catch(error =>
-                console.warn(
-                  '[monad-canonical-dm] the note to self for a sealed message was not delivered; it is sent again later:',
-                  error,
-                ),
+              await deliverOwedSelfCopy(owner, directory, current).catch(
+                error =>
+                  console.warn(
+                    '[monad-canonical-dm] the note to self for a sealed message was not delivered; it is sent again later:',
+                    error,
+                  ),
               )
           }
           // A delivered message whose payment the chain reverted is still owed that payment.
@@ -2784,23 +3287,33 @@ async function resend(
   // way back (`FundsInPendingSendError`). Chain reads only.
   const takenSets = owner.transactionSets
     ? Promise.all(
-        owner.transactionSets.preparer.undecidedSupersededOperations().map(async id => {
-          if (!due(takenSetPace(owner, id), CHAIN_EVERY, options.now === true)) return
-          await owner.lifetime(async () => {
-            const shared = owner.transactionSets!
-            const operation = await shared.preparer.readOperation(id)
-            // A terminal graph may still owe an interrupted inventory projection. Its durable
-            // abandonment evidence is replayed by the same lifecycle/CAS as authorized recovery.
-            if (operation?.members.some(member => nativeMemberAbandoned(member) &&
-                member.transactionSet?.inventoryApplied !== true))
-              await shared.lifecycle.observe(id, shared.provider)
-            await abandonTakenMembers({
-              authority: owner.transactionSets!.preparer,
-              provider: owner.transactionSets!.provider,
-              operationId: id,
+        owner.transactionSets.preparer
+          .undecidedSupersededOperations()
+          .map(async id => {
+            if (
+              !due(takenSetPace(owner, id), CHAIN_EVERY, options.now === true)
+            )
+              return
+            await owner.lifetime(async () => {
+              const shared = owner.transactionSets!
+              const operation = await shared.preparer.readOperation(id)
+              // A terminal graph may still owe an interrupted inventory projection. Its durable
+              // abandonment evidence is replayed by the same lifecycle/CAS as authorized recovery.
+              if (
+                operation?.members.some(
+                  member =>
+                    nativeMemberAbandoned(member) &&
+                    member.transactionSet?.inventoryApplied !== true,
+                )
+              )
+                await shared.lifecycle.observe(id, shared.provider)
+              await abandonTakenMembers({
+                authority: owner.transactionSets!.preparer,
+                provider: owner.transactionSets!.provider,
+                operationId: id,
+              })
             })
-          })
-        }),
+          }),
       )
     : Promise.resolve()
   await Promise.all([owedCopies, paidResends, releases, takenSets])
@@ -2815,7 +3328,8 @@ export async function restoreOutgoingClaims(
   const payer = owner.payer()
   for (let row of owner.messages.all()) {
     if (row.version === 2) {
-      if (row.originalCombinedOperationId) await originalContactOperation(owner, row)
+      if (row.originalCombinedOperationId)
+        await originalContactOperation(owner, row)
       if (sharedRefusedAndReleased(row)) {
         validateSharedStoredMessage(row)
         continue
@@ -2824,23 +3338,42 @@ export async function restoreOutgoingClaims(
         row = await finishSharedConstruction(owner, row, 'restore')
       const operationId = row.transactionSetOperationId
       validateSharedStoredMessage(row)
-      if (!operationId) throw new Error('Stored stamp operation identity mismatch')
+      if (!operationId)
+        throw new Error('Stored stamp operation identity mismatch')
       // Ended before its stamp stage was signed: it names no transaction and holds no coin.
       if (row.outcome === 'dead' && unconstructed(row)) continue
-      const operation = await owner.transactionSets?.preparer.readOperation(operationId)
+      const operation =
+        await owner.transactionSets?.preparer.readOperation(operationId)
       if (!operation && !sharedConstructionPending(row))
-        throw new Error('Stored message is missing its durable signed transaction set')
+        throw new Error(
+          'Stored message is missing its durable signed transaction set',
+        )
       if (operation && !sharedConstructionPending(row)) {
-        const roleMembers = (role: 'payment' | 'change') => operation.members
-          .filter(member => role === 'payment'
-            ? member.transactionSet?.stageId === row.transactionSetStageId && member.transactionSet?.role === 'payment'
-            : member.transactionSet !== undefined && member.transactionSet.role !== 'payment')
+        const roleMembers = (role: 'payment' | 'change') =>
+          operation.members.filter(member =>
+            role === 'payment'
+              ? member.transactionSet?.stageId === row.transactionSetStageId &&
+                member.transactionSet?.role === 'payment'
+              : member.transactionSet !== undefined &&
+                member.transactionSet.role !== 'payment',
+          )
         const payments = roleMembers('payment')
         const changes = roleMembers('change')
-        if (payments.length !== row.payments.length || changes.length !== row.otherTransactions.length ||
-            payments.some((member, i) => member.signed?.rawTransaction !== row.payments[i]!.rawTx) ||
-            changes.some((member, i) => member.signed?.rawTransaction !== row.otherTransactions[i]!.rawTx))
-          throw new Error('Stored message payment/change roles do not match the wallet journal')
+        if (
+          payments.length !== row.payments.length ||
+          changes.length !== row.otherTransactions.length ||
+          payments.some(
+            (member, i) =>
+              member.signed?.rawTransaction !== row.payments[i]!.rawTx,
+          ) ||
+          changes.some(
+            (member, i) =>
+              member.signed?.rawTransaction !== row.otherTransactions[i]!.rawTx,
+          )
+        )
+          throw new Error(
+            'Stored message payment/change roles do not match the wallet journal',
+          )
       }
       continue
     }
@@ -2851,7 +3384,8 @@ export async function restoreOutgoingClaims(
         (payment, at, all) =>
           all.findIndex(
             other =>
-              other.address === payment.address && other.index === payment.index,
+              other.address === payment.address &&
+              other.index === payment.index,
           ) === at,
       )
     if (pending.length === 0) continue
@@ -2875,14 +3409,19 @@ export async function restoreOutgoingClaims(
  * settling its payments and the note to self. Delivery only. Not waited for: the caller's own
  * bookkeeping never holds back a broadcast or the note; its failure is logged, not ours. */
 function reportDelivered(
-  params: { onDelivered?: (result: DirectMessageSendResult) => void | Promise<void> },
+  params: {
+    onDelivered?: (result: DirectMessageSendResult) => void | Promise<void>
+  },
   result: DirectMessageSendResult,
 ): void {
   if (!params.onDelivered) return
   void Promise.resolve()
     .then(() => params.onDelivered!(result))
     .catch(error => {
-      console.warn('[monad-canonical-dm] the caller could not record a delivered message:', error)
+      console.warn(
+        '[monad-canonical-dm] the caller could not record a delivered message:',
+        error,
+      )
     })
 }
 
@@ -2896,8 +3435,10 @@ function unpaidResult(payloadDigest: string): DirectMessageSendResult {
 }
 
 function throwUnpaidTerminal(reason?: string): never {
-  if (reason === 'undeliverable') throw new CanonicalRecipientUndeliverableError()
-  if (reason === 'sender_unpublished') throw new CanonicalSenderUnpublishedError()
+  if (reason === 'undeliverable')
+    throw new CanonicalRecipientUndeliverableError()
+  if (reason === 'sender_unpublished')
+    throw new CanonicalSenderUnpublishedError()
   throw new UnpaidDirectMessageNotDeliveredError(reason ?? 'dead')
 }
 
@@ -2905,9 +3446,10 @@ async function lotusPayerForNetwork(
   wallets: DirectMessageLotusWallets,
   network: string,
 ): Promise<LotusStampPayer | undefined> {
-  const payer = wallets.lotusStampPayer?.chainIdentifier === network
-    ? wallets.lotusStampPayer
-    : await wallets.lotusStampPayerForNetwork?.(network)
+  const payer =
+    wallets.lotusStampPayer?.chainIdentifier === network
+      ? wallets.lotusStampPayer
+      : await wallets.lotusStampPayerForNetwork?.(network)
   return payer?.chainIdentifier === network ? payer : undefined
 }
 
@@ -2915,8 +3457,9 @@ async function lotusAttemptByDigest(
   owner: CanonicalMessagingOwner,
   params: DirectMessageLotusWallets & { readonly payloadDigest: string },
 ): Promise<LotusRelayStampAttempt | undefined> {
-  const linked = [...owner.messages.lotusStampRoutes()]
-    .find(([, route]) => route.digest === params.payloadDigest)
+  const linked = [...owner.messages.lotusStampRoutes()].find(
+    ([, route]) => route.digest === params.payloadDigest,
+  )
   if (!linked) return undefined
   const [id, route] = linked
   const payer = await lotusPayerForNetwork(params, route.network)
@@ -2933,10 +3476,13 @@ async function handOffLotusStamp(
 ): Promise<DirectMessageSendResult> {
   if (attempt.outcome) {
     throw new DirectMessageAlreadyAttemptedError(
-      formatUuid(fromHex(id)), attempt.digest, attempt.recipient,
+      formatUuid(fromHex(id)),
+      attempt.digest,
+      attempt.recipient,
     )
   }
-  if (attempt.linkPending) throw new Error('The stamp payment is waiting for its message link')
+  if (attempt.linkPending)
+    throw new Error('The stamp payment is waiting for its message link')
   const staged = await owner.messages.lotusStampRequest(id)
   if (!staged) throw new Error('Stored stamp request is missing')
   const request = restoreCanonicalRequest({
@@ -2946,18 +3492,26 @@ async function handOffLotusStamp(
   if (
     request.identity.payload_hash !== attempt.digest ||
     request.identity.network !== payer.chainIdentifier ||
-    request.identity.recipient !== computeAddress('0x' + attempt.recipient).toLowerCase() ||
+    request.identity.recipient !==
+      computeAddress('0x' + attempt.recipient).toLowerCase() ||
     request.identity.transaction_hashes[0] !== `0x${attempt.txid}`
-  ) throw new Error('Stored stamp payment binding differs from its request')
+  )
+    throw new Error('Stored stamp payment binding differs from its request')
   if (attempt.held) {
-    await validateOriginalEnvelope(owner, directory, {
-      delivery: toHex(request.parts.delivery),
-      context: toHex(request.parts.context),
-      digest: attempt.digest,
-      recipientSubject: attempt.recipient,
-      messageId: id,
-    }, payer.chainIdentifier)
-    if (!authorize) throw new Error('The stamp payment is waiting for authorization')
+    await validateOriginalEnvelope(
+      owner,
+      directory,
+      {
+        delivery: toHex(request.parts.delivery),
+        context: toHex(request.parts.context),
+        digest: attempt.digest,
+        recipientSubject: attempt.recipient,
+        messageId: id,
+      },
+      payer.chainIdentifier,
+    )
+    if (!authorize)
+      throw new Error('The stamp payment is waiting for authorization')
     await authorize(attempt.digest, formatUuid(fromHex(id)))
     await payer.updateAttempt(id, { held: false })
   }
@@ -2972,37 +3526,52 @@ async function handOffLotusStamp(
     throw error
   })
   if (response.phase === 'dead') {
-    await payer.updateAttempt(id, { held: false, outcome: 'dead', reason: response.reason })
+    await payer.updateAttempt(id, {
+      held: false,
+      outcome: 'dead',
+      reason: response.reason,
+    })
     await clearLotusRequest(owner, id).catch(() => undefined)
     await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
     throwUnpaidTerminal(response.reason)
   }
   if (response.phase !== 'delivered')
-    throw new CanonicalTransportError('uncertain', 'The relay is still processing the stamp payment')
+    throw new CanonicalTransportError(
+      'uncertain',
+      'The relay is still processing the stamp payment',
+    )
   await payer.updateAttempt(id, {
-    held: false, outcome: 'delivered', committedAt: response.mailbox_committed_at_ms,
+    held: false,
+    outcome: 'delivered',
+    committedAt: response.mailbox_committed_at_ms,
   })
   const value = BigInt(attempt.value)
   return {
     payloadDigest: attempt.digest,
     stampValueWei: value,
-    stampPayments: [{
-      network: payer.chainIdentifier,
-      txHash: attempt.txid,
-      vout: 0,
-      destinationAddress: attempt.destination,
-      valueWei: value,
-      childIndex: 0,
-      rawTx: toHex(request.parts.transactions[0]),
-    }],
+    stampPayments: [
+      {
+        network: payer.chainIdentifier,
+        txHash: attempt.txid,
+        vout: 0,
+        destinationAddress: attempt.destination,
+        valueWei: value,
+        childIndex: 0,
+        rawTx: toHex(request.parts.transactions[0]),
+      },
+    ],
     preparationTxHashes: [],
   }
 }
 
-async function clearLotusRequest(owner: CanonicalMessagingOwner, id: string): Promise<void> {
+async function clearLotusRequest(
+  owner: CanonicalMessagingOwner,
+  id: string,
+): Promise<void> {
   await owner.messages.setLotusStampRequest(id)
   const route = owner.messages.lotusStampRoutes().get(id)
-  if (route?.pending) await owner.messages.bindLotusStamp(id, { ...route, pending: false })
+  if (route?.pending)
+    await owner.messages.bindLotusStamp(id, { ...route, pending: false })
 }
 
 async function finishLotusSelfCopy(
@@ -3011,17 +3580,27 @@ async function finishLotusSelfCopy(
   id: string,
   attempt: LotusRelayStampAttempt,
 ): Promise<void> {
-  if (attempt.outcome !== 'delivered' || attempt.committedAt === undefined) return
+  if (attempt.outcome !== 'delivered' || attempt.committedAt === undefined)
+    return
   const staged = await owner.messages.lotusStampRequest(id)
   if (!staged) return clearLotusRequest(owner, id)
-  const request = restoreCanonicalRequest({ body: fromHex(staged.body), contentType: staged.contentType })
+  const request = restoreCanonicalRequest({
+    body: fromHex(staged.body),
+    contentType: staged.contentType,
+  })
   if (request.identity.payload_hash !== attempt.digest)
     throw new Error('Stored stamp request differs from the delivery receipt')
   const recipient = '0x' + attempt.recipient
-  if (request.identity.sender_t1 === '00'.repeat(32) &&
-      computeAddress(recipient).toLowerCase() !== owner.identityAddress.toLowerCase()) {
+  if (
+    request.identity.sender_t1 === '00'.repeat(32) &&
+    computeAddress(recipient).toLowerCase() !==
+      owner.identityAddress.toLowerCase()
+  ) {
     const delivery = parseFrame(request.parts.delivery)
-    if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+    if (
+      delivery.kind !== 'parsed' ||
+      delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+    )
       throw new Error('Invalid original message delivery')
     await deliverSealedSelfCopy(owner, directory, {
       payload: delivery.typed.payloadFrame.frame,
@@ -3057,7 +3636,9 @@ async function send(
     if (value === undefined) return undefined
     if (
       typeof value === 'string' &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+        value,
+      )
     )
       return fromHex(value.replace(/-/g, ''))
     if (Object.prototype.toString.call(value) === '[object Uint8Array]') {
@@ -3084,16 +3665,21 @@ async function send(
   for (;;) {
     // A named envelope fixes its paid/free mode as well as its bytes. Re-read after every
     // creator wait: the creator may have completed and retained a terminal free receipt.
-    const previousFree = params.messageId !== undefined
-      ? owner.messages.unpaid(toHex(messageId)) : undefined
+    const previousFree =
+      params.messageId !== undefined
+        ? owner.messages.unpaid(toHex(messageId))
+        : undefined
     if (previousFree) {
-      if (params.stampValue !== 0n) throw new DirectMessageArgumentError('messageId')
+      if (params.stampValue !== 0n)
+        throw new DirectMessageArgumentError('messageId')
       if (
         computeAddress('0x' + previousFree.recipientSubject).toLowerCase() !==
         params.recipient.raw.toLowerCase()
-      ) throw new DirectMessageArgumentError('messageId')
+      )
+        throw new DirectMessageArgumentError('messageId')
       if (previousFree.hostBound && previousFree.outcome) {
-        if (previousFree.outcome === 'dead') throwUnpaidTerminal(previousFree.reason)
+        if (previousFree.outcome === 'dead')
+          throwUnpaidTerminal(previousFree.reason)
         return unpaidResult(previousFree.digest)
       }
     }
@@ -3103,7 +3689,8 @@ async function send(
         if (
           computeAddress('0x' + original.recipientSubject).toLowerCase() !==
           params.recipient.raw.toLowerCase()
-        ) throw new DirectMessageArgumentError('messageId')
+        )
+          throw new DirectMessageArgumentError('messageId')
         await owner.lifetime(() =>
           resend(owner, requireDirectory(owner), {
             digests: new Set([original.digest]),
@@ -3135,7 +3722,6 @@ async function send(
   }
   let created!: () => void
   work.creating = new Promise<void>(resolve => (created = resolve))
-  const holder = holderOf(owner, consumerId)
   const payer = owner.payer()
   let attempted = false
   let recorded = false
@@ -3155,16 +3741,23 @@ async function send(
     const originalLotus = owner.messages.lotusStampRoutes().get(lotusMessageId)
     let lotusPayer = params.lotusStampPayer
     if (originalLotus) {
-      if (stampValueWei === 0n) throw new DirectMessageArgumentError('messageId')
+      if (stampValueWei === 0n)
+        throw new DirectMessageArgumentError('messageId')
       lotusPayer = await lotusPayerForNetwork(params, originalLotus.network)
-      if (!lotusPayer) throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
+      if (!lotusPayer)
+        throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
       attempted = true
       const original = (await lotusPayer.attempts())[lotusMessageId]
       if (original?.outcome) {
-        if (computeAddress('0x' + original.recipient).toLowerCase() !== params.recipient.raw.toLowerCase())
+        if (
+          computeAddress('0x' + original.recipient).toLowerCase() !==
+          params.recipient.raw.toLowerCase()
+        )
           throw new DirectMessageArgumentError('messageId')
         throw new DirectMessageAlreadyAttemptedError(
-          formatUuid(messageId), original.digest, original.recipient,
+          formatUuid(messageId),
+          original.digest,
+          original.recipient,
         )
       }
     }
@@ -3175,15 +3768,24 @@ async function send(
       paymentNetwork !== params.expectedStampNetwork
     )
       throw new Error('The stamp wallet is on a different network')
-    if (params.items.some(item =>
-      item.type === 'digital-goods' && item.action === 'request' &&
-      item.paymentNetwork !== undefined &&
-      item.paymentNetwork !== paymentNetwork,
-    )) throw new Error('The shop price is on a different network')
+    if (
+      params.items.some(
+        item =>
+          item.type === 'digital-goods' &&
+          item.action === 'request' &&
+          item.paymentNetwork !== undefined &&
+          item.paymentNetwork !== paymentNetwork,
+      )
+    )
+      throw new Error('The shop price is on a different network')
     const peer = await directory.peerCurrent({ address: params.recipient.raw })
-    if (!peer) throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
+    if (!peer)
+      throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
     // The items were admitted for a message to this wallet's own key: it is sealed to no other.
-    if (selfAddressed && peer.subject.toLowerCase() !== owner.subject.toLowerCase())
+    if (
+      selfAddressed &&
+      peer.subject.toLowerCase() !== owner.subject.toLowerCase()
+    )
       throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
     // The recipient may live on any relay: this wallet always submits to its own relay, which
     // forwards. A relay that does not say it forwards is not handed a payment for another relay.
@@ -3232,7 +3834,8 @@ async function send(
         conversationId,
         ...conversationName,
         paid: stampValueWei !== 0n,
-        stampNetwork: stampValueWei === 0n ? undefined : lotusPayer?.chainIdentifier,
+        stampNetwork:
+          stampValueWei === 0n ? undefined : lotusPayer?.chainIdentifier,
         itemFrames: items,
       })
     if (stampValueWei === 0n) {
@@ -3244,8 +3847,7 @@ async function send(
       // the relay may already hold the first copy. So the sealed envelope is kept, durably,
       // from before it is handed over until the relay says what became of it, and a repeat
       // sends those same bytes: every copy has the one payload digest.
-      const name =
-        params.messageId !== undefined ? toHex(messageId) : undefined
+      const name = params.messageId !== undefined ? toHex(messageId) : undefined
       const stored = name ? owner.messages.unpaid(name) : undefined
       // An envelope kept before the request's boundary was recorded cannot be repeated as the
       // same bytes: it is sealed afresh.
@@ -3272,8 +3874,7 @@ async function send(
           kept.boundary,
         )
       } else {
-        const sealedSender =
-          params.sealedSender === true
+        const sealedSender = params.sealedSender === true
         const unpaid = sealUnpaid(owner, directory, {
           senderCurrent: await directory.selfCurrent(),
           recipientCurrent: peer.current,
@@ -3297,7 +3898,9 @@ async function send(
             context: toHex(unpaid.context),
             recipientSubject: peer.subject,
             boundary: unpaid.boundary,
-            ...(params.onEnvelopeDurable ? { exposurePending: true as const } : {}),
+            ...(params.onEnvelopeDurable
+              ? { exposurePending: true as const }
+              : {}),
             ...(params.onEnvelopeDurable ? { hostBound: true as const } : {}),
           })
       }
@@ -3307,11 +3910,16 @@ async function send(
       const held = name ? owner.messages.unpaid(name) : undefined
       if (params.onEnvelopeDurable || held?.exposurePending) {
         if (!params.onEnvelopeDurable || !name || !held)
-          throw new MonadStampPendingAttemptError([digest], 'awaiting-host-binding')
+          throw new MonadStampPendingAttemptError(
+            [digest],
+            'awaiting-host-binding',
+          )
         // Keep the marker until both the host effect and this durable clear succeed.
         await owner.lifetime(async () => params.onEnvelopeDurable!(digest))
         const { exposurePending: _pending, ...authorized } = held
-        await owner.lifetime(() => owner.messages.setUnpaid(name, { ...authorized, hostBound: true }))
+        await owner.lifetime(() =>
+          owner.messages.setUnpaid(name, { ...authorized, hostBound: true }),
+        )
       }
       // From here the relay may hold the message, whatever this call learns of it.
       attempted = true
@@ -3331,9 +3939,12 @@ async function send(
         // Host-bound IDs retain this terminal receipt; only an unbound send drops its envelope.
         if (name) {
           const envelope = owner.messages.unpaid(name)!
-          await owner.messages.setUnpaid(name, envelope.hostBound
-            ? { ...envelope, outcome: 'dead', reason: accepted.reason }
-            : undefined)
+          await owner.messages.setUnpaid(
+            name,
+            envelope.hostBound
+              ? { ...envelope, outcome: 'dead', reason: accepted.reason }
+              : undefined,
+          )
         }
         throwUnpaidTerminal(accepted.reason)
       }
@@ -3352,16 +3963,21 @@ async function send(
       if (!sealedOriginal) {
         if (name) {
           const envelope = owner.messages.unpaid(name)!
-          await owner.messages.setUnpaid(name, envelope.hostBound
-            ? { ...envelope, outcome: 'delivered' }
-            : undefined)
+          await owner.messages.setUnpaid(
+            name,
+            envelope.hostBound
+              ? { ...envelope, outcome: 'delivered' }
+              : undefined,
+          )
         }
         reportDelivered(params, unpaidResult(digest))
         return unpaidResult(digest)
       }
       const sentAt = accepted.mailbox_committed_at_ms ?? Date.now()
       const owedName = name ?? toHex(messageId)
-      const { selfCopyOwed: _owed, ...envelope } = owner.messages.unpaid(owedName) ?? {
+      const { selfCopyOwed: _owed, ...envelope } = owner.messages.unpaid(
+        owedName,
+      ) ?? {
         digest,
         delivery: toHex(originalDelivery),
         context: toHex(originalContext),
@@ -3401,10 +4017,16 @@ async function send(
         return unpaidResult(digest)
       }
       // The note is out: no longer owed. A host-bound envelope keeps its delivered receipt.
-      await owner.messages.setUnpaid(owedName, delivered.hostBound ? delivered : undefined)
+      await owner.messages.setUnpaid(
+        owedName,
+        delivered.hostBound ? delivered : undefined,
+      )
       return unpaidResult(digest)
     }
-    if (stampValueWei !== undefined && (stampValueWei <= 0n || stampValueWei >= 1n << 256n))
+    if (
+      stampValueWei !== undefined &&
+      (stampValueWei <= 0n || stampValueWei >= 1n << 256n)
+    )
       throw new Error('canonical-wallet:economics-invalid')
     if (lotusPayer) {
       const payer = lotusPayer
@@ -3414,7 +4036,8 @@ async function send(
       if (!attempt) {
         const minimum = await payer.minimumPaymentAtoms()
         const value = stampValueWei ?? minimum
-        if (value < minimum) throw new DirectMessageStampBelowFeeError(value, minimum)
+        if (value < minimum)
+          throw new DirectMessageStampBelowFeeError(value, minimum)
         const sender = await directory.selfCurrent()
         const roles = owner.roles.create(directory.network, sender)
         let sealed
@@ -3435,67 +4058,94 @@ async function send(
           roles.dispose()
         }
         const digest = recipientPayloadDigest(lotusNetwork, sealed.payload)
-        const inspected = inspectCanonicalPreparedEnvelope(sealed.payload, sealed.context)
+        const inspected = inspectCanonicalPreparedEnvelope(
+          sealed.payload,
+          sealed.context,
+        )
         await params.onBeforeExposure?.(toHex(digest))
         attempted = true
         if (!originalLotus) {
-          await owner.messages.bindLotusStamp(id, { network: lotusNetwork, pending: true })
+          await owner.messages.bindLotusStamp(id, {
+            network: lotusNetwork,
+            pending: true,
+          })
         }
         try {
-          await payer.payStamp({
-            stampKey: inspected.stampKey,
-            sharedPoint: inspected.payload.sharedPoint,
-            childIndex: 0,
-            valueAtoms: value,
-            payloadDigest: digest,
-          }, {
-            id,
-            freeze: async payment => {
-              const request = freezeLotusPaidDirectMessage({
-                network: lotusNetwork,
-                sealed,
-                digest,
-                recipientAccount: inspected.payload.recipient,
-                recipientStampKey: inspected.stampKey,
-                dleqProof: inspected.payload.dleqProof,
-                stampPayments: [payment],
-              })
-              await owner.messages.setLotusStampRequest(id, {
-                body: toHex(request.body),
-                contentType: request.contentType,
-              })
-              return {
-                digest: toHex(digest),
-                recipient: peer.subject,
-                value: value.toString(),
-                destination: payment.branchRootHex,
-                held: params.onEnvelopeDurable !== undefined,
-                ...(params.onAttemptCreated ? { linkPending: true } : {}),
-              }
+          await payer.payStamp(
+            {
+              stampKey: inspected.stampKey,
+              sharedPoint: inspected.payload.sharedPoint,
+              childIndex: 0,
+              valueAtoms: value,
+              payloadDigest: digest,
             },
-          })
+            {
+              id,
+              freeze: async payment => {
+                const request = freezeLotusPaidDirectMessage({
+                  network: lotusNetwork,
+                  sealed,
+                  digest,
+                  recipientAccount: inspected.payload.recipient,
+                  recipientStampKey: inspected.stampKey,
+                  dleqProof: inspected.payload.dleqProof,
+                  stampPayments: [payment],
+                })
+                await owner.messages.setLotusStampRequest(id, {
+                  body: toHex(request.body),
+                  contentType: request.contentType,
+                })
+                return {
+                  digest: toHex(digest),
+                  recipient: peer.subject,
+                  value: value.toString(),
+                  destination: payment.branchRootHex,
+                  held: params.onEnvelopeDurable !== undefined,
+                  ...(params.onAttemptCreated ? { linkPending: true } : {}),
+                }
+              },
+            },
+          )
         } catch (error) {
           if (!(error instanceof LotusRelayStampExistsError)) throw error
         }
         attempt = (await payer.attempts())[id]
       }
-      if (!attempt) throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
+      if (!attempt)
+        throw new DirectMessageAttemptUnlinkedError(formatUuid(messageId))
       if (attempt.recipient !== peer.subject)
         throw new DirectMessageArgumentError('messageId')
       attempted = true
       if (originalLotus?.digest !== attempt.digest)
-        await owner.messages.bindLotusStamp(id, { network: lotusNetwork, digest: attempt.digest, pending: true })
+        await owner.messages.bindLotusStamp(id, {
+          network: lotusNetwork,
+          digest: attempt.digest,
+          pending: true,
+        })
       if (params.onAttemptCreated) {
         await params.onAttemptCreated(attempt.digest)
         if (attempt.linkPending) {
-          await payer.updateAttempt(id, { held: attempt.held, linkPending: false })
+          await payer.updateAttempt(id, {
+            held: attempt.held,
+            linkPending: false,
+          })
           attempt = { ...attempt, linkPending: false }
         }
       }
-      const result = await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
+      const result = await handOffLotusStamp(
+        owner,
+        directory,
+        payer,
+        id,
+        attempt,
+        params.onEnvelopeDurable,
+      )
       reportDelivered(params, result)
       const committed = (await payer.attempts())[id]
-      if (committed) await finishLotusSelfCopy(owner, directory, id, committed).catch(() => undefined)
+      if (committed)
+        await finishLotusSelfCopy(owner, directory, id, committed).catch(
+          () => undefined,
+        )
       return result
     }
     // A paid stamp is never below the payment floor (ten times what the chain charges to
@@ -3509,15 +4159,20 @@ async function send(
     try {
       floorWei = await owner.lifetime(() => payer.minimumPaymentWei())
     } catch (error) {
-      if (!(error instanceof ChainUnreachableError) || requestedWei !== undefined)
+      if (
+        !(error instanceof ChainUnreachableError) ||
+        requestedWei !== undefined
+      )
         throw error
       const quote = await resolveDefaultStamp(undefined)
-      if (quote.status === 'unavailable') throw new DefaultStampUnavailableError(quote)
+      if (quote.status === 'unavailable')
+        throw new DefaultStampUnavailableError(quote)
       throw error
     }
     if (requestedWei === undefined) {
       const quote = await owner.lifetime(() => resolveDefaultStamp(floorWei))
-      if (quote.status === 'unavailable') throw new DefaultStampUnavailableError(quote)
+      if (quote.status === 'unavailable')
+        throw new DefaultStampUnavailableError(quote)
       requestedWei = quote.amount
     }
     stampValueWei = requestedWei
@@ -3530,8 +4185,7 @@ async function send(
     if (!recipient)
       throw new CanonicalRecipientNotPublishedError(params.recipient.raw)
     const roles = owner.roles.create(directory.network, senderCurrent)
-    const sealedSender =
-      params.sealedSender === true
+    const sealedSender = params.sealedSender === true
     let sealed
     try {
       sealed = prepareDirectMessage({
@@ -3548,10 +4202,16 @@ async function send(
     } finally {
       roles.dispose()
     }
-    const digestBytes = recipientPayloadDigest(directory.network, sealed.payload)
+    const digestBytes = recipientPayloadDigest(
+      directory.network,
+      sealed.payload,
+    )
     const digest = toHex(digestBytes)
     const payload = parseFrame(sealed.payload)
-    if (payload.kind !== 'parsed' || payload.typed?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD)
+    if (
+      payload.kind !== 'parsed' ||
+      payload.typed?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD
+    )
       throw new Error('canonical-wallet:payload-required')
     const stageId = `stamp-${toHex(messageId)}`
     // An earlier attempt of this message that stands for no payment (`standsForNoPayment`) may
@@ -3562,17 +4222,32 @@ async function send(
     const earlier = owner.messages.get(consumerId)
     let replaced = earlier?.replacedOperationIds ?? []
     if (earlier?.transactionSetOperationId !== undefined) {
-      const written = await sharedSets.preparer.readOperation(earlier.transactionSetOperationId)
+      const written = await sharedSets.preparer.readOperation(
+        earlier.transactionSetOperationId,
+      )
       if (written && !written.cancelled)
-        throw new DirectMessageAlreadyAttemptedError(formatUuid(messageId), earlier.digest, earlier.recipientSubject)
+        throw new DirectMessageAlreadyAttemptedError(
+          formatUuid(messageId),
+          earlier.digest,
+          earlier.recipientSubject,
+        )
       if (written) replaced = [...replaced, earlier.transactionSetOperationId]
     }
     if (replaced.length > 0 && params.paymentOperationId !== undefined)
-      throw new DirectMessageAlreadyAttemptedError(formatUuid(messageId), earlier!.digest, earlier!.recipientSubject)
-    const operationId = params.paymentOperationId === undefined
-      ? sharedStampOperationId(stageId, replaced.length)
-      : await sharedSets.resolvePaymentOperation?.(params.paymentOperationId, stampValueWei!)
-    if (!operationId) throw new Error('Combined payment and stamp capability is unavailable')
+      throw new DirectMessageAlreadyAttemptedError(
+        formatUuid(messageId),
+        earlier!.digest,
+        earlier!.recipientSubject,
+      )
+    const operationId =
+      params.paymentOperationId === undefined
+        ? sharedStampOperationId(stageId, replaced.length)
+        : await sharedSets.resolvePaymentOperation?.(
+            params.paymentOperationId,
+            stampValueWei!,
+          )
+    if (!operationId)
+      throw new Error('Combined payment and stamp capability is unavailable')
     const construction = {
       network: directory.network,
       payload: toHex(sealed.payload),
@@ -3587,9 +4262,12 @@ async function send(
     let row: StoredMessage = {
       version: 2,
       transactionSetOperationId: operationId,
-      ...(params.paymentOperationId === undefined ? {} : {
-        transactionSetStageId: stageId, paymentOperationId: params.paymentOperationId,
-      }),
+      ...(params.paymentOperationId === undefined
+        ? {}
+        : {
+            transactionSetStageId: stageId,
+            paymentOperationId: params.paymentOperationId,
+          }),
       ...(replaced.length > 0 ? { replacedOperationIds: replaced } : {}),
       consumerId,
       digest,
@@ -3599,8 +4277,12 @@ async function send(
       otherTransactions: [],
       createdAt: Date.now(),
       ...(params.onEnvelopeDurable ? { exposurePending: true as const } : {}),
-      ...(elsewhere ? {} : { unexposed: true as const, unstored: true as const }),
-      ...(sealedSender && !selfAddressed ? { selfCopyOwed: true as const } : {}),
+      ...(elsewhere
+        ? {}
+        : { unexposed: true as const, unstored: true as const }),
+      ...(sealedSender && !selfAddressed
+        ? { selfCopyOwed: true as const }
+        : {}),
     }
     try {
       await owner.lifetime(() => owner.messages.put(row))
@@ -3612,14 +4294,26 @@ async function send(
       // Over the fee the user authorized, refused before anything was signed: the message ends
       // and the payment it would have joined is given back. Nothing was paid or sent.
       const stored = recorded ? owner.messages.get(consumerId) : undefined
-      if (error instanceof EvmTransactionSetFeeExceededError && stored &&
-          await owner.lifetime(() => endUnconstructed(owner, stored, 'fee_exceeded')).catch(() => false))
+      if (
+        error instanceof EvmTransactionSetFeeExceededError &&
+        stored &&
+        (await owner
+          .lifetime(() => endUnconstructed(owner, stored, 'fee_exceeded'))
+          .catch(() => false))
+      )
         throw new NativeFeeExceededError(error.feeWei)
       // The free coins do not cover it but this wallet's earlier sends will hand money back once
       // they reach the chain (owner ruling 2026-10-26): refused now, not kept to be sent later.
       // The message ends and the payment it would have joined is given back; the user retries.
-      if (error instanceof FundsInPendingSendError && stored &&
-          await owner.lifetime(() => endUnconstructed(owner, stored, 'funds_tied_up', error.tiedUpWei)).catch(() => false))
+      if (
+        error instanceof FundsInPendingSendError &&
+        stored &&
+        (await owner
+          .lifetime(() =>
+            endUnconstructed(owner, stored, 'funds_tied_up', error.tiedUpWei),
+          )
+          .catch(() => false))
+      )
         throw error
       // The journal or message write may have reached durable storage. Keep the stable ID
       // and every reservation; reopen will finish this same operation.
@@ -3631,7 +4325,9 @@ async function send(
     const result: DirectMessageSendResult = {
       payloadDigest: digest,
       stampValueWei,
-      stampPayments: payments(signedPayments.map(payment => getBytes(payment.rawTx))),
+      stampPayments: payments(
+        signedPayments.map(payment => getBytes(payment.rawTx)),
+      ),
       preparationTxHashes: [],
     }
     let ended!: () => void
@@ -3642,33 +4338,45 @@ async function send(
       if (params.onEnvelopeDurable)
         row = await authorizeEnvelope(owner, row, params.onEnvelopeDurable)
       await params.onAttemptCreated?.(digest)
-      const submitted = await owner.lifetime(() => submitStored(owner, directory, row))
+      const submitted = await owner.lifetime(() =>
+        submitStored(owner, directory, row),
+      )
       row = submitted.row
       // Refused before the relay stored or broadcast anything: nothing of it left the wallet,
       // so it ends and its coins are free.
-      if (submitted.refusedUnexposed) row = await endRefusedUnexposed(owner, row)
+      if (submitted.refusedUnexposed)
+        row = await endRefusedUnexposed(owner, row)
       if (row.outcome === 'dead') {
-        if (row.reason === 'undeliverable') throw new CanonicalRecipientUndeliverableError()
-        if (row.reason === 'sender_unpublished') throw new CanonicalSenderUnpublishedError()
+        if (row.reason === 'undeliverable')
+          throw new CanonicalRecipientUndeliverableError()
+        if (row.reason === 'sender_unpublished')
+          throw new CanonicalSenderUnpublishedError()
         throw new MonadStampTerminalError(
-          submitted.refusedUnexposed && row.payments.every(payment => payment.state === 'unsent')
+          submitted.refusedUnexposed &&
+            row.payments.every(payment => payment.state === 'unsent')
             ? `The relay refused this message (${row.reason ?? 'no reason given'}) before broadcasting anything. Nothing was paid.`
             : `The relay refused this message (${row.reason ?? 'no reason given'}). Its signed transaction set remains reserved until chain reconciliation.`,
-          422, 'mailbox_terminal', undefined, row.reason,
+          422,
+          'mailbox_terminal',
+          undefined,
+          row.reason,
         )
       }
       // Refused because another transaction took a coin of the set: kept, and paid again from
       // other coins once the chain confirms it (`endRefusedUnexposed`, `rebuildTakenPayment`).
       const takenBeforeStore = async (): Promise<boolean> =>
-        row.outcome === undefined && row.reason !== undefined &&
+        row.outcome === undefined &&
+        row.reason !== undefined &&
         row.transactionSetOperationId !== undefined &&
         setNonceUsedElsewhere(owner, row.transactionSetOperationId)
       if (row.outcome !== 'delivered')
         throw new MonadStampPendingAttemptError(
           [digest],
-          submitted.paymentTaken || await takenBeforeStore()
+          submitted.paymentTaken || (await takenBeforeStore())
             ? 'payment-taken'
-            : submitted.awaitingFunding ? 'awaiting-funding' : 'awaiting-delivery',
+            : submitted.awaitingFunding
+              ? 'awaiting-funding'
+              : 'awaiting-delivery',
         )
       // The relay holds the message: the caller may say so now. Its payments settle below and on
       // the chain; that is a separate, later fact.
@@ -3677,7 +4385,9 @@ async function send(
       // The message and its payment are out; telling the account's other devices is not a
       // condition of that. A note that does not get through now is sent by the resend pass.
       try {
-        row = await owner.lifetime(() => deliverOwedSelfCopy(owner, directory, row))
+        row = await owner.lifetime(() =>
+          deliverOwedSelfCopy(owner, directory, row),
+        )
       } catch (error) {
         console.warn(
           '[monad-canonical-dm] the note to self for a sealed message was not delivered; it is sent again later:',
@@ -3689,24 +4399,22 @@ async function send(
       ended()
     }
     return result
-
-
   } catch (error) {
     // Once a shared construction intent is recorded, its operation identity is retained
     // across failure and its reservation is recovered from the wallet journal on reopen.
     const reported =
       error instanceof FundsInPendingSendError
-        // The reason stays the cause: the caller tells the user to try again in a moment.
-        ? new InsufficientStampFundsError(
+        ? // The reason stays the cause: the caller tells the user to try again in a moment.
+          new InsufficientStampFundsError(
             `No free funds cover a stamp of ${String(params.stampValue ?? 0n)} wei plus transaction fees: ${error.tiedUpWei} wei is tied up in a previous send that has not reached the chain yet; try again in a moment.`,
             { cause: error },
           )
         : error instanceof EvmTransactionSetInsufficientFundsError
-        ? new InsufficientStampFundsError(
-            `No funds cover a stamp of ${String(params.stampValue ?? 0n)} wei plus transaction fees.`,
-            { cause: error },
-          )
-        : error
+          ? new InsufficientStampFundsError(
+              `No funds cover a stamp of ${String(params.stampValue ?? 0n)} wei plus transaction fees.`,
+              { cause: error },
+            )
+          : error
     throw attempted && !(error instanceof StampBlockedError && !recorded)
       ? possiblyAttempted(reported)
       : notAttempted(reported)
@@ -3721,7 +4429,6 @@ async function send(
       works.get(owner.messages)?.delete(consumerId)
   }
 }
-
 
 function mailboxAuth(
   owner: CanonicalMessagingOwner,
@@ -3755,8 +4462,8 @@ function mailboxAuth(
     relayBaseUrl: !dirIsLoopback
       ? directory.homeEndpoint
       : !ownerIsLoopback
-      ? owner.relayBaseUrl
-      : directory.homeEndpoint,
+        ? owner.relayBaseUrl
+        : directory.homeEndpoint,
     recipient: computeAddress('0x' + owner.subject).toLowerCase(),
     expectedNetworkTag: owner.installedNetworkTag,
     subject: owner.subject,
@@ -3828,7 +4535,6 @@ async function resolveHistoricalEvidence(
     return {}
   }
 }
-
 
 /** The other party of a message is this wallet itself: the key the message names and the key the
  * directory answered for it are both this wallet's own. */
@@ -3906,20 +4612,20 @@ export function buildOutboxMessageItem(params: {
     params.conversationId === undefined
       ? undefined
       : typeof params.conversationId === 'string'
-      ? params.conversationId.toLowerCase()
-      : formatUuid(params.conversationId)
+        ? params.conversationId.toLowerCase()
+        : formatUuid(params.conversationId)
   const msgIdStr =
     params.messageId === undefined
       ? undefined
       : typeof params.messageId === 'string'
-      ? params.messageId.toLowerCase()
-      : formatUuid(params.messageId)
+        ? params.messageId.toLowerCase()
+        : formatUuid(params.messageId)
   const recipientPubHex =
     params.recipientPublicKey === undefined
       ? undefined
       : typeof params.recipientPublicKey === 'string'
-      ? params.recipientPublicKey.replace(/^0x/i, '').toLowerCase()
-      : toHex(params.recipientPublicKey)
+        ? params.recipientPublicKey.replace(/^0x/i, '').toLowerCase()
+        : toHex(params.recipientPublicKey)
 
   return {
     type: 'outbox-message',
@@ -3981,7 +4687,11 @@ export function projectOutboxMessageRecord(
       const rawFrames = outboxItem.itemFrames.map(fromHex)
       const revisionFrame = validateFrame(
         encodeFrame(
-          { typeId: TYPE_MESSAGE_CONTENT_REVISION, schemaVersion: 1, minReaderVersion: 1 },
+          {
+            typeId: TYPE_MESSAGE_CONTENT_REVISION,
+            schemaVersion: 1,
+            minReaderVersion: 1,
+          },
           new Map<number, Encodable>([
             [MESSAGE_CONTENT_REVISION.network, 'frank'],
             [MESSAGE_CONTENT_REVISION.items, rawFrames],
@@ -4025,15 +4735,17 @@ export function projectOutboxMessageRecord(
     ...(outboxItem.conversationName !== undefined
       ? { conversationName: outboxItem.conversationName }
       : record.conversationName !== undefined
-      ? { conversationName: record.conversationName }
-      : {}),
+        ? { conversationName: record.conversationName }
+        : {}),
     messageId: outboxItem.messageId ?? record.messageId,
     payloadDigest: outboxItem.payloadDigest,
     stampValueWei:
       outboxItem.stampValueWei !== undefined
         ? BigInt(outboxItem.stampValueWei)
         : record.stampValueWei,
-    ...(outboxItem.stampNetwork ? { stampNetwork: outboxItem.stampNetwork } : {}),
+    ...(outboxItem.stampNetwork
+      ? { stampNetwork: outboxItem.stampNetwork }
+      : {}),
     // The note's sentAt describes the original message, not this mailbox receipt: the receipt
     // stays the read position, and the message is placed at when it was sent.
     receivedTime: record.receivedTime,
@@ -4276,7 +4988,11 @@ async function readMailbox(
         startedDecoding = true
       }
       const delivery = parseFrame(record.delivery)
-      if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY) continue
+      if (
+        delivery.kind !== 'parsed' ||
+        delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+      )
+        continue
       const deliveryTyped = delivery.typed
       const payload = deliveryTyped.payloadFrame.typed
       if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD) continue
@@ -4414,7 +5130,8 @@ async function readMailbox(
         // as that outbound message, as the relay's outbox row of a named send does.
         const copied = isOwnSubject(owner, peerSubjectHex, peer.subject)
           ? items.find(
-              (item): item is OutboxMessageItem => item.type === 'outbox-message',
+              (item): item is OutboxMessageItem =>
+                item.type === 'outbox-message',
             )
           : undefined
         if (copied?.recipientPublicKey !== undefined) {
@@ -4561,45 +5278,106 @@ export function canonicalDirectMessages(
   resolveDefaultStamp: (minimumStamp?: bigint) => Promise<DefaultStampQuote>,
 ) {
   return {
-    recoveryFeeRequiredDigests: () => owner.messages.all().filter(row =>
-      row.originalCombinedOperationId !== undefined && row.outcome !== 'dead' &&
-      row.reason === 'stamp_recovery_fee_required').map(row => row.digest),
-    recoveryFeeRequiredOf: (params: Parameters<NonNullable<DirectMessageClient['recoveryFeeRequiredOf']>>[0]) =>
-      owner.messages.all().some(row => row.digest === params.payloadDigest && row.originalCombinedOperationId !== undefined &&
-        row.outcome !== 'dead' && row.reason === 'stamp_recovery_fee_required'),
-    recoveryFeeReview: async (params: Parameters<NonNullable<DirectMessageClient['recoveryFeeReview']>>[0]) => {
-      if (!/^[0-9a-f]{64}$/.test(params.payloadDigest)) throw new Error('Expected canonical message payload digest')
-      const row = owner.messages.all().find(candidate => candidate.digest === params.payloadDigest)
+    recoveryFeeRequiredDigests: () =>
+      owner.messages
+        .all()
+        .filter(
+          row =>
+            row.originalCombinedOperationId !== undefined &&
+            row.outcome !== 'dead' &&
+            row.reason === 'stamp_recovery_fee_required',
+        )
+        .map(row => row.digest),
+    recoveryFeeRequiredOf: (
+      params: Parameters<
+        NonNullable<DirectMessageClient['recoveryFeeRequiredOf']>
+      >[0],
+    ) =>
+      owner.messages
+        .all()
+        .some(
+          row =>
+            row.digest === params.payloadDigest &&
+            row.originalCombinedOperationId !== undefined &&
+            row.outcome !== 'dead' &&
+            row.reason === 'stamp_recovery_fee_required',
+        ),
+    recoveryFeeReview: async (
+      params: Parameters<
+        NonNullable<DirectMessageClient['recoveryFeeReview']>
+      >[0],
+    ) => {
+      if (!/^[0-9a-f]{64}$/.test(params.payloadDigest))
+        throw new Error('Expected canonical message payload digest')
+      const row = owner.messages
+        .all()
+        .find(candidate => candidate.digest === params.payloadDigest)
       if (!row) return undefined
       return owner.lifetime(() => recoveryFeeReview(owner, row))
     },
-    approveRecoveryFee: async (params: Parameters<NonNullable<DirectMessageClient['approveRecoveryFee']>>[0]) => {
-      if (!/^[0-9a-f]{64}$/.test(params.payloadDigest) || params.maximumTotalNetworkFeeAtomic < 0n ||
-          params.maximumTotalNetworkFeeAtomic >= 1n << 256n) throw new Error('Invalid recovery fee approval')
-      const stored = owner.messages.all().find(row => row.digest === params.payloadDigest)
+    approveRecoveryFee: async (
+      params: Parameters<
+        NonNullable<DirectMessageClient['approveRecoveryFee']>
+      >[0],
+    ) => {
+      if (
+        !/^[0-9a-f]{64}$/.test(params.payloadDigest) ||
+        params.maximumTotalNetworkFeeAtomic < 0n ||
+        params.maximumTotalNetworkFeeAtomic >= 1n << 256n
+      )
+        throw new Error('Invalid recovery fee approval')
+      const stored = owner.messages
+        .all()
+        .find(row => row.digest === params.payloadDigest)
       if (!stored) throw new Error('Original message unavailable')
       const work = workOf(owner, stored.consumerId)
       while (work.busy) await work.busy
       let finished!: () => void
-      work.busy = new Promise<void>(resolve => { finished = resolve })
+      work.busy = new Promise<void>(resolve => {
+        finished = resolve
+      })
       try {
         await owner.lifetime(async () => {
           const current = owner.messages.get(stored.consumerId)!
           await originalContactOperation(owner, current)
-          if ((!current.repayments?.some(entry => entry.operationId === params.recoveryOperationId) &&
-              current.transactionSetOperationId !== params.recoveryOperationId) || !current.originalCombinedOperationId)
+          if (
+            (!current.repayments?.some(
+              entry => entry.operationId === params.recoveryOperationId,
+            ) &&
+              current.transactionSetOperationId !==
+                params.recoveryOperationId) ||
+            !current.originalCombinedOperationId
+          )
             throw new Error('Recovery fee approval refers to another operation')
-          if (current.stampRecoveryFeeCeiling !== undefined &&
-              BigInt(current.stampRecoveryFeeCeiling) >= params.maximumTotalNetworkFeeAtomic &&
-              current.reason !== 'stamp_recovery_fee_required') return
+          if (
+            current.stampRecoveryFeeCeiling !== undefined &&
+            BigInt(current.stampRecoveryFeeCeiling) >=
+              params.maximumTotalNetworkFeeAtomic &&
+            current.reason !== 'stamp_recovery_fee_required'
+          )
+            return
           const review = await recoveryFeeReview(owner, current)
-          if (!review) throw new Error('Original message is not awaiting recovery fee approval')
+          if (!review)
+            throw new Error(
+              'Original message is not awaiting recovery fee approval',
+            )
           if (review.recoveryOperationId !== params.recoveryOperationId)
-            throw new Error('Recovery fee approval refers to another pending operation')
-          if (params.maximumTotalNetworkFeeAtomic < review.requiredTotalNetworkFeeAtomic)
-            throw new NativeFeeExceededError(review.requiredTotalNetworkFeeAtomic)
+            throw new Error(
+              'Recovery fee approval refers to another pending operation',
+            )
+          if (
+            params.maximumTotalNetworkFeeAtomic <
+            review.requiredTotalNetworkFeeAtomic
+          )
+            throw new NativeFeeExceededError(
+              review.requiredTotalNetworkFeeAtomic,
+            )
           const { reason: _reason, ...approved } = current
-          await owner.messages.put({ ...approved, stampRecoveryFeeCeiling: params.maximumTotalNetworkFeeAtomic.toString() })
+          await owner.messages.put({
+            ...approved,
+            stampRecoveryFeeCeiling:
+              params.maximumTotalNetworkFeeAtomic.toString(),
+          })
         })
       } finally {
         work.busy = undefined
@@ -4613,24 +5391,28 @@ export function canonicalDirectMessages(
     ): Promise<DirectMessageAttemptStatus | undefined> => {
       if (!/^[0-9a-f]{64}$/.test(params.payloadDigest))
         throw new Error('Expected canonical message payload digest')
-      const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
-        ?? owner.messages.unpaidByDigest(params.payloadDigest)
+      const row =
+        owner.messages.all().find(row => row.digest === params.payloadDigest) ??
+        owner.messages.unpaidByDigest(params.payloadDigest)
       if (!row) {
         const lotus = await lotusAttemptByDigest(owner, params)
-        return lotus ? lotus.outcome ?? 'live' : undefined
+        return lotus ? (lotus.outcome ?? 'live') : undefined
       }
-      return row.exposurePending ? 'live' : row.outcome ?? 'live'
+      return row.exposurePending ? 'live' : (row.outcome ?? 'live')
     },
     endOf: async (
       params: Parameters<NonNullable<DirectMessageClient['endOf']>>[0],
     ): Promise<DirectMessageEnd | undefined> => {
       if (!/^[0-9a-f]{64}$/.test(params.payloadDigest))
         throw new Error('Expected canonical message payload digest')
-      const row = owner.messages.all().find(row => row.digest === params.payloadDigest)
-        ?? owner.messages.unpaidByDigest(params.payloadDigest)
+      const row =
+        owner.messages.all().find(row => row.digest === params.payloadDigest) ??
+        owner.messages.unpaidByDigest(params.payloadDigest)
       if (!row) {
         const lotus = await lotusAttemptByDigest(owner, params)
-        return lotus?.outcome === 'dead' ? { reason: 'relay', relayReason: lotus.reason } : undefined
+        return lotus?.outcome === 'dead'
+          ? { reason: 'relay', relayReason: lotus.reason }
+          : undefined
       }
       if (row.exposurePending || row.outcome !== 'dead') return undefined
       // Ended by this wallet before anything of it was signed or handed out (`endUnconstructed`).
@@ -4640,13 +5422,20 @@ export function canonicalDirectMessages(
         if (row.reason === 'funds_tied_up')
           return {
             reason: 'funds-tied-up',
-            ...('tiedUpWei' in row && row.tiedUpWei !== undefined ? { tiedUpWei: BigInt(row.tiedUpWei) } : {}),
+            ...('tiedUpWei' in row && row.tiedUpWei !== undefined
+              ? { tiedUpWei: BigInt(row.tiedUpWei) }
+              : {}),
           }
       }
-      if ('payments' in row && row.reason === PAYMENT_TAKEN_REASON) return { reason: 'payment-taken' }
+      if ('payments' in row && row.reason === PAYMENT_TAKEN_REASON)
+        return { reason: 'payment-taken' }
       // Refused by the relay before anything of it left the wallet: the user's Retry pays it afresh.
-      if ('payments' in row && refusedUnpaid(row)) return { reason: 'refused-unpaid', relayReason: row.reason! }
-      return { reason: 'relay', ...(row.reason === undefined ? {} : { relayReason: row.reason }) }
+      if ('payments' in row && refusedUnpaid(row))
+        return { reason: 'refused-unpaid', relayReason: row.reason! }
+      return {
+        reason: 'relay',
+        ...(row.reason === undefined ? {} : { relayReason: row.reason }),
+      }
     },
     /**
      * The host's tick. Drives every unresolved message of this wallet one step (see `resend`),
@@ -4715,7 +5504,8 @@ export function canonicalDirectMessages(
       })
       const lotusStatuses = new Map<string, DirectMessageAttemptStatus>()
       for (const [id, route] of owner.messages.lotusStampRoutes()) {
-        const named = messageIds.includes(formatUuid(fromHex(id))) ||
+        const named =
+          messageIds.includes(formatUuid(fromHex(id))) ||
           (route.digest !== undefined && digests.has(route.digest))
         if (!named && !route.pending) continue
         const work = workOf(owner, consumerOf(fromHex(id)))
@@ -4730,23 +5520,44 @@ export function canonicalDirectMessages(
           let attempt = (await payer?.attempts())?.[id]
           if (!payer || !attempt) continue
           if (route.digest === undefined)
-            await owner.messages.bindLotusStamp(id, { ...route, digest: attempt.digest })
+            await owner.messages.bindLotusStamp(id, {
+              ...route,
+              digest: attempt.digest,
+            })
           if (named) digests.add(attempt.digest)
           // A digest named by the caller already has its host association. A background
           // retry cannot create that association on behalf of a caller that stopped.
-          if (attempt.linkPending && params.payloadDigests.includes(attempt.digest)) {
-            await payer.updateAttempt(id, { held: attempt.held, linkPending: false })
+          if (
+            attempt.linkPending &&
+            params.payloadDigests.includes(attempt.digest)
+          ) {
+            await payer.updateAttempt(id, {
+              held: attempt.held,
+              linkPending: false,
+            })
             attempt = { ...attempt, linkPending: false }
           }
-          if (!attempt.outcome && !attempt.linkPending &&
-              (!attempt.held || (named && params.onEnvelopeDurable))) {
-            await handOffLotusStamp(owner, directory, payer, id, attempt, params.onEnvelopeDurable)
-              .catch(() => undefined)
+          if (
+            !attempt.outcome &&
+            !attempt.linkPending &&
+            (!attempt.held || (named && params.onEnvelopeDurable))
+          ) {
+            await handOffLotusStamp(
+              owner,
+              directory,
+              payer,
+              id,
+              attempt,
+              params.onEnvelopeDurable,
+            ).catch(() => undefined)
           }
           const current = (await payer.attempts())[id]
           if (current?.outcome === 'dead' && route.pending)
             await clearLotusRequest(owner, id).catch(() => undefined)
-          if (current) await finishLotusSelfCopy(owner, directory, id, current).catch(() => undefined)
+          if (current)
+            await finishLotusSelfCopy(owner, directory, id, current).catch(
+              () => undefined,
+            )
           lotusStatuses.set(attempt.digest, current?.outcome ?? 'live')
         } finally {
           work.busy = undefined
@@ -4755,7 +5566,10 @@ export function canonicalDirectMessages(
         }
       }
       return Object.fromEntries(
-        [...digests].map(digest => [digest, lotusStatuses.get(digest) ?? statusOf(owner, digest)]),
+        [...digests].map(digest => [
+          digest,
+          lotusStatuses.get(digest) ?? statusOf(owner, digest),
+        ]),
       )
     },
     /** One look at the chain for the message that holds a coin another operation is waiting
@@ -4767,8 +5581,9 @@ export function canonicalDirectMessages(
     /** Preview and implicit send share the same host resolver and live adapter floor. */
     defaultStampQuote: async (): Promise<DefaultStampQuote> => {
       let floor: bigint
-      try { floor = await owner.lifetime(() => owner.payer().minimumPaymentWei()) }
-      catch (error) {
+      try {
+        floor = await owner.lifetime(() => owner.payer().minimumPaymentWei())
+      } catch (error) {
         if (!(error instanceof ChainUnreachableError)) throw error
         return resolveDefaultStamp(undefined)
       }
@@ -4776,10 +5591,11 @@ export function canonicalDirectMessages(
     },
     /** The smallest paid stamp right now: the payment floor (`payment-floor.ts`), ten
      * transfers' fees at the node's gas price, so its recipient can always move it. */
-    minimumStamp: () => owner.lifetime(async () => {
-      await owner.transactionSets?.refresh()
-      return owner.payer().minimumPaymentWei()
-    }),
+    minimumStamp: () =>
+      owner.lifetime(async () => {
+        await owner.transactionSets?.refresh()
+        return owner.payer().minimumPaymentWei()
+      }),
     /** What the chain has shown of the payments of one sent message. No request is made. */
     paymentsOf: (payloadDigest: string): StoredPayment['state'][] | undefined =>
       owner.messages
@@ -4788,11 +5604,15 @@ export function canonicalDirectMessages(
         ?.payments.map(payment => payment.state),
     /** Whether the note to self of a sealed message this wallet sent is still owed, or can
      * never be sent (and why). `undefined`: none is owed or failed for that digest. No request. */
-    selfCopyOf: (payloadDigest: string): DirectMessageSelfCopyState | undefined => {
+    selfCopyOf: (
+      payloadDigest: string,
+    ): DirectMessageSelfCopyState | undefined => {
       const row = owner.messages.all().find(r => r.digest === payloadDigest)
       const found =
         row ??
-        owner.messages.failedSelfCopies().find(e => e.digest === payloadDigest) ??
+        owner.messages
+          .failedSelfCopies()
+          .find(e => e.digest === payloadDigest) ??
         owner.messages.owedSelfCopies().find(e => e.digest === payloadDigest)
       if (found?.selfCopyFailed !== undefined)
         return { state: 'failed', reason: found.selfCopyFailed }
@@ -4806,19 +5626,31 @@ export function canonicalDirectMessages(
     },
     discardAttempt: async (params: { payloadDigest: string }) => {
       const clean = (s?: string) =>
-        s ? (s.startsWith('0x') ? s.slice(2).toLowerCase() : s.toLowerCase()) : ''
+        s
+          ? s.startsWith('0x')
+            ? s.slice(2).toLowerCase()
+            : s.toLowerCase()
+          : ''
       const target = clean(params.payloadDigest)
       // Discard is presentation accounting, never cancellation of an exposed payment: an
       // undelivered message stays in the resend queue and its accounts stay claimed.
-      await account(owner, row =>
-        target === '*' || target === 'all' || clean(row.digest) === target,
+      await account(
+        owner,
+        row =>
+          target === '*' || target === 'all' || clean(row.digest) === target,
       )
       // A message whose stamp stage was never signed was never handed to anyone: discarding it
       // ends it, so it is never signed later, and gives its payment's coins back.
       for (const row of owner.messages.all()) {
-        if (!(target === '*' || target === 'all' || clean(row.digest) === target)) continue
+        if (!(
+          target === '*' ||
+          target === 'all' ||
+          clean(row.digest) === target
+        ))
+          continue
         const work = workOf(owner, row.consumerId)
-        if (!sharedConstructionPending(row) || work.creating || work.busy) continue
+        if (!sharedConstructionPending(row) || work.creating || work.busy)
+          continue
         let ended!: () => void
         work.busy = new Promise<void>(resolve => (ended = resolve))
         try {
@@ -4900,204 +5732,214 @@ export function canonicalDirectMessages(
       wallet: WalletHandle
       onRecord: (record: DirectMessageReceived) => void
       onError?: (error: Error) => void
-      onQuarantinedTimestamp?: (timestampMs: number, payloadDigest: string) => void
+      onQuarantinedTimestamp?: (
+        timestampMs: number,
+        payloadDigest: string,
+      ) => void
     }) => {
       const directory = requireDirectory(owner)
       const registry = requireMessageItems(owner)
       return keepMailboxStream(owner, directory, {
         onError: params.onError,
         onRecord: async (record, self, active) => {
-              if (!active()) return
+          if (!active()) return
+          try {
+            const delivery = parseFrame(record.delivery)
+            if (
+              delivery.kind !== 'parsed' ||
+              delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+            )
+              return
+            const deliveryTyped = delivery.typed
+            const payload = deliveryTyped.payloadFrame.typed
+            if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD) return
+            const digest = toHex(deliveryTyped.payloadDigest)
+            if (
+              !mailboxAcceptsDelivery(
+                directory.network,
+                deliveryTyped.network,
+                deliveryTyped.payments.length,
+              )
+            ) {
+              params.onQuarantinedTimestamp?.(record.timestampMs, digest)
+              return
+            }
+            const isOutbound = record.direction === 'out'
+            let peerSubjectKeyBytes: Uint8Array
+            let sealedSenderT1: Uint8Array | undefined
+            if (isOutbound) {
+              peerSubjectKeyBytes = payload.recipient.keyBytes
+            } else if (payload.sender !== undefined) {
+              peerSubjectKeyBytes = payload.sender.keyBytes
+            } else {
+              const peekRoles = owner.roles.create(directory.network, self)
               try {
-                const delivery = parseFrame(record.delivery)
-                if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
-                  return
-                const deliveryTyped = delivery.typed
-                const payload = deliveryTyped.payloadFrame.typed
-                if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD) return
-                const digest = toHex(deliveryTyped.payloadDigest)
-                if (!mailboxAcceptsDelivery(
-                  directory.network, deliveryTyped.network, deliveryTyped.payments.length,
-                )) {
-                  params.onQuarantinedTimestamp?.(record.timestampMs, digest)
-                  return
-                }
-                const isOutbound = record.direction === 'out'
-                let peerSubjectKeyBytes: Uint8Array
-                let sealedSenderT1: Uint8Array | undefined
-                if (isOutbound) {
-                  peerSubjectKeyBytes = payload.recipient.keyBytes
-                } else if (payload.sender !== undefined) {
-                  peerSubjectKeyBytes = payload.sender.keyBytes
-                } else {
-                  const peekRoles = owner.roles.create(directory.network, self)
-                  try {
-                    const peeked = peekSealedDirectMessageSender({
-                      network: deliveryTyped.network,
-                      payload: deliveryTyped.payloadFrame.frame,
-                      context: record.context,
-                      roles: peekRoles,
-                    })
-                    peerSubjectKeyBytes = peeked.sender.keyBytes
-                    sealedSenderT1 = peeked.senderT1
-                  } catch (error) {
-                    // As in the polled read: a record that can never be opened is dropped,
-                    // reported as quarantined and not as a stream error. The poll, which owns
-                    // the read position, passes it the same way.
-                    if (!sealedPeekIsTerminal(error)) throw error
-                    params.onQuarantinedTimestamp?.(record.timestampMs, digest)
-                    return
-                  } finally {
-                    peekRoles.dispose()
-                  }
-                }
-                const peerSubjectHex = toHex(peerSubjectKeyBytes)
-                const peer = await directory.peerCurrent({
-                  subject: peerSubjectHex,
+                const peeked = peekSealedDirectMessageSender({
+                  network: deliveryTyped.network,
+                  payload: deliveryTyped.payloadFrame.frame,
+                  context: record.context,
+                  roles: peekRoles,
                 })
-                if (!peer) return
-                const { senderEvidence, recipientEvidence } =
-                  await resolveHistoricalEvidence(
-                    directory,
-                    record.context,
-                    isOutbound,
-                    self,
-                    owner.subject,
-                    peer,
-                    sealedSenderT1,
-                  )
-                const roles = owner.roles.create(directory.network, self)
-                let items: MessageItem[]
-                let conversationIdStr: string | undefined
-                let conversationNameStr: string | undefined
-                let messageIdStr: string | undefined
-                let contentDigest: string
-                try {
-                  const opened = isOutbound
-                    ? openOwnDirectMessage({
-                        mode: 'send',
-                        network: deliveryTyped.network,
-                        directoryNetwork: directory.network,
-                        payload: delivery.typed.payloadFrame.frame,
-                        context: record.context,
-                        roles,
-                        senderCurrent: self,
-                        senderEvidence,
-                        recipientCurrent: peer.current,
-                        recipientEvidence,
-                      })
-                    : openDirectMessage({
-                        mode: 'receive',
-                        network: deliveryTyped.network,
-                        directoryNetwork: directory.network,
-                        payload: delivery.typed.payloadFrame.frame,
-                        context: record.context,
-                        roles,
-                        senderCurrent: peer.current,
-                        senderEvidence,
-                        recipientCurrent: self,
-                        recipientEvidence,
-                      })
-                  if (opened.conversationId) {
-                    conversationIdStr = formatUuid(opened.conversationId)
-                  }
-                  conversationNameStr = opened.conversationName
-                  if (opened.messageId) {
-                    messageIdStr = formatUuid(opened.messageId)
-                  }
-                  contentDigest = toHex(opened.contentDigest)
-                  items = receivedItems(
-                    registry,
-                    opened,
-                    params.wallet,
-                    isOutbound,
-                    record.timestampMs,
-                    isOwnSubject(owner, peerSubjectHex, peer.subject),
-                  )
-                } catch (error) {
-                  if (!openFailureIsTerminal(error)) throw error
-                  params.onQuarantinedTimestamp?.(record.timestampMs, digest)
-                  return
-                } finally {
-                  roles.dispose()
-                }
-                const paidHere = isOutbound
-                  ? deliveryTyped.payments
-                  : paymentsToSelf(
-                      deliveryTyped.network,
-                      self,
-                      payload.sharedPoint,
-                      deliveryTyped.payments,
-                    )
-                const stampPayments = paidHere.flatMap(member =>
-                  member.childIndex === undefined
-                    ? []
-                    : [
-                        {
-                          network: member.network,
-                          childIndex: member.childIndex,
-                          ...(isLotusStampNetwork(member.network)
-                            ? { vout: member.vout ?? 0 }
-                            : {}),
-                          ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
-                          txHash: isLotusStampNetwork(member.network)
-                            ? toHex(member.transactionId)
-                            : hexlify(member.transactionId),
-                          destinationAddress:
-                            member.address.length === 20
-                              ? getAddress(hexlify(member.address))
-                              : toHex(member.address),
-                          valueWei:
-                            typeof member.value === 'bigint'
-                              ? member.value
-                              : BigInt(hexlify(member.value)),
-                        },
-                      ],
-                )
-                const paymentTransfers = paidHere
-                const own: ChainAddress = {
-                  raw: getAddress(owner.identityAddress),
-                }
-                const peerAddress: ChainAddress = {
-                  raw: getAddress(computeAddress('0x' + peer.subject)),
-                }
-                params.onRecord(
-                  projectOutboxMessageRecord(
-                    {
-                      outbound: isOutbound,
-                      senderAddress: isOutbound ? own : peerAddress,
-                      senderPublicKey: isOutbound
-                        ? fromHex(owner.subject)
-                        : fromHex(peer.subject),
-                      recipientAddress: isOutbound ? peerAddress : own,
-                      recipientPublicKey: isOutbound
-                        ? fromHex(peer.subject)
-                        : fromHex(owner.subject),
-                      items,
-                      conversationId: conversationIdStr,
-                      ...(conversationNameStr === undefined
-                        ? {}
-                        : { conversationName: conversationNameStr }),
-                      messageId: messageIdStr,
-                      contentDigest,
-                      payloadDigest: digest,
-                      stampValueWei: stampPayments.reduce(
-                        (sum, p) => sum + p.valueWei,
-                        0n,
-                      ),
-                      stampPayments,
-                      stampSharedPoint: toHex(payload.sharedPoint),
-                      paymentTransfers,
-                      receivedTime: record.timestampMs,
-                    },
-                    registry,
-                  ),
-                )
-              } catch (err) {
-                params.onError?.(
-                  err instanceof Error ? err : new Error(String(err)),
-                )
+                peerSubjectKeyBytes = peeked.sender.keyBytes
+                sealedSenderT1 = peeked.senderT1
+              } catch (error) {
+                // As in the polled read: a record that can never be opened is dropped,
+                // reported as quarantined and not as a stream error. The poll, which owns
+                // the read position, passes it the same way.
+                if (!sealedPeekIsTerminal(error)) throw error
+                params.onQuarantinedTimestamp?.(record.timestampMs, digest)
+                return
+              } finally {
+                peekRoles.dispose()
               }
+            }
+            const peerSubjectHex = toHex(peerSubjectKeyBytes)
+            const peer = await directory.peerCurrent({
+              subject: peerSubjectHex,
+            })
+            if (!peer) return
+            const { senderEvidence, recipientEvidence } =
+              await resolveHistoricalEvidence(
+                directory,
+                record.context,
+                isOutbound,
+                self,
+                owner.subject,
+                peer,
+                sealedSenderT1,
+              )
+            const roles = owner.roles.create(directory.network, self)
+            let items: MessageItem[]
+            let conversationIdStr: string | undefined
+            let conversationNameStr: string | undefined
+            let messageIdStr: string | undefined
+            let contentDigest: string
+            try {
+              const opened = isOutbound
+                ? openOwnDirectMessage({
+                    mode: 'send',
+                    network: deliveryTyped.network,
+                    directoryNetwork: directory.network,
+                    payload: delivery.typed.payloadFrame.frame,
+                    context: record.context,
+                    roles,
+                    senderCurrent: self,
+                    senderEvidence,
+                    recipientCurrent: peer.current,
+                    recipientEvidence,
+                  })
+                : openDirectMessage({
+                    mode: 'receive',
+                    network: deliveryTyped.network,
+                    directoryNetwork: directory.network,
+                    payload: delivery.typed.payloadFrame.frame,
+                    context: record.context,
+                    roles,
+                    senderCurrent: peer.current,
+                    senderEvidence,
+                    recipientCurrent: self,
+                    recipientEvidence,
+                  })
+              if (opened.conversationId) {
+                conversationIdStr = formatUuid(opened.conversationId)
+              }
+              conversationNameStr = opened.conversationName
+              if (opened.messageId) {
+                messageIdStr = formatUuid(opened.messageId)
+              }
+              contentDigest = toHex(opened.contentDigest)
+              items = receivedItems(
+                registry,
+                opened,
+                params.wallet,
+                isOutbound,
+                record.timestampMs,
+                isOwnSubject(owner, peerSubjectHex, peer.subject),
+              )
+            } catch (error) {
+              if (!openFailureIsTerminal(error)) throw error
+              params.onQuarantinedTimestamp?.(record.timestampMs, digest)
+              return
+            } finally {
+              roles.dispose()
+            }
+            const paidHere = isOutbound
+              ? deliveryTyped.payments
+              : paymentsToSelf(
+                  deliveryTyped.network,
+                  self,
+                  payload.sharedPoint,
+                  deliveryTyped.payments,
+                )
+            const stampPayments = paidHere.flatMap(member =>
+              member.childIndex === undefined
+                ? []
+                : [
+                    {
+                      network: member.network,
+                      childIndex: member.childIndex,
+                      ...(isLotusStampNetwork(member.network)
+                        ? { vout: member.vout ?? 0 }
+                        : {}),
+                      ...(member.rawTx ? { rawTx: hexlify(member.rawTx) } : {}),
+                      txHash: isLotusStampNetwork(member.network)
+                        ? toHex(member.transactionId)
+                        : hexlify(member.transactionId),
+                      destinationAddress:
+                        member.address.length === 20
+                          ? getAddress(hexlify(member.address))
+                          : toHex(member.address),
+                      valueWei:
+                        typeof member.value === 'bigint'
+                          ? member.value
+                          : BigInt(hexlify(member.value)),
+                    },
+                  ],
+            )
+            const paymentTransfers = paidHere
+            const own: ChainAddress = {
+              raw: getAddress(owner.identityAddress),
+            }
+            const peerAddress: ChainAddress = {
+              raw: getAddress(computeAddress('0x' + peer.subject)),
+            }
+            params.onRecord(
+              projectOutboxMessageRecord(
+                {
+                  outbound: isOutbound,
+                  senderAddress: isOutbound ? own : peerAddress,
+                  senderPublicKey: isOutbound
+                    ? fromHex(owner.subject)
+                    : fromHex(peer.subject),
+                  recipientAddress: isOutbound ? peerAddress : own,
+                  recipientPublicKey: isOutbound
+                    ? fromHex(peer.subject)
+                    : fromHex(owner.subject),
+                  items,
+                  conversationId: conversationIdStr,
+                  ...(conversationNameStr === undefined
+                    ? {}
+                    : { conversationName: conversationNameStr }),
+                  messageId: messageIdStr,
+                  contentDigest,
+                  payloadDigest: digest,
+                  stampValueWei: stampPayments.reduce(
+                    (sum, p) => sum + p.valueWei,
+                    0n,
+                  ),
+                  stampPayments,
+                  stampSharedPoint: toHex(payload.sharedPoint),
+                  paymentTransfers,
+                  receivedTime: record.timestampMs,
+                },
+                registry,
+              ),
+            )
+          } catch (err) {
+            params.onError?.(
+              err instanceof Error ? err : new Error(String(err)),
+            )
+          }
         },
       })
     },

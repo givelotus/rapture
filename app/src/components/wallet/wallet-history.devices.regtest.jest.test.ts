@@ -71,18 +71,18 @@ function sendLines(rows: readonly WalletHistoryRow[]): SendLine[] {
             },
           ]
         : row.kind === 'noted'
-        ? [
-            {
-              amountWei: row.valueWei,
-              stampWei: row.stampWei,
-              recipient: row.recipient ?? '',
-              purpose: row.purpose,
-              status: row.state,
-              feeWei: row.feeWei,
-              timeMs: row.timeMs,
-            },
-          ]
-        : [],
+          ? [
+              {
+                amountWei: row.valueWei,
+                stampWei: row.stampWei,
+                recipient: row.recipient ?? '',
+                purpose: row.purpose,
+                status: row.state,
+                feeWei: row.feeWei,
+                timeMs: row.timeMs,
+              },
+            ]
+          : [],
     )
     .sort(
       (a, b) =>
@@ -120,11 +120,10 @@ live('History on every device of one account (solonet, real relay)', () => {
     }
     let open: (() => Promise<RealWallet>) | undefined
     jest.isolateModules(() => {
-      /* eslint-disable @typescript-eslint/no-var-requires */
       const {
         openRealWallet,
       } = require('../../../../packages/bot/demo/real-stack')
-      /* eslint-enable @typescript-eslint/no-var-requires */
+
       open = () =>
         openRealWallet({
           label,
@@ -186,11 +185,10 @@ live('History on every device of one account (solonet, real relay)', () => {
   }
 
   beforeAll(async () => {
-    /* eslint-disable @typescript-eslint/no-var-requires */
     const {
       startRegtestStack,
     } = require('../../../../packages/bot/demo/regtest/regtest-stack')
-    /* eslint-enable @typescript-eslint/no-var-requires */
+
     stack = await startRegtestStack({ chains: [CHAIN] })
   })
 
@@ -198,11 +196,10 @@ live('History on every device of one account (solonet, real relay)', () => {
     for (const wallet of opened.reverse())
       await wallet.close().catch(() => undefined)
     if (stack) {
-      /* eslint-disable @typescript-eslint/no-var-requires */
       const {
         returnToFaucet,
       } = require('../../../../packages/bot/demo/regtest/monad-wallets')
-      /* eslint-enable @typescript-eslint/no-var-requires */
+
       const swept = await returnToFaucet(stack)
       console.log(
         `returned ${swept.returnedWei} wei to the faucet; ${swept.leftWei} wei left`,
@@ -265,9 +262,8 @@ live('History on every device of one account (solonet, real relay)', () => {
     // A payment in a chat: a stealth payment to the peer and its message's stamp, one
     // transaction set, as the chat composer sends it.
     const chatPaymentWei = 2n * 10n ** 17n
-    const { recipientAssetPaymentFromPrepared } = await import(
-      '../../../../packages/wallet/message-item-plugins/stealth-asset/from-prepared'
-    )
+    const { recipientAssetPaymentFromPrepared } =
+      await import('../../../../packages/wallet/message-item-plugins/stealth-asset/from-prepared')
     const intent0 = {
       operationId: 'history-chat-payment',
       chainIdentifier: CHAIN,

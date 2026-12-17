@@ -147,8 +147,8 @@ function toMonadTxReceipt(receipt: TransactionReceipt): MonadTxReceipt {
     receipt.status === 1
       ? 'success'
       : receipt.status === 0
-      ? 'failure'
-      : 'unknown'
+        ? 'failure'
+        : 'unknown'
   return {
     txHash: receipt.hash,
     blockNumber: receipt.blockNumber,

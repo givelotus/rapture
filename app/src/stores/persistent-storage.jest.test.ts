@@ -3,7 +3,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 
 jest.mock('../accounts/session', () => ({ accountStatus: { status: 'fresh' } }))
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const walletState = jest.requireMock('../accounts/session').accountStatus
 
 import { usePersistentStorageStore } from './persistent-storage'

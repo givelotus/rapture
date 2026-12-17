@@ -36,8 +36,14 @@ const NOT_IN_CI: Record<string, string> = {
 }
 
 /** Package name (`@frank/wallet`) to its directory and scripts. */
-const packages = new Map<string, { dir: string; scripts: Record<string, string> }>()
-for (const dir of ['app', ...readdirSync(join(repo, 'packages')).map(name => `packages/${name}`)]) {
+const packages = new Map<
+  string,
+  { dir: string; scripts: Record<string, string> }
+>()
+for (const dir of [
+  'app',
+  ...readdirSync(join(repo, 'packages')).map(name => `packages/${name}`),
+]) {
   const manifest = join(repo, dir, 'package.json')
   if (!existsSync(manifest)) continue
   const { name, scripts } = JSON.parse(readFileSync(manifest, 'utf8'))
@@ -83,13 +89,16 @@ for (const block of requiringSteps) {
     const pkg = packages.get(match[1])
     if (!pkg || !/^jest\b/.test(pkg.scripts[match[2]] ?? '')) continue
     // A bare name, or a `--testMatch '<rootDir>/...'` path.
-    const names = ((match[3] ?? '').match(/[\w./-]+\.(anvil|regtest)\.[\w.]+\.ts/g) ?? []).map(name =>
-      name.replace(/^\//, ''),
-    )
+    const names = (
+      (match[3] ?? '').match(/[\w./-]+\.(anvil|regtest)\.[\w.]+\.ts/g) ?? []
+    ).map(name => name.replace(/^\//, ''))
     for (const suite of suites) {
       if (!suite.startsWith(`${pkg.dir}/`)) continue
       const inPackage = relative(pkg.dir, suite)
-      if (names.some(name => inPackage === name || inPackage.endsWith(`/${name}`))) named.add(suite)
+      if (
+        names.some(name => inPackage === name || inPackage.endsWith(`/${name}`))
+      )
+        named.add(suite)
     }
   }
 }
@@ -100,10 +109,13 @@ describe('the suites on a real node that hosted CI runs', () => {
     expect(requiringSteps.length).toBeGreaterThan(0)
   })
 
-  it.each(Object.keys(NOT_IN_CI))('%s, listed as not run in CI, exists and is unnamed', suite => {
-    expect(suites).toContain(suite)
-    expect(named.has(suite)).toBe(false)
-  })
+  it.each(Object.keys(NOT_IN_CI))(
+    '%s, listed as not run in CI, exists and is unnamed',
+    suite => {
+      expect(suites).toContain(suite)
+      expect(named.has(suite)).toBe(false)
+    },
+  )
 
   it.each(suites.filter(suite => !(suite in NOT_IN_CI)))(
     '%s is named by a step that sets FRANK_REQUIRE_NODES=1',
@@ -115,7 +127,11 @@ describe('the suites on a real node that hosted CI runs', () => {
   it('no step that sets FRANK_REQUIRE_NODES=1 narrows a run with -t, --testNamePattern or --testPathIgnorePatterns', () => {
     const narrowing = requiringSteps
       .flatMap(block => block.split('\n'))
-      .filter(line => /(^|\s)(-t|--testNamePattern|--testPathIgnorePatterns)(=|\s|$)/.test(line))
+      .filter(line =>
+        /(^|\s)(-t|--testNamePattern|--testPathIgnorePatterns)(=|\s|$)/.test(
+          line,
+        ),
+      )
     expect(narrowing).toEqual([])
   })
 

@@ -28,8 +28,7 @@ export interface Checkpoint {
   forked: boolean
 }
 export type OpenMode =
-  | { kind: 'new' }
-  | { kind: 'reopen'; checkpoint: Checkpoint }
+  { kind: 'new' } | { kind: 'reopen'; checkpoint: Checkpoint }
 export interface HistoricalEvidence extends Candidate {
   kind: 'historical-evidence'
   hash: Uint8Array

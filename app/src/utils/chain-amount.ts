@@ -112,8 +112,8 @@ export function compactDisplayNumber(exact: string): {
     point <= 0
       ? `0.${'0'.repeat(-point)}${digits}`
       : point >= digits.length
-      ? digits + '0'.repeat(point - digits.length)
-      : `${digits.slice(0, point)}.${digits.slice(point)}`
+        ? digits + '0'.repeat(point - digits.length)
+        : `${digits.slice(0, point)}.${digits.slice(point)}`
   return { number: shortenDisplayAmount(sign + scaled), prefix }
 }
 

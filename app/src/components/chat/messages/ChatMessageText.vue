@@ -237,7 +237,7 @@ function buildSafeRenderTree(
   const doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html')
 
   const visitNodes = (
-    nodeList: NodeListOf<ChildNode>,
+    nodeList: typeof doc.body.childNodes,
     protectedCtx: boolean,
   ): SafeRenderNode[] => {
     const out: SafeRenderNode[] = []
@@ -418,8 +418,7 @@ export default defineComponent({
     effectiveSelf(): SelfIdentityFacts {
       const pinia = (
         this.$?.appContext?.config?.globalProperties as
-          | { $pinia?: OptionalPinia }
-          | undefined
+          { $pinia?: OptionalPinia } | undefined
       )?.$pinia
       const myProfile = pinia?.state?.value?.myProfile as
         | {
@@ -441,8 +440,7 @@ export default defineComponent({
       }
       const pinia = (
         this.$?.appContext?.config?.globalProperties as
-          | { $pinia?: OptionalPinia }
-          | undefined
+          { $pinia?: OptionalPinia } | undefined
       )?.$pinia
       const rootState = pinia?.state?.value
       if (!rootState) return []

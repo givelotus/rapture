@@ -114,7 +114,7 @@ impl<T> SignedPayload<T> {
         // Verify signature signs payload hash
         let pubkey = ecc
             .pubkey_from_array(self.pubkey)
-            .wrap_err_with(|| InvalidPubKey(hex::encode(&self.pubkey)))?;
+            .wrap_err_with(|| InvalidPubKey(hex::encode(self.pubkey)))?;
         let msg = self.payload_hash.byte_array().clone();
         match self.sig_scheme {
             SignatureScheme::Schnorr => ecc

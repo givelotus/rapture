@@ -194,7 +194,7 @@ export function encodeForumPost(fields: ForumPostFields): Uint8Array {
 
 /** Verifies the cryptographic author signature of a topic post and returns the 20-byte author address. */
 export function verifyTopicPostAuthor(
-  post: TopicPost<any>,
+  post: TopicPost<unknown>,
 ): Uint8Array | undefined {
   if (!post.from || !post.signature) return undefined
   const digest = topicPostSignatureDigest(

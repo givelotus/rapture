@@ -225,8 +225,8 @@ function mountWallet(
             params?.balance
               ? `${key}:${params.balance}`
               : params?.unit
-              ? `${key}:${params.unit}`
-              : key),
+                ? `${key}:${params.unit}`
+                : key),
       },
       stubs: {
         WalletHistory: false,

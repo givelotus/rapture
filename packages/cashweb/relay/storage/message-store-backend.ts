@@ -220,14 +220,12 @@ export function messageMetadataBackend(
       try {
         previous = await db.get(key)
       } catch (error) {
-        if (
-          !(
-            error &&
-            typeof error === 'object' &&
-            'notFound' in error &&
-            error.notFound === true
-          )
-        )
+        if (!(
+          error &&
+          typeof error === 'object' &&
+          'notFound' in error &&
+          error.notFound === true
+        ))
           throw error
       }
       if (

@@ -308,7 +308,8 @@ describe('Cold-Wallet Auto-Sweeper (Issue #1572)', () => {
       ]
 
       const submitTxTab1 = jest.fn(async () => ({
-        txHash: '0xdeadbeef11111111111111111111111111111111111111111111111111111111',
+        txHash:
+          '0xdeadbeef11111111111111111111111111111111111111111111111111111111',
       }))
 
       const sweeperTab1 = new ColdVaultSweeper({
@@ -335,7 +336,8 @@ describe('Cold-Wallet Auto-Sweeper (Issue #1572)', () => {
 
       // Simulate a second tab or app restart sharing the same durable storage
       const submitTxTab2 = jest.fn(async () => ({
-        txHash: '0xdeadbeef22222222222222222222222222222222222222222222222222222222',
+        txHash:
+          '0xdeadbeef22222222222222222222222222222222222222222222222222222222',
       }))
       const sweeperTab2 = new ColdVaultSweeper({
         storage,
@@ -422,7 +424,8 @@ describe('Cold-Wallet Auto-Sweeper (Issue #1572)', () => {
         journal,
         autoConfirmOnBroadcast: true,
         submitDirectTransfer: async () => ({
-          txHash: '0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
+          txHash:
+            '0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
         }),
       })
 

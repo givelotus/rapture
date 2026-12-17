@@ -213,22 +213,36 @@ function constantTimeStringEqual(a: string, b: string): boolean {
 /**
  * Formats a `DevicePairingQrPayload` into a canonical `frank://pair?...` URI suitable for QR encoding.
  */
-export function formatDevicePairingUri(payload: DevicePairingQrPayload): string {
+export function formatDevicePairingUri(
+  payload: DevicePairingQrPayload,
+): string {
   if (payload.version !== DEVICE_PAIRING_PROTOCOL_VERSION) {
-    throw new Error(`Unsupported device pairing protocol version: ${String(payload.version)}`)
+    throw new Error(
+      `Unsupported device pairing protocol version: ${String(payload.version)}`,
+    )
   }
   if (!SESSION_ID_HEX_REGEX.test(payload.sessionId)) {
     throw new Error('Invalid sessionId: expected 32 hex characters (16 bytes)')
   }
   if (!DEVICE_ID_REGEX.test(payload.initiatorDeviceId)) {
-    throw new Error('Invalid initiatorDeviceId: must be 1..128 printable ASCII characters')
+    throw new Error(
+      'Invalid initiatorDeviceId: must be 1..128 printable ASCII characters',
+    )
   }
-  if (!isValidCompressedSecp256k1PubKeyHex(payload.initiatorEphemeralPubKeyHex)) {
-    throw new Error('Invalid initiatorEphemeralPubKeyHex: expected 33-byte compressed secp256k1 key')
+  if (
+    !isValidCompressedSecp256k1PubKeyHex(payload.initiatorEphemeralPubKeyHex)
+  ) {
+    throw new Error(
+      'Invalid initiatorEphemeralPubKeyHex: expected 33-byte compressed secp256k1 key',
+    )
   }
-  const normalizedFp = normalizeDtlsFingerprintSha256(payload.dtlsFingerprintSha256)
+  const normalizedFp = normalizeDtlsFingerprintSha256(
+    payload.dtlsFingerprintSha256,
+  )
   if (!normalizedFp) {
-    throw new Error('Invalid dtlsFingerprintSha256: expected canonical SHA-256 fingerprint')
+    throw new Error(
+      'Invalid dtlsFingerprintSha256: expected canonical SHA-256 fingerprint',
+    )
   }
   if (!Number.isSafeInteger(payload.expiresAtMs) || payload.expiresAtMs <= 0) {
     throw new Error('Invalid expiresAtMs: expected positive safe integer')
@@ -298,7 +312,9 @@ export function parseDevicePairingUri(
   }
 
   const rawFp = params.get('fp')
-  const dtlsFingerprintSha256 = rawFp ? normalizeDtlsFingerprintSha256(rawFp) : null
+  const dtlsFingerprintSha256 = rawFp
+    ? normalizeDtlsFingerprintSha256(rawFp)
+    : null
   if (!dtlsFingerprintSha256) {
     return null
   }
@@ -355,12 +371,18 @@ export function createDevicePairingSession(params: {
     throw new Error('Invalid nowMs')
   }
   if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > 15 * 60 * 1000) {
-    throw new Error('Invalid ttlMs: must be between 1ms and 900000ms (15 minutes)')
+    throw new Error(
+      'Invalid ttlMs: must be between 1ms and 900000ms (15 minutes)',
+    )
   }
 
-  const normalizedFp = normalizeDtlsFingerprintSha256(params.dtlsFingerprintSha256)
+  const normalizedFp = normalizeDtlsFingerprintSha256(
+    params.dtlsFingerprintSha256,
+  )
   if (!normalizedFp) {
-    throw new Error('Invalid dtlsFingerprintSha256: expected canonical SHA-256 fingerprint')
+    throw new Error(
+      'Invalid dtlsFingerprintSha256: expected canonical SHA-256 fingerprint',
+    )
   }
   if (!DEVICE_ID_REGEX.test(params.initiatorDeviceId)) {
     throw new Error('Invalid initiatorDeviceId')
@@ -423,13 +445,17 @@ export function deriveDevicePairingKeys(params: {
     !(params.localEphemeralPrivKey instanceof Uint8Array) ||
     params.localEphemeralPrivKey.length !== 32
   ) {
-    throw new Error('Invalid localEphemeralPrivKey: expected 32-byte secp256k1 private key')
+    throw new Error(
+      'Invalid localEphemeralPrivKey: expected 32-byte secp256k1 private key',
+    )
   }
   if (!SESSION_ID_HEX_REGEX.test(params.sessionId)) {
     throw new Error('Invalid sessionId: expected 32 hex characters')
   }
   if (!isValidCompressedSecp256k1PubKeyHex(params.remoteEphemeralPubKeyHex)) {
-    throw new Error('Invalid remoteEphemeralPubKeyHex: expected 33-byte compressed secp256k1 key')
+    throw new Error(
+      'Invalid remoteEphemeralPubKeyHex: expected 33-byte compressed secp256k1 key',
+    )
   }
 
   const initiatorFp = normalizeDtlsFingerprintSha256(
@@ -450,7 +476,9 @@ export function deriveDevicePairingKeys(params: {
   ).toLowerCase()
   const remotePubHex = params.remoteEphemeralPubKeyHex.toLowerCase()
   if (constantTimeStringEqual(localPubHex, remotePubHex)) {
-    throw new Error('Ephemeral public key reflection detected: local and remote keys must differ')
+    throw new Error(
+      'Ephemeral public key reflection detected: local and remote keys must differ',
+    )
   }
 
   const sharedSecretPoint = secp256k1.getSharedSecret(
@@ -546,13 +574,17 @@ function isAllZeroKey(key: Uint8Array): boolean {
   return acc === 0
 }
 
-function validateDeviceSyncBundle(bundle: unknown): asserts bundle is DeviceSyncBundle {
+function validateDeviceSyncBundle(
+  bundle: unknown,
+): asserts bundle is DeviceSyncBundle {
   if (!bundle || typeof bundle !== 'object') {
     throw new Error('Invalid DeviceSyncBundle: expected object')
   }
   const candidate = bundle as Record<string, unknown>
   if (candidate.schemaVersion !== 1) {
-    throw new Error(`Unsupported DeviceSyncBundle schemaVersion: ${String(candidate.schemaVersion)}`)
+    throw new Error(
+      `Unsupported DeviceSyncBundle schemaVersion: ${String(candidate.schemaVersion)}`,
+    )
   }
   if (
     typeof candidate.exportedAtMs !== 'number' ||
@@ -620,7 +652,11 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 function base64ToBytes(b64: string): Uint8Array {
-  if (typeof b64 !== 'string' || b64.length === 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
+  if (
+    typeof b64 !== 'string' ||
+    b64.length === 0 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)
+  ) {
     throw new Error('Invalid base64 encoding')
   }
   return new Uint8Array(Buffer.from(b64, 'base64'))
@@ -689,7 +725,9 @@ export function decryptDeviceSyncBundle(
   const aad = buildBundleAad(sessionId)
   const nonce = base64ToBytes(encrypted.nonceBase64)
   if (nonce.length !== 12) {
-    throw new Error('Invalid nonceBase64: expected 12-byte ChaCha20-Poly1305 nonce')
+    throw new Error(
+      'Invalid nonceBase64: expected 12-byte ChaCha20-Poly1305 nonce',
+    )
   }
   const ciphertext = base64ToBytes(encrypted.ciphertextBase64)
   if (ciphertext.length <= 16) {
@@ -717,7 +755,9 @@ export function decryptDeviceSyncBundle(
       }
     }
 
-    const parsed: unknown = JSON.parse(Buffer.from(plaintextBytes).toString('utf8'))
+    const parsed: unknown = JSON.parse(
+      Buffer.from(plaintextBytes).toString('utf8'),
+    )
     validateDeviceSyncBundle(parsed)
     return parsed
   } finally {
@@ -821,7 +861,9 @@ export class DevicePairingHandshakeMachine {
     this._phase = params.initialPhase
   }
 
-  public static createInitiator(session: DevicePairingSession): DevicePairingHandshakeMachine {
+  public static createInitiator(
+    session: DevicePairingSession,
+  ): DevicePairingHandshakeMachine {
     return new DevicePairingHandshakeMachine({
       role: 'initiator',
       sessionId: session.sessionId,
@@ -863,7 +905,10 @@ export class DevicePairingHandshakeMachine {
     if (
       !normalizedObservedInitiatorFp ||
       !normalizedQrInitiatorFp ||
-      !constantTimeStringEqual(normalizedObservedInitiatorFp, normalizedQrInitiatorFp)
+      !constantTimeStringEqual(
+        normalizedObservedInitiatorFp,
+        normalizedQrInitiatorFp,
+      )
     ) {
       throw new Error(
         'WebRTC DTLS fingerprint mismatch: initiator SDP fingerprint does not match QR payload',
@@ -934,7 +979,11 @@ export class DevicePairingHandshakeMachine {
   }
 
   public createResponderHello(): ResponderHelloMessage {
-    if (this.role !== 'responder' || !this._responderDeviceId || !this._responderDtlsFingerprintSha256) {
+    if (
+      this.role !== 'responder' ||
+      !this._responderDeviceId ||
+      !this._responderDtlsFingerprintSha256
+    ) {
       throw new Error('Only a responder machine can create responder_hello')
     }
     return {
@@ -976,7 +1025,9 @@ export class DevicePairingHandshakeMachine {
       throw new Error(this._failureReason!)
     }
 
-    const msgFp = normalizeDtlsFingerprintSha256(msg.responderDtlsFingerprintSha256)
+    const msgFp = normalizeDtlsFingerprintSha256(
+      msg.responderDtlsFingerprintSha256,
+    )
     const sdpFp = normalizeDtlsFingerprintSha256(
       observedResponderSdpDtlsFingerprintSha256,
     )
@@ -1144,7 +1195,9 @@ export class DevicePairingHandshakeMachine {
     this.zeroizeSecrets()
   }
 
-  public abort(reason: string = 'User rejected SAS or cancelled pairing'): PairingAbortMessage {
+  public abort(
+    reason: string = 'User rejected SAS or cancelled pairing',
+  ): PairingAbortMessage {
     this.fail(reason)
     return {
       type: 'pairing_abort',

@@ -46,8 +46,8 @@
                   entry.kind === 'swap'
                     ? 'swap_horiz'
                     : entry.kind === 'received' || entry.kind === 'deposit'
-                    ? 'south_west'
-                    : 'north_east'
+                      ? 'south_west'
+                      : 'north_east'
                 "
                 :color="
                   entry.kind === 'received' || entry.kind === 'deposit'
@@ -379,8 +379,8 @@
                     feeOnly(entry)
                       ? 'walletHistory.feeOnly'
                       : entry.operation.kind === 'contract'
-                      ? 'walletHistory.contract'
-                      : `walletHistory.purpose.${entry.operation.purpose}`,
+                        ? 'walletHistory.contract'
+                        : `walletHistory.purpose.${entry.operation.purpose}`,
                   )
                 }}
                 <template v-if="entry.timeMs !== undefined">
@@ -613,8 +613,8 @@
                       entry.operation.sharing === 'shared'
                         ? 'nativeOperation.syncShared'
                         : entry.operation.sharing === 'failed'
-                        ? 'nativeOperation.syncFailed'
-                        : 'nativeOperation.syncNotShared',
+                          ? 'nativeOperation.syncFailed'
+                          : 'nativeOperation.syncNotShared',
                     )
                   }}
                 </p>
@@ -720,7 +720,7 @@ function outcomeLine(
  * does from the note: the contract it never called is not shown. */
 function nativeAddress(entry: WalletHistoryRow & { kind: 'native' }): string {
   return feeOnly(entry)
-    ? entry.operation.members[0]?.account ?? entry.operation.recipient
+    ? (entry.operation.members[0]?.account ?? entry.operation.recipient)
     : entry.operation.recipient
 }
 
@@ -791,16 +791,17 @@ function statusColor(entry: WalletHistoryRow) {
     entry.kind === 'swap'
       ? entry.swap.status
       : entry.kind === 'received'
-      ? entry.payment.status
-      : entry.kind === 'deposit'
-      ? 'received'
-      : feeOnly(entry) && (entry.kind !== 'noted' || entry.state === 'included')
-      ? 'cancelled'
-      : entry.kind === 'noted'
-      ? entry.state
-      : entry.contactOutcome === 'released'
-      ? 'cancelled'
-      : entry.contactOutcome ?? entry.operation.payment
+        ? entry.payment.status
+        : entry.kind === 'deposit'
+          ? 'received'
+          : feeOnly(entry) &&
+              (entry.kind !== 'noted' || entry.state === 'included')
+            ? 'cancelled'
+            : entry.kind === 'noted'
+              ? entry.state
+              : entry.contactOutcome === 'released'
+                ? 'cancelled'
+                : (entry.contactOutcome ?? entry.operation.payment)
   if (status === 'confirmed' || status === 'included' || status === 'received')
     return 'positive'
   if (status === 'failed' || status === 'reverted') return 'negative'

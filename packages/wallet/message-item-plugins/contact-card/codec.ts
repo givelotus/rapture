@@ -32,4 +32,3 @@ export const contactCardCodec = cborItemCodec<ContactCardItem>('contact-card', {
   rawVcard: opt(11, str(MAX_RAW_VCARD_BYTES, 1)),
   wakeupTokenHex: opt(12, hash32),
 })
-

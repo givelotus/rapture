@@ -37,7 +37,7 @@ export function encodeEntry(
               txId: transaction.txid,
               satoshis: transaction.outputs[vout].satoshis,
               outputIndex: vout,
-            } as UIOutput),
+            }) as UIOutput,
         )
       })
       .flat(1)

@@ -17,28 +17,43 @@
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
-import { faucetPay, LOTUS_REGTEST_CHAIN, type LotusRegtest } from './lotus-regtest'
+import {
+  faucetPay,
+  LOTUS_REGTEST_CHAIN,
+  type LotusRegtest,
+} from './lotus-regtest'
 import { startRegtestStack } from './regtest-stack'
 
 const ATOMS_PER_XPI = 1_000_000n
 const BURN = '0x000000000000000000000000000000000000dEaD'
 type Chain = 'xec-regtest' | 'monad-regtest' | 'lotus-regtest'
-const KNOWN: readonly Chain[] = ['xec-regtest', 'monad-regtest', 'lotus-regtest']
+const KNOWN: readonly Chain[] = [
+  'xec-regtest',
+  'monad-regtest',
+  'lotus-regtest',
+]
 
 function xpiAtoms(text: string): bigint {
   const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text.trim())
   if (!match) throw new Error(`not an XPI amount: ${text}`)
-  return BigInt(match[1]!) * ATOMS_PER_XPI + BigInt((match[2] ?? '').padEnd(6, '0') || '0')
+  return (
+    BigInt(match[1]!) * ATOMS_PER_XPI +
+    BigInt((match[2] ?? '').padEnd(6, '0') || '0')
+  )
 }
 
 async function serve() {
-  const chains = (process.env.FRANK_REGTEST_CHAINS ?? 'monad-regtest,lotus-regtest')
+  const chains = (
+    process.env.FRANK_REGTEST_CHAINS ?? 'monad-regtest,lotus-regtest'
+  )
     .split(',')
     .map(chain => chain.trim())
     .filter(Boolean)
   for (const chain of chains)
     if (!KNOWN.includes(chain as Chain))
-      throw new Error(`unknown regtest network ${chain}; known: ${KNOWN.join(', ')}`)
+      throw new Error(
+        `unknown regtest network ${chain}; known: ${KNOWN.join(', ')}`,
+      )
   const stack = await startRegtestStack({ chains: chains as Chain[] })
   const lotus = stack.chains[LOTUS_REGTEST_CHAIN] as LotusRegtest | undefined
   writeFileSync(
@@ -46,14 +61,18 @@ async function serve() {
     JSON.stringify(
       {
         relayUrl: stack.relayUrl,
-        ...(lotus ? { lotus: { rpcUrl: lotus.rpcUrl, chronikUrl: lotus.chronikUrl } } : {}),
+        ...(lotus
+          ? { lotus: { rpcUrl: lotus.rpcUrl, chronikUrl: lotus.chronikUrl } }
+          : {}),
       },
       null,
       2,
     ),
     { mode: 0o600 },
   )
-  const messaging = chains.includes('monad-regtest') ? 'monad-regtest' : undefined
+  const messaging = chains.includes('monad-regtest')
+    ? 'monad-regtest'
+    : undefined
   console.log(`
 The regtest stack is running (Ctrl-C stops it). Relay: ${stack.relayUrl}
 Networks: ${chains.join(', ')}. State: ${stack.stateDir}
@@ -79,11 +98,16 @@ Pay an app account's Lotus main balance (its rxpi1... address is on the Wallet p
 async function fund(args: string[]) {
   const [stateDir, address, amount] = args
   if (!stateDir || !address || !amount)
-    throw new Error('usage: regtest:lotus-fund <stack directory> <rxpi1... address> <XPI>')
-  const { lotus } = JSON.parse(readFileSync(join(stateDir, 'stack.json'), 'utf8')) as {
+    throw new Error(
+      'usage: regtest:lotus-fund <stack directory> <rxpi1... address> <XPI>',
+    )
+  const { lotus } = JSON.parse(
+    readFileSync(join(stateDir, 'stack.json'), 'utf8'),
+  ) as {
     lotus?: { rpcUrl: string; chronikUrl: string }
   }
-  if (!lotus) throw new Error(`the stack in ${stateDir} runs no ${LOTUS_REGTEST_CHAIN}`)
+  if (!lotus)
+    throw new Error(`the stack in ${stateDir} runs no ${LOTUS_REGTEST_CHAIN}`)
   const txid = await faucetPay(lotus, address, xpiAtoms(amount))
   console.log(`paid ${amount} XPI to ${address} in ${txid} (mined)`)
 }

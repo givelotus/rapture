@@ -128,7 +128,11 @@ export async function readCanonicalNativeTransfers(options: {
         if (explicit === 0n) invalid('typed transaction missing chain ID')
       } else {
         const v = quantity(tx.v)
-        if (v !== 27n && v !== 28n && (v < 35n || (v - 35n) / 2n !== nativeChainId))
+        if (
+          v !== 27n &&
+          v !== 28n &&
+          (v < 35n || (v - 35n) / 2n !== nativeChainId)
+        )
           invalid('legacy transaction chain ID mismatch')
       }
       const from = address(tx.from)

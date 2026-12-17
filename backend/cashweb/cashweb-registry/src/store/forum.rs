@@ -905,16 +905,13 @@ impl Store {
                         %reason,
                         "Forum admission commit outcome unknown; fencing and reading the store"
                     );
-                    match self.fence(&observation)? {
-                        Some(op) => {
-                            break Ok(if self.is_ours(&observation, staged.as_ref())? {
-                                Admission::New(op)
-                            } else {
-                                Admission::Existing(op)
-                            })
-                        }
-                        // The first attempt can no longer commit: admit afresh.
-                        None => {}
+                    // If the first attempt did not commit, admit afresh.
+                    if let Some(op) = self.fence(&observation)? {
+                        break Ok(if self.is_ours(&observation, staged.as_ref())? {
+                            Admission::New(op)
+                        } else {
+                            Admission::Existing(op)
+                        });
                     }
                 }
                 other => break other,

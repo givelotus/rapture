@@ -116,7 +116,7 @@ it('reports key generation and signing time per party', () => {
     }
   }
   const ms = (value: number) => `${Math.round(value)} ms`
-  // eslint-disable-next-line no-console
+
   console.log(
     [
       'threshold-ecdsa timing (single thread, under jest)',

@@ -19,8 +19,14 @@ test('provider observations preserve the signed mined recipient and transaction 
   const signer = new Wallet('0x' + '12'.repeat(32))
   const recipient = new Wallet('0x' + '23'.repeat(32)).address
   const raw = await signer.signTransaction({
-    chainId: 10143, nonce: 0, to: recipient, value: 123n,
-    gasLimit: 50000n, gasPrice: 3n, type: 0, data: '0xabcd',
+    chainId: 10143,
+    nonce: 0,
+    to: recipient,
+    value: 123n,
+    gasLimit: 50000n,
+    gasPrice: 3n,
+    type: 0,
+    data: '0xabcd',
   })
   mockBalances.set(signer.address.toLowerCase(), 1000n)
   const provider = offlineProviderModule().createMonadJsonRpcProvider()
@@ -28,19 +34,40 @@ test('provider observations preserve the signed mined recipient and transaction 
     const hash = offlineChain.mine(raw)
     const receipt = await provider.getTransactionReceipt(hash)
     const body = await provider.getTransaction(hash)
-    expect(receipt).toMatchObject({ to: recipient, from: signer.address, status: 1, type: 0 })
-    expect(body).toMatchObject({ hash, to: recipient, from: signer.address, value: 123n,
-      data: '0xabcd', chainId: 10143n, nonce: 0, gasLimit: 50000n })
+    expect(receipt).toMatchObject({
+      to: recipient,
+      from: signer.address,
+      status: 1,
+      type: 0,
+    })
+    expect(body).toMatchObject({
+      hash,
+      to: recipient,
+      from: signer.address,
+      value: 123n,
+      data: '0xabcd',
+      chainId: 10143n,
+      nonce: 0,
+      gasLimit: 50000n,
+    })
     expect(Transaction.from(body).serialized).toBe(raw)
     expect(await provider.getTransaction('0x' + 'aa'.repeat(32))).toBeNull()
-  } finally { provider.destroy() }
+  } finally {
+    provider.destroy()
+  }
 })
 
 test('HTTP and provider observe one mining event for the same signed transaction', async () => {
   const signer = new Wallet('0x' + '34'.repeat(32))
   const recipient = new Wallet('0x' + '45'.repeat(32)).address
-  const raw = await signer.signTransaction({ chainId: 10143, nonce: 0, to: recipient,
-    value: 123n, gasLimit: 21000n, gasPrice: 3n })
+  const raw = await signer.signTransaction({
+    chainId: 10143,
+    nonce: 0,
+    to: recipient,
+    value: 123n,
+    gasLimit: 21000n,
+    gasPrice: 3n,
+  })
   mockBalances.set(signer.address.toLowerCase(), 1000n)
   const http = new (offlineHttpModule().MonadHttpClient)()
   const hash = await http.submitRawTransaction(raw)
@@ -53,12 +80,17 @@ test('HTTP and provider observe one mining event for the same signed transaction
 })
 
 test('combined mailbox preserves the inclusive cursor and explicit inbound direction', async () => {
-  const record = { delivery: new Uint8Array([1]), context: new Uint8Array([2]),
-    submissionIdentity: 'original', timestampMs: 100 }
+  const record = {
+    delivery: new Uint8Array([1]),
+    context: new Uint8Array([2]),
+    submissionIdentity: 'original',
+    timestampMs: 100,
+  }
   mailboxes.set('subject', [{ ...record, timestampMs: 99 }, record])
   const client = offlineMailboxModule()
-  await expect(client.fetchCanonicalMailboxPage({ subject: 'subject', sinceMs: 100 }))
-    .resolves.toEqual({ records: [{ ...record, direction: 'in' }] })
+  await expect(
+    client.fetchCanonicalMailboxPage({ subject: 'subject', sinceMs: 100 }),
+  ).resolves.toEqual({ records: [{ ...record, direction: 'in' }] })
 })
 
 it('serves identical raw/typed canonical membership and actual signed native receipt facts', async () => {
@@ -102,13 +134,15 @@ it('serves identical raw/typed canonical membership and actual signed native rec
       [hashes[1], '2', sender.address.toLowerCase()],
       [hashes[2], '3', sender.address.toLowerCase()],
     ])
-    expect(Transaction.from(offlineChain.signedTransactions.get(hashes[2]!)!).hash).toBe(
-      facts[1]!.txHash,
-    )
+    expect(
+      Transaction.from(offlineChain.signedTransactions.get(hashes[2]!)!).hash,
+    ).toBe(facts[1]!.txHash)
     await expect(
       provider.send('eth_getTransactionByHash', ['0x' + '99'.repeat(32)]),
     ).resolves.toBeNull()
-    await expect(provider.send('eth_getLogs', [])).rejects.toThrow('unexpected raw provider call')
+    await expect(provider.send('eth_getLogs', [])).rejects.toThrow(
+      'unexpected raw provider call',
+    )
   } finally {
     provider.destroy()
   }
@@ -133,10 +167,12 @@ it('still rejects inconsistent receipt inclusion instead of bypassing canonical 
       )
     const receipt = provider.getTransactionReceipt.bind(provider)
     // A consumer's local typed node remains the authority for raw reads too.
-    jest.spyOn(provider, 'getTransactionReceipt').mockImplementation(async (hash: string) => {
-      const result = await receipt(hash)
-      return result ? { ...result, index: 0 } : null
-    })
+    jest
+      .spyOn(provider, 'getTransactionReceipt')
+      .mockImplementation(async (hash: string) => {
+        const result = await receipt(hash)
+        return result ? { ...result, index: 0 } : null
+      })
     await expect(
       readCanonicalNativeTransfers({
         rpc: provider,

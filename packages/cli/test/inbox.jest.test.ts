@@ -7,7 +7,11 @@ import type { DirectMessageReceived } from '@frank/wallet/chain/active-chain'
 import * as accountModule from '../src/account'
 import { inboxCommand, listenCommand } from '../src/commands/inbox'
 
-function received(digest: string, receivedTime: number, text: string): DirectMessageReceived {
+function received(
+  digest: string,
+  receivedTime: number,
+  text: string,
+): DirectMessageReceived {
   return {
     senderAddress: { raw: '0x1111111111111111111111111111111111111111' },
     recipientAddress: { raw: '0x2222222222222222222222222222222222222222' },
@@ -26,7 +30,9 @@ function stubAccount(messages: DirectMessageReceived[]) {
     address: '0x2222222222222222222222222222222222222222',
     mainAccount: '0x3333333333333333333333333333333333333333',
     send: jest.fn(async () => ''),
-    receivedSince: jest.fn(async (sinceMs: number) => messages.filter(m => m.receivedTime >= sinceMs)),
+    receivedSince: jest.fn(async (sinceMs: number) =>
+      messages.filter(m => m.receivedTime >= sinceMs),
+    ),
     close: jest.fn(async () => {}),
   }
   jest.spyOn(accountModule, 'openCliAccount').mockResolvedValue(account)
@@ -38,7 +44,10 @@ describe('inbox', () => {
   let logSpy: jest.SpyInstance
 
   beforeEach(() => {
-    dataDir = join(tmpdir(), `frank-cli-inbox-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    dataDir = join(
+      tmpdir(),
+      `frank-cli-inbox-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    )
     mkdirSync(join(dataDir, 'account'), { recursive: true })
     logSpy = jest.spyOn(console, 'log').mockImplementation(() => {})
     jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -50,16 +59,25 @@ describe('inbox', () => {
     rmSync(dataDir, { recursive: true, force: true })
   })
 
-  const printed = () => JSON.parse(logSpy.mock.calls.map(call => call[0]).join('\n'))
+  const printed = () =>
+    JSON.parse(logSpy.mock.calls.map(call => call[0]).join('\n'))
 
   it('lists what the account received, oldest first, and honours --limit', async () => {
-    const account = stubAccount([received('aa', 1000, 'first'), received('bb', 2000, 'second')])
+    const account = stubAccount([
+      received('aa', 1000, 'first'),
+      received('bb', 2000, 'second'),
+    ])
     await inboxCommand({ dataDir, json: true })
-    expect(printed().map((m: { text: string }) => m.text)).toEqual(['first', 'second'])
+    expect(printed().map((m: { text: string }) => m.text)).toEqual([
+      'first',
+      'second',
+    ])
     expect(account.close).toHaveBeenCalledTimes(1)
     logSpy.mockClear()
     await inboxCommand({ dataDir, json: true, limit: '1' })
-    expect(printed().map((m: { payloadDigest: string }) => m.payloadDigest)).toEqual(['bb'])
+    expect(
+      printed().map((m: { payloadDigest: string }) => m.payloadDigest),
+    ).toEqual(['bb'])
   })
 
   it('--unread returns each message once: the next run starts after the newest one seen', async () => {
@@ -76,7 +94,10 @@ describe('inbox', () => {
 
   it('listen prints what arrived in the last minute and closes the account when not following', async () => {
     const now = Date.now()
-    const account = stubAccount([received('old', now - 3_600_000, 'stale'), received('new', now - 1000, 'fresh')])
+    const account = stubAccount([
+      received('old', now - 3_600_000, 'stale'),
+      received('new', now - 1000, 'fresh'),
+    ])
     await listenCommand({ dataDir, json: true })
     const lines = logSpy.mock.calls.map(call => JSON.parse(call[0]))
     expect(lines.map((m: { text: string }) => m.text)).toEqual(['fresh'])

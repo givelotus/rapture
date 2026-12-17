@@ -6,10 +6,7 @@ import { inboxCommand, listenCommand } from './commands/inbox'
 import { mailDiscoverCommand } from './commands/mail-discover'
 import { mailSendCommand } from './commands/mail'
 import { sendCommand } from './commands/send'
-import {
-  swapBuildCommand,
-  swapQuoteCommand,
-} from './commands/swap'
+import { swapBuildCommand, swapQuoteCommand } from './commands/swap'
 import {
   tokenBalanceCommand,
   tokenListCommand,
@@ -155,7 +152,7 @@ export function createProgram(): Command {
   program
     .command('inbox')
     .description(
-      'Fetch, decrypt, and display the messaging account\'s direct messages (a separate address from the identity: see `identity show`)',
+      "Fetch, decrypt, and display the messaging account's direct messages (a separate address from the identity: see `identity show`)",
     )
     .option('-l, --limit <n>', 'Maximum number of messages to display')
     .option('-u, --unread', 'Only show unread messages since last check')
@@ -331,7 +328,10 @@ export function createProgram(): Command {
       "Ask the swap deployment's quoter contract what the amount buys now",
     )
     .option('--chain <id>', 'Canonical chain identifier (required)')
-    .option('--venue <id>', "One of the chain's swap venues (default: its first)")
+    .option(
+      '--venue <id>',
+      "One of the chain's swap venues (default: its first)",
+    )
     .option('--rpc-url <url>', 'JSON-RPC endpoint for that chain')
     .option('--slippage <bps>', 'Slippage in basis points (default: 50)')
     .action(async (fromAsset, toAsset, amount, opts, cmd) => {
@@ -350,7 +350,10 @@ export function createProgram(): Command {
     )
     .requiredOption('--account <address>', 'The account that would swap')
     .option('--chain <id>', 'Canonical chain identifier (required)')
-    .option('--venue <id>', "One of the chain's swap venues (default: its first)")
+    .option(
+      '--venue <id>',
+      "One of the chain's swap venues (default: its first)",
+    )
     .option('--rpc-url <url>', 'JSON-RPC endpoint for that chain')
     .option('--slippage <bps>', 'Slippage in basis points (default: 50)')
     .action(async (fromAsset, toAsset, amount, opts, cmd) => {

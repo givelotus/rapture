@@ -142,9 +142,7 @@ def load(root: Path) -> tuple[list[Struct], list[Enum]]:
                 cddl = s.get("cddl")
                 if cddl is not None and (not isinstance(cddl, str) or "#" not in cddl):
                     errors.append(f"{where}: shape {sname!r} cddl must be 'path#rule'")
-                struct.shapes.append(
-                    Shape(sname, list(req), list(opt), bool(s.get("open")), cddl, open_from)
-                )
+                struct.shapes.append(Shape(sname, list(req), list(opt), bool(s.get("open")), cddl, open_from))
             structs.append(struct)
         for raw in data.get("enums", []):
             key = raw.get("key")
@@ -280,6 +278,7 @@ def render_rust(structs: list[Struct], enums: list[Enum]) -> str:
 # ---------------------------------------------------------------------------------------------
 # CDDL agreement: every shape that names a CDDL rule must declare exactly that rule's keys.
 
+
 def _strip_comments(text: str) -> str:
     return "\n".join(line.split(";", 1)[0] for line in text.splitlines())
 
@@ -383,8 +382,7 @@ def cddl_problems(root: Path, structs: list[Struct]) -> list[str]:
                 problems.append(f"{where}: open={sh.open} disagrees with {sh.cddl} (open={found['open']})")
             if sh.open_from != found["open_from"]:
                 problems.append(
-                    f"{where}: open_from={sh.open_from} disagrees with {sh.cddl} "
-                    f"(* (uint .ge {found['open_from']}))"
+                    f"{where}: open_from={sh.open_from} disagrees with {sh.cddl} (* (uint .ge {found['open_from']}))"
                 )
     return problems
 
@@ -407,7 +405,9 @@ CONSUMER_ROOTS: list[str] = [
     "packages/wallet/",
     "backend/cashweb/cashweb-registry/src/",
 ]
-TS_CBOR_MARK = re.compile(r"\.(?:get|has|set)\(\s*\d+n\s*[,)]|\bcborMap\b|\b(?:de|en)codeCanonical\b|\bFrankValue\b|\bencodeFrame\b")
+TS_CBOR_MARK = re.compile(
+    r"\.(?:get|has|set)\(\s*\d+n\s*[,)]|\bcborMap\b|\b(?:de|en)codeCanonical\b|\bFrankValue\b|\bencodeFrame\b"
+)
 RUST_CBOR_MARK = re.compile(r"\bCborValue\b|\bcbor_map\b")
 LINT_SKIP = {str(TS_FIELDS_OUT), str(RUST_FIELDS_OUT)}
 ALLOW_MARK = "raw-cbor-key:"
@@ -440,7 +440,9 @@ TS_MAP_OPEN = re.compile(
 TS_MAP_ENTRY = re.compile(r"\[\s*\d+n?\s*,")
 TS_PUSH_ENTRY = re.compile(r"\.(?:push|unshift)\(\s*\[\s*\d+n?\s*,")
 # Patterns applied to consumer files, which must not trip on non-CBOR arrays or EVM `type`.
-TS_CONSUMER_PATTERNS = [p for p in TS_PATTERNS if p[1] not in ("map entry literal `[<n>, value]`", "type id literal comparison")] + [
+TS_CONSUMER_PATTERNS = [
+    p for p in TS_PATTERNS if p[1] not in ("map entry literal `[<n>, value]`", "type id literal comparison")
+] + [
     (re.compile(r"\b(?:typeId|type_id)\s*[!=]==?\s*\d"), "type id literal comparison"),
     (re.compile(r"\btyped\??\.type\s*[!=]==?\s*\d"), "type id literal comparison"),
     (re.compile(r"\btypeId\s*:\s*\d"), "type id literal in frame fields"),
@@ -480,7 +482,6 @@ TEST_LINT_ROOTS: list[str] = [
     "packages/frank-codec/scripts/",
 ]
 ALLOW_FILE_MARK = "raw-cbor-key-file:"
-
 
 
 def raw_literal_problems(root: Path, files: list[str]) -> list[str]:
@@ -543,7 +544,7 @@ def _map_literal_lines(lines: list[str], opener: re.Pattern) -> set[int]:
         m = opener.search(code)
         if m and depth == 0:
             depth = 1
-            tail = code[m.end():]
+            tail = code[m.end() :]
             inside.add(n)
         else:
             tail = code if depth > 0 else ""

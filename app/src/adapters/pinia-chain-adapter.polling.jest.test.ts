@@ -16,7 +16,7 @@ jest.mock('../utils/own-profile', () => ({
 }))
 
 const documentListeners: Record<string, () => void> = {}
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 ;(global as any).document = {
   hasFocus: () => true,
   hidden: false,
@@ -32,7 +32,6 @@ import { useMailboxStatusStore } from '../stores/mailbox-status'
 import {
   BACKGROUND_DIRECT_MESSAGE_POLL_INTERVAL_MS,
   DEFAULT_DIRECT_MESSAGE_POLL_INTERVAL_MS,
-  MAX_MAILBOX_TRANSIENT_BACKOFF_MS,
   MAX_MAILBOX_UNAVAILABLE_BACKOFF_MS,
   MIN_DIRECT_MESSAGE_POLL_INTERVAL_MS,
   startDirectMessagePolling,
@@ -537,7 +536,6 @@ describe('direct-message polling: cadence, backoff and status', () => {
 
   describe('energy optimization and visibility lifecycle', () => {
     beforeEach(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ;(global as any).document.hidden = false
     })
 
@@ -566,7 +564,7 @@ describe('direct-message polling: cadence, backoff and status', () => {
     it('relaxes polling to at least BACKGROUND_DIRECT_MESSAGE_POLL_INTERVAL_MS (30s) when hidden', async () => {
       expect(BACKGROUND_DIRECT_MESSAGE_POLL_INTERVAL_MS).toBe(30_000)
       const { mailbox, wallet } = setup()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       ;(global as any).document.hidden = true
 
       const polling = startDirectMessagePolling({ wallet, intervalMs: 7000 })
@@ -609,7 +607,7 @@ describe('direct-message polling: cadence, backoff and status', () => {
 
     it('wakes up immediately when document becomes visible', async () => {
       const { mailbox, wallet } = setup()
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       ;(global as any).document.hidden = true
 
       const polling = startDirectMessagePolling({ wallet, intervalMs: 7000 })
@@ -621,7 +619,7 @@ describe('direct-message polling: cadence, backoff and status', () => {
       expect(mailbox.count).toBe(1)
 
       // Tab becomes visible: trigger listener
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       ;(global as any).document.hidden = false
       documentListeners['visibilitychange']?.()
       await jest.advanceTimersByTimeAsync(100)

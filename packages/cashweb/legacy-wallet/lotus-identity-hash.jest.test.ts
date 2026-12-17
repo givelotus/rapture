@@ -47,7 +47,6 @@ function referenceLotusAddress(pubKeyHash20: Buffer, net: LotusNet): string {
 }
 
 it('hashes a pubkey and encodes the bitcoinsuite Lotus address vectors', () => {
-
   const hashed = pubKeyHash160(GENERATOR)
   expect(hashed.toString('hex')).toBe(GENERATOR_HASH160)
   expect(hashed.toString('hex')).toBe(hash160(GENERATOR).toString('hex'))

@@ -1,174 +1,179 @@
 /** Pure projection of protocol-owned facts; no client or runtime configuration is read here. */
-export type ProtocolChainFamily = "evm" | "bitcoin" | "solana";
-export type ProtocolNetwork = "mainnet" | "testnet" | "regtest";
-export type ProxyCapability = "json-rpc" | "chronik" | "electrum";
+export type ProtocolChainFamily = 'evm' | 'bitcoin' | 'solana'
+export type ProtocolNetwork = 'mainnet' | 'testnet' | 'regtest'
+export type ProxyCapability = 'json-rpc' | 'chronik' | 'electrum'
 export type ChainIdentityProbe =
   | {
-      readonly kind: "evm-chain-id" | "genesis-hash";
-      readonly capability: ProxyCapability;
-      readonly expected: string;
+      readonly kind: 'evm-chain-id' | 'genesis-hash'
+      readonly capability: ProxyCapability
+      readonly expected: string
     }
   | {
-      readonly kind: "block-hash";
-      readonly capability: ProxyCapability;
-      readonly height: number;
-      readonly expected: string;
+      readonly kind: 'block-hash'
+      readonly capability: ProxyCapability
+      readonly height: number
+      readonly expected: string
     }
   | {
-      readonly kind: "operator-block-checkpoint";
-      readonly capability: ProxyCapability;
-    };
+      readonly kind: 'operator-block-checkpoint'
+      readonly capability: ProxyCapability
+    }
 export interface ProtocolChainFacts {
-  readonly id: string;
-  readonly family: ProtocolChainFamily;
-  readonly network: ProtocolNetwork;
-  readonly isTestnet: boolean;
-  readonly caip2: string;
-  readonly nativeChainId?: string | number;
-  readonly lotusSigningChainId?: string;
-  readonly allowedProxyCapabilities: readonly ProxyCapability[];
-  readonly identityProbes: readonly ChainIdentityProbe[];
+  readonly id: string
+  readonly family: ProtocolChainFamily
+  readonly network: ProtocolNetwork
+  readonly isTestnet: boolean
+  readonly caip2: string
+  readonly nativeChainId?: string | number
+  readonly lotusSigningChainId?: string
+  readonly allowedProxyCapabilities: readonly ProxyCapability[]
+  readonly identityProbes: readonly ChainIdentityProbe[]
 }
 
 const clientKeys = new Set([
-  "kind",
-  "curve",
-  "keyType",
-  "enabled",
-  "name",
-  "displayName",
-  "oracleAsset",
-  "defaultStampAtomic",
-  "defaultTopicVoteAtomic",
-  "unit",
-  "nativeDecimals",
-  "networkTag",
-  "addressPrefix",
-  "rpcUrl",
-  "rpcUrls",
-  "transactionExplorerUrl",
-  "contracts",
-  "dex",
-  "gasChargedOn",
-  "reserveBalanceWei",
-  "spendSpacingBlocks",
-  "spendRuleHead",
-  "paymentPollIntervalMs",
-  "exchange",
-  "wallet",
-]);
-const capabilities = new Set(["json-rpc", "chronik", "electrum"]);
+  'kind',
+  'curve',
+  'keyType',
+  'enabled',
+  'name',
+  'displayName',
+  'oracleAsset',
+  'defaultStampAtomic',
+  'defaultTopicVoteAtomic',
+  'unit',
+  'nativeDecimals',
+  'networkTag',
+  'addressPrefix',
+  'rpcUrl',
+  'rpcUrls',
+  'transactionExplorerUrl',
+  'contracts',
+  'dex',
+  'gasChargedOn',
+  'reserveBalanceWei',
+  'spendSpacingBlocks',
+  'spendRuleHead',
+  'paymentPollIntervalMs',
+  'exchange',
+  'wallet',
+])
+const capabilities = new Set(['json-rpc', 'chronik', 'electrum'])
 function invalid(detail: string): never {
-  throw new Error(`Invalid protocol chain registry: ${detail}`);
+  throw new Error(`Invalid protocol chain registry: ${detail}`)
 }
 function object(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    invalid("expected object");
-  return value as Record<string, unknown>;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    invalid('expected object')
+  return value as Record<string, unknown>
 }
 function text(value: unknown): string {
-  if (typeof value !== "string" || !value.trim())
-    invalid("expected nonempty string");
-  return value;
+  if (typeof value !== 'string' || !value.trim())
+    invalid('expected nonempty string')
+  return value
 }
 function decimal(value: unknown): string {
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value))
-    invalid("expected canonical decimal native ID");
-  return value;
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value))
+    invalid('expected canonical decimal native ID')
+  return value
 }
 function immutableCopy<T>(value: T): T {
-  if (Array.isArray(value)) return Object.freeze(value.map(immutableCopy)) as T;
-  if (typeof value === "object" && value !== null) {
+  if (Array.isArray(value)) return Object.freeze(value.map(immutableCopy)) as T
+  if (typeof value === 'object' && value !== null) {
     return Object.freeze(
       Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [key, immutableCopy(item)])
-      )
-    ) as T;
+        Object.entries(value).map(([key, item]) => [key, immutableCopy(item)]),
+      ),
+    ) as T
   }
-  return value;
+  return value
 }
 function probe(
   value: unknown,
-  allowed: readonly ProxyCapability[]
+  allowed: readonly ProxyCapability[],
 ): ChainIdentityProbe {
-  const row = object(value);
+  const row = object(value)
   if (!allowed.includes(row.capability as ProxyCapability))
-    invalid("probe capability not permitted");
-  const capability = row.capability as ProxyCapability;
-  let keys: string[];
+    invalid('probe capability not permitted')
+  const capability = row.capability as ProxyCapability
+  let keys: string[]
   switch (row.kind) {
-    case "evm-chain-id":
-      decimal(row.expected);
-      keys = ["kind", "capability", "expected"];
-      break;
-    case "genesis-hash":
-      text(row.expected);
-      keys = ["kind", "capability", "expected"];
-      break;
-    case "block-hash":
-      text(row.expected);
+    case 'evm-chain-id':
+      decimal(row.expected)
+      keys = ['kind', 'capability', 'expected']
+      break
+    case 'genesis-hash':
+      text(row.expected)
+      keys = ['kind', 'capability', 'expected']
+      break
+    case 'block-hash':
+      text(row.expected)
       if (!Number.isSafeInteger(row.height) || (row.height as number) < 0)
-        invalid("invalid checkpoint height");
-      keys = ["kind", "capability", "height", "expected"];
-      break;
-    case "operator-block-checkpoint":
-      keys = ["kind", "capability"];
-      break;
+        invalid('invalid checkpoint height')
+      keys = ['kind', 'capability', 'height', 'expected']
+      break
+    case 'operator-block-checkpoint':
+      keys = ['kind', 'capability']
+      break
     default:
-      invalid("unknown identity probe");
+      invalid('unknown identity probe')
   }
-  if (Object.keys(row).some((key) => !keys.includes(key)))
-    invalid("unknown probe field");
-  return { ...row, capability } as ChainIdentityProbe;
+  if (Object.keys(row).some(key => !keys.includes(key)))
+    invalid('unknown probe field')
+  return { ...row, capability } as ChainIdentityProbe
 }
 function protocolFacts(value: unknown): ProtocolChainFacts {
-  const row = object(value);
-  const id = text(row.id);
+  const row = object(value)
+  const id = text(row.id)
   if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id))
-    invalid("invalid canonical ID");
-  if (!["evm", "bitcoin", "solana"].includes(row.family as string))
-    invalid("unknown family");
-  if (!["mainnet", "testnet", "regtest"].includes(row.network as string))
-    invalid("unknown network");
-  const caip2 = text(row.caip2);
+    invalid('invalid canonical ID')
+  if (!['evm', 'bitcoin', 'solana'].includes(row.family as string))
+    invalid('unknown family')
+  if (!['mainnet', 'testnet', 'regtest'].includes(row.network as string))
+    invalid('unknown network')
+  const caip2 = text(row.caip2)
   const native =
-    row.native_chain_id === null ? undefined : decimal(row.native_chain_id);
-  const lotusSigningChainId = row.lotus_signing_chain_id;
-  if (id === "lotus-testnet") {
+    row.native_chain_id === null ? undefined : decimal(row.native_chain_id)
+  const lotusSigningChainId = row.lotus_signing_chain_id
+  if (id === 'lotus-testnet') {
     if (
-      typeof lotusSigningChainId !== "string" ||
+      typeof lotusSigningChainId !== 'string' ||
       !/^[0-9a-f]{64}$/.test(lotusSigningChainId) ||
       /^0+$/.test(lotusSigningChainId)
     )
-      invalid("Lotus testnet requires a nonzero 32-byte signing chain ID in lowercase hex");
-  } else if (lotusSigningChainId !== undefined && lotusSigningChainId !== null) {
-    invalid("Lotus signing chain ID is only supported on the Lotus testnet row");
+      invalid(
+        'Lotus testnet requires a nonzero 32-byte signing chain ID in lowercase hex',
+      )
+  } else if (
+    lotusSigningChainId !== undefined &&
+    lotusSigningChainId !== null
+  ) {
+    invalid('Lotus signing chain ID is only supported on the Lotus testnet row')
   }
   if (
     !Array.isArray(row.allowed_proxy_capabilities) ||
     !row.allowed_proxy_capabilities.length
   )
-    invalid("missing permitted capabilities");
-  const allowed = row.allowed_proxy_capabilities as ProxyCapability[];
+    invalid('missing permitted capabilities')
+  const allowed = row.allowed_proxy_capabilities as ProxyCapability[]
   if (
-    allowed.some((capability) => !capabilities.has(capability)) ||
+    allowed.some(capability => !capabilities.has(capability)) ||
     new Set(allowed).size !== allowed.length
   )
-    invalid("invalid permitted capabilities");
+    invalid('invalid permitted capabilities')
   if (!Array.isArray(row.identity_probes) || !row.identity_probes.length)
-    invalid("missing identity probes");
-  const probes = row.identity_probes.map((value) => probe(value, allowed));
+    invalid('missing identity probes')
+  const probes = row.identity_probes.map(value => probe(value, allowed))
   if (
     allowed.some(
-      (capability) => !probes.some((probe) => probe.capability === capability)
+      capability => !probes.some(probe => probe.capability === capability),
     )
   )
-    invalid("capability missing identity probe");
+    invalid('capability missing identity probe')
   return {
     id,
     family: row.family as ProtocolChainFamily,
     network: row.network as ProtocolNetwork,
-    isTestnet: row.network !== "mainnet",
+    isTestnet: row.network !== 'mainnet',
     caip2,
     ...(native === undefined
       ? {}
@@ -178,10 +183,10 @@ function protocolFacts(value: unknown): ProtocolChainFacts {
               ? Number(native)
               : native,
         }),
-    ...(typeof lotusSigningChainId === "string" ? { lotusSigningChainId } : {}),
+    ...(typeof lotusSigningChainId === 'string' ? { lotusSigningChainId } : {}),
     allowedProxyCapabilities: allowed,
     identityProbes: probes,
-  };
+  }
 }
 
 /**
@@ -189,53 +194,53 @@ function protocolFacts(value: unknown): ProtocolChainFacts {
  * carries at least this many times the fee of one plain transfer (README, "Payment floor").
  */
 export function projectPaymentFloorMultiple(document: unknown): bigint {
-  const value = object(document).payment_floor_multiple;
+  const value = object(document).payment_floor_multiple
   if (!Number.isSafeInteger(value) || (value as number) <= 0)
-    invalid("payment_floor_multiple must be a positive integer");
-  return BigInt(value as number);
+    invalid('payment_floor_multiple must be a positive integer')
+  return BigInt(value as number)
 }
 
 /** Extensions select an explicit supported subset and may never supply protocol facts. */
 export function projectProtocolChains<T extends object>(
   document: unknown,
-  extensions: Readonly<Record<string, T>>
+  extensions: Readonly<Record<string, T>>,
 ): Readonly<Record<string, T & ProtocolChainFacts>> {
-  const source = object(document);
+  const source = object(document)
   if (source.schema_version !== 1 || !Array.isArray(source.chains))
-    invalid("unsupported schema");
-  const facts = new Map<string, ProtocolChainFacts>();
-  const caip2Ids = new Set<string>();
+    invalid('unsupported schema')
+  const facts = new Map<string, ProtocolChainFacts>()
+  const caip2Ids = new Set<string>()
   for (const value of source.chains) {
-    const row = protocolFacts(value);
-    if (facts.has(row.id)) invalid(`duplicate canonical ID ${row.id}`);
-    if (caip2Ids.has(row.caip2)) invalid(`duplicate CAIP-2 ID ${row.caip2}`);
-    facts.set(row.id, row);
-    caip2Ids.add(row.caip2);
+    const row = protocolFacts(value)
+    if (facts.has(row.id)) invalid(`duplicate canonical ID ${row.id}`)
+    if (caip2Ids.has(row.caip2)) invalid(`duplicate CAIP-2 ID ${row.caip2}`)
+    facts.set(row.id, row)
+    caip2Ids.add(row.caip2)
   }
-  const entries: Record<string, T & ProtocolChainFacts> = Object.create(null);
+  const entries: Record<string, T & ProtocolChainFacts> = Object.create(null)
   for (const [id, extension] of Object.entries(extensions)) {
-    const metadata = object(extension);
-    if (Object.keys(metadata).some((key) => !clientKeys.has(key)))
-      invalid(`unknown client extension field for ${id}`);
-    const nativeDecimals = metadata.nativeDecimals;
+    const metadata = object(extension)
+    if (Object.keys(metadata).some(key => !clientKeys.has(key)))
+      invalid(`unknown client extension field for ${id}`)
+    const nativeDecimals = metadata.nativeDecimals
     if (
       nativeDecimals !== null &&
-      (typeof nativeDecimals !== "number" ||
+      (typeof nativeDecimals !== 'number' ||
         !Number.isInteger(nativeDecimals) ||
         nativeDecimals < 0 ||
         nativeDecimals > 255)
     )
-      invalid(`nativeDecimals must be null or a uint8 for ${id}`);
-    const row = facts.get(id);
-    if (!row) invalid(`unsupported client reference ${id}`);
+      invalid(`nativeDecimals must be null or a uint8 for ${id}`)
+    const row = facts.get(id)
+    if (!row) invalid(`unsupported client reference ${id}`)
     // A client wallet may read only through a capability the protocol permits for the chain.
-    const wallet = metadata.wallet;
+    const wallet = metadata.wallet
     if (wallet !== undefined) {
-      const indexer = object(wallet).indexer;
+      const indexer = object(wallet).indexer
       if (!row.allowedProxyCapabilities.includes(indexer as ProxyCapability))
-        invalid(`wallet indexer not permitted for ${id}`);
+        invalid(`wallet indexer not permitted for ${id}`)
     }
-    entries[id] = immutableCopy({ ...extension, ...row });
+    entries[id] = immutableCopy({ ...extension, ...row })
   }
-  return Object.freeze(entries);
+  return Object.freeze(entries)
 }

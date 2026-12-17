@@ -4,21 +4,25 @@
  * Client instruction builders, PDA resolvers, cryptographic digest generators,
  * and stealth account indexing for Frank's Solana StateChannel and GenericHTLC programs.
  */
-import { PublicKey, SystemProgram, TransactionInstruction } from '@solana/web3.js'
+import {
+  PublicKey,
+  SystemProgram,
+  TransactionInstruction,
+} from '@solana/web3.js'
 import { sha256 } from '@noble/hashes/sha256'
 import { ed25519 } from '@noble/curves/ed25519'
 import { fromHex, toHex } from '@frank/codec'
 
 import {
-  deriveSolanaStealthAddress,
   deriveSolanaStealthKeypair,
   type SolanaStealthAccountRecord,
-  type SolanaStealthDestination,
   type SolanaStealthKeyringStore,
 } from './solana-stealth'
 
-export const SOLANA_GENERIC_HTLC_PROGRAM_ID = 'HTLC111111111111111111111111111111111111111'
-export const SOLANA_STATE_CHANNEL_PROGRAM_ID = 'CHAN111111111111111111111111111111111111111'
+export const SOLANA_GENERIC_HTLC_PROGRAM_ID =
+  'HTLC111111111111111111111111111111111111111'
+export const SOLANA_STATE_CHANNEL_PROGRAM_ID =
+  'CHAN111111111111111111111111111111111111111'
 
 export const SOLANA_HTLC_LOCK_SEED = 'generic_htlc'
 export const SOLANA_STATE_CHANNEL_SEED = 'state_channel'
@@ -140,7 +144,9 @@ export function to32Bytes(val: Uint8Array | string): Uint8Array {
 
 export function toBytes(val: Uint8Array | string): Uint8Array {
   if (typeof val === 'string') {
-    return val.startsWith('0x') ? fromHex(val.slice(2)) : new TextEncoder().encode(val)
+    return val.startsWith('0x')
+      ? fromHex(val.slice(2))
+      : new TextEncoder().encode(val)
   }
   return val
 }
@@ -173,18 +179,28 @@ export async function findSolanaChannelPda(
 
 // --- Digest Computation ---
 
-const CHECKPOINT_DOMAIN = new TextEncoder().encode('FRANK_SOLANA_STATE_CHANNEL_CHECKPOINT\x00')
-const CLOSE_DOMAIN = new TextEncoder().encode('FRANK_SOLANA_STATE_CHANNEL_CLOSE_COOPERATIVE\x00')
+const CHECKPOINT_DOMAIN = new TextEncoder().encode(
+  'FRANK_SOLANA_STATE_CHANNEL_CHECKPOINT\x00',
+)
+const CLOSE_DOMAIN = new TextEncoder().encode(
+  'FRANK_SOLANA_STATE_CHANNEL_CLOSE_COOPERATIVE\x00',
+)
 
 export function buildSolanaCheckpointDigest(
   params: SolanaChannelCheckpointParams,
 ): Uint8Array {
-  const programId = toPubkey(params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID)
+  const programId = toPubkey(
+    params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID,
+  )
   const channelId = to32Bytes(params.channelId)
 
   // payload: domain (38) + channel_id (32) + seq (8) + bal0 (8) + bal1 (8) + is_final (1) + program_id (32)
   const payload = new Uint8Array(38 + 32 + 8 + 8 + 8 + 1 + 32)
-  const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength)
+  const view = new DataView(
+    payload.buffer,
+    payload.byteOffset,
+    payload.byteLength,
+  )
 
   payload.set(CHECKPOINT_DOMAIN, 0)
   payload.set(channelId, 38)
@@ -200,14 +216,20 @@ export function buildSolanaCheckpointDigest(
 export function buildSolanaCloseDigest(
   params: SolanaChannelSettlementParams,
 ): Uint8Array {
-  const programId = toPubkey(params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID)
+  const programId = toPubkey(
+    params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID,
+  )
   const channelId = to32Bytes(params.channelId)
   const p0 = toPubkey(params.payout0)
   const p1 = toPubkey(params.payout1)
 
   // payload: domain (45) + channel_id (32) + seq (8) + bal0 (8) + bal1 (8) + p0 (32) + p1 (32) + is_final (1) + program_id (32)
   const payload = new Uint8Array(45 + 32 + 8 + 8 + 8 + 32 + 32 + 1 + 32)
-  const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength)
+  const view = new DataView(
+    payload.buffer,
+    payload.byteOffset,
+    payload.byteLength,
+  )
 
   payload.set(CLOSE_DOMAIN, 0)
   payload.set(channelId, 45)
@@ -244,7 +266,8 @@ export async function buildSolanaOpenChannelInstruction(params: {
   const prog = toPubkey(params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID)
   const partyA = toPubkey(params.partyA)
   const peer = toPubkey(params.peer)
-  const channelPda = params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
+  const channelPda =
+    params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
 
   // Data: [tag: 0 (1b), channel_id (32b), peer (32b), deposit_a (8b), duration (8b)] = 81b
   const data = new Uint8Array(1 + 32 + 32 + 8 + 8)
@@ -276,7 +299,8 @@ export async function buildSolanaJoinChannelInstruction(params: {
 }): Promise<TransactionInstruction> {
   const prog = toPubkey(params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID)
   const partyB = toPubkey(params.partyB)
-  const channelPda = params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
+  const channelPda =
+    params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
 
   // Data: [tag: 1 (1b), deposit_b (8b)] = 9b
   const data = new Uint8Array(1 + 8)
@@ -308,7 +332,8 @@ export async function buildSolanaCheckpointInstruction(params: {
 }): Promise<TransactionInstruction> {
   const prog = toPubkey(params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID)
   const caller = toPubkey(params.caller)
-  const channelPda = params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
+  const channelPda =
+    params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
 
   // Data: [tag: 2 (1b), seq (8b), bal0 (8b), bal1 (8b), sig0 (64b), sig1 (64b)] = 153b
   const data = new Uint8Array(1 + 8 + 8 + 8 + 64 + 64)
@@ -347,7 +372,8 @@ export async function buildSolanaCloseCooperativeInstruction(params: {
   const caller = toPubkey(params.caller)
   const p0 = toPubkey(params.payout0)
   const p1 = toPubkey(params.payout1)
-  const channelPda = params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
+  const channelPda =
+    params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
 
   // Data: [tag: 3 (1b), seq (8b), bal0 (8b), bal1 (8b), p0 (32b), p1 (32b), sig0 (64b), sig1 (64b)] = 217b
   const data = new Uint8Array(1 + 8 + 8 + 8 + 32 + 32 + 64 + 64)
@@ -382,7 +408,8 @@ export async function buildSolanaRefundTimeoutInstruction(params: {
 }): Promise<TransactionInstruction> {
   const prog = toPubkey(params.programId ?? SOLANA_STATE_CHANNEL_PROGRAM_ID)
   const partyA = toPubkey(params.partyA)
-  const channelPda = params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
+  const channelPda =
+    params.channelPda ?? (await findSolanaChannelPda(params.channelId, prog))[0]
 
   const data = new Uint8Array([SolanaStateChannelInstructionTag.RefundTimeout])
 
@@ -405,7 +432,8 @@ export async function buildSolanaHtlcLockInstruction(
   const sender = toPubkey(params.sender)
   const recipient = toPubkey(params.recipient)
   const refund = toPubkey(params.refundAddress ?? sender)
-  const lockPda = params.lockPda ?? (await findSolanaLockPda(params.lockId, prog))[0]
+  const lockPda =
+    params.lockPda ?? (await findSolanaLockPda(params.lockId, prog))[0]
 
   // Data: [tag: 0 (1b), lock_id (32b), recipient (32b), refund (32b), hash_lock (32b), amount (8b), duration (8b)] = 145b
   const data = new Uint8Array(1 + 32 + 32 + 32 + 32 + 8 + 8)
@@ -436,7 +464,8 @@ export async function buildSolanaHtlcWithdrawInstruction(
   const prog = toPubkey(params.programId ?? SOLANA_GENERIC_HTLC_PROGRAM_ID)
   const caller = toPubkey(params.caller)
   const recipient = toPubkey(params.recipient)
-  const lockPda = params.lockPda ?? (await findSolanaLockPda(params.lockId, prog))[0]
+  const lockPda =
+    params.lockPda ?? (await findSolanaLockPda(params.lockId, prog))[0]
   const preimageBytes = toBytes(params.preimage)
 
   // Data: [tag: 1 (1b), preimage_len (4b LE), preimage_bytes (N)]
@@ -474,7 +503,7 @@ export async function buildSolanaHtlcBatchDistributeInstruction(
     }
   }
 
-  const payoutPubkeys = params.payouts.map((p) => toPubkey(p.recipient))
+  const payoutPubkeys = params.payouts.map(p => toPubkey(p.recipient))
 
   // Data:
   // [tag: 3 (1b)]
@@ -506,8 +535,16 @@ export async function buildSolanaHtlcBatchDistributeInstruction(
 
   const keys = [
     { pubkey: caller, isSigner: true, isWritable: false },
-    ...lockPdas.map((pda) => ({ pubkey: pda, isSigner: false, isWritable: true })),
-    ...payoutPubkeys.map((pub) => ({ pubkey: pub, isSigner: false, isWritable: true })),
+    ...lockPdas.map(pda => ({
+      pubkey: pda,
+      isSigner: false,
+      isWritable: true,
+    })),
+    ...payoutPubkeys.map(pub => ({
+      pubkey: pub,
+      isSigner: false,
+      isWritable: true,
+    })),
   ]
 
   if (params.primaryRefundAddress) {
@@ -531,7 +568,8 @@ export async function buildSolanaHtlcRefundInstruction(
   const prog = toPubkey(params.programId ?? SOLANA_GENERIC_HTLC_PROGRAM_ID)
   const caller = toPubkey(params.caller)
   const refundDest = toPubkey(params.refundAddress)
-  const lockPda = params.lockPda ?? (await findSolanaLockPda(params.lockId, prog))[0]
+  const lockPda =
+    params.lockPda ?? (await findSolanaLockPda(params.lockId, prog))[0]
 
   const data = new Uint8Array([SolanaHtlcInstructionTag.Refund])
 
@@ -551,7 +589,8 @@ export async function buildSolanaHtlcRefundInstruction(
 export async function registerSolanaEscrowStealthPayout(
   params: RegisterSolanaEscrowStealthPayoutParams,
 ): Promise<SolanaStealthAccountRecord> {
-  const { keyringStore, recipientSpendSeed, ephemeralPubKey, amountLamports } = params
+  const { keyringStore, recipientSpendSeed, ephemeralPubKey, amountLamports } =
+    params
 
   const seedBytes = toBytes(recipientSpendSeed)
   const derived = await deriveSolanaStealthKeypair({
@@ -573,7 +612,9 @@ export async function registerSolanaEscrowStealthPayout(
     keypair: derived.stealthKeypair,
     seed: derived.stealthSeed,
     ephemeralPubKey:
-      typeof ephemeralPubKey === 'string' ? ephemeralPubKey : toHex(ephemeralPubKey),
+      typeof ephemeralPubKey === 'string'
+        ? ephemeralPubKey
+        : toHex(ephemeralPubKey),
     networkTag: params.networkTag ?? 'SOLD',
     discoveredAtMs: params.timestampMs ?? Date.now(),
     initialAmountLamports: amountLamports,

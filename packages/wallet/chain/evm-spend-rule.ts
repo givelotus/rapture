@@ -15,9 +15,15 @@ function registrySpendRuleOf(entry: {
   readonly reserveBalanceWei?: string
 }): EvmSpendRuleConfig {
   return {
-    ...(entry.spendSpacingBlocks === undefined ? {} : { spendSpacingBlocks: entry.spendSpacingBlocks }),
-    ...(entry.spendRuleHead === undefined ? {} : { spendRuleHead: entry.spendRuleHead }),
-    ...(entry.reserveBalanceWei === undefined ? {} : { reserveBalanceWei: BigInt(entry.reserveBalanceWei) }),
+    ...(entry.spendSpacingBlocks === undefined
+      ? {}
+      : { spendSpacingBlocks: entry.spendSpacingBlocks }),
+    ...(entry.spendRuleHead === undefined
+      ? {}
+      : { spendRuleHead: entry.spendRuleHead }),
+    ...(entry.reserveBalanceWei === undefined
+      ? {}
+      : { reserveBalanceWei: BigInt(entry.reserveBalanceWei) }),
   }
 }
 
@@ -56,12 +62,19 @@ export function requireRegistrySpendRule(
   const entry = getChainRegistryEntry(chainIdentifier)
   if (!entry || config.localNodeWithoutSpendRule === true) return
   const rule = registrySpendRuleOf(entry)
-  const fields = ['spendSpacingBlocks', 'spendRuleHead', 'reserveBalanceWei'] as const
+  const fields = [
+    'spendSpacingBlocks',
+    'spendRuleHead',
+    'reserveBalanceWei',
+  ] as const
   const differing = fields.filter(field => config[field] !== rule[field])
   if (differing.length > 0)
     throw new Error(
       `EVM spend rule mismatch for ${chainIdentifier}: ${differing
-        .map(field => `${field} is ${String(config[field] ?? 'absent')}, the registry says ${String(rule[field] ?? 'absent')}`)
+        .map(
+          field =>
+            `${field} is ${String(config[field] ?? 'absent')}, the registry says ${String(rule[field] ?? 'absent')}`,
+        )
         .join('; ')}. Take it from the registry (registrySpendRule).`,
     )
 }
@@ -80,7 +93,9 @@ export function requireRegistrySpendRule(
  * distinct from the reserve rule's quiet window after an account's own transfer
  * (`spendSpacingBlocks`, only below the reserve). 0 when the network has no such rule.
  */
-export function fundsSettleBlocks(spendSpacingBlocks: number | undefined): number {
+export function fundsSettleBlocks(
+  spendSpacingBlocks: number | undefined,
+): number {
   return spendSpacingBlocks ? spendSpacingBlocks + 1 : 0
 }
 
@@ -124,7 +139,10 @@ export const MAX_FINALIZED_LAG_BLOCKS = 64
  * reports finalized blocks.
  */
 export class FinalizedHeadUnavailableError extends Error {
-  constructor(readonly finalized?: number, readonly newest?: number) {
+  constructor(
+    readonly finalized?: number,
+    readonly newest?: number,
+  ) {
     super(
       finalized === undefined
         ? 'The network node does not say which blocks are final, so payments cannot be checked. Try again later or use another node.'
@@ -132,7 +150,10 @@ export class FinalizedHeadUnavailableError extends Error {
     )
     this.name = 'FinalizedHeadUnavailableError'
     // The app tells the user the network is busy, and a later retry may go through.
-    recordWalletFailure(this, { observationUnavailable: true, transientTransport: true })
+    recordWalletFailure(this, {
+      observationUnavailable: true,
+      transientTransport: true,
+    })
   }
 }
 
@@ -153,15 +174,27 @@ function checkedFinalized(finalized: number, newest: number): number {
 export function spendRuleHeadReader(
   provider: Parameters<typeof readSpendRuleHead>[0],
   spendRuleHead: 'latest' | 'finalized' | undefined,
-  options: { minIntervalMs?: number; maxAgeMs?: number; now?: () => number } = {},
+  options: {
+    minIntervalMs?: number
+    maxAgeMs?: number
+    now?: () => number
+  } = {},
 ): () => Promise<number> {
   if (spendRuleHead !== 'finalized') return () => provider.getBlockNumber()
-  const { minIntervalMs = 500, maxAgeMs = 2_000, now = () => Date.now() } = options
+  const {
+    minIntervalMs = 500,
+    maxAgeMs = 2_000,
+    now = () => Date.now(),
+  } = options
   let last: { newest: number; head: number; at: number } | undefined
   return async () => {
     const newest = await provider.getBlockNumber()
     const age = last === undefined ? Infinity : now() - last.at
-    if (last && age < maxAgeMs && (newest === last.newest || age < minIntervalMs))
+    if (
+      last &&
+      age < maxAgeMs &&
+      (newest === last.newest || age < minIntervalMs)
+    )
       return checkedFinalized(last.head, newest)
     const head = await readSpendRuleHead(provider, 'finalized', newest)
     // Never backwards: a lagging replica's answer does not undo what an earlier look saw.
@@ -186,13 +219,19 @@ export function nextCoinWaits(
 ): { spendableFromBlock?: number; fundsVisibleFromBlock?: number } {
   if (spacing <= 0) return {}
   const settles = block + fundsSettleBlocks(spacing)
-  return { spendableFromBlock: settles, fundsVisibleFromBlock: freshMoney ? settles : block }
+  return {
+    spendableFromBlock: settles,
+    fundsVisibleFromBlock: freshMoney ? settles : block,
+  }
 }
 
 /** What a mined transaction paid in fees, as its receipt shows it (gas used times the price
  * paid); undefined when the receipt does not say. */
 export function receiptFee(
-  receipt: { gasUsed?: unknown; gasPrice?: unknown; effectiveGasPrice?: unknown } | null | undefined,
+  receipt:
+    | { gasUsed?: unknown; gasPrice?: unknown; effectiveGasPrice?: unknown }
+    | null
+    | undefined,
 ): bigint | undefined {
   if (!receipt) return undefined
   const price = receipt.gasPrice ?? receipt.effectiveGasPrice

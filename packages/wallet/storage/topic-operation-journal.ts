@@ -53,20 +53,20 @@ export function assertRetainedTopicOperation(
           'payloadHashHex',
         ]
       : value.kind === 'vote'
-      ? [
-          'version',
-          'kind',
-          'requestBytes',
-          'writeFormat',
-          'leaseIndex',
-          'senderAddress',
-          'rawTx',
-          'txHash',
-          'valueWei',
-          'direction',
-          'targetPayloadHashHex',
-        ]
-      : []
+        ? [
+            'version',
+            'kind',
+            'requestBytes',
+            'writeFormat',
+            'leaseIndex',
+            'senderAddress',
+            'rawTx',
+            'txHash',
+            'valueWei',
+            'direction',
+            'targetPayloadHashHex',
+          ]
+        : []
   if (
     allowed.length === 0 ||
     Object.keys(value).some(key => !allowed.includes(key)) ||
@@ -354,7 +354,7 @@ export class LevelTopicOperationJournal implements TopicOperationJournal {
   ) {}
 
   async Open(): Promise<void> {
-    for await (const [key, encoded] of this.database.iterator({}) as any) {
+    for await (const [key, encoded] of this.database.iterator({})) {
       if (!key.startsWith(TOPIC_OPERATION_KEY_PREFIX)) continue
       const operation: unknown = JSON.parse(encoded)
       if ((operation as { version?: unknown })?.version === 1) {
@@ -396,7 +396,9 @@ export class LevelTopicOperationJournal implements TopicOperationJournal {
     return this.serial(() => this.deleteRetainedNow(operation))
   }
 
-  private async deleteRetainedNow(operation: RetainedTopicOperation): Promise<void> {
+  private async deleteRetainedNow(
+    operation: RetainedTopicOperation,
+  ): Promise<void> {
     this.assertMutationAllowed()
     assertRetainedTopicOperation(operation)
     if (operation.writeFormat !== 'forum-cbor')

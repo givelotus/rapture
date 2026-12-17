@@ -75,7 +75,9 @@ export function locateUserNgrokConfig(ngrokBin = 'ngrok'): string | undefined {
   const candidates = [
     join(homedir(), 'Library', 'Application Support', 'ngrok', 'ngrok.yml'),
     join(homedir(), '.config', 'ngrok', 'ngrok.yml'),
-    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'ngrok', 'ngrok.yml') : '',
+    process.env.LOCALAPPDATA
+      ? join(process.env.LOCALAPPDATA, 'ngrok', 'ngrok.yml')
+      : '',
   ].filter(Boolean)
 
   for (const path of candidates) {
@@ -98,10 +100,13 @@ export function renderDemoNgrokYaml(params: RenderNgrokConfigParams): string {
   lines.push('tunnels:')
 
   const hasDistinctDomains = Boolean(
-    params.relayDomain && params.appDomain && params.relayDomain !== params.appDomain,
+    params.relayDomain &&
+    params.appDomain &&
+    params.relayDomain !== params.appDomain,
   )
   const includeApp = params.includeApp ?? (hasDistinctDomains || true)
-  const includeRelay = params.includeRelay ?? (hasDistinctDomains || !includeApp)
+  const includeRelay =
+    params.includeRelay ?? (hasDistinctDomains || !includeApp)
 
   if (includeApp) {
     lines.push('  app:')
@@ -129,14 +134,16 @@ export function renderDemoNgrokYaml(params: RenderNgrokConfigParams): string {
  * Starts the ngrok agent via Supervisor, waits until the local API at 127.0.0.1:4040
  * reports active tunnels, and extracts the public URLs for both the relay and the app.
  */
-export async function startNgrok(options: StartNgrokOptions): Promise<NgrokResult> {
+export async function startNgrok(
+  options: StartNgrokOptions,
+): Promise<NgrokResult> {
   const ngrokBin = options.ngrokBin || 'ngrok'
   const demoConfigPath = join(options.stateDir, 'ngrok.yml')
 
   const hasDistinctDomains = Boolean(
     options.ngrokRelayDomain &&
-      options.ngrokAppDomain &&
-      options.ngrokRelayDomain !== options.ngrokAppDomain,
+    options.ngrokAppDomain &&
+    options.ngrokRelayDomain !== options.ngrokAppDomain,
   )
   const includeApp = hasDistinctDomains || (options.startApp ?? true)
   const includeRelay = hasDistinctDomains || !includeApp
@@ -176,13 +183,17 @@ export async function startNgrok(options: StartNgrokOptions): Promise<NgrokResul
   const pollInterval = options.pollMs ?? 250
   const fetcher =
     options.fetchFn ??
-    (globalThis.fetch as unknown as (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>)
+    (globalThis.fetch as unknown as (
+      url: string,
+    ) => Promise<{ ok: boolean; json(): Promise<unknown> }>)
 
   while (Date.now() < deadline) {
     const child = options.supervisor.get('ngrok')
     if (child?.hasExited()) {
       const tail = child.tail().slice(-10)
-      throw new Error(`ngrok exited unexpectedly. Last output:\n${tail.join('\n')}`)
+      throw new Error(
+        `ngrok exited unexpectedly. Last output:\n${tail.join('\n')}`,
+      )
     }
 
     try {
@@ -194,8 +205,14 @@ export async function startNgrok(options: StartNgrokOptions): Promise<NgrokResul
           const appTunnel = body.tunnels.find(t => t.name === 'app')
           const fallback = body.tunnels[0]
           return {
-            publicRelayUrl: relayTunnel?.public_url ?? appTunnel?.public_url ?? fallback?.public_url,
-            publicAppUrl: appTunnel?.public_url ?? relayTunnel?.public_url ?? fallback?.public_url,
+            publicRelayUrl:
+              relayTunnel?.public_url ??
+              appTunnel?.public_url ??
+              fallback?.public_url,
+            publicAppUrl:
+              appTunnel?.public_url ??
+              relayTunnel?.public_url ??
+              fallback?.public_url,
           }
         }
       }
@@ -206,5 +223,7 @@ export async function startNgrok(options: StartNgrokOptions): Promise<NgrokResul
     await sleep(pollInterval)
   }
 
-  throw new Error(`ngrok tunnels failed to become ready within ${timeoutMs / 1000}s`)
+  throw new Error(
+    `ngrok tunnels failed to become ready within ${timeoutMs / 1000}s`,
+  )
 }

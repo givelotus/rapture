@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+unset CDPATH
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if [[ "${RAPTURE_SKIP_PREPUSH:-}" == "1" ]]; then
+  echo "[pre-push] Skipped via RAPTURE_SKIP_PREPUSH=1" >&2
+  exit 0
+fi
+
+echo "[pre-push] Running JS/TS/Vue lint and format checks..."
+yarn lint
+
+echo "[pre-push] Running TypeScript typecheck..."
+yarn typecheck:fast
+
+echo "[pre-push] Checking generated message types..."
+yarn message-types:check
+
+echo "[pre-push] Running Python lint checks..."
+yarn lint:py
+
+echo "[pre-push] Running shell script lint checks..."
+yarn lint:shell
+
+if command -v cargo >/dev/null 2>&1; then
+  rust_changed=0
+  if [[ "${RAPTURE_PREPUSH_RUST:-}" == "1" ]]; then
+    rust_changed=1
+  elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+    if git diff --name-only origin/main...HEAD | grep -Eq '(\.rs$|Cargo\.(toml|lock)$)'; then
+      rust_changed=1
+    fi
+  fi
+
+  if [[ "$rust_changed" == "1" ]]; then
+    echo "[pre-push] Rust changes detected; running full Rust fmt + clippy..."
+    yarn lint:rust
+  else
+    echo "[pre-push] Checking Rust formatting..."
+    if [[ -n "${CI:-}" ]]; then
+      cargo fmt --manifest-path backend/cashweb/Cargo.toml --all -- --check
+      cargo fmt --manifest-path backend/bitcoinsuite/Cargo.toml --all -- --check
+      cargo fmt --manifest-path app/src-tauri/Cargo.toml --all -- --check
+    else
+      .agents/scripts/with-cargo-slot cargo fmt --manifest-path backend/cashweb/Cargo.toml --all -- --check
+      .agents/scripts/with-cargo-slot cargo fmt --manifest-path backend/bitcoinsuite/Cargo.toml --all -- --check
+      .agents/scripts/with-cargo-slot cargo fmt --manifest-path app/src-tauri/Cargo.toml --all -- --check
+    fi
+  fi
+fi
+
+echo "[pre-push] All checks passed."

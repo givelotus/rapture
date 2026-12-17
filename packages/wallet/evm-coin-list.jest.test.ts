@@ -69,10 +69,18 @@ describe('the coin list', () => {
     expect(list.heldBy('first').map(c => c.state)).toEqual(['spend_pending'])
     // A third and fourth: one more coin is free, then none.
     expect(
-      list.select({ holder: 'third', amountWei: MON / 20n, feeReserveWei: FEE }),
+      list.select({
+        holder: 'third',
+        amountWei: MON / 20n,
+        feeReserveWei: FEE,
+      }),
     ).toHaveLength(1)
     expect(
-      list.select({ holder: 'fourth', amountWei: MON / 20n, feeReserveWei: FEE }),
+      list.select({
+        holder: 'fourth',
+        amountWei: MON / 20n,
+        feeReserveWei: FEE,
+      }),
     ).toBeUndefined()
     expect(list.heldBy('fourth')).toEqual([])
   })
@@ -80,7 +88,11 @@ describe('the coin list', () => {
   it('a payment is split over coins as the stamp wallet split it, each part leaving its fee', async () => {
     const { list } = await listWith([MON / 100n, MON / 2n, MON / 5n])
     // Like the stamp wallet: a payment is spread over at least two coins when it can be.
-    const one = list.select({ holder: 'one', amountWei: MON / 10n, feeReserveWei: FEE })!
+    const one = list.select({
+      holder: 'one',
+      amountWei: MON / 10n,
+      feeReserveWei: FEE,
+    })!
     expect(one).toHaveLength(2)
     expect(one.reduce((s, p) => s + p.paymentValueWei, 0n)).toBe(MON / 10n)
     list.abandon('one')
@@ -120,30 +132,49 @@ describe('the coin list', () => {
       spendableFromBlock: 104,
     })
     expect(
-      list.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE, head: 103 }),
+      list.select({
+        holder: 'h',
+        amountWei: MON / 10n,
+        feeReserveWei: FEE,
+        head: 103,
+      }),
     ).toBeUndefined()
     expect(
-      list.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE, head: 104 }),
+      list.select({
+        holder: 'h',
+        amountWei: MON / 10n,
+        feeReserveWei: FEE,
+        head: 104,
+      }),
     ).toHaveLength(1)
   })
 
   it('an abandoned build gives its coins back; a signed one that may have left the wallet never', async () => {
     const { list } = await listWith([MON / 10n, MON / 10n])
-    const parts = list.select({ holder: 'h', amountWei: (MON * 15n) / 100n, feeReserveWei: FEE })!
+    const parts = list.select({
+      holder: 'h',
+      amountWei: (MON * 15n) / 100n,
+      feeReserveWei: FEE,
+    })!
     expect(parts).toHaveLength(2)
     await list.recordSigned('h', parts[0]!.coin, '0xsigned')
     list.abandon('h')
     expect(list.get(parts[0]!.coin.account, 0)!.state).toBe('pending_receipt')
     expect(list.get(parts[1]!.coin.account, 0)!.state).toBe('unspent')
     expect(
-      list.select({ holder: 'other', amountWei: MON / 20n, feeReserveWei: FEE })!
+      list
+        .select({ holder: 'other', amountWei: MON / 20n, feeReserveWei: FEE })!
         .map(p => p.coin.account),
     ).toEqual([parts[1]!.coin.account])
   })
 
   it('restart: a coin with a transaction out is still held; a build cut off is free again', async () => {
     const { list, store } = await listWith([MON / 10n, MON / 10n])
-    const sent = list.select({ holder: 'sent', amountWei: MON / 20n, feeReserveWei: FEE })!
+    const sent = list.select({
+      holder: 'sent',
+      amountWei: MON / 20n,
+      feeReserveWei: FEE,
+    })!
     list.select({ holder: 'cut-off', amountWei: MON / 20n, feeReserveWei: FEE })
     await list.recordSigned('sent', sent[0]!.coin, '0xsigned')
     const reopened = await EvmCoinList.open(store)
@@ -155,16 +186,28 @@ describe('the coin list', () => {
     expect(Object.values(states).sort()).toEqual(['pending_receipt', 'unspent'])
     // Only the unspent one can be taken after the restart.
     expect(
-      reopened.select({ holder: 'x', amountWei: MON / 20n, feeReserveWei: FEE }),
+      reopened.select({
+        holder: 'x',
+        amountWei: MON / 20n,
+        feeReserveWei: FEE,
+      }),
     ).toHaveLength(1)
     expect(
-      reopened.select({ holder: 'y', amountWei: MON / 20n, feeReserveWei: FEE }),
+      reopened.select({
+        holder: 'y',
+        amountWei: MON / 20n,
+        feeReserveWei: FEE,
+      }),
     ).toBeUndefined()
   })
 
-  it('a mined spend makes the coin spent and adds the account\'s next coin; settling again changes nothing', async () => {
+  it("a mined spend makes the coin spent and adds the account's next coin; settling again changes nothing", async () => {
     const { list, store } = await listWith([MON])
-    const [part] = list.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE })!
+    const [part] = list.select({
+      holder: 'h',
+      amountWei: MON / 10n,
+      feeReserveWei: FEE,
+    })!
     await list.recordSigned('h', part!.coin, '0xsigned')
     const settle = () =>
       list.recordMined(part!.coin, {
@@ -189,7 +232,11 @@ describe('the coin list', () => {
 
   it('a coin spent elsewhere leaves the list; sync puts the account back at its new nonce', async () => {
     const { list } = await listWith([MON])
-    const [part] = list.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE })!
+    const [part] = list.select({
+      holder: 'h',
+      amountWei: MON / 10n,
+      feeReserveWei: FEE,
+    })!
     await list.recordGone(part!.coin)
     expect(list.all()).toEqual([])
     await list.put({
@@ -205,24 +252,52 @@ describe('the coin list', () => {
   it('sync never overwrites a held coin or moves an account back, and replaces an older unspent coin', async () => {
     const { list } = await listWith([MON])
     const account = accounts[0]!
-    const [part] = list.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE })!
+    const [part] = list.select({
+      holder: 'h',
+      amountWei: MON / 10n,
+      feeReserveWei: FEE,
+    })!
     await expect(
-      list.put({ account: account.address, nonce: 0, privateKey: account.privateKey, valueWei: 1n, origin: 'deterministic' }),
+      list.put({
+        account: account.address,
+        nonce: 0,
+        privateKey: account.privateKey,
+        valueWei: 1n,
+        origin: 'deterministic',
+      }),
     ).rejects.toBeInstanceOf(EvmCoinListError)
     list.abandon('h')
-    await list.put({ account: account.address, nonce: 1, privateKey: account.privateKey, valueWei: MON / 2n, origin: 'deterministic' })
+    await list.put({
+      account: account.address,
+      nonce: 1,
+      privateKey: account.privateKey,
+      valueWei: MON / 2n,
+      origin: 'deterministic',
+    })
     expect(list.all().map(c => coinKey(c.account, c.nonce))).toEqual([
       coinKey(part!.coin.account, 1),
     ])
     await expect(
-      list.put({ account: account.address, nonce: 0, privateKey: account.privateKey, valueWei: MON, origin: 'deterministic' }),
+      list.put({
+        account: account.address,
+        nonce: 0,
+        privateKey: account.privateKey,
+        valueWei: MON,
+        origin: 'deterministic',
+      }),
     ).rejects.toBeInstanceOf(EvmCoinListError)
   })
 
-  it('refuses a coin with another account\'s key, and a stored one too', async () => {
+  it("refuses a coin with another account's key, and a stored one too", async () => {
     const list = await EvmCoinList.open(new MemoryRecordStore())
     await expect(
-      list.put({ account: accounts[0]!.address, nonce: 0, privateKey: accounts[1]!.privateKey, valueWei: 1n, origin: 'root' }),
+      list.put({
+        account: accounts[0]!.address,
+        nonce: 0,
+        privateKey: accounts[1]!.privateKey,
+        valueWei: 1n,
+        origin: 'root',
+      }),
     ).rejects.toBeInstanceOf(EvmCoinListError)
     const store = new MemoryRecordStore<StoredEvmListCoin>()
     await store.put('x', {
@@ -233,7 +308,9 @@ describe('the coin list', () => {
       origin: 'root',
       state: 'unspent',
     })
-    await expect(EvmCoinList.open(store)).rejects.toBeInstanceOf(EvmCoinListError)
+    await expect(EvmCoinList.open(store)).rejects.toBeInstanceOf(
+      EvmCoinListError,
+    )
   })
 
   it('two wallets (two chains) keep separate lists: a coin of one is never selected by the other', async () => {
@@ -243,7 +320,11 @@ describe('the coin list', () => {
       sepolia.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE }),
     ).toBeUndefined()
     expect(
-      monad.list.select({ holder: 'h', amountWei: MON / 10n, feeReserveWei: FEE }),
+      monad.list.select({
+        holder: 'h',
+        amountWei: MON / 10n,
+        feeReserveWei: FEE,
+      }),
     ).toHaveLength(1)
   })
 })

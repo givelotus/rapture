@@ -192,10 +192,10 @@ fn rejects_unsafe_or_ambiguous_entries() {
         set(&mut e, entry_k::TRANSFER, Some(t));
         bad.push(e);
     }
-    for field in [xfer::STEALTH_METADATA] {
+    {
         let mut e = entry();
         let mut t = transfer();
-        set(&mut t, field, None);
+        set(&mut t, xfer::STEALTH_METADATA, None);
         set(&mut e, entry_k::TRANSFER, Some(t));
         bad.push(e);
     }

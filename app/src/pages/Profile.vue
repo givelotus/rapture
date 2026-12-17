@@ -54,9 +54,9 @@
             v-model:bio="bio"
             v-model:avatar="avatar"
             v-model:links="links"
-            v-model:acceptancePrice="acceptancePrice"
-            v-model:accountType="accountType"
-            v-model:botRole="botRole"
+            v-model:acceptance-price="acceptancePrice"
+            v-model:account-type="accountType"
+            v-model:bot-role="botRole"
             class="profile-body col"
           />
           <UiSeparator v-if="showEditActions" />

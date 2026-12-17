@@ -23,7 +23,6 @@ function sha256d(text: string): Buffer {
 }
 
 it('signs the lotusd key_tests deterministic ECDSA vector', () => {
-
   const identity = FrankIdentity.fromPrivateKeyHex(SECRET, 'mainnet')
   const digest = sha256d('Very deterministic message')
   const signature = identity.signHash(digest)

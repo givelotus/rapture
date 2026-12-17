@@ -11,7 +11,7 @@
  * maintenance, which signs new merges) and `reobserveNativeOperations` (which resubmits the
  * wallet's own already signed sets). Plain `node` environment; see `chats.jest.test.ts`'s header.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const globals = global as any
 const standIn = { hasFocus: () => true, visibilityState: 'visible' }
 globals.document = standIn
@@ -185,7 +185,6 @@ function device(
   let made: Device | undefined
   delete globals.document
   jest.isolateModules(() => {
-    /* eslint-disable @typescript-eslint/no-var-requires */
     const { createPinia, setActivePinia } = require('pinia')
     const { createApp } = require('vue')
     const chatsModule = require('./chats')
@@ -198,7 +197,7 @@ function device(
     const {
       conversationIdSalt,
     } = require('@frank/cashweb/relay/conversation-id')
-    /* eslint-enable @typescript-eslint/no-var-requires */
+
     const pinia = createPinia()
     createApp({}).use(pinia)
     setActivePinia(pinia)
@@ -499,12 +498,12 @@ describe('the active device of an account', () => {
     await sync(phone, laptop)
     // The account is the dealer of a dice table; the peer rolled and lost, so the reveal is
     // free and is sent without asking. Both devices derive the same secret.
-    /* eslint-disable @typescript-eslint/no-var-requires */
+
     const {
       diceCommitment,
       diceRoll,
     } = require('@frank/wallet/message-item-plugins/dice/fair')
-    /* eslint-enable @typescript-eslint/no-var-requires */
+
     const rollId = 'roll-1'
     const secret = 'ab'.repeat(32)
     phone.saveDiceSecret(rollId, secret)
@@ -624,7 +623,7 @@ describe('the active device of an account', () => {
           logicalMessageId: id,
           contentDigest: 'cd'.repeat(32),
         },
-      } as unknown as ReceivedMessageWrapper)
+      }) as unknown as ReceivedMessageWrapper
     await peer.receive([copy('a'.repeat(64), 20_000)], PEER)
     await peer.receive([copy('b'.repeat(64), 20_001)], PEER)
     expect(peer.shown().flat()).toEqual(['a'.repeat(64)])

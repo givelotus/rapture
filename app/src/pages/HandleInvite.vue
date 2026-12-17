@@ -406,8 +406,8 @@ export default defineComponent({
         typeof rawParam === 'string'
           ? rawParam.trim()
           : Array.isArray(rawParam) && typeof rawParam[0] === 'string'
-          ? rawParam[0].trim()
-          : ''
+            ? rawParam[0].trim()
+            : ''
       const cleaned = raw.replace(/^@+/, '').trim()
       if (!cleaned) {
         loading.value = false
@@ -449,8 +449,8 @@ export default defineComponent({
             typeof openHandleResult.record.name === 'string'
               ? openHandleResult.record.name.trim()
               : typeof openHandleResult.record.display_name === 'string'
-              ? openHandleResult.record.display_name.trim()
-              : ''
+                ? openHandleResult.record.display_name.trim()
+                : ''
           if (recordName) {
             profileName.value = recordName
           }

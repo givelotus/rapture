@@ -94,7 +94,7 @@ export default defineComponent({
   },
   setup(props) {
     const instance = getCurrentInstance()
-    const getRouter = () => (instance?.proxy as any)?.$router
+    const getRouter = () => instance?.proxy?.$router
 
     const gameIcon = computed(() => {
       const name = props.announcement.gameName.toLowerCase()
@@ -124,8 +124,8 @@ export default defineComponent({
       if (route && router) {
         try {
           const res = router.push(route)
-          if (res && typeof (res as any).catch === 'function') {
-            ;(res as any).catch(() => undefined)
+          if (res && typeof res.catch === 'function') {
+            res.catch(() => undefined)
           }
         } catch {
           // ignore navigation error

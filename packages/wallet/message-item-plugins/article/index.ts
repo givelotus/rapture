@@ -76,7 +76,9 @@ function assertCleanString(value: unknown, field: string): string {
     throw new TypeError(`article ${field} must be a string`)
   }
   if (hasLoneSurrogate(value)) {
-    throw new TypeError(`article ${field} must be valid UTF-8 without lone surrogates`)
+    throw new TypeError(
+      `article ${field} must be valid UTF-8 without lone surrogates`,
+    )
   }
   return value
 }
@@ -230,12 +232,7 @@ export function readArticlePayload(value: unknown): ArticlePayload {
       throw new TypeError('article tags must be a dense array')
     }
     result.tags = raw.tags.map((tag, index) =>
-      assertBoundedUtf8Chars(
-        tag,
-        `tags[${index}]`,
-        1,
-        ARTICLE_MAX_TAG_CHARS,
-      ),
+      assertBoundedUtf8Chars(tag, `tags[${index}]`, 1, ARTICLE_MAX_TAG_CHARS),
     )
   }
 
@@ -365,7 +362,8 @@ export function buildArticleSummary(payload: ArticlePayload): string {
 }
 
 export interface ArticleItemPluginContract
-  extends ApplicationItemPlugin<ArticlePayload>,
+  extends
+    ApplicationItemPlugin<ArticlePayload>,
     Omit<
       MessageItemPlugin<ApplicationMessageItem, ArticlePayload>,
       'encode' | 'decode' | 'previewText' | 'hydrate'

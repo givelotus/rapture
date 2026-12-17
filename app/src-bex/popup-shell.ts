@@ -1,13 +1,14 @@
 import {
   FRANK_PWA_EXTENSION_SYNC_CHANNEL,
   type ExtensionPopupHost,
+  type ExtensionRuntimeScope,
   sendRuntimeMessage,
 } from './runtime-adapter'
 
 /** Runs in the fixed-size outer document, which owns the toolbar popup lifecycle. */
-export function installPopupHost(scope: Record<string, any>): void {
+export function installPopupHost(scope: ExtensionRuntimeScope): void {
   const host: ExtensionPopupHost = {
-    close: () => scope.close(),
+    close: () => scope.close?.(),
     requestSyncSender: () =>
       sendRuntimeMessage(
         {
@@ -21,4 +22,4 @@ export function installPopupHost(scope: Record<string, any>): void {
 }
 
 if (typeof window !== 'undefined' && window.parent === window)
-  installPopupHost(window)
+  installPopupHost(window as unknown as ExtensionRuntimeScope)

@@ -50,7 +50,7 @@ function makeStubProvider(
     staticNetwork: true,
     cacheTimeout: -1,
   })
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   ;(provider as any)._perform = perform
   return provider
 }
@@ -99,7 +99,6 @@ function makeReadProvider(params: {
       gasPrice: params.gasPrice ?? null,
       maxPriorityFeePerGas: null,
     })),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any as Provider
 }
 
@@ -240,12 +239,17 @@ describe('LevelChangePoolStore', () => {
       storeB.setNextIndex(3)
       const { signer } = makeBurnAccountSigner()
       const restoredPool = new MonadChangePool({
-        keyring: MonadChangeKeyring.fromMnemonic(TEST_MNEMONIC), store: storeB,
+        keyring: MonadChangeKeyring.fromMnemonic(TEST_MNEMONIC),
+        store: storeB,
       })
-      await expect(restoredPool.sweepToChange({
-        burnIndex: pending.sourceBurnIndex, burnAddress: pending.sourceBurnAddress,
-        burnAccountSigner: signer, provider: makeReadProvider({ balanceWei: 0n, maxFeePerGas: 1n }),
-      })).resolves.toMatchObject({ swept: true })
+      await expect(
+        restoredPool.sweepToChange({
+          burnIndex: pending.sourceBurnIndex,
+          burnAddress: pending.sourceBurnAddress,
+          burnAccountSigner: signer,
+          provider: makeReadProvider({ balanceWei: 0n, maxFeePerGas: 1n }),
+        }),
+      ).resolves.toMatchObject({ swept: true })
       await storeB.Close()
       const storeC = new LevelChangePoolStore(dir)
       await storeC.Open()
@@ -523,47 +527,43 @@ describe('MonadChangePool', () => {
       expect(httpClient.submitRawTransaction).toHaveBeenCalledTimes(1)
     })
 
-    it(
-      'reserves the change index before submission and retains it until settlement',
-      async () => {
-        const pool = makePool()
-        const { signer, httpClient } = makeBurnAccountSigner()
-        httpClient.getTransactionReceipt.mockResolvedValue(undefined)
-        const dust = BigInt(21000) * 1n * 2n
-        const provider = makeReadProvider({
-          balanceWei: dust + 1000n,
-          maxFeePerGas: 1n,
-        })
+    it('reserves the change index before submission and retains it until settlement', async () => {
+      const pool = makePool()
+      const { signer, httpClient } = makeBurnAccountSigner()
+      httpClient.getTransactionReceipt.mockResolvedValue(undefined)
+      const dust = BigInt(21000) * 1n * 2n
+      const provider = makeReadProvider({
+        balanceWei: dust + 1000n,
+        maxFeePerGas: 1n,
+      })
 
-        await expect(
-          pool.sweepToChange({
-            burnIndex: 0,
-            burnAddress: '0xburn',
-            burnAccountSigner: signer,
-            provider,
-            overrides: { maxFeePerGas: 1n, maxPriorityFeePerGas: 1n },
-          }),
-        ).resolves.toMatchObject({ swept: false, reason: 'sweep-pending' })
-        expect(pool.nextUnusedIndex()).toBe(1)
-        expect(pool.records()).toEqual([])
+      await expect(
+        pool.sweepToChange({
+          burnIndex: 0,
+          burnAddress: '0xburn',
+          burnAccountSigner: signer,
+          provider,
+          overrides: { maxFeePerGas: 1n, maxPriorityFeePerGas: 1n },
+        }),
+      ).resolves.toMatchObject({ swept: false, reason: 'sweep-pending' })
+      expect(pool.nextUnusedIndex()).toBe(1)
+      expect(pool.records()).toEqual([])
 
-        httpClient.getTransactionReceipt.mockResolvedValue({
-          status: 'success',
-        } as never)
-        await expect(
-          pool.sweepToChange({
-            burnIndex: 0,
-            burnAddress: '0xburn',
-            burnAccountSigner: signer,
-            provider,
-            overrides: { maxFeePerGas: 1n, maxPriorityFeePerGas: 1n },
-          }),
-        ).resolves.toMatchObject({ swept: true })
-        expect(pool.nextUnusedIndex()).toBe(1)
-        expect(pool.records()).toHaveLength(1)
-      },
-      15000,
-    )
+      httpClient.getTransactionReceipt.mockResolvedValue({
+        status: 'success',
+      } as never)
+      await expect(
+        pool.sweepToChange({
+          burnIndex: 0,
+          burnAddress: '0xburn',
+          burnAccountSigner: signer,
+          provider,
+          overrides: { maxFeePerGas: 1n, maxPriorityFeePerGas: 1n },
+        }),
+      ).resolves.toMatchObject({ swept: true })
+      expect(pool.nextUnusedIndex()).toBe(1)
+      expect(pool.records()).toHaveLength(1)
+    }, 15000)
   })
 })
 

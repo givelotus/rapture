@@ -29,7 +29,12 @@
           }}
         </div>
         <template v-if="!played">
-          <template v-if="fixedWagerWei !== undefined && (fixedWagerWei === 0n || offerCurrency)">
+          <template
+            v-if="
+              fixedWagerWei !== undefined &&
+              (fixedWagerWei === 0n || offerCurrency)
+            "
+          >
             <div
               class="text-weight-medium q-mb-xs"
               data-testid="rps-fixed-stake"
@@ -135,7 +140,10 @@
           for {{ displayWager(item.wagerWei) }}</span
         >.
       </div>
-      <div v-if="dealerStep && (dealerStep.payWei === 0n || canPayOffer)" class="row q-gutter-xs q-mt-xs">
+      <div
+        v-if="dealerStep && (dealerStep.payWei === 0n || canPayOffer)"
+        class="row q-gutter-xs q-mt-xs"
+      >
         <UiButton
           v-if="dealerStep.payWei > 0n"
           dense
@@ -178,8 +186,8 @@
                 ? 'gameFairness.noAnswerPeer'
                 : 'gameFairness.noAnswer'
               : isP2pMatch
-              ? 'gameFairness.awaitingPeer'
-              : 'gameFairness.awaiting',
+                ? 'gameFairness.awaitingPeer'
+                : 'gameFairness.awaiting',
             {
               seconds: waiting.seconds,
             },
@@ -231,10 +239,10 @@
             payout.short
               ? 'gameFairness.payoutMissing'
               : payout.verified
-              ? 'gameFairness.payoutVerified'
-              : isP2pMatch
-              ? 'gameFairness.payoutClaimedPeer'
-              : 'gameFairness.payoutClaimed',
+                ? 'gameFairness.payoutVerified'
+                : isP2pMatch
+                  ? 'gameFairness.payoutClaimedPeer'
+                  : 'gameFairness.payoutClaimed',
             payout,
           )
         }}
@@ -245,8 +253,8 @@
             outbound
               ? 'gameFairness.rpsVerifiedOwn'
               : isP2pMatch
-              ? 'gameFairness.rpsVerifiedPeer'
-              : 'gameFairness.rpsVerified',
+                ? 'gameFairness.rpsVerifiedPeer'
+                : 'gameFairness.rpsVerified',
           )
         }}
       </div>
@@ -335,14 +343,18 @@ export default defineComponent({
     // The resolve message carries the payout as its stamp: verified by the same wallet evidence
     // the message footer shows (`useStampReceipt`), not by what the message says.
     const payoutReceipt = useStampReceipt(() => {
-      if (props.outbound || (props.item.action !== 'resolve' && props.item.action !== 'move'))
+      if (
+        props.outbound ||
+        (props.item.action !== 'resolve' && props.item.action !== 'move')
+      )
         return undefined
       const entry = chatGameItems('rps', props.address).find(
         other =>
           !other.outbound &&
           other.item === props.item &&
           other.item.matchId === props.item.matchId &&
-          !!props.offerNetwork && other.paidNetwork === props.offerNetwork,
+          !!props.offerNetwork &&
+          other.paidNetwork === props.offerNetwork,
       )
       return entry && { ...entry, outbound: false }
     })
@@ -447,13 +459,17 @@ export default defineComponent({
     chosenWagerWei(): bigint | undefined {
       if (this.fixedWagerWei !== undefined) return this.fixedWagerWei
       if (!this.canPayOffer) return 0n
-      return parseWager(this.wagerInput, a => this.stampChain.fromDisplayAmount(a))
+      return parseWager(this.wagerInput, a =>
+        this.stampChain.fromDisplayAmount(a),
+      )
     },
     /** Why the typed stake cannot be sent, as the player is told it; '' when it can. A stake the
      * opponent already locked is theirs to have chosen and is not checked here. */
     stakeError(): string {
       if (this.fixedWagerWei) {
-        return this.canPayOffer ? '' : this.$t('gameFairness.offerNetworkUnavailable')
+        return this.canPayOffer
+          ? ''
+          : this.$t('gameFairness.offerNetworkUnavailable')
       }
       return stakeProblem(
         this.chosenWagerWei,
@@ -553,11 +569,17 @@ export default defineComponent({
         this.item.matchId,
       )
       if (!step || step.wagerWei === 0n) return step
-      const original = chatGameItems('rps', this.address).find(entry =>
-        entry.outbound && entry.item.action === 'start' && entry.item.matchId === this.item.matchId,
+      const original = chatGameItems('rps', this.address).find(
+        entry =>
+          entry.outbound &&
+          entry.item.action === 'start' &&
+          entry.item.matchId === this.item.matchId,
       )
-      const payment = chatGameItems('rps', this.address).find(entry =>
-        !entry.outbound && entry.item.action === 'move' && entry.item.matchId === this.item.matchId,
+      const payment = chatGameItems('rps', this.address).find(
+        entry =>
+          !entry.outbound &&
+          entry.item.action === 'move' &&
+          entry.item.matchId === this.item.matchId,
       )
       return this.offerNetwork &&
         original?.offerNetwork === this.offerNetwork &&
@@ -627,19 +649,23 @@ export default defineComponent({
       )
       if (owed <= 0n) return null
       const items = chatGameItems('rps', this.address)
-      const wager = items.find(entry =>
-        entry.outbound && entry.item.action === 'move' &&
-        entry.item.matchId === this.item.matchId
+      const wager = items.find(
+        entry =>
+          entry.outbound &&
+          entry.item.action === 'move' &&
+          entry.item.matchId === this.item.matchId,
       )
-      const result = items.find(entry =>
-        !entry.outbound && entry.item === this.item
+      const result = items.find(
+        entry => !entry.outbound && entry.item === this.item,
       )
       const network = wager ? wager.offerNetwork : this.offerNetwork
-      const sameNetwork = !!network && result?.paidNetwork === network &&
+      const sameNetwork =
+        !!network &&
+        result?.paidNetwork === network &&
         this.offerNetwork === network
       return payoutView(
         owed,
-        sameNetwork ? result?.stampValueWei ?? 0n : 0n,
+        sameNetwork ? (result?.stampValueWei ?? 0n) : 0n,
         sameNetwork ? this.payoutReceipt : undefined,
         network,
       )
@@ -713,13 +739,19 @@ export default defineComponent({
       })
     },
     resolveAsDealer() {
-      if (this.submitting || !this.dealerStep ||
-          (this.dealerStep.payWei > 0n && !this.canPayOffer)) return
+      if (
+        this.submitting ||
+        !this.dealerStep ||
+        (this.dealerStep.payWei > 0n && !this.canPayOffer)
+      )
+        return
       this.submitting = true
       this.$emit('sendFollowUp', {
         items: [this.dealerStep.item],
         stampValueWei: this.dealerStep.payWei,
-        ...(this.dealerStep.wagerWei > 0n ? { stampNetwork: this.offerNetwork } : {}),
+        ...(this.dealerStep.wagerWei > 0n
+          ? { stampNetwork: this.offerNetwork }
+          : {}),
         settled: () => {
           this.submitting = false
         },

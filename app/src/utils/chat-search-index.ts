@@ -5,11 +5,7 @@ import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/tex
 import { cleanEmailSnippet, decodeHtmlEntities } from './markdown-plain-text'
 
 export type MatchedSearchField =
-  | 'subject'
-  | 'body'
-  | 'sender'
-  | 'attachment'
-  | 'contact'
+  'subject' | 'body' | 'sender' | 'attachment' | 'contact'
 
 export interface ParsedSearchQuery {
   raw: string
@@ -516,8 +512,38 @@ function toTimestampMs(val: unknown): number {
   return 0
 }
 
+interface LegacyConversationFields {
+  subject?: string
+  unreadCount?: number
+  lastActivityAt?: number | string
+}
+
+interface LegacyMessageFields {
+  stampValue?: number
+  totalValue?: number
+  timestamp?: number | string
+  firstSeen?: number | string
+  id?: string
+}
+
+interface LooseMessageItem {
+  type?: string
+  text?: string
+  bodyText?: string
+  body?: string
+  title?: unknown
+  bodyMarkdown?: unknown
+  summary?: unknown
+  description?: unknown
+  filename?: unknown
+  name?: unknown
+  mimeType?: unknown
+  blobManifest?: { filename?: unknown }
+}
+
 function getConversationSubject(conversation: Partial<Conversation>): string {
-  const anyConv = conversation as Record<string, any>
+  const anyConv = conversation as Partial<Conversation> &
+    LegacyConversationFields
   return (
     conversation.name ||
     anyConv.subject ||
@@ -530,7 +556,8 @@ function getConversationSubject(conversation: Partial<Conversation>): string {
 function getConversationUnreadCount(
   conversation: Partial<Conversation>,
 ): number {
-  const anyConv = conversation as Record<string, any>
+  const anyConv = conversation as Partial<Conversation> &
+    LegacyConversationFields
   return conversation.totalUnreadMessages ?? anyConv.unreadCount ?? 0
 }
 
@@ -579,7 +606,7 @@ function extractMessageFields(
 
   for (const item of items) {
     if (!item || typeof item !== 'object') continue
-    const anyItem = item as Record<string, any>
+    const anyItem = item as unknown as LooseMessageItem
     if (item.type === 'email') {
       isEmail = true
       const email = item as EmailItem
@@ -647,8 +674,9 @@ function extractMessageFields(
 
     if (anyItem.blobManifest?.filename) {
       hasAttachment = true
-      if (!attachmentNames.includes(anyItem.blobManifest.filename)) {
-        attachmentNames.push(String(anyItem.blobManifest.filename))
+      const manifestFilename = String(anyItem.blobManifest.filename)
+      if (!attachmentNames.includes(manifestFilename)) {
+        attachmentNames.push(manifestFilename)
       }
     }
   }
@@ -687,18 +715,23 @@ function extractMessageFields(
     .filter(Boolean)
     .join(' ')
 
+  const legacyMsg = message as Partial<ChatMessage> & LegacyMessageFields
   let stampValue = 0
   if (typeof message.stampValueWei === 'bigint') {
     stampValue = Number(message.stampValueWei)
-  } else if (typeof (message as any).stampValue === 'number') {
-    stampValue = (message as any).stampValue
-  } else if (typeof (message as any).totalValue === 'number') {
-    stampValue = (message as any).totalValue
+  } else if (typeof legacyMsg.stampValue === 'number') {
+    stampValue = legacyMsg.stampValue
+  } else if (typeof legacyMsg.totalValue === 'number') {
+    stampValue = legacyMsg.totalValue
   } else if (Array.isArray(message.outpoints) && message.outpoints.length > 0) {
-    stampValue = message.outpoints.reduce(
-      (sum, u: any) => sum + Number(u?.amount ?? u?.value ?? u?.satoshis ?? 0),
-      0,
-    )
+    stampValue = message.outpoints.reduce((sum, u: unknown) => {
+      const out = u as {
+        amount?: number | string
+        value?: number | string
+        satoshis?: number | string
+      } | null
+      return sum + Number(out?.amount ?? out?.value ?? out?.satoshis ?? 0)
+    }, 0)
   }
 
   return {
@@ -856,7 +889,7 @@ export class ChatSearchIndex {
       conversation.id || conversation.address || message.conversationId || ''
     if (!conversationId) return
 
-    const anyMsg = message as Record<string, any>
+    const anyMsg = message as Partial<ChatMessage> & LegacyMessageFields
     const rawTs =
       anyMsg.timestamp ??
       message.serverTime ??
@@ -878,7 +911,8 @@ export class ChatSearchIndex {
     const convUnreadCount = getConversationUnreadCount(conversation)
     const hasExplicitUnreadCount =
       conversation.totalUnreadMessages !== undefined ||
-      (conversation as any).unreadCount !== undefined
+      (conversation as Partial<Conversation> & LegacyConversationFields)
+        .unreadCount !== undefined
     const isUnread =
       !message.outbound &&
       (hasExplicitUnreadCount
@@ -1001,7 +1035,8 @@ export class ChatSearchIndex {
       })
       .join(' ')
 
-    const anyConv = conversation as Record<string, any>
+    const anyConv = conversation as Partial<Conversation> &
+      LegacyConversationFields
     const convDoc: IndexedDocument = {
       id: `conv:${conversationId}`,
       kind: 'conversation',

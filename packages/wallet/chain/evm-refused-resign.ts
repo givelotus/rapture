@@ -44,7 +44,11 @@ export function isNodeRefusal(error: unknown): boolean {
     raised?.code === 'SERVER_ERROR'
   )
     return false
-  const text = [raised?.message, raised?.error?.message, raised?.info?.error?.message]
+  const text = [
+    raised?.message,
+    raised?.error?.message,
+    raised?.info?.error?.message,
+  ]
     .map(part => String(part ?? ''))
     .join(' ')
   if (
@@ -64,7 +68,10 @@ export function isNodeRefusal(error: unknown): boolean {
  * memory: a restart starts counting again, which only delays a re-signing.
  */
 export class RefusalLedger {
-  private readonly refusals = new Map<string, { count: number; sinceMs: number }>()
+  private readonly refusals = new Map<
+    string,
+    { count: number; sinceMs: number }
+  >()
 
   /** Notes what the node said to `rawTx`: a refusal counts, anything else clears it. */
   note(rawTx: string, error?: unknown): void {
@@ -114,7 +121,8 @@ export function resignedTransaction(previous: Transaction): Transaction {
     throw new Error('A transaction without a chain ID is not signed again')
   const ceiling = ceilingOf(previous)
   const tip = previous.type === 2 ? previous.maxPriorityFeePerGas! : ceiling
-  if (tip <= 0n) throw new Error('The transaction cannot be signed again: its tip is zero')
+  if (tip <= 0n)
+    throw new Error('The transaction cannot be signed again: its tip is zero')
   return Transaction.from({
     type: 2,
     chainId: previous.chainId,
@@ -133,8 +141,12 @@ export function resignedTransaction(previous: Transaction): Transaction {
  * more than once: the same chain, nonce, recipient, value, data, gas limit and fee ceiling, an
  * EIP-1559 transaction, and a lower tip.
  */
-export function isResigningOf(earlier: Transaction, later: Transaction): boolean {
-  const earlierTip = earlier.type === 2 ? earlier.maxPriorityFeePerGas : earlier.gasPrice
+export function isResigningOf(
+  earlier: Transaction,
+  later: Transaction,
+): boolean {
+  const earlierTip =
+    earlier.type === 2 ? earlier.maxPriorityFeePerGas : earlier.gasPrice
   return (
     (earlier.type === 0 || earlier.type === 2) &&
     later.type === 2 &&

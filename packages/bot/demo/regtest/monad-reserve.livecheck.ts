@@ -33,7 +33,12 @@ import { formatEther, parseEther } from 'ethers'
 
 import { checkStampOnChain } from '../two-wallets'
 import { MONAD_REGTEST_MIN_STAMP_WEI, MonadRegtest } from './monad-regtest'
-import { monadOf, openMonadWallet, returnToFaucet, tickUntilSettled } from './monad-wallets'
+import {
+  monadOf,
+  openMonadWallet,
+  returnToFaucet,
+  tickUntilSettled,
+} from './monad-wallets'
 import { fundsInPendingSend } from '@frank/wallet/evm-transaction-set-types'
 import { startRegtestStack } from './regtest-stack'
 import { evmPaymentFloorWei } from '@frank/wallet/chain/payment-floor'
@@ -53,12 +58,22 @@ interface ChainTx {
 
 /** Every transaction in blocks `from..to` sent by `root` or by an account `root` paid (and so
  * on): the wallet's main account and the stamp accounts it funds. */
-async function walletTransactions(monad: MonadRegtest, root: string, from: number, to: number): Promise<ChainTx[]> {
+async function walletTransactions(
+  monad: MonadRegtest,
+  root: string,
+  from: number,
+  to: number,
+): Promise<ChainTx[]> {
   const ours = new Set([root.toLowerCase()])
   const found: ChainTx[] = []
   for (let start = from; start <= to; start += 25) {
-    const numbers = Array.from({ length: Math.min(25, to - start + 1) }, (_, i) => start + i)
-    const blocks = await Promise.all(numbers.map(number => monad.provider.getBlock(number, true)))
+    const numbers = Array.from(
+      { length: Math.min(25, to - start + 1) },
+      (_, i) => start + i,
+    )
+    const blocks = await Promise.all(
+      numbers.map(number => monad.provider.getBlock(number, true)),
+    )
     for (const block of blocks) {
       for (const tx of block?.prefetchedTransactions ?? []) {
         if (!ours.has(tx.from.toLowerCase())) continue
@@ -85,11 +100,17 @@ async function main(): Promise<boolean> {
   const problems: string[] = []
   try {
     const monad = monadOf(stack)
-    const floor = evmPaymentFloorWei(BigInt(await monad.provider.send('eth_gasPrice', [])))
+    const floor = evmPaymentFloorWei(
+      BigInt(await monad.provider.send('eth_gasPrice', [])),
+    )
     if (floor > STAMP_WEI) STAMP_WEI = floor
     console.log(`stamp: ${formatEther(STAMP_WEI)} MON (the fee floor)`)
-    const sender = await openMonadWallet(stack, 'sender', { stampValueWei: STAMP_WEI })
-    const recipient = await openMonadWallet(stack, 'recipient', { stampValueWei: STAMP_WEI })
+    const sender = await openMonadWallet(stack, 'sender', {
+      stampValueWei: STAMP_WEI,
+    })
+    const recipient = await openMonadWallet(stack, 'recipient', {
+      stampValueWei: STAMP_WEI,
+    })
     await monad.fund(sender.mainAccount, fundWei)
     // Leave the funding more than three blocks behind, so only the wallet's own sends count.
     await monad.mine(6)
@@ -113,25 +134,43 @@ async function main(): Promise<boolean> {
         let digest: string | undefined
         for (let attempt = 1; digest === undefined; attempt++) {
           try {
-            digest = await sender.send(recipient.address, [{ type: 'text', text }], STAMP_WEI, 90_000)
+            digest = await sender.send(
+              recipient.address,
+              [{ type: 'text', text }],
+              STAMP_WEI,
+              90_000,
+            )
           } catch (err) {
             // Refused only because an earlier message's change is not on the chain yet: nothing
             // was signed or recorded. Sent again once the wallet has settled.
-            if (!retryRefused || !fundsInPendingSend(err) || attempt > count + 1) throw err
-            console.log(`${round} message ${i}: refused while an earlier send settles (try ${attempt}); again once settled`)
+            if (
+              !retryRefused ||
+              !fundsInPendingSend(err) ||
+              attempt > count + 1
+            )
+              throw err
+            console.log(
+              `${round} message ${i}: refused while an earlier send settles (try ${attempt}); again once settled`,
+            )
             await settle()
           }
         }
-        const got = await recipient.receive(message => message.payloadDigest === digest, 60_000)
+        const got = await recipient.receive(
+          message => message.payloadDigest === digest,
+          60_000,
+        )
         const unpaid = await checkStampOnChain(monad.provider, got, STAMP_WEI)
-        if (unpaid) problems.push(`${round} message ${i}: delivered, but ${unpaid}`)
+        if (unpaid)
+          problems.push(`${round} message ${i}: delivered, but ${unpaid}`)
         console.log(
           `${round} message ${i}: delivered after ${((Date.now() - at) / 1000).toFixed(1)} s${unpaid ? `, STAMP NOT PAID (${unpaid})` : ', stamp paid on chain'}`,
         )
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err)
         problems.push(`${round} message ${i}: not delivered (${reason})`)
-        console.log(`${round} message ${i}: NOT DELIVERED after ${((Date.now() - at) / 1000).toFixed(1)} s: ${reason}`)
+        console.log(
+          `${round} message ${i}: NOT DELIVERED after ${((Date.now() - at) / 1000).toFixed(1)} s: ${reason}`,
+        )
       }
     }
     const numbers = Array.from({ length: count }, (_, i) => i + 1)
@@ -145,11 +184,21 @@ async function main(): Promise<boolean> {
 
     await monad.mine(4)
     const lastBlock = await monad.provider.getBlockNumber()
-    const transactions = await walletTransactions(monad, sender.mainAccount, firstBlock, lastBlock)
-    console.log(`the wallet's accounts sent ${transactions.length} transactions in blocks ${firstBlock}..${lastBlock}:`)
+    const transactions = await walletTransactions(
+      monad,
+      sender.mainAccount,
+      firstBlock,
+      lastBlock,
+    )
+    console.log(
+      `the wallet's accounts sent ${transactions.length} transactions in blocks ${firstBlock}..${lastBlock}:`,
+    )
     let previous: Record<string, number> = {}
     for (const tx of transactions) {
-      const gap = previous[tx.from] === undefined ? '' : ` (+${tx.block - previous[tx.from]} blocks after this account's previous one)`
+      const gap =
+        previous[tx.from] === undefined
+          ? ''
+          : ` (+${tx.block - previous[tx.from]} blocks after this account's previous one)`
       previous = { ...previous, [tx.from]: tx.block }
       console.log(
         `  block ${tx.block} ${tx.status === 1 ? 'ok      ' : 'REVERTED'} ${tx.from === sender.mainAccount ? 'main' : tx.from.slice(0, 10)} -> ${tx.to.slice(0, 10)} ${formatEther(tx.valueWei)} MON${gap}`,
@@ -157,23 +206,35 @@ async function main(): Promise<boolean> {
     }
     const reverted = transactions.filter(tx => tx.status !== 1)
     if (reverted.length > 0) {
-      problems.push(`${reverted.length} of the wallet's ${transactions.length} transactions reverted: ${reverted.map(tx => `${tx.hash} (block ${tx.block})`).join(', ')}`)
+      problems.push(
+        `${reverted.length} of the wallet's ${transactions.length} transactions reverted: ${reverted.map(tx => `${tx.hash} (block ${tx.block})`).join(', ')}`,
+      )
     }
-    console.log(`sender main account ends with ${formatEther(await monad.provider.getBalance(sender.mainAccount))} MON`)
+    console.log(
+      `sender main account ends with ${formatEther(await monad.provider.getBalance(sender.mainAccount))} MON`,
+    )
   } finally {
     // Test funds come back: the wallets' keys are in the stack's directory, which stop() deletes.
     try {
       const { returnedWei, leftWei, unswept } = await returnToFaucet(stack)
       if (unswept === 0) stack.fundsReturned()
-      console.log(`returned ${formatEther(returnedWei)} MON to the faucet; ${formatEther(leftWei)} MON left as dust or unsweepable`)
+      console.log(
+        `returned ${formatEther(returnedWei)} MON to the faucet; ${formatEther(leftWei)} MON left as dust or unsweepable`,
+      )
     } catch (error) {
-      console.log(`the sweep back to the faucet failed: ${error instanceof Error ? error.message : String(error)}`)
+      console.log(
+        `the sweep back to the faucet failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
     } finally {
       await stack.stop()
     }
   }
   for (const problem of problems) console.log(`FAIL  ${problem}`)
-  console.log(problems.length === 0 ? 'Monad reserve check: OK (every message delivered and paid, no reverted transaction)' : 'Monad reserve check: FAILED')
+  console.log(
+    problems.length === 0
+      ? 'Monad reserve check: OK (every message delivered and paid, no reverted transaction)'
+      : 'Monad reserve check: FAILED',
+  )
   return problems.length === 0
 }
 

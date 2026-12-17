@@ -5,7 +5,12 @@
  */
 import { sha256 } from '@noble/hashes/sha256'
 
-import { cborMap, decodeCanonical, encodeCanonical, FrankValue } from './cbor'
+import {
+  cborMap,
+  decodeCanonical,
+  encodeCanonical,
+  type Encodable,
+} from './cbor'
 import {
   ACCOUNT_REF,
   CHAIN_ALLOCATION,
@@ -40,7 +45,6 @@ import type {
   DiceAction,
   DiceGamePayload,
   ParsedFrame,
-  ParticipantBalance,
   PokerGamePayload,
   RafflePayload,
   SignatureEntry,
@@ -201,7 +205,7 @@ function toAccountRef(
 
 function encodeAllocationsCbor(
   allocations: (ChainAllocation | CanonicalChainAllocation)[],
-): Map<number | bigint, any>[] {
+): Map<number | bigint, Encodable>[] {
   if (
     !Array.isArray(allocations) ||
     allocations.length < 1 ||
@@ -260,7 +264,7 @@ function encodeAllocationsCbor(
 
 function encodeSignaturesCbor(
   signatures: (SignatureEntry | CanonicalSignatureEntry)[],
-): Map<number | bigint, any>[] {
+): Map<number | bigint, Encodable>[] {
   if (
     !Array.isArray(signatures) ||
     signatures.length < 1 ||
@@ -338,7 +342,7 @@ export function encodeChannelUpdateItem(
 
   const signaturesCbor = encodeSignaturesCbor(item.signatures)
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [CHANNEL_UPDATE_ITEM.channelId, channelIdBytes],
     [CHANNEL_UPDATE_ITEM.appId, item.appId],
     [CHANNEL_UPDATE_ITEM.sequenceNumber, BigInt(sequenceNumber)],
@@ -440,7 +444,7 @@ export function channelStateDigest(item: {
       ? parseHex(item.appState, undefined, 'appState')
       : item.appState
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [CHANNEL_UPDATE_ITEM.channelId, channelIdBytes],
     [CHANNEL_UPDATE_ITEM.appId, item.appId],
     [CHANNEL_UPDATE_ITEM.sequenceNumber, BigInt(item.sequenceNumber)],
@@ -614,7 +618,7 @@ export function validateDiceGamePayload(payload: DiceGamePayload): void {
 
 export function encodeDiceGamePayload(payload: DiceGamePayload): Uint8Array {
   validateDiceGamePayload(payload)
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [DICE_GAME_PAYLOAD.round, BigInt(payload.round)],
     [DICE_GAME_PAYLOAD.action, payload.action],
     [DICE_GAME_PAYLOAD.seedCommitment, payload.seedCommitment],
@@ -791,7 +795,7 @@ export function validatePokerGamePayload(payload: PokerGamePayload): void {
 
 export function encodePokerGamePayload(payload: PokerGamePayload): Uint8Array {
   validatePokerGamePayload(payload)
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [POKER_GAME_PAYLOAD.handId, payload.handId],
     [POKER_GAME_PAYLOAD.phase, payload.phase],
     [POKER_GAME_PAYLOAD.action, payload.action],
@@ -941,7 +945,7 @@ export function validateSwapOfferPayload(payload: SwapOfferPayload): void {
 
 export function encodeSwapOfferPayload(payload: SwapOfferPayload): Uint8Array {
   validateSwapOfferPayload(payload)
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [SWAP_OFFER_PAYLOAD.swapId, payload.swapId],
     [SWAP_OFFER_PAYLOAD.makerAsset, payload.makerAsset],
     [
@@ -1110,7 +1114,7 @@ export function validateRafflePayload(payload: RafflePayload): void {
 
 export function encodeRafflePayload(payload: RafflePayload): Uint8Array {
   validateRafflePayload(payload)
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [RAFFLE_PAYLOAD.raffleId, payload.raffleId],
     [
       RAFFLE_PAYLOAD.ticketPrice,
@@ -1195,10 +1199,7 @@ export function decodeRafflePayload(bytes: Uint8Array): RafflePayload {
 
 // --- 5. Application Payload Dispatcher ---
 export type ModularAppPayload =
-  | DiceGamePayload
-  | PokerGamePayload
-  | SwapOfferPayload
-  | RafflePayload
+  DiceGamePayload | PokerGamePayload | SwapOfferPayload | RafflePayload
 
 export function decodeAppPayload(
   appId: string,

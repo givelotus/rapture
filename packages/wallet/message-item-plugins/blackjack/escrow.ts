@@ -10,12 +10,7 @@
  *  4. The signed transaction is broadcast to the Monad RPC node and confirmed on-chain.
  */
 import { randomBytes as cryptoRandomBytes } from 'crypto'
-import {
-  getBytes,
-  hexlify,
-  Transaction,
-  type Provider,
-} from 'ethers'
+import { getBytes, hexlify, Transaction } from 'ethers'
 import { loadSilenceDklsNode } from '@frank/joint-signer/src/silence-dkls/load-node.js'
 import type {
   JointKey,
@@ -25,16 +20,17 @@ import type {
   Role,
   SignSession,
 } from '@frank/joint-signer'
-import { addressOf, digestOf, signedRawTx, transferTx, verifySignedTxSender } from './evm'
+import {
+  addressOf,
+  digestOf,
+  signedRawTx,
+  transferTx,
+  verifySignedTxSender,
+} from './evm'
 import type { BlackjackOutcome } from './game'
 
 export type EscrowPhase =
-  | 'idle'
-  | 'keygen'
-  | 'funded'
-  | 'signing_settlement'
-  | 'settled'
-  | 'aborted'
+  'idle' | 'keygen' | 'funded' | 'signing_settlement' | 'settled' | 'aborted'
 
 export interface EscrowFundingAmounts {
   /** The player's wager stake. */
@@ -72,20 +68,29 @@ export function computeSettlementPayout(params: {
     case 'player_blackjack': {
       // 3:2 payout: player receives wager + 1.5 * wager
       const playerGross = params.wagerWei + (params.wagerWei * 3n) / 2n
-      const playerPayoutWei = playerGross > gas ? playerGross - gas : playerGross
-      const dealerPayoutWei = cover > (params.wagerWei * 3n) / 2n ? cover - (params.wagerWei * 3n) / 2n : 0n
+      const playerPayoutWei =
+        playerGross > gas ? playerGross - gas : playerGross
+      const dealerPayoutWei =
+        cover > (params.wagerWei * 3n) / 2n
+          ? cover - (params.wagerWei * 3n) / 2n
+          : 0n
       return { playerPayoutWei, dealerPayoutWei }
     }
     case 'player_win': {
       // 1:1 payout: player receives wager + wager = 2 * wager
       const playerGross = params.wagerWei * 2n
-      const playerPayoutWei = playerGross > gas ? playerGross - gas : playerGross
-      const dealerPayoutWei = cover > params.wagerWei ? cover - params.wagerWei : 0n
+      const playerPayoutWei =
+        playerGross > gas ? playerGross - gas : playerGross
+      const dealerPayoutWei =
+        cover > params.wagerWei ? cover - params.wagerWei : 0n
       return { playerPayoutWei, dealerPayoutWei }
     }
     case 'push': {
       // Tie: each party gets their principal back
-      const playerPayoutWei = params.wagerWei > gas / 2n ? params.wagerWei - gas / 2n : params.wagerWei
+      const playerPayoutWei =
+        params.wagerWei > gas / 2n
+          ? params.wagerWei - gas / 2n
+          : params.wagerWei
       const dealerPayoutWei = cover > gas / 2n ? cover - gas / 2n : cover
       return { playerPayoutWei, dealerPayoutWei }
     }
@@ -128,7 +133,8 @@ export class BlackjackEscrowParty {
     this.partyName = params.partyName
     this.peerName = params.peerName
     this.signer = params.signer ?? loadSilenceDklsNode()
-    this.randomBytes = params.randomBytes ?? (len => new Uint8Array(cryptoRandomBytes(len)))
+    this.randomBytes =
+      params.randomBytes ?? (len => new Uint8Array(cryptoRandomBytes(len)))
   }
 
   getPhase(): EscrowPhase {
@@ -137,7 +143,9 @@ export class BlackjackEscrowParty {
 
   getEscrowAddress(): string {
     if (!this.escrowAddress) {
-      throw new Error('Key generation not completed: escrow address unavailable')
+      throw new Error(
+        'Key generation not completed: escrow address unavailable',
+      )
     }
     return this.escrowAddress
   }
@@ -163,7 +171,9 @@ export class BlackjackEscrowParty {
   startKeygen(): Uint8Array | null {
     const sessionId = getBytes(
       hexlify(
-        new TextEncoder().encode(`frank:blackjack:keygen:${this.gameId}`.padEnd(32, '\0')).slice(0, 34),
+        new TextEncoder()
+          .encode(`frank:blackjack:keygen:${this.gameId}`.padEnd(32, '\0'))
+          .slice(0, 34),
       ),
     ).slice(0, 32)
 
@@ -264,7 +274,9 @@ export class BlackjackEscrowParty {
     const digest = digestOf(this.settlementTx)
     const sessionId = getBytes(
       hexlify(
-        new TextEncoder().encode(`frank:blackjack:settle:${this.gameId}`.padEnd(32, '\0')).slice(0, 34),
+        new TextEncoder()
+          .encode(`frank:blackjack:settle:${this.gameId}`.padEnd(32, '\0'))
+          .slice(0, 34),
       ),
     ).slice(0, 32)
 
@@ -318,9 +330,18 @@ export class BlackjackEscrowParty {
     if (!this.settlementTx) {
       throw new Error('Settlement transaction missing')
     }
-    this.signedRawTx = signedRawTx(this.settlementTx, jointSig.signature, jointSig.recovery)
-    if (this.escrowAddress && !verifySignedTxSender(this.signedRawTx, this.escrowAddress)) {
-      throw new Error('Signed transaction sender does not match joint escrow address')
+    this.signedRawTx = signedRawTx(
+      this.settlementTx,
+      jointSig.signature,
+      jointSig.recovery,
+    )
+    if (
+      this.escrowAddress &&
+      !verifySignedTxSender(this.signedRawTx, this.escrowAddress)
+    ) {
+      throw new Error(
+        'Signed transaction sender does not match joint escrow address',
+      )
     }
     this.phase = 'settled'
   }

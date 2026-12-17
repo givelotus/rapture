@@ -19,7 +19,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 
 export const hex = (value: Uint8Array) => Buffer.from(value).toString('hex')
 export function must<T>(
-  result: { ok: true; value: T } | { ok: false; error: unknown }
+  result: { ok: true; value: T } | { ok: false; error: unknown },
 ): T {
   if (!result.ok) throw new Error('cryptographic operation rejected')
   return result.value
@@ -28,7 +28,7 @@ const rng = (length: number) => new Uint8Array(randomBytes(length))
 function drive<S, R>(
   a: ThresholdResult<Step<S, R>>,
   b: ThresholdResult<Step<S, R>>,
-  step: (s: S, m: Uint8Array) => ThresholdResult<Step<S, R>>
+  step: (s: S, m: Uint8Array) => ThresholdResult<Step<S, R>>,
 ) {
   let left = must(a),
     right = must(b),
@@ -69,7 +69,7 @@ export function freshJointKey() {
       peerId: alice,
       randomBytes: rng,
     }),
-    keygenStep
+    keygenStep,
   )
   const info = must(describeKeyShare(keys.a))
   return {
@@ -85,7 +85,7 @@ export function runTwoPartyAdaptorSession(
   b: Parameters<typeof describeKeyShare>[0],
   digest: Uint8Array,
   binding: string,
-  keygenHashes: string[]
+  keygenHashes: string[],
 ) {
   const made = must(createPointLock({ keyShare: b, randomBytes: rng }))
   if (!binding) throw new Error('application binding required')
@@ -96,13 +96,13 @@ export function runTwoPartyAdaptorSession(
       .update(bindingHash)
       .update(digest)
       .update(rng(32))
-      .digest()
+      .digest(),
   )
   const common = { sessionId, digest, lock: made.lock, randomBytes: rng }
   const signed = drive(
     startSign({ ...common, keyShare: a }),
     startSign({ ...common, keyShare: b, lockOpening: made.opening }),
-    signStep
+    signStep,
   )
   if (
     signed.a.kind !== 'adaptor-signature' ||
@@ -124,7 +124,7 @@ export function runTwoPartyAdaptorSession(
   if (!must(verifyAdaptorSignature(context)))
     throw new Error('invalid adaptor proof')
   const completed = must(
-    completeAdaptorSignature({ ...context, secret: made.secret })
+    completeAdaptorSignature({ ...context, secret: made.secret }),
   )
   return {
     completed,
@@ -144,9 +144,9 @@ export function runTwoPartyAdaptorSession(
         extractAdaptorSecret({
           ...context,
           completedSignature: must(
-            compactEcdsaSignatureFromBytes(new Uint8Array(observed))
+            compactEcdsaSignatureFromBytes(new Uint8Array(observed)),
           ),
-        })
+        }),
       )
       if (hex(extracted) !== hex(made.secret))
         throw new Error('secret extraction mismatch')

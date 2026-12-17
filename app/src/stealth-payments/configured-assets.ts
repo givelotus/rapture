@@ -95,17 +95,17 @@ export async function configuredStealthAssets(
       const descriptors: readonly ChainSupportedAssetDescriptor[] = adapter
         ? adapter.getSupportedAssets()
         : entry.nativeDecimals !== null
-        ? [
-            {
-              asset: { kind: 'native' },
-              label: `${entry.unit} (${entry.name})`,
-              unit: entry.unit,
-              decimals: entry.nativeDecimals,
-              nativeUnit: entry.unit,
-              nativeDecimals: entry.nativeDecimals,
-            },
-          ]
-        : []
+          ? [
+              {
+                asset: { kind: 'native' },
+                label: `${entry.unit} (${entry.name})`,
+                unit: entry.unit,
+                decimals: entry.nativeDecimals,
+                nativeUnit: entry.unit,
+                nativeDecimals: entry.nativeDecimals,
+              },
+            ]
+          : []
       for (const desc of descriptors) {
         const balance =
           context?.getBalance?.(entry.id, desc.asset) ??

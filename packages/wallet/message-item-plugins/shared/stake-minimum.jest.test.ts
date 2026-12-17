@@ -1,5 +1,9 @@
 import { evmPaymentFloorWei } from '../../chain/payment-floor'
-import { STAKE_FLOOR_MULTIPLE, stakeAllowed, stakeMinimumWei } from './stake-minimum'
+import {
+  STAKE_FLOOR_MULTIPLE,
+  stakeAllowed,
+  stakeMinimumWei,
+} from './stake-minimum'
 
 /** One stake rule for the bots and the app's game cards: twice the payment floor. */
 describe('the smallest stake', () => {

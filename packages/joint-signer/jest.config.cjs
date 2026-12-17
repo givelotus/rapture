@@ -1,4 +1,3 @@
-/* eslint-env node */
 module.exports = {
   // The frank-lindell backend runs whole Paillier key generations.
   testTimeout: 300000,

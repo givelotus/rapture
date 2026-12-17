@@ -174,7 +174,7 @@ describe('navigation-only account sync request', () => {
         id: 'navigation-only-1',
       },
       ...changes,
-    } as unknown as MessageEvent)
+    }) as unknown as MessageEvent
   const webWindow = () => {
     const win = {
       location: { origin: 'https://signet.mx' },
@@ -188,9 +188,8 @@ describe('navigation-only account sync request', () => {
     mockAccountStatus.status = 'ready'
   })
   it('navigates only a ready top-level Frank page and acknowledges no account payload', async () => {
-    const { handlePageSyncNavigationRequest } = await import(
-      './extension-account-sync'
-    )
+    const { handlePageSyncNavigationRequest } =
+      await import('./extension-account-sync')
     const win = webWindow()
     expect(
       await handlePageSyncNavigationRequest(good(win), navigate, win),
@@ -211,9 +210,8 @@ describe('navigation-only account sync request', () => {
   it.each(['fresh', 'locked', 'standby', 'pending'])(
     'does not navigate or export an account in %s state',
     async status => {
-      const { handlePageSyncNavigationRequest } = await import(
-        './extension-account-sync'
-      )
+      const { handlePageSyncNavigationRequest } =
+        await import('./extension-account-sync')
       mockAccountStatus.status = status
       const win = webWindow()
       await handlePageSyncNavigationRequest(good(win), navigate, win)
@@ -225,9 +223,8 @@ describe('navigation-only account sync request', () => {
     },
   )
   it('does not acknowledge a refused or redirected navigation as opened', async () => {
-    const { handlePageSyncNavigationRequest } = await import(
-      './extension-account-sync'
-    )
+    const { handlePageSyncNavigationRequest } =
+      await import('./extension-account-sync')
     const win = webWindow()
     await handlePageSyncNavigationRequest(good(win), async () => false, win)
     expect(win.postMessage).toHaveBeenCalledWith(
@@ -236,9 +233,8 @@ describe('navigation-only account sync request', () => {
     )
   })
   it('ignores another origin, another window, subframes and malformed messages', async () => {
-    const { handlePageSyncNavigationRequest } = await import(
-      './extension-account-sync'
-    )
+    const { handlePageSyncNavigationRequest } =
+      await import('./extension-account-sync')
     const win = webWindow()
     for (const event of [
       good(win, { origin: 'https://evil.example' }),

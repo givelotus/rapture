@@ -1,10 +1,16 @@
-import type { SolanaPaymentPersistence, SolanaPaymentSnapshot } from '../solana-contact-payments/types'
+import type {
+  SolanaPaymentPersistence,
+  SolanaPaymentSnapshot,
+} from '../solana-contact-payments/types'
 
 /** Native IndexedDB transactions provide cross-tab selection exclusion. Opening a
  * missing database read-only aborts its upgrade: hydration never creates defaults.
  * Initialization is deferred to the first authorized state mutation. */
 export class IndexedDbSolanaPaymentPersistence implements SolanaPaymentPersistence {
-  constructor(private readonly name: string, private readonly factory: IDBFactory = indexedDB) {}
+  constructor(
+    private readonly name: string,
+    private readonly factory: IDBFactory = indexedDB,
+  ) {}
 
   private open(initialize: boolean): Promise<IDBDatabase | undefined> {
     return new Promise((resolve, reject) => {
@@ -16,8 +22,10 @@ export class IndexedDbSolanaPaymentPersistence implements SolanaPaymentPersisten
           request.transaction!.abort()
         } else request.result.createObjectStore('authority')
       }
-      request.onerror = () => absent ? resolve(undefined) : reject(request.error)
-      request.onblocked = () => reject(new Error('Solana payment state upgrade blocked'))
+      request.onerror = () =>
+        absent ? resolve(undefined) : reject(request.error)
+      request.onblocked = () =>
+        reject(new Error('Solana payment state upgrade blocked'))
       request.onsuccess = () => {
         const db = request.result
         if (!db.objectStoreNames.contains('authority')) {
@@ -34,20 +42,38 @@ export class IndexedDbSolanaPaymentPersistence implements SolanaPaymentPersisten
     return new Promise((resolve, reject) => {
       const tx = db.transaction('authority', 'readonly')
       const request = tx.objectStore('authority').get('snapshot')
-      tx.oncomplete = () => { db.close(); resolve(request.result) }
-      tx.onabort = tx.onerror = () => { db.close(); reject(tx.error ?? request.error) }
+      tx.oncomplete = () => {
+        db.close()
+        resolve(request.result)
+      }
+      tx.onabort = tx.onerror = () => {
+        db.close()
+        reject(tx.error ?? request.error)
+      }
     })
   }
 
-  async update<T>(mutate: (previous: unknown | undefined) => { value: SolanaPaymentSnapshot; result: T }): Promise<T> {
+  async update<T>(
+    mutate: (previous: unknown | undefined) => {
+      value: SolanaPaymentSnapshot
+      result: T
+    },
+  ): Promise<T> {
     const db = await this.open(true)
     if (!db) throw new Error('Solana payment state initialization failed')
     return new Promise((resolve, reject) => {
       let tx: IDBTransaction
       try {
         tx = db.transaction('authority', 'readwrite', { durability: 'strict' })
-        if (tx.durability !== 'strict') { tx.abort(); throw new Error('Strict IndexedDB durability required') }
-      } catch (error) { db.close(); reject(error); return }
+        if (tx.durability !== 'strict') {
+          tx.abort()
+          throw new Error('Strict IndexedDB durability required')
+        }
+      } catch (error) {
+        db.close()
+        reject(error)
+        return
+      }
       let result: T
       let failure: unknown
       const store = tx.objectStore('authority')
@@ -57,10 +83,19 @@ export class IndexedDbSolanaPaymentPersistence implements SolanaPaymentPersisten
           const next = mutate(request.result)
           result = next.result
           store.put(next.value, 'snapshot')
-        } catch (error) { failure = error; tx.abort() }
+        } catch (error) {
+          failure = error
+          tx.abort()
+        }
       }
-      tx.oncomplete = () => { db.close(); resolve(result) }
-      tx.onabort = tx.onerror = () => { db.close(); reject(failure ?? tx.error ?? request.error) }
+      tx.oncomplete = () => {
+        db.close()
+        resolve(result)
+      }
+      tx.onabort = tx.onerror = () => {
+        db.close()
+        reject(failure ?? tx.error ?? request.error)
+      }
     })
   }
 }
@@ -70,8 +105,16 @@ export class IndexedDbSolanaPaymentPersistence implements SolanaPaymentPersisten
 export class MemorySolanaPaymentPersistence implements SolanaPaymentPersistence {
   private value: unknown
   private queue: Promise<unknown> = Promise.resolve()
-  async read(): Promise<unknown | undefined> { await this.queue; return structuredClone(this.value) }
-  update<T>(mutate: (previous: unknown | undefined) => { value: SolanaPaymentSnapshot; result: T }): Promise<T> {
+  async read(): Promise<unknown | undefined> {
+    await this.queue
+    return structuredClone(this.value)
+  }
+  update<T>(
+    mutate: (previous: unknown | undefined) => {
+      value: SolanaPaymentSnapshot
+      result: T
+    },
+  ): Promise<T> {
     const run = this.queue.then(() => {
       const next = mutate(structuredClone(this.value))
       this.value = structuredClone(next.value)

@@ -864,50 +864,58 @@
 }
 
 .shadow-1 {
-  box-shadow: 0 1px 3px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+  box-shadow:
+    0 1px 3px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
     0 1px 1px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
     0 2px 1px -1px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
 }
 
 .shadow-2 {
-  box-shadow: 0 1px 5px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+  box-shadow:
+    0 1px 5px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
     0 2px 2px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
     0 3px 1px -2px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
 }
 
 .shadow-3 {
-  box-shadow: 0 1px 8px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+  box-shadow:
+    0 1px 8px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
     0 3px 4px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
     0 3px 3px -2px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
 }
 
 .shadow-4 {
-  box-shadow: 0 2px 4px -1px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
+  box-shadow:
+    0 2px 4px -1px var(--q-shadow-umbra, rgba(0, 0, 0, 0.2)),
     0 4px 5px var(--q-shadow-penumbra, rgba(0, 0, 0, 0.14)),
     0 1px 10px var(--q-shadow-ambient, rgba(0, 0, 0, 0.12));
 }
 
 body.body--dark {
   .shadow-1 {
-    box-shadow: 0 1px 3px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+    box-shadow:
+      0 1px 3px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
       0 1px 1px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
       0 2px 1px -1px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
   }
 
   .shadow-2 {
-    box-shadow: 0 1px 5px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+    box-shadow:
+      0 1px 5px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
       0 2px 2px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
       0 3px 1px -2px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
   }
 
   .shadow-3 {
-    box-shadow: 0 1px 8px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+    box-shadow:
+      0 1px 8px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
       0 3px 4px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
       0 3px 3px -2px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
   }
 
   .shadow-4 {
-    box-shadow: 0 2px 4px -1px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
+    box-shadow:
+      0 2px 4px -1px var(--q-dark-shadow-umbra, rgba(255, 255, 255, 0.2)),
       0 4px 5px var(--q-dark-shadow-penumbra, rgba(255, 255, 255, 0.14)),
       0 1px 10px var(--q-dark-shadow-ambient, rgba(255, 255, 255, 0.12));
   }

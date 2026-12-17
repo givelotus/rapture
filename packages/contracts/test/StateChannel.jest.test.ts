@@ -17,7 +17,8 @@ const OPEN_TOKEN = 'openChannel(bytes32,address,address,uint256,uint256)'
 const JOIN_NATIVE = 'joinChannel(bytes32)'
 const JOIN_TOKEN = 'joinChannel(bytes32,uint256)'
 const CLOSE = 'closeCooperative(bytes32,uint256,uint256[2],bytes,bytes)'
-const CLOSE_TO = 'closeCooperative(bytes32,uint256,uint256[2],address,address,bytes,bytes)'
+const CLOSE_TO =
+  'closeCooperative(bytes32,uint256,uint256[2],address,address,bytes,bytes)'
 const CHALLENGE = 3600
 const TEN = ethers.parseEther('10')
 type Balances = [bigint, bigint]
@@ -39,7 +40,12 @@ describe('StateChannel on a local EVM node', () => {
     anvil.provider.getBalance(typeof who === 'string' ? who : who.address)
 
   /** What a party signs off-chain for an intermediate state. */
-  function signCheckpoint(who: ethers.HDNodeWallet, id: string, seq: number, balances: Balances) {
+  function signCheckpoint(
+    who: ethers.HDNodeWallet,
+    id: string,
+    seq: number,
+    balances: Balances,
+  ) {
     const payload = ethers.keccak256(
       ethers.AbiCoder.defaultAbiCoder().encode(
         ['bytes32', 'uint256', 'uint256[2]', 'bool', 'address', 'uint256'],
@@ -60,14 +66,28 @@ describe('StateChannel on a local EVM node', () => {
   ) {
     const payload = ethers.keccak256(
       ethers.AbiCoder.defaultAbiCoder().encode(
-        ['bytes32', 'uint256', 'uint256[2]', 'address', 'address', 'bool', 'address', 'uint256'],
+        [
+          'bytes32',
+          'uint256',
+          'uint256[2]',
+          'address',
+          'address',
+          'bool',
+          'address',
+          'uint256',
+        ],
         [id, seq, balances, payout0, payout1, true, channelAddress, chainId],
       ),
     )
     return who.signMessage(ethers.getBytes(payload))
   }
 
-  async function checkpoint(by: ethers.Signer, id: string, seq: number, balances: Balances) {
+  async function checkpoint(
+    by: ethers.Signer,
+    id: string,
+    seq: number,
+    balances: Balances,
+  ) {
     return as(by).checkpoint(
       id,
       seq,
@@ -80,7 +100,9 @@ describe('StateChannel on a local EVM node', () => {
   /** Alice opens with 10, Bob joins with 10. */
   async function openFunded(): Promise<string> {
     const id = ethers.id(`channel-${counter++}`)
-    await mined(as(alice)[OPEN_NATIVE](id, bob.address, CHALLENGE, { value: TEN }))
+    await mined(
+      as(alice)[OPEN_NATIVE](id, bob.address, CHALLENGE, { value: TEN }),
+    )
     await mined(as(bob)[JOIN_NATIVE](id, { value: TEN }))
     return id
   }
@@ -98,7 +120,9 @@ describe('StateChannel on a local EVM node', () => {
   })
 
   it('runs the checked-in runtime bytecode', async () => {
-    expect(await anvil.provider.getCode(channelAddress)).toBe(StateChannel.deployedBytecode)
+    expect(await anvil.provider.getCode(channelAddress)).toBe(
+      StateChannel.deployedBytecode,
+    )
   })
 
   describe('open and join', () => {
@@ -116,32 +140,52 @@ describe('StateChannel on a local EVM node', () => {
     it('refuses a taken channel id, a channel with oneself and a zero challenge window', async () => {
       const id = await openFunded()
       const open = as(alice)[OPEN_NATIVE]
-      await expectRevert(open(id, bob.address, CHALLENGE, { value: TEN }), 'ChannelAlreadyExists')
+      await expectRevert(
+        open(id, bob.address, CHALLENGE, { value: TEN }),
+        'ChannelAlreadyExists',
+      )
       await expectRevert(
         open(ethers.id('self'), alice.address, CHALLENGE, { value: TEN }),
         'InvalidZeroAddress',
       )
-      await expectRevert(open(ethers.id('zero'), bob.address, 0, { value: TEN }), 'ZeroDuration')
+      await expectRevert(
+        open(ethers.id('zero'), bob.address, 0, { value: TEN }),
+        'ZeroDuration',
+      )
     })
 
     it('lets only the named peer join, once, with a deposit', async () => {
       const id = ethers.id(`channel-${counter++}`)
-      await mined(as(alice)[OPEN_NATIVE](id, bob.address, CHALLENGE, { value: TEN }))
-      await expectRevert(as(stranger)[JOIN_NATIVE](id, { value: TEN }), 'Unauthorized')
+      await mined(
+        as(alice)[OPEN_NATIVE](id, bob.address, CHALLENGE, { value: TEN }),
+      )
+      await expectRevert(
+        as(stranger)[JOIN_NATIVE](id, { value: TEN }),
+        'Unauthorized',
+      )
       await expectRevert(as(bob)[JOIN_NATIVE](id, { value: 0 }), 'ZeroDeposit')
       await mined(as(bob)[JOIN_NATIVE](id, { value: TEN }))
-      await expectRevert(as(bob)[JOIN_NATIVE](id, { value: 1 }), 'AlreadyJoined')
+      await expectRevert(
+        as(bob)[JOIN_NATIVE](id, { value: 1 }),
+        'AlreadyJoined',
+      )
     })
 
     it('opens, joins and closes an ERC-20 channel', async () => {
       const token = await deploy(testContract('TestToken'), alice)
       const tokenAddress = await token.getAddress()
       for (const who of [alice, bob]) {
-        await mined((token.connect(who) as ethers.Contract).mint(who.address, TEN))
-        await mined((token.connect(who) as ethers.Contract).approve(channelAddress, TEN))
+        await mined(
+          (token.connect(who) as ethers.Contract).mint(who.address, TEN),
+        )
+        await mined(
+          (token.connect(who) as ethers.Contract).approve(channelAddress, TEN),
+        )
       }
       const id = ethers.id(`channel-${counter++}`)
-      await mined(as(alice)[OPEN_TOKEN](id, bob.address, tokenAddress, TEN, CHALLENGE))
+      await mined(
+        as(alice)[OPEN_TOKEN](id, bob.address, tokenAddress, TEN, CHALLENGE),
+      )
       await mined(as(bob)[JOIN_TOKEN](id, TEN))
       expect(await token.balanceOf(channelAddress)).toBe(TEN * 2n)
 
@@ -195,10 +239,26 @@ describe('StateChannel on a local EVM node', () => {
 
       // The signatures do not cover other payout addresses.
       await expectRevert(
-        as(stranger)[CLOSE_TO](id, 2, final, stranger.address, payoutB.address, ...sigs),
+        as(stranger)[CLOSE_TO](
+          id,
+          2,
+          final,
+          stranger.address,
+          payoutB.address,
+          ...sigs,
+        ),
         'InvalidSignature',
       )
-      await mined(as(stranger)[CLOSE_TO](id, 2, final, payoutA.address, payoutB.address, ...sigs))
+      await mined(
+        as(stranger)[CLOSE_TO](
+          id,
+          2,
+          final,
+          payoutA.address,
+          payoutB.address,
+          ...sigs,
+        ),
+      )
 
       expect((await balance(payoutA)) - aBefore).toBe(final[0])
       expect((await balance(payoutB)) - bBefore).toBe(final[1])
@@ -207,15 +267,24 @@ describe('StateChannel on a local EVM node', () => {
     it('needs both signatures over exactly this state, and balances that add up', async () => {
       const id = await openFunded()
       const final: Balances = [ethers.parseEther('20'), 0n]
-      const good = [await signClose(alice, id, 1, final), await signClose(bob, id, 1, final)]
+      const good = [
+        await signClose(alice, id, 1, final),
+        await signClose(bob, id, 1, final),
+      ]
       const close = as(stranger)[CLOSE]
 
       await expectRevert(
         close(id, 1, final, good[0], await signClose(stranger, id, 1, final)),
         'InvalidSignature',
       )
-      await expectRevert(close(id, 1, final, good[1], good[0]), 'InvalidSignature')
-      await expectRevert(close(id, 2, final, good[0], good[1]), 'InvalidSignature')
+      await expectRevert(
+        close(id, 1, final, good[1], good[0]),
+        'InvalidSignature',
+      )
+      await expectRevert(
+        close(id, 2, final, good[0], good[1]),
+        'InvalidSignature',
+      )
       // A checkpoint signature is not a close signature.
       await expectRevert(
         close(
@@ -229,7 +298,13 @@ describe('StateChannel on a local EVM node', () => {
       )
       const tooMuch: Balances = [ethers.parseEther('20'), 1n]
       await expectRevert(
-        close(id, 1, tooMuch, await signClose(alice, id, 1, tooMuch), await signClose(bob, id, 1, tooMuch)),
+        close(
+          id,
+          1,
+          tooMuch,
+          await signClose(alice, id, 1, tooMuch),
+          await signClose(bob, id, 1, tooMuch),
+        ),
         'InvalidBalanceSum',
       )
       expect((await channel.channels(id)).settled).toBe(false)
@@ -238,10 +313,16 @@ describe('StateChannel on a local EVM node', () => {
     it('closes once', async () => {
       const id = await openFunded()
       const final: Balances = [TEN, TEN]
-      const sigs = [await signClose(alice, id, 1, final), await signClose(bob, id, 1, final)]
+      const sigs = [
+        await signClose(alice, id, 1, final),
+        await signClose(bob, id, 1, final),
+      ]
       await mined(as(stranger)[CLOSE](id, 1, final, ...sigs))
       const held = await balance(channelAddress)
-      await expectRevert(as(stranger)[CLOSE](id, 1, final, ...sigs), 'ChannelAlreadySettled')
+      await expectRevert(
+        as(stranger)[CLOSE](id, 1, final, ...sigs),
+        'ChannelAlreadySettled',
+      )
       await expectRevert(as(alice).startChallenge(id), 'ChannelAlreadySettled')
       expect(await balance(channelAddress)).toBe(held)
     })
@@ -270,9 +351,15 @@ describe('StateChannel on a local EVM node', () => {
       await mined(checkpoint(alice, id, 3, state))
       expect((await channel.channels(id)).currentSeq).toBe(3n)
 
-      await expectRevert(as(alice).closeAfterChallenge(id), 'ChallengeNotExpired')
+      await expectRevert(
+        as(alice).closeAfterChallenge(id),
+        'ChallengeNotExpired',
+      )
       await anvil.advanceTime(CHALLENGE - 60)
-      await expectRevert(as(alice).closeAfterChallenge(id), 'ChallengeNotExpired')
+      await expectRevert(
+        as(alice).closeAfterChallenge(id),
+        'ChallengeNotExpired',
+      )
       await anvil.advanceTime(120)
 
       const aliceBefore = await balance(alice)
@@ -280,7 +367,10 @@ describe('StateChannel on a local EVM node', () => {
       await mined(as(stranger).closeAfterChallenge(id))
       expect((await balance(alice)) - aliceBefore).toBe(state[0])
       expect((await balance(bob)) - bobBefore).toBe(state[1])
-      await expectRevert(as(stranger).closeAfterChallenge(id), 'ChannelAlreadySettled')
+      await expectRevert(
+        as(stranger).closeAfterChallenge(id),
+        'ChannelAlreadySettled',
+      )
     })
 
     it('lets the other party answer an old state with a newer one, which restarts the window', async () => {
@@ -294,7 +384,10 @@ describe('StateChannel on a local EVM node', () => {
       // Bob answers inside the window with the latest state.
       await mined(checkpoint(bob, id, 9, latest))
       await anvil.advanceTime(120)
-      await expectRevert(as(alice).closeAfterChallenge(id), 'ChallengeNotExpired')
+      await expectRevert(
+        as(alice).closeAfterChallenge(id),
+        'ChallengeNotExpired',
+      )
       // The old state can no longer be posted.
       await expectRevert(checkpoint(alice, id, 2, old), 'StaleSequence')
       await expectRevert(checkpoint(alice, id, 9, latest), 'StaleSequence')
@@ -311,12 +404,27 @@ describe('StateChannel on a local EVM node', () => {
       const id = await openFunded()
       const state: Balances = [ethers.parseEther('19'), ethers.parseEther('1')]
       const mine = await signCheckpoint(alice, id, 1, state)
-      await expectRevert(as(alice).checkpoint(id, 1, state, mine, mine), 'InvalidSignature')
       await expectRevert(
-        as(alice).checkpoint(id, 1, state, mine, await signCheckpoint(stranger, id, 1, state)),
+        as(alice).checkpoint(id, 1, state, mine, mine),
         'InvalidSignature',
       )
-      await expectRevert(checkpoint(alice, id, 1, [ethers.parseEther('19'), ethers.parseEther('2')]), 'InvalidBalanceSum')
+      await expectRevert(
+        as(alice).checkpoint(
+          id,
+          1,
+          state,
+          mine,
+          await signCheckpoint(stranger, id, 1, state),
+        ),
+        'InvalidSignature',
+      )
+      await expectRevert(
+        checkpoint(alice, id, 1, [
+          ethers.parseEther('19'),
+          ethers.parseEther('2'),
+        ]),
+        'InvalidBalanceSum',
+      )
       expect((await channel.channels(id)).challengeExpiresAt).toBe(0n)
     })
 
@@ -328,7 +436,10 @@ describe('StateChannel on a local EVM node', () => {
       const latest: Balances = [ethers.parseEther('18'), ethers.parseEther('2')]
 
       await mined(checkpoint(bob, id, 1, opening))
-      await expectRevert(as(bob)[JOIN_NATIVE](id, { value: 1 }), 'AlreadyJoined')
+      await expectRevert(
+        as(bob)[JOIN_NATIVE](id, { value: 1 }),
+        'AlreadyJoined',
+      )
       await mined(checkpoint(alice, id, 7, latest))
 
       await anvil.advanceTime(CHALLENGE + 1)
@@ -342,12 +453,24 @@ describe('StateChannel on a local EVM node', () => {
       await mined(checkpoint(alice, id, 4, [TEN, TEN]))
       const final: Balances = [ethers.parseEther('1'), ethers.parseEther('19')]
       await expectRevert(
-        as(stranger)[CLOSE](id, 3, final, await signClose(alice, id, 3, final), await signClose(bob, id, 3, final)),
+        as(stranger)[CLOSE](
+          id,
+          3,
+          final,
+          await signClose(alice, id, 3, final),
+          await signClose(bob, id, 3, final),
+        ),
         'StaleSequence',
       )
       const bobBefore = await balance(bob)
       await mined(
-        as(stranger)[CLOSE](id, 4, final, await signClose(alice, id, 4, final), await signClose(bob, id, 4, final)),
+        as(stranger)[CLOSE](
+          id,
+          4,
+          final,
+          await signClose(alice, id, 4, final),
+          await signClose(bob, id, 4, final),
+        ),
       )
       expect((await balance(bob)) - bobBefore).toBe(final[1])
     })
@@ -362,7 +485,13 @@ describe('StateChannel on a local EVM node', () => {
       // The dispute is decided; a late co-signed state cannot replace or restart it.
       const late: Balances = [0n, ethers.parseEther('20')]
       await expectRevert(
-        as(bob)[CLOSE](id, 0, late, await signClose(alice, id, 0, late), await signClose(bob, id, 0, late)),
+        as(bob)[CLOSE](
+          id,
+          0,
+          late,
+          await signClose(alice, id, 0, late),
+          await signClose(bob, id, 0, late),
+        ),
         'ChallengeExpired',
       )
       await expectRevert(
@@ -389,17 +518,28 @@ describe('StateChannel on a local EVM node', () => {
   })
 
   describe('challenge without a checkpoint', () => {
-    it('returns the opener\'s deposit after the window when the peer never joins', async () => {
+    it("returns the opener's deposit after the window when the peer never joins", async () => {
       const id = ethers.id(`channel-${counter++}`)
-      await mined(as(alice)[OPEN_NATIVE](id, bob.address, CHALLENGE, { value: TEN }))
-      await expectRevert(as(alice).closeAfterChallenge(id), 'ChallengeNotActive')
+      await mined(
+        as(alice)[OPEN_NATIVE](id, bob.address, CHALLENGE, { value: TEN }),
+      )
+      await expectRevert(
+        as(alice).closeAfterChallenge(id),
+        'ChallengeNotActive',
+      )
       await expectRevert(as(stranger).startChallenge(id), 'Unauthorized')
 
       await mined(as(alice).startChallenge(id))
       await expectRevert(as(alice).startChallenge(id), 'ChallengeAlreadyActive')
       // The peer cannot join a channel that is being closed.
-      await expectRevert(as(bob)[JOIN_NATIVE](id, { value: TEN }), 'AlreadyJoined')
-      await expectRevert(as(alice).closeAfterChallenge(id), 'ChallengeNotExpired')
+      await expectRevert(
+        as(bob)[JOIN_NATIVE](id, { value: TEN }),
+        'AlreadyJoined',
+      )
+      await expectRevert(
+        as(alice).closeAfterChallenge(id),
+        'ChallengeNotExpired',
+      )
 
       await anvil.advanceTime(CHALLENGE + 1)
       const stillHeld = await balance(channelAddress)

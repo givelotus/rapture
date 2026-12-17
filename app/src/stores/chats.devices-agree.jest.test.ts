@@ -16,7 +16,7 @@
  * `chats.devices-agree.live-relay.jest.test.ts`. Plain `node` environment; see
  * `chats.jest.test.ts`'s header for why.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 ;(global as any).document = { hasFocus: () => true }
 
 import type { Pinia } from 'pinia'
@@ -103,7 +103,7 @@ function row(options: {
   const coparty = options.items ? ME : outbound ? PEER : sender
   const conversationId = options.items
     ? undefined
-    : options.conversationId ?? WITH_PEER
+    : (options.conversationId ?? WITH_PEER)
   return {
     ...(conversationId === undefined ? {} : { conversationId }),
     outbound,
@@ -156,12 +156,11 @@ const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex')
 function device(name: string): Device {
   let made: Device | undefined
   // Vue looks at `document` when it is loaded, and the stand-in above is not a DOM.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const globals = global as any
   const standIn = globals.document
   delete globals.document
   jest.isolateModules(() => {
-    /* eslint-disable @typescript-eslint/no-var-requires */
     const { createPinia, setActivePinia } = require('pinia')
     const { createApp } = require('vue')
     const chatsModule = require('./chats')
@@ -170,7 +169,7 @@ function device(name: string): Device {
     const {
       conversationIdSalt,
     } = require('@frank/cashweb/relay/conversation-id')
-    /* eslint-enable @typescript-eslint/no-var-requires */
+
     const pinia = createPinia()
     createApp({}).use(pinia)
     setActivePinia(pinia)

@@ -4,30 +4,34 @@
  * byte for byte by `resumeNativeOperation`) and the table secret (`tableSecretCapabilityOf`),
  * which hands out preimages only. Neither exposes the wallet itself.
  */
-import { getAddress } from "ethers";
-import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
-import { tableSecretCapabilityOf } from "@frank/wallet/chain/evm-chain";
-import type { TableSecretCapability } from "@frank/wallet/table-preimage";
-import type { BotContractCalls } from "./types";
+import { getAddress } from 'ethers'
+import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
+import { tableSecretCapabilityOf } from '@frank/wallet/chain/evm-chain'
+import type { TableSecretCapability } from '@frank/wallet/table-preimage'
+import type { BotContractCalls } from './types'
 
 /** The contract-call capability of `wallet`, or undefined where it makes none. `htlcContract`
  * names this network's GenericHTLC (and throws where none is deployed). */
 export function botContractCallsOf(
   wallet: Pick<
     EvmChainWalletHandle,
-    "sendContractCall" | "getContractCallFunds" | "resumeNativeOperation" | "chainIdentifier"
+    | 'sendContractCall'
+    | 'getContractCallFunds'
+    | 'resumeNativeOperation'
+    | 'chainIdentifier'
   >,
-  htlcContract: () => string
+  htlcContract: () => string,
 ): BotContractCalls | undefined {
-  const { sendContractCall, getContractCallFunds, resumeNativeOperation } = wallet;
+  const { sendContractCall, getContractCallFunds, resumeNativeOperation } =
+    wallet
   if (!sendContractCall || !getContractCallFunds || !resumeNativeOperation)
-    return undefined;
+    return undefined
   return Object.freeze({
     chainIdentifier: wallet.chainIdentifier,
     account: async () =>
       getAddress((await getContractCallFunds.call(wallet)).mainAddress),
     htlcContract: () => getAddress(htlcContract()),
-    send: async (params: Parameters<BotContractCalls["send"]>[0]) => {
+    send: async (params: Parameters<BotContractCalls['send']>[0]) => {
       const handle = await sendContractCall.call(wallet, {
         to: { raw: params.to },
         data: params.data,
@@ -42,20 +46,23 @@ export function botContractCallsOf(
           ? {}
           : {
               onSigned: (signed: { operationId: string; txHash: string }) =>
-                params.onSigned!({ operationId: signed.operationId, txHash: signed.txHash }),
+                params.onSigned!({
+                  operationId: signed.operationId,
+                  txHash: signed.txHash,
+                }),
             }),
-      });
-      return { operationId: handle.operationId, txHash: handle.txHash };
+      })
+      return { operationId: handle.operationId, txHash: handle.txHash }
     },
     resume: async (operationId: string) => {
-      await resumeNativeOperation.call(wallet, operationId);
+      await resumeNativeOperation.call(wallet, operationId)
     },
-  });
+  })
 }
 
 /** The table-secret capability of `wallet`, or undefined where it has no typed messaging root. */
 export function botTableSecretsOf(
-  wallet: EvmChainWalletHandle
+  wallet: EvmChainWalletHandle,
 ): TableSecretCapability | undefined {
-  return tableSecretCapabilityOf(wallet);
+  return tableSecretCapabilityOf(wallet)
 }

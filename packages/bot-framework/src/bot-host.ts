@@ -1,58 +1,61 @@
-import type { DirectMessageLotusWallets } from "@frank/wallet/chain/active-chain";
+import type { DirectMessageLotusWallets } from '@frank/wallet/chain/active-chain'
 import {
   startBotNegotiationRecovery,
   type BotNegotiationRecovery,
-} from "./negotiation-recovery";
-import { installGroupMessageItemPlugins } from "@frank/group-messaging/groups/plugin";
+} from './negotiation-recovery'
+import { installGroupMessageItemPlugins } from '@frank/group-messaging/groups/plugin'
 import { createRelayPricedEvmChain } from '@frank/wallet/chain/evm-host'
-import { DefaultStampUnavailableError, stampPolicyConfig } from '@frank/wallet/oracle/stamp-policy'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join, resolve } from "path";
-import { homedir } from "os";
+import {
+  DefaultStampUnavailableError,
+  stampPolicyConfig,
+} from '@frank/wallet/oracle/stamp-policy'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { join, resolve } from 'path'
+import { homedir } from 'os'
 import {
   JsonRpcProvider,
   Wallet,
   getAddress,
   type TransactionReceipt,
-} from "ethers";
+} from 'ethers'
 
 import {
   DirectMessageAlreadyAttemptedError,
   isDirectMessageNotAttempted,
   type ActiveChain,
-} from "@frank/wallet/chain/active-chain";
+} from '@frank/wallet/chain/active-chain'
 import {
   installCanonicalDirectory,
   loadMonadChainConfigFromEnv,
   lotusStampKeyDeriverOf,
-} from "@frank/wallet/chain/evm-chain";
-import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
+} from '@frank/wallet/chain/evm-chain'
+import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 
 import {
   fetchMonadProfilesSince,
   decodeProfileBytes,
   MONAD_IDENTITY_DERIVATION_PATH,
-} from "@frank/wallet/evm-identity";
-import { bip32MasterFromDomainRoot } from "@frank/wallet/bip32-domain-root";
-import { canonicalNetworkDescriptor } from "@frank/cashweb/relay/canonical-dm-transport";
+} from '@frank/wallet/evm-identity'
+import { bip32MasterFromDomainRoot } from '@frank/wallet/bip32-domain-root'
+import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import {
   MonadMailboxAuthError,
   MonadMailboxRetryableError,
-} from "@frank/cashweb/relay/mailbox-client";
-import type { MessageItem } from "@frank/cashweb/types/messages";
-import { installMessageItemRegistry } from "@frank/wallet/chain/canonical-dm";
-import { splitLongTextItems } from "@frank/wallet/message-item-plugins/text/long-text";
-import { sealedMessageOverLimit } from "@frank/wallet/chain/direct-message-limits";
-import { permanentRefusalReason } from "@frank/wallet/chain/direct-message-refusal";
-import { fundsInPendingSend } from "@frank/wallet/evm-transaction-set-types";
-import { withStampOfferNetwork } from "@frank/wallet/message-item-plugins/stamp-offer-network";
-import { createDefaultMessageItemRegistry } from "@frank/wallet/message-item-plugins/default-registry";
-import { pluginCapabilitiesNotYetAvailable } from "@frank/cashweb/message-items/registry";
+} from '@frank/cashweb/relay/mailbox-client'
+import type { MessageItem } from '@frank/cashweb/types/messages'
+import { installMessageItemRegistry } from '@frank/wallet/chain/canonical-dm'
+import { splitLongTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
+import { sealedMessageOverLimit } from '@frank/wallet/chain/direct-message-limits'
+import { permanentRefusalReason } from '@frank/wallet/chain/direct-message-refusal'
+import { fundsInPendingSend } from '@frank/wallet/evm-transaction-set-types'
+import { withStampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-offer-network'
+import { createDefaultMessageItemRegistry } from '@frank/wallet/message-item-plugins/default-registry'
+import { pluginCapabilitiesNotYetAvailable } from '@frank/cashweb/message-items/registry'
 import type {
   DirectMessageReceived,
   DirectMessageSendResult,
   StampPaymentInfo,
-} from "@frank/wallet/chain/active-chain";
+} from '@frank/wallet/chain/active-chain'
 
 import {
   toChainAddress,
@@ -63,12 +66,12 @@ import {
   type FrankBotDefinition,
   type NewUserEvent,
   type PreparedReply,
-} from "./types";
-import { chainAmounts, registryChainAmounts } from "./amounts";
-import { botContractCallsOf, botTableSecretsOf } from "./contract-calls";
-import { claimTransfer, checkStampPayments } from "./claims";
-import { EVMNonceSequencer } from "./nonce-sequencer";
-import { LevelBotStateStore } from "./state-store";
+} from './types'
+import { chainAmounts, registryChainAmounts } from './amounts'
+import { botContractCallsOf, botTableSecretsOf } from './contract-calls'
+import { claimTransfer, checkStampPayments } from './claims'
+import { EVMNonceSequencer } from './nonce-sequencer'
+import { LevelBotStateStore } from './state-store'
 import {
   InboundOperationStore,
   type InboundDispatch,
@@ -79,14 +82,14 @@ import {
   replyTextOverLimit,
   writtenBySelf,
   type InboundIdentity,
-} from "./inbound-operation-store";
-import { admitBotProfile } from "./bot-profile-admission";
-import { DirectoryManager } from "./directory-manager";
-import { RelayProfileManager } from "./relay-profile-manager";
-import { LoopGuard } from "./loop-guard";
-import { PeerLaneQueue } from "./peer-queue";
-import { LevelSubscriptionManager } from "./subscription-manager";
-import { BotScheduler } from "./scheduler";
+} from './inbound-operation-store'
+import { admitBotProfile } from './bot-profile-admission'
+import { DirectoryManager } from './directory-manager'
+import { RelayProfileManager } from './relay-profile-manager'
+import { LoopGuard } from './loop-guard'
+import { PeerLaneQueue } from './peer-queue'
+import { LevelSubscriptionManager } from './subscription-manager'
+import { BotScheduler } from './scheduler'
 import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
   claimStoredBotLotusStamps,
@@ -103,46 +106,46 @@ import {
   type BotLotusRuntime,
   type DiscoveredLotusPaymentConfig,
   type LotusTreasuryRuntime,
-} from "./lotus-stamps";
+} from './lotus-stamps'
 
 // A retained message that fetches stop returning is never dropped on a guess; it waits. Twenty
 // default poll intervals is past any brief relay or directory lapse and soon enough to act on.
-const UNMATCHED_WARN_MS = 60_000;
+const UNMATCHED_WARN_MS = 60_000
 // Refused records remembered so each is logged once; the oldest is forgotten past this.
-const REFUSED_WARNED_LIMIT = 1024;
+const REFUSED_WARNED_LIMIT = 1024
 // Claimed incoming Lotus DM stamp receipts remembered per bot; the oldest is evicted past this.
 
 // A reply a handler sends itself and the wallet refused without attempting is sent again on later
 // polls: this many sends in all, then the handler is told it failed. A waiting reply keeps its
 // handler suspended and its peer's lane occupied, so the bound is short. Five polls is past an
 // earlier payment settling or a directory lookup recovering.
-const MAX_REPLY_SENDS = 5;
+const MAX_REPLY_SENDS = 5
 
 // A stored reply is sent again on every poll until it is delivered, but not for ever: after this
 // long it is given up, at error level, and its conversation goes on.
-const REPLY_GIVE_UP_MS = 60 * 60_000;
+const REPLY_GIVE_UP_MS = 60 * 60_000
 /** A bot that received a message, or has a handler, reply or retained message in progress, within
  * this long has its mailbox read on every poll tick; after it, every `idlePollIntervalMs`. */
-export const ACTIVE_POLL_WINDOW_MS = 60_000;
+export const ACTIVE_POLL_WINDOW_MS = 60_000
 /** The relay's mailbox push failing this many times in a row (no record between) closes it for
  * `MAILBOX_PUSH_PAUSE_MS`: reconnecting a broken stream costs a mailbox auth each time. */
-const MAILBOX_PUSH_FAILURES_BEFORE_PAUSE = 5;
-const MAILBOX_PUSH_PAUSE_MS = 10 * 60_000;
+const MAILBOX_PUSH_FAILURES_BEFORE_PAUSE = 5
+const MAILBOX_PUSH_PAUSE_MS = 10 * 60_000
 
 /** When a bot's mailbox is next read by the poll tick, after a pass that started at `startedMs`
  * and ended at `endedMs`: at the next tick while it is active, else one idle interval after the
  * pass started. A pushed record (or a direct `pollAllBots`) reads it sooner. */
 export function nextMailboxPollMs(params: {
-  startedMs: number;
-  endedMs: number;
-  lastActiveMs: number;
-  idlePollIntervalMs: number;
-  activeWindowMs?: number;
+  startedMs: number
+  endedMs: number
+  lastActiveMs: number
+  idlePollIntervalMs: number
+  activeWindowMs?: number
 }): number {
   return params.endedMs - params.lastActiveMs <
     (params.activeWindowMs ?? ACTIVE_POLL_WINDOW_MS)
     ? 0
-    : params.startedMs + params.idlePollIntervalMs;
+    : params.startedMs + params.idlePollIntervalMs
 }
 
 /** A message a bot tried to send that one sealed direct message cannot carry, even with its long
@@ -150,8 +153,8 @@ export function nextMailboxPollMs(params: {
  * or sent, and the same message is refused the same way again, so it is never sent again. */
 export class BotMessageTooLargeError extends Error {
   constructor(readonly why: string) {
-    super(`This message is too large to send: ${why}.`);
-    this.name = "BotMessageTooLargeError";
+    super(`This message is too large to send: ${why}.`)
+    this.name = 'BotMessageTooLargeError'
   }
 }
 
@@ -162,10 +165,10 @@ export class BotMessageTooLargeError extends Error {
  * direct message carries.
  */
 export function outgoingItems(items: readonly MessageItem[]): MessageItem[] {
-  const split = splitLongTextItems(items);
-  const over = sealedMessageOverLimit(split);
-  if (over) throw new BotMessageTooLargeError(over);
-  return split;
+  const split = splitLongTextItems(items)
+  const over = sealedMessageOverLimit(split)
+  if (over) throw new BotMessageTooLargeError(over)
+  return split
 }
 
 /** The words for each reason the wallet gives that the same message can never be sent. */
@@ -173,84 +176,84 @@ const PERMANENT_REFUSAL_WORDS: Record<
   NonNullable<ReturnType<typeof permanentRefusalReason>>,
   string
 > = {
-  "too-large": "it is more than a direct message carries",
-  unencodable: "an item of it cannot be encoded",
-  "payment-older-version":
-    "it carries a payment to a contact made by an older version of the wallet, which this version does nothing with by itself",
-};
+  'too-large': 'it is more than a direct message carries',
+  'unencodable': 'an item of it cannot be encoded',
+  'payment-older-version':
+    'it carries a payment to a contact made by an older version of the wallet, which this version does nothing with by itself',
+}
 
 /** Why a send refused before anything was paid or handed out can never go through as it is:
  * too large (by the host's count or the wallet's), an item that cannot be encoded, or a payment
  * an older version of the wallet made (`permanentRefusalReason`, the reading the app's failure
  * reasons share). Undefined for any other refusal. */
 function permanentRefusal(error: unknown): string | undefined {
-  if (error instanceof BotMessageTooLargeError) return error.message;
-  const reason = permanentRefusalReason(error);
-  return reason === undefined ? undefined : PERMANENT_REFUSAL_WORDS[reason];
+  if (error instanceof BotMessageTooLargeError) return error.message
+  const reason = permanentRefusalReason(error)
+  return reason === undefined ? undefined : PERMANENT_REFUSAL_WORDS[reason]
 }
 
 /** A send refused because the bot's money is still in its earlier sends, which have not reached
  * the chain yet (`FundsInPendingSendError`; owner ruling 2026-10-26: fail with a clear reason,
  * never queued): why, in words with the amount. Undefined for any other refusal. */
 function tiedUpRefusal(error: unknown): string | undefined {
-  const tiedUp = fundsInPendingSend(error);
+  const tiedUp = fundsInPendingSend(error)
   return tiedUp
     ? `${tiedUp.tiedUpWei} wei of the bot's funds is tied up in a previous send that has not reached the chain yet; it is not sent again by itself`
-    : undefined;
+    : undefined
 }
 
 /** What a peer is told when its message could not be handled, so it is never met with silence. */
 export const FAILED_REPLY_TEXT =
-  "Sorry, I couldn't handle that message just now. Please send it again.";
+  "Sorry, I couldn't handle that message just now. Please send it again."
 
 // The account a bot pays transfers (game payouts) from: topped up from the shared funding wallet
 // when it holds less than the first amount, up to the second. Defaults; see `BotHostOptions`.
 // 0.3 / 0.5 MON: above the largest payout the games advertise (about 0.25 MON), and ten bots
 // starting from nothing draw under 10 MON.
-const TOP_UP_BELOW_WEI = 300_000_000_000_000_000n;
-const TOP_UP_TO_WEI = 500_000_000_000_000_000n;
+const TOP_UP_BELOW_WEI = 300_000_000_000_000_000n
+const TOP_UP_TO_WEI = 500_000_000_000_000_000n
 // What bot top-ups leave in the shared funding wallet, independently of each bot's reserve.
-const FUNDING_RESERVE_WEI = 100_000_000_000_000_000n;
+const FUNDING_RESERVE_WEI = 100_000_000_000_000_000n
 // The account a bot's wallet pays message stamps from spends far less.
-const STAMP_TOP_UP_BELOW_WEI = 100_000_000_000_000_000n;
-const STAMP_TOP_UP_TO_WEI = 500_000_000_000_000_000n;
+const STAMP_TOP_UP_BELOW_WEI = 100_000_000_000_000_000n
+const STAMP_TOP_UP_TO_WEI = 500_000_000_000_000_000n
 // Shared Lotus (6-decimal tXPI / rXPI atoms) treasury top-up & sweep-back defaults.
-const LOTUS_TOP_UP_BELOW_ATOMS = 2_000_000n; // 2 tXPI
-const LOTUS_TOP_UP_TO_ATOMS = 5_000_000n; // 5 tXPI
-const LOTUS_FAUCET_TOP_UP_BELOW_ATOMS = 15_000_000n; // 15 tXPI (above faucet's 10 tXPI reserve)
-const LOTUS_FAUCET_TOP_UP_TO_ATOMS = 25_000_000n; // 25 tXPI
-const LOTUS_SWEEP_ABOVE_ATOMS = 25_000_000n; // 25 tXPI
-const LOTUS_TREASURY_RESERVE_ATOMS = 500_000n; // 0.5 tXPI
+const LOTUS_TOP_UP_BELOW_ATOMS = 2_000_000n // 2 tXPI
+const LOTUS_TOP_UP_TO_ATOMS = 5_000_000n // 5 tXPI
+const LOTUS_FAUCET_TOP_UP_BELOW_ATOMS = 15_000_000n // 15 tXPI (above faucet's 10 tXPI reserve)
+const LOTUS_FAUCET_TOP_UP_TO_ATOMS = 25_000_000n // 25 tXPI
+const LOTUS_SWEEP_ABOVE_ATOMS = 25_000_000n // 25 tXPI
+const LOTUS_TREASURY_RESERVE_ATOMS = 500_000n // 0.5 tXPI
 // How long a look at a message's payment transactions may take before the reply is stamped as
 // if nothing was confirmed. Short: the reply does not wait for a slow node.
-const PAYMENT_CHECK_MS = 3_000;
+const PAYMENT_CHECK_MS = 3_000
 // Balances are looked at this often, and a failed top-up is tried again this soon.
-const TOP_UP_CHECK_MS = 30_000;
+const TOP_UP_CHECK_MS = 30_000
 // After a top-up was sent, none is sent for this long, whatever the balance reads meanwhile.
-const TOP_UP_INTERVAL_MS = 5 * 60_000;
-const TOP_UP_RECEIPT_MS = 60_000;
-const FUNDING_ALERT_BELOW_WEI = 10_000_000_000_000_000_000n; // 10 MON
-const FUNDING_ALERT_COOLDOWN_MS = 6 * 60 * 60_000; // 6 hours
+const TOP_UP_INTERVAL_MS = 5 * 60_000
+const TOP_UP_RECEIPT_MS = 60_000
+const FUNDING_ALERT_BELOW_WEI = 10_000_000_000_000_000_000n // 10 MON
+const FUNDING_ALERT_COOLDOWN_MS = 6 * 60 * 60_000 // 6 hours
 
 // One relay or wallet question of a poll may take this long. Past it that bot's poll ends with
 // an error and its next poll starts afresh; the other bots never waited for it.
-const POLL_CALL_TIMEOUT_MS = 30_000;
+const POLL_CALL_TIMEOUT_MS = 30_000
 
 /** `call`, or a rejection naming `what` once it has taken `limitMs`. */
 function bounded<T>(
   call: Promise<T>,
   what: string,
-  limitMs: number
+  limitMs: number,
 ): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
+  let timer: NodeJS.Timeout | undefined
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(
       () => reject(new Error(`${what} took over ${limitMs / 1000}s`)),
-      limitMs
-    );
-    timer.unref?.();
-  });
-  return Promise.race([call, late]).finally(() => clearTimeout(timer));
+      limitMs,
+    )
+    timer.unref?.()
+  })
+  return Promise.race([call, late]).finally(() => clearTimeout(timer))
 }
 
 /** A bot's own account cannot pay for a transaction its handler asked for. Nothing was signed or
@@ -260,246 +263,254 @@ export class BotBalanceShortError extends Error {
   constructor(
     readonly botId: string,
     readonly balanceWei: bigint,
-    readonly neededWei: bigint
+    readonly neededWei: bigint,
   ) {
     super(
-      `Bot "${botId}" holds ${balanceWei} wei and this transaction needs ${neededWei}. Nothing was sent; it can be made again after the bot's account is topped up.`
-    );
-    this.name = "BotBalanceShortError";
+      `Bot "${botId}" holds ${balanceWei} wei and this transaction needs ${neededWei}. Nothing was sent; it can be made again after the bot's account is topped up.`,
+    )
+    this.name = 'BotBalanceShortError'
   }
 }
 
 /** An account the shared funding wallet keeps topped up: to `toWei` when under `belowWei`. */
 interface FundingTarget {
-  addr: string;
-  label: string;
-  belowWei: bigint;
-  toWei: bigint;
+  addr: string
+  label: string
+  belowWei: bigint
+  toWei: bigint
 }
 
 /** A replies-per-peer budget as configured: unset, or a non-negative integer. Anything else is a
  * configuration error, never silently the default. */
 function replyBudget(
   value: number | string | undefined,
-  name: string
+  name: string,
 ): number | undefined {
-  if (value === undefined) return undefined;
-  const budget = typeof value === "number" ? value : Number(value);
+  if (value === undefined) return undefined
+  const budget = typeof value === 'number' ? value : Number(value)
   if (
     !Number.isSafeInteger(budget) ||
     budget < 0 ||
-    String(value).trim() === ""
+    String(value).trim() === ''
   )
-    throw new Error(`${name} must be a non-negative integer, got "${value}"`);
-  return budget;
+    throw new Error(`${name} must be a non-negative integer, got "${value}"`)
+  return budget
 }
 
 interface ActiveBotInstance {
-  definition: FrankBotDefinition;
-  negotiation?: BotNegotiationRecovery;
-  wallet: EvmChainWalletHandle;
-  state: LevelBotStateStore;
-  operations: InboundOperationStore;
-  tasks: Set<Promise<unknown>>;
-  directory: DirectoryManager;
-  uninstallDirectory: () => void;
-  loopGuard: LoopGuard;
-  peerQueue: PeerLaneQueue;
-  context: BotContext;
-  lastPollTimestamp: number;
+  definition: FrankBotDefinition
+  negotiation?: BotNegotiationRecovery
+  wallet: EvmChainWalletHandle
+  state: LevelBotStateStore
+  operations: InboundOperationStore
+  tasks: Set<Promise<unknown>>
+  directory: DirectoryManager
+  uninstallDirectory: () => void
+  loopGuard: LoopGuard
+  peerQueue: PeerLaneQueue
+  context: BotContext
+  lastPollTimestamp: number
   /** This bot's poll pass, while one runs. */
-  polling?: Promise<void>;
+  polling?: Promise<void>
   /** Last time this bot had inbound work or work in progress (see `ACTIVE_POLL_WINDOW_MS`). */
-  lastActiveMs: number;
+  lastActiveMs: number
   /** The poll tick reads this bot's mailbox from this time on (0: at the next tick). */
-  nextPollMs: number;
+  nextPollMs: number
   /** Counts the relay's pushed inbound records, so one pushed during a pass is read right after. */
-  wakes: number;
+  wakes: number
   /** Closes this bot's mailbox push, while one is open. */
-  closePush?: () => void;
+  closePush?: () => void
   /** Push failures in a row, and until when a failing push stays closed. */
-  pushFailures: number;
-  pushPausedUntilMs: number;
+  pushFailures: number
+  pushPausedUntilMs: number
   /** This bot's mailbox read until a poll uses its result: it may outlive the poll that started it. */
-  mailboxRead?: Promise<MailboxRead>;
+  mailboxRead?: Promise<MailboxRead>
   /** This bot's questions to the wallet (`askWallet`), while they run: beside the mailbox read,
    * and they may outlive the poll that started them. Never rejects. */
-  walletQuestions?: Promise<void>;
+  walletQuestions?: Promise<void>
   /** The wallet's pass over this bot's kept forum operations (`reconcileTopicOperations`),
    * while it runs. Single flight: it may outlive the wallet questions that started it, and the
    * next one is not started beside it. Never rejects. */
-  topicReconcile?: Promise<void>;
+  topicReconcile?: Promise<void>
   /** The record last reported as not translatable yet, so the warning is not repeated. */
-  incompleteWarned?: number;
-  lastAuthRecoveryMs?: number;
-  inFlightDigests: Set<string>;
+  incompleteWarned?: number
+  lastAuthRecoveryMs?: number
+  inFlightDigests: Set<string>
   /** Deferred digests no fetch has returned: when first missed, and when last warned. Log only. */
-  unmatched: Map<string, { since: number; warned: number }>;
+  unmatched: Map<string, { since: number; warned: number }>
   /** Peers that reached the reply budget: whether their profile says they are a bot. */
-  botPeers: Map<string, boolean>;
+  botPeers: Map<string, boolean>
   /** Stored replies whose failed send was already logged. */
-  sendWarned: Set<string>;
+  sendWarned: Set<string>
   /** Inbound records refused as malformed and already logged: the read that covers the cursor's
    * own position returns its newest record again, and a refusal is logged once, not every poll. */
-  refusedWarned: Set<string>;
+  refusedWarned: Set<string>
   /** A retry pass over unsent stored replies is running. */
-  retrying: boolean;
+  retrying: boolean
   /** The row the last retry pass ended on; the next pass starts after it. */
-  refused?: string;
+  refused?: string
   /** The accounts the shared funding wallet keeps topped up. */
-  fundingTargets: FundingTarget[];
+  fundingTargets: FundingTarget[]
   /** What each unfinished message was confirmed to have paid, once looked up. */
-  confirmedPaid: Map<string, bigint>;
-  toppingUp: boolean;
+  confirmedPaid: Map<string, bigint>
+  toppingUp: boolean
   /** No balance is read before this time. */
-  nextTopUpMs: number;
+  nextTopUpMs: number
   /** Direct replies waiting for this bot's next poll pass before they are sent again. */
-  pollWaiters: Set<() => void>;
-  evmMainPrivateKey?: string;
+  pollWaiters: Set<() => void>
+  evmMainPrivateKey?: string
   /** Active Lotus wallet + stamp payer when the relay accepts Lotus stamps. */
-  lotus?: BotLotusRuntime;
-  lotusStampPayerForNetwork: NonNullable<DirectMessageLotusWallets["lotusStampPayerForNetwork"]>;
-  closeLotusRecovery(): Promise<void>;
+  lotus?: BotLotusRuntime
+  lotusStampPayerForNetwork: NonNullable<
+    DirectMessageLotusWallets['lotusStampPayerForNetwork']
+  >
+  closeLotusRecovery(): Promise<void>
   /** Claimed incoming Lotus DM stamp receipts keyed by normalized payload digest. */
 }
 
 interface MailboxRead {
-  messages: DirectMessageReceived[];
-  passed: number;
-  incomplete?: number;
+  messages: DirectMessageReceived[]
+  passed: number
+  incomplete?: number
 }
 
 export class FrankBotHost {
   private readonly options: Required<
     Omit<
       BotHostOptions,
-      | "maxRepliesPerPeer"
-      | "stampValueWei"
-      | "createMessageItemRegistry"
-      | "fundingAlertAddress"
-      | "lotusPaymentNetwork"
-      | "lotusStampValueAtoms"
-      | "lotusIndexer"
-      | "lotusFetch"
-      | "lotusStampKeyDeriver"
-      | "lotusFundingRoot"
+      | 'maxRepliesPerPeer'
+      | 'stampValueWei'
+      | 'createMessageItemRegistry'
+      | 'fundingAlertAddress'
+      | 'lotusPaymentNetwork'
+      | 'lotusStampValueAtoms'
+      | 'lotusIndexer'
+      | 'lotusFetch'
+      | 'lotusStampKeyDeriver'
+      | 'lotusFundingRoot'
     >
   > &
     Pick<
       BotHostOptions,
-      | "maxRepliesPerPeer"
-      | "stampValueWei"
-      | "createMessageItemRegistry"
-      | "fundingAlertAddress"
-      | "lotusPaymentNetwork"
-      | "lotusStampValueAtoms"
-      | "lotusIndexer"
-      | "lotusFetch"
-      | "lotusStampKeyDeriver"
-      | "lotusFundingRoot"
-    >;
-  private readonly provider: JsonRpcProvider;
-  private readonly chain: ActiveChain;
-  private readonly fundingWallet?: Wallet;
-  private readonly nonceSequencer?: EVMNonceSequencer;
-  private readonly instances = new Map<string, ActiveBotInstance>();
-  private lotusDiscovery?: Promise<DiscoveredLotusPaymentConfig | undefined>;
-  private lotusTreasury?: LotusTreasuryRuntime;
-  private lotusTreasuryOpening?: Promise<LotusTreasuryRuntime | undefined>;
-  private lotusTreasuryQueue: Promise<unknown> = Promise.resolve();
+      | 'maxRepliesPerPeer'
+      | 'stampValueWei'
+      | 'createMessageItemRegistry'
+      | 'fundingAlertAddress'
+      | 'lotusPaymentNetwork'
+      | 'lotusStampValueAtoms'
+      | 'lotusIndexer'
+      | 'lotusFetch'
+      | 'lotusStampKeyDeriver'
+      | 'lotusFundingRoot'
+    >
+  private readonly provider: JsonRpcProvider
+  private readonly chain: ActiveChain
+  private readonly fundingWallet?: Wallet
+  private readonly nonceSequencer?: EVMNonceSequencer
+  private readonly instances = new Map<string, ActiveBotInstance>()
+  private lotusDiscovery?: Promise<DiscoveredLotusPaymentConfig | undefined>
+  private lotusTreasury?: LotusTreasuryRuntime
+  private lotusTreasuryOpening?: Promise<LotusTreasuryRuntime | undefined>
+  private lotusTreasuryQueue: Promise<unknown> = Promise.resolve()
   /** Bots whose wallet-wide retry is failing; warned when it starts failing, not every poll. */
-  private readonly walletRetryWarned = new Set<string>();
+  private readonly walletRetryWarned = new Set<string>()
   /** Bots whose kept forum operations failed to reconcile, warned once until one pass succeeds. */
-  private readonly topicReconcileWarned = new Set<string>();
+  private readonly topicReconcileWarned = new Set<string>()
   private readonly registrationListeners = new Set<
     (user: NewUserEvent) => void | Promise<void>
-  >();
+  >()
 
-  private running = false;
-  private closing = false;
+  private running = false
+  private closing = false
   /** Aborted when the host starts stopping; handlers hand it to what they wait on. */
-  private readonly stopController = new AbortController();
-  private pollTimer?: NodeJS.Timeout;
-  private registrationTimer?: NodeJS.Timeout;
-  private registrationPolling?: Promise<void>;
-  private readonly registrations = new Set<Promise<void>>();
-  private lastRegistrationPollMs = 0;
-  private lastFundingAlertMs = 0;
-  private fundingAlertInFlight = false;
-  private readonly scheduler = new BotScheduler();
-  private stopPromise?: Promise<void>;
-  private resolveStop?: () => void;
-  private shutdownCompletion?: Promise<void>;
+  private readonly stopController = new AbortController()
+  private pollTimer?: NodeJS.Timeout
+  private registrationTimer?: NodeJS.Timeout
+  private registrationPolling?: Promise<void>
+  private readonly registrations = new Set<Promise<void>>()
+  private lastRegistrationPollMs = 0
+  private lastFundingAlertMs = 0
+  private fundingAlertInFlight = false
+  private readonly scheduler = new BotScheduler()
+  private stopPromise?: Promise<void>
+  private resolveStop?: () => void
+  private shutdownCompletion?: Promise<void>
 
   getScheduler(): BotScheduler {
-    return this.scheduler;
+    return this.scheduler
   }
 
   get fundingWalletAddress(): string | undefined {
-    return this.fundingWallet?.address;
+    return this.fundingWallet?.address
   }
 
   /** Single public `txpi1...` / `rxpi1...` address of the shared Lotus treasury, when active. */
   get lotusTreasuryAddress(): string | undefined {
-    return this.lotusTreasury?.address;
+    return this.lotusTreasury?.address
   }
 
   /** The shared Lotus treasury wallet, when active in Lotus payment mode. */
-  get lotusTreasuryWallet(): LotusTreasuryRuntime["wallet"] | undefined {
-    return this.lotusTreasury?.wallet;
+  get lotusTreasuryWallet(): LotusTreasuryRuntime['wallet'] | undefined {
+    return this.lotusTreasury?.wallet
   }
 
   /** The bot's active Lotus stamp wallet when the relay accepts Lotus stamps. */
-  lotusWalletOf(botId: string): BotLotusRuntime["wallet"] | undefined {
-    return this.instances.get(botId)?.lotus?.wallet;
+  lotusWalletOf(botId: string): BotLotusRuntime['wallet'] | undefined {
+    return this.instances.get(botId)?.lotus?.wallet
   }
 
   /** The active Lotus payment network when Lotus stamps are configured or advertised by the relay. */
-  async activePaymentNetwork(requireDiscovery = false): Promise<BotLotusPaymentNetwork | undefined> {
-    const result = await this.resolveLotusPaymentConfig(requireDiscovery);
+  async activePaymentNetwork(
+    requireDiscovery = false,
+  ): Promise<BotLotusPaymentNetwork | undefined> {
+    const result = await this.resolveLotusPaymentConfig(requireDiscovery)
     if (requireDiscovery && !this.lotusDiscovery)
-      throw new Error("The relay did not announce a payment network");
-    return result?.network;
+      throw new Error('The relay did not announce a payment network')
+    return result?.network
   }
 
-  private resolveLotusPaymentConfig(requireDiscovery = false): Promise<
-    DiscoveredLotusPaymentConfig | undefined
-  > {
+  private resolveLotusPaymentConfig(
+    requireDiscovery = false,
+  ): Promise<DiscoveredLotusPaymentConfig | undefined> {
     if (!this.lotusDiscovery) {
       const pending = discoverRelayLotusPaymentStatus({
         relayBaseUrl: this.options.relayBaseUrl,
         configured: this.options.lotusPaymentNetwork,
-        expectedIdentityNetwork: requireDiscovery ? this.chain.chainIdentifier : undefined,
+        expectedIdentityNetwork: requireDiscovery
+          ? this.chain.chainIdentifier
+          : undefined,
         fetch: this.options.lotusFetch,
       }).then(
-        (result) => {
+        result => {
           if (!result.ok && this.lotusDiscovery === pending) {
             // Do not cache transient /chains discovery failures forever.
-            this.lotusDiscovery = undefined;
+            this.lotusDiscovery = undefined
           }
-          return result.ok ? result.config : undefined;
+          return result.ok ? result.config : undefined
         },
-        (error) => {
+        error => {
           if (this.lotusDiscovery === pending) {
-            this.lotusDiscovery = undefined;
+            this.lotusDiscovery = undefined
           }
-          throw error;
-        }
-      );
-      this.lotusDiscovery = pending;
+          throw error
+        },
+      )
+      this.lotusDiscovery = pending
     }
-    return this.lotusDiscovery;
+    return this.lotusDiscovery
   }
 
   constructor(options: BotHostOptions) {
-    const envConfig = loadMonadChainConfigFromEnv();
+    const envConfig = loadMonadChainConfigFromEnv()
     const networkTag =
-      options.networkTag ?? (envConfig.networkTag as "MONT" | "MON1" | "MONR") ?? "MONT";
-    const relayBaseUrl = options.relayBaseUrl ?? envConfig.relayBaseUrl;
+      options.networkTag ??
+      (envConfig.networkTag as 'MONT' | 'MON1' | 'MONR') ??
+      'MONT'
+    const relayBaseUrl = options.relayBaseUrl ?? envConfig.relayBaseUrl
     const rpcUrl =
       options.rpcUrl ??
       process.env.MONAD_RPC_URL ??
-      "https://testnet-rpc.monad.xyz";
+      'https://testnet-rpc.monad.xyz'
 
     this.options = {
       createMessageItemRegistry: options.createMessageItemRegistry,
@@ -508,41 +519,41 @@ export class FrankBotHost {
       stateDir:
         options.stateDir ??
         process.env.BOT_STATE_DIR ??
-        join(homedir(), ".frank-bots"),
+        join(homedir(), '.frank-bots'),
       rpcUrl,
       fundingPrivateKeyHex: (() => {
-        if (options.fundingPrivateKeyHex) return options.fundingPrivateKeyHex;
+        if (options.fundingPrivateKeyHex) return options.fundingPrivateKeyHex
         if (process.env.E2E_DEMO_MAIN_WALLET_PRIVATE_KEY)
-          return process.env.E2E_DEMO_MAIN_WALLET_PRIVATE_KEY;
+          return process.env.E2E_DEMO_MAIN_WALLET_PRIVATE_KEY
         const candidates = [
           process.env.FRANK_DEMO_FAUCET_WALLET_JSON,
           process.env.E2E_DEMO_MAIN_WALLET_JSON,
-        ].filter(Boolean) as string[];
+        ].filter(Boolean) as string[]
         for (const raw of candidates) {
           const resolvedPaths = [
             raw,
             resolve(process.cwd(), raw),
-            resolve(__dirname, "../../..", raw),
-            resolve(__dirname, "../../../..", raw),
-          ];
+            resolve(__dirname, '../../..', raw),
+            resolve(__dirname, '../../../..', raw),
+          ]
           for (const p of resolvedPaths) {
             if (existsSync(p)) {
               try {
-                const parsed = JSON.parse(readFileSync(p, "utf8"));
-                const key = parsed.privateKey ?? parsed.privateKeyHex;
-                if (key) return key;
+                const parsed = JSON.parse(readFileSync(p, 'utf8'))
+                const key = parsed.privateKey ?? parsed.privateKeyHex
+                if (key) return key
               } catch {
                 // ignore invalid file
               }
             }
           }
         }
-        return "";
+        return ''
       })(),
       stampValueWei: options.stampValueWei,
       minStampValueWei:
         options.minStampValueWei ??
-        BigInt(process.env.CASHWEB_STAMP_MIN_BURN_VALUE_WEI || "1000000000000"),
+        BigInt(process.env.CASHWEB_STAMP_MIN_BURN_VALUE_WEI || '1000000000000'),
       pollIntervalMs: options.pollIntervalMs ?? 3000,
       idlePollIntervalMs:
         options.idlePollIntervalMs ?? 5 * (options.pollIntervalMs ?? 3000),
@@ -553,8 +564,8 @@ export class FrankBotHost {
         options.maxRepliesPerPeer ??
           (process.env.FRANK_BOT_MAX_REPLIES_PER_PEER || undefined),
         options.maxRepliesPerPeer === undefined
-          ? "FRANK_BOT_MAX_REPLIES_PER_PEER"
-          : "maxRepliesPerPeer"
+          ? 'FRANK_BOT_MAX_REPLIES_PER_PEER'
+          : 'maxRepliesPerPeer',
       ),
       replyGiveUpMs: options.replyGiveUpMs ?? REPLY_GIVE_UP_MS,
       callTimeoutMs: options.callTimeoutMs ?? POLL_CALL_TIMEOUT_MS,
@@ -574,14 +585,14 @@ export class FrankBotHost {
         options.fundingAlertBelowWei ??
         BigInt(
           process.env.FRANK_BOT_FUNDING_ALERT_BELOW_WEI ||
-            FUNDING_ALERT_BELOW_WEI
+            FUNDING_ALERT_BELOW_WEI,
         ),
       fundingAlertCooldownMs:
         options.fundingAlertCooldownMs ?? FUNDING_ALERT_COOLDOWN_MS,
       lotusPaymentNetwork: parseConfiguredLotusPaymentNetwork(
         options.lotusPaymentNetwork ??
           process.env.FRANK_PAYMENT_NETWORK ??
-          process.env.LOTUS_PAYMENT_NETWORK
+          process.env.LOTUS_PAYMENT_NETWORK,
       ),
       lotusStampValueAtoms:
         options.lotusStampValueAtoms ??
@@ -597,74 +608,77 @@ export class FrankBotHost {
       lotusTopUpBelowAtoms:
         options.lotusTopUpBelowAtoms ??
         BigInt(
-          process.env.FRANK_LOTUS_TOP_UP_BELOW_ATOMS || LOTUS_TOP_UP_BELOW_ATOMS
+          process.env.FRANK_LOTUS_TOP_UP_BELOW_ATOMS ||
+            LOTUS_TOP_UP_BELOW_ATOMS,
         ),
       lotusTopUpToAtoms:
         options.lotusTopUpToAtoms ??
-        BigInt(process.env.FRANK_LOTUS_TOP_UP_TO_ATOMS || LOTUS_TOP_UP_TO_ATOMS),
+        BigInt(
+          process.env.FRANK_LOTUS_TOP_UP_TO_ATOMS || LOTUS_TOP_UP_TO_ATOMS,
+        ),
       lotusFaucetTopUpBelowAtoms:
         options.lotusFaucetTopUpBelowAtoms ??
         BigInt(
           process.env.FRANK_LOTUS_FAUCET_TOP_UP_BELOW_ATOMS ||
-            LOTUS_FAUCET_TOP_UP_BELOW_ATOMS
+            LOTUS_FAUCET_TOP_UP_BELOW_ATOMS,
         ),
       lotusFaucetTopUpToAtoms:
         options.lotusFaucetTopUpToAtoms ??
         BigInt(
           process.env.FRANK_LOTUS_FAUCET_TOP_UP_TO_ATOMS ||
-            LOTUS_FAUCET_TOP_UP_TO_ATOMS
+            LOTUS_FAUCET_TOP_UP_TO_ATOMS,
         ),
       lotusSweepAboveAtoms:
         options.lotusSweepAboveAtoms ??
         BigInt(
-          process.env.FRANK_LOTUS_SWEEP_ABOVE_ATOMS || LOTUS_SWEEP_ABOVE_ATOMS
+          process.env.FRANK_LOTUS_SWEEP_ABOVE_ATOMS || LOTUS_SWEEP_ABOVE_ATOMS,
         ),
       lotusTreasuryReserveAtoms:
         options.lotusTreasuryReserveAtoms ??
         BigInt(
           process.env.FRANK_LOTUS_TREASURY_RESERVE_ATOMS ||
-            LOTUS_TREASURY_RESERVE_ATOMS
+            LOTUS_TREASURY_RESERVE_ATOMS,
         ),
-    };
+    }
 
     if (this.options.topUpToWei <= this.options.topUpBelowWei)
       throw new Error(
-        `Bot top-up target (${this.options.topUpToWei} wei, FRANK_BOT_TOP_UP_TO_WEI) must be greater than its threshold (${this.options.topUpBelowWei} wei, FRANK_BOT_TOP_UP_BELOW_WEI)`
-      );
+        `Bot top-up target (${this.options.topUpToWei} wei, FRANK_BOT_TOP_UP_TO_WEI) must be greater than its threshold (${this.options.topUpBelowWei} wei, FRANK_BOT_TOP_UP_BELOW_WEI)`,
+      )
     if (this.options.lotusTopUpBelowAtoms < 0n)
       throw new Error(
-        `Lotus top-up threshold (${this.options.lotusTopUpBelowAtoms} atoms, FRANK_LOTUS_TOP_UP_BELOW_ATOMS) must be non-negative`
-      );
+        `Lotus top-up threshold (${this.options.lotusTopUpBelowAtoms} atoms, FRANK_LOTUS_TOP_UP_BELOW_ATOMS) must be non-negative`,
+      )
     if (this.options.lotusTopUpToAtoms <= this.options.lotusTopUpBelowAtoms)
       throw new Error(
-        `Lotus top-up target (${this.options.lotusTopUpToAtoms} atoms, FRANK_LOTUS_TOP_UP_TO_ATOMS) must be greater than its threshold (${this.options.lotusTopUpBelowAtoms} atoms, FRANK_LOTUS_TOP_UP_BELOW_ATOMS)`
-      );
+        `Lotus top-up target (${this.options.lotusTopUpToAtoms} atoms, FRANK_LOTUS_TOP_UP_TO_ATOMS) must be greater than its threshold (${this.options.lotusTopUpBelowAtoms} atoms, FRANK_LOTUS_TOP_UP_BELOW_ATOMS)`,
+      )
     if (this.options.lotusFaucetTopUpBelowAtoms < 0n)
       throw new Error(
-        `Lotus faucet top-up threshold (${this.options.lotusFaucetTopUpBelowAtoms} atoms) must be non-negative`
-      );
+        `Lotus faucet top-up threshold (${this.options.lotusFaucetTopUpBelowAtoms} atoms) must be non-negative`,
+      )
     if (
       this.options.lotusFaucetTopUpToAtoms <=
       this.options.lotusFaucetTopUpBelowAtoms
     )
       throw new Error(
-        `Lotus faucet top-up target (${this.options.lotusFaucetTopUpToAtoms} atoms) must be greater than its threshold (${this.options.lotusFaucetTopUpBelowAtoms} atoms)`
-      );
+        `Lotus faucet top-up target (${this.options.lotusFaucetTopUpToAtoms} atoms) must be greater than its threshold (${this.options.lotusFaucetTopUpBelowAtoms} atoms)`,
+      )
     if (this.options.lotusSweepAboveAtoms <= this.options.lotusTopUpToAtoms)
       throw new Error(
-        `Lotus sweep ceiling (${this.options.lotusSweepAboveAtoms} atoms, FRANK_LOTUS_SWEEP_ABOVE_ATOMS) must be greater than the top-up target (${this.options.lotusTopUpToAtoms} atoms, FRANK_LOTUS_TOP_UP_TO_ATOMS)`
-      );
+        `Lotus sweep ceiling (${this.options.lotusSweepAboveAtoms} atoms, FRANK_LOTUS_SWEEP_ABOVE_ATOMS) must be greater than the top-up target (${this.options.lotusTopUpToAtoms} atoms, FRANK_LOTUS_TOP_UP_TO_ATOMS)`,
+      )
     if (this.options.lotusTreasuryReserveAtoms < 0n)
       throw new Error(
-        `Lotus treasury reserve (${this.options.lotusTreasuryReserveAtoms} atoms, FRANK_LOTUS_TREASURY_RESERVE_ATOMS) must be non-negative`
-      );
+        `Lotus treasury reserve (${this.options.lotusTreasuryReserveAtoms} atoms, FRANK_LOTUS_TREASURY_RESERVE_ATOMS) must be non-negative`,
+      )
 
-    const cursorFile = join(this.options.stateDir, "registration-cursor.json");
+    const cursorFile = join(this.options.stateDir, 'registration-cursor.json')
     if (existsSync(cursorFile)) {
       try {
-        const saved = JSON.parse(readFileSync(cursorFile, "utf8"));
-        if (typeof saved.sinceMs === "number") {
-          this.lastRegistrationPollMs = saved.sinceMs;
+        const saved = JSON.parse(readFileSync(cursorFile, 'utf8'))
+        if (typeof saved.sinceMs === 'number') {
+          this.lastRegistrationPollMs = saved.sinceMs
         }
       } catch {
         // ignore invalid file
@@ -672,31 +686,34 @@ export class FrankBotHost {
     }
 
     const rpcUrls = this.options.rpcUrl
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const primaryRpcUrl = rpcUrls[0] || "https://testnet-rpc.monad.xyz";
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+    const primaryRpcUrl = rpcUrls[0] || 'https://testnet-rpc.monad.xyz'
 
-    this.provider = new JsonRpcProvider(primaryRpcUrl);
-    this.chain = createRelayPricedEvmChain({
-      ...envConfig,
-      relayBaseUrl: this.options.relayBaseUrl,
-      networkTag: this.options.networkTag,
-      walletStorageLocation: join(this.options.stateDir, "chain-storage"),
-    }, stampPolicyConfig(process.env.FRANK_DM_DEFAULT_STAMP_AVU));
+    this.provider = new JsonRpcProvider(primaryRpcUrl)
+    this.chain = createRelayPricedEvmChain(
+      {
+        ...envConfig,
+        relayBaseUrl: this.options.relayBaseUrl,
+        networkTag: this.options.networkTag,
+        walletStorageLocation: join(this.options.stateDir, 'chain-storage'),
+      },
+      stampPolicyConfig(process.env.FRANK_DM_DEFAULT_STAMP_AVU),
+    )
 
     if (this.options.fundingPrivateKeyHex) {
       this.fundingWallet = new Wallet(
         this.options.fundingPrivateKeyHex,
-        this.provider
-      );
+        this.provider,
+      )
       this.nonceSequencer = new EVMNonceSequencer(
         this.provider,
-        this.fundingWallet.address
-      );
+        this.fundingWallet.address,
+      )
       console.log(
-        `[bot-host] initialized shared funding wallet: ${this.fundingWallet.address}`
-      );
+        `[bot-host] initialized shared funding wallet: ${this.fundingWallet.address}`,
+      )
     }
   }
 
@@ -705,93 +722,103 @@ export class FrankBotHost {
    * entry is a definition or a function that makes one, so a bot whose own construction fails
    * (a missing setting) is held to the same rule. Returns the ids that failed. */
   async registerAll(
-    bots: readonly (FrankBotDefinition | (() => FrankBotDefinition))[]
+    bots: readonly (FrankBotDefinition | (() => FrankBotDefinition))[],
   ): Promise<string[]> {
-    const failed: string[] = [];
+    const failed: string[] = []
     for (const [index, entry] of bots.entries()) {
-      let name = `#${index + 1}`;
+      let name = `#${index + 1}`
       try {
-        const definition = typeof entry === "function" ? entry() : entry;
-        name = definition.id;
-        await this.register(definition);
+        const definition = typeof entry === 'function' ? entry() : entry
+        name = definition.id
+        await this.register(definition)
       } catch (error) {
-        failed.push(name);
+        failed.push(name)
         console.error(
           `[bot-host] Bot "${name}" could not be started and is left out; the other bots keep running:`,
-          error instanceof Error ? error.message : error
-        );
+          error instanceof Error ? error.message : error,
+        )
       }
     }
-    return failed;
+    return failed
   }
 
   async register(definition: FrankBotDefinition): Promise<void> {
-    if (this.closing) throw new Error("Bot host is closed");
-    const registration = this.registerOnce(definition);
-    this.registrations.add(registration);
+    if (this.closing) throw new Error('Bot host is closed')
+    const registration = this.registerOnce(definition)
+    this.registrations.add(registration)
     void registration.then(
       () => this.registrations.delete(registration),
-      () => this.registrations.delete(registration)
-    );
-    return registration;
+      () => this.registrations.delete(registration),
+    )
+    return registration
   }
 
   private async registerOnce(definition: FrankBotDefinition): Promise<void> {
     if (this.instances.has(definition.id)) {
-      throw new Error(`Bot with id "${definition.id}" is already registered`);
+      throw new Error(`Bot with id "${definition.id}" is already registered`)
     }
 
     // Admit before root adoption, wallet opening or registration effects. A new state path
     // paired with a previously provisioned identity is not a fresh financial profile.
-    const network = canonicalNetworkDescriptor(this.options.networkTag).network;
+    const network = canonicalNetworkDescriptor(this.options.networkTag).network
     if (this.chain.chainIdentifier !== network)
-      throw new Error("Bot canonical network mismatch");
-    const { botStateDir, state, operations, roots, bitcoinRoot, reopenBitcoinRoot } = await admitBotProfile({
+      throw new Error('Bot canonical network mismatch')
+    const {
+      botStateDir,
+      state,
+      operations,
+      roots,
+      bitcoinRoot,
+      reopenBitcoinRoot,
+    } = await admitBotProfile({
       stateDir: this.options.stateDir,
       botId: definition.id,
       identityPath: definition.defaultIdentityPath,
       network,
-    });
-    let negotiation: BotNegotiationRecovery | undefined;
-    let openedWallet: EvmChainWalletHandle | undefined;
-    let openedLotus: BotLotusRuntime | undefined;
-    const recoveryWallets = new Map<string, Promise<BotLotusRuntime | undefined>>();
+    })
+    let negotiation: BotNegotiationRecovery | undefined
+    let openedWallet: EvmChainWalletHandle | undefined
+    let openedLotus: BotLotusRuntime | undefined
+    const recoveryWallets = new Map<
+      string,
+      Promise<BotLotusRuntime | undefined>
+    >()
     const closeLotusRecovery = async () => {
       for (const result of await Promise.allSettled(recoveryWallets.values()))
-        if (result.status === "fulfilled") await result.value?.close();
-    };
-    let openedDirectory: DirectoryManager | undefined;
-    let uninstall: (() => void) | undefined;
+        if (result.status === 'fulfilled') await result.value?.close()
+    }
+    let openedDirectory: DirectoryManager | undefined
+    let uninstall: (() => void) | undefined
     try {
       const wallet = (await this.chain.createWallet(
-        roots
-      )) as EvmChainWalletHandle;
-      openedWallet = wallet;
+        roots,
+      )) as EvmChainWalletHandle
+      openedWallet = wallet
       if (
         wallet.identity.address.raw.toLowerCase() !==
           operations.owner.address ||
-        Buffer.from(wallet.identity.compressedPubKey).toString("hex") !==
+        Buffer.from(wallet.identity.compressedPubKey).toString('hex') !==
           operations.owner.subject
       )
-        throw new Error("Bot wallet admission binding mismatch");
-      const botAddress = wallet.identity.address.raw;
-      const botSubject = operations.owner.subject;
+        throw new Error('Bot wallet admission binding mismatch')
+      const botAddress = wallet.identity.address.raw
+      const botSubject = operations.owner.subject
       const evmMainPrivateKey = bip32MasterFromDomainRoot(
         roots.evm,
-        "evm-wallet"
-      ).derivePath(MONAD_IDENTITY_DERIVATION_PATH).privateKey;
+        'evm-wallet',
+      ).derivePath(MONAD_IDENTITY_DERIVATION_PATH).privateKey
 
       // Open Lotus stamp wallet when the relay advertises a Lotus payment network
       // (or configured via FRANK_PAYMENT_NETWORK / LOTUS_PAYMENT_NETWORK).
-      const lotusConfig = await this.resolveLotusPaymentConfig();
+      const lotusConfig = await this.resolveLotusPaymentConfig()
       if (lotusConfig && bitcoinRoot) {
         const deriveStampKey = this.options.lotusStampKeyDeriver
           ? this.options.lotusStampKeyDeriver(wallet)
-          : lotusStampKeyDeriverOf(wallet);
+          : lotusStampKeyDeriverOf(wallet)
         if (!deriveStampKey) {
           throw new Error(
-            `Bot "${definition.id}" cannot open ${lotusConfig.network} without a custody LotusStampKeyDeriver`
-          );
+            `Bot "${definition.id}" cannot open ${lotusConfig.network} without a custody LotusStampKeyDeriver`,
+          )
         }
         openedLotus = await openBotLotusRuntime({
           network: lotusConfig.network,
@@ -802,30 +829,31 @@ export class FrankBotHost {
           deriveStampKey,
           indexer: this.options.lotusIndexer,
           stampReserveAtoms: definition.lotusStampReserveAtoms,
-        });
+        })
         console.log(
-          `[bot-host] Bot "${definition.id}" Lotus stamp wallet ready on ${openedLotus.network} (${openedLotus.wallet.identity.displayAddress})`
-        );
-        await this.ensureLotusTreasury(lotusConfig);
+          `[bot-host] Bot "${definition.id}" Lotus stamp wallet ready on ${openedLotus.network} (${openedLotus.wallet.identity.displayAddress})`,
+        )
+        await this.ensureLotusTreasury(lotusConfig)
       }
-      bitcoinRoot?.bytes.fill(0);
-      const lotusStampPayerForNetwork: ActiveBotInstance["lotusStampPayerForNetwork"] =
+      bitcoinRoot?.bytes.fill(0)
+      const lotusStampPayerForNetwork: ActiveBotInstance['lotusStampPayerForNetwork'] =
         async network => {
-          if (openedLotus?.payer.chainIdentifier === network) return openedLotus.payer;
-          if (!isBotLotusPaymentNetwork(network)) return undefined;
-          let recovery = recoveryWallets.get(network);
+          if (openedLotus?.payer.chainIdentifier === network)
+            return openedLotus.payer
+          if (!isBotLotusPaymentNetwork(network)) return undefined
+          let recovery = recoveryWallets.get(network)
           if (!recovery) {
             recovery = (async () => {
               const config = await discoverRelayLotusPaymentConfig({
                 relayBaseUrl: this.options.relayBaseUrl,
                 configured: network,
                 fetch: this.options.lotusFetch,
-              });
+              })
               const deriveStampKey = this.options.lotusStampKeyDeriver
                 ? this.options.lotusStampKeyDeriver(wallet)
-                : lotusStampKeyDeriverOf(wallet);
-              if (!config || !deriveStampKey) return undefined;
-              const root = reopenBitcoinRoot();
+                : lotusStampKeyDeriverOf(wallet)
+              if (!config || !deriveStampKey) return undefined
+              const root = reopenBitcoinRoot()
               try {
                 return await openBotLotusRuntime({
                   network,
@@ -836,36 +864,36 @@ export class FrankBotHost {
                   deriveStampKey,
                   indexer: this.options.lotusIndexer,
                   stampReserveAtoms: definition.lotusStampReserveAtoms,
-                });
+                })
               } finally {
-                root.bytes.fill(0);
+                root.bytes.fill(0)
               }
-            })();
-            recoveryWallets.set(network, recovery);
+            })()
+            recoveryWallets.set(network, recovery)
           }
           try {
-            const runtime = await recovery;
-            if (!runtime) recoveryWallets.delete(network);
-            return runtime?.payer;
+            const runtime = await recovery
+            if (!runtime) recoveryWallets.delete(network)
+            return runtime?.payer
           } catch (error) {
-            recoveryWallets.delete(network);
-            throw error;
+            recoveryWallets.delete(network)
+            throw error
           }
-        };
+        }
 
       // 4. Open and publish Open Directory entry
       const directory = DirectoryManager.create({
         handle: wallet,
         networkTag: this.options.networkTag,
         relayBaseUrl: this.options.relayBaseUrl,
-        location: join(botStateDir, "directory"),
-      });
+        location: join(botStateDir, 'directory'),
+      })
 
-      openedDirectory = directory;
+      openedDirectory = directory
       if (directory.network !== operations.owner.chainIdentifier)
-        throw new Error("Bot directory network mismatch");
-      await directory.publishWithRetry(definition.id);
-      directory.startHeartbeat(this.options.heartbeatIntervalMs);
+        throw new Error('Bot directory network mismatch')
+      await directory.publishWithRetry(definition.id)
+      directory.startHeartbeat(this.options.heartbeatIntervalMs)
 
       // Resolve composition before installing either wallet-scoped hook. A failed factory
       // follows the existing registration cleanup without leaving an installed directory.
@@ -874,26 +902,26 @@ export class FrankBotHost {
         : installGroupMessageItemPlugins(
             createDefaultMessageItemRegistry(pluginCapabilitiesNotYetAvailable),
             pluginCapabilitiesNotYetAvailable,
-          );
+          )
 
       // Install canonical directory so chain.directMessages routes through canonical directory
       const removeDirectory = installCanonicalDirectory(
         wallet,
-        directory.rawDirectory
-      );
+        directory.rawDirectory,
+      )
       // The message-item plugins this bot's wallet sends and receives with.
       const removeMessageItems = installMessageItemRegistry(
         wallet,
-        messageItems
-      );
+        messageItems,
+      )
       const uninstallDirectory = () => {
-        removeDirectory();
-        removeMessageItems();
-      };
-      uninstall = uninstallDirectory;
+        removeDirectory()
+        removeMessageItems()
+      }
+      uninstall = uninstallDirectory
 
       // 5. Register Frank metadata profile on relay
-      const profile = definition.getProfile();
+      const profile = definition.getProfile()
       await RelayProfileManager.registerProfile({
         relayBaseUrl: this.options.relayBaseUrl,
         identity: wallet.identity,
@@ -901,36 +929,36 @@ export class FrankBotHost {
         profile,
         network: directory.network,
         statementNetwork: directory.network,
-      });
+      })
 
       // 6. Fund the bot from the shared funding wallet, if there is one. The same top-up runs
       // again on the poll whenever a balance has fallen under the threshold.
       // The faucet grants through messages, so only its message payer needs a top-up.
-      const paidFunding = definition.paidMessageFunding;
+      const paidFunding = definition.paidMessageFunding
       if (
         paidFunding &&
         (paidFunding.belowWei < 0n || paidFunding.toWei < paidFunding.belowWei)
       )
         throw new Error(
-          `Bot "${definition.id}" has invalid paid-message funding balances`
-        );
+          `Bot "${definition.id}" has invalid paid-message funding balances`,
+        )
       // Keep the existing stamp threshold as gas headroom above the bot's requested totals.
       const requestedBelow = paidFunding
         ? paidFunding.belowWei + STAMP_TOP_UP_BELOW_WEI
-        : 0n;
+        : 0n
       const requestedTo = paidFunding
         ? paidFunding.toWei + STAMP_TOP_UP_BELOW_WEI
-        : 0n;
+        : 0n
       const fundingTargets: FundingTarget[] =
         !openedLotus && this.fundingWallet
           ? [
-              ...(definition.id === "faucet"
+              ...(definition.id === 'faucet'
                 ? []
                 : [
                     {
                       // Pays the bot's transfers: `sendTransfer`, a game's payouts.
                       addr: botAddress,
-                      label: "Identity address",
+                      label: 'Identity address',
                       belowWei: this.options.topUpBelowWei,
                       toWei: this.options.topUpToWei,
                     },
@@ -938,7 +966,7 @@ export class FrankBotHost {
               {
                 // Pays the stamps on the bot's messages.
                 addr: (await wallet.getReceiveAddress()).raw,
-                label: "EVM main account",
+                label: 'EVM main account',
                 belowWei:
                   requestedBelow > STAMP_TOP_UP_BELOW_WEI
                     ? requestedBelow
@@ -952,11 +980,11 @@ export class FrankBotHost {
               // One account under two names is topped up once, by the larger rule (the first).
               (target, index, all) =>
                 all.findIndex(
-                  (other) =>
-                    other.addr.toLowerCase() === target.addr.toLowerCase()
-                ) === index
+                  other =>
+                    other.addr.toLowerCase() === target.addr.toLowerCase(),
+                ) === index,
             )
-          : [];
+          : []
       // A payout larger than the threshold can find the account holding less than it owes
       // and above the threshold, where no top-up follows. Said at start, by name.
       if (
@@ -971,11 +999,11 @@ export class FrankBotHost {
           } wei, but ${
             this.fundingWallet
               ? `its account is only topped up when under ${this.options.topUpBelowWei} wei: raise FRANK_BOT_TOP_UP_BELOW_WEI (and FRANK_BOT_TOP_UP_TO_WEI) to at least that payout`
-              : "no funding wallet is configured to top its account up"
-          }. Such a payout can fail until the account is funded.`
-        );
+              : 'no funding wallet is configured to top its account up'
+          }. Such a payout can fail until the account is funded.`,
+        )
       if (!openedLotus) {
-        await this.fundBot(definition.id, fundingTargets);
+        await this.fundBot(definition.id, fundingTargets)
       }
 
       // 7. Wire up loop guard and peer queue
@@ -986,25 +1014,25 @@ export class FrankBotHost {
           this.options.maxRepliesPerPeer ??
           replyBudget(
             definition.maxRepliesPerPeer,
-            `Bot "${definition.id}" maxRepliesPerPeer`
+            `Bot "${definition.id}" maxRepliesPerPeer`,
           ),
-      });
-      const peerQueue = new PeerLaneQueue();
+      })
+      const peerQueue = new PeerLaneQueue()
 
       // Transactions from the bot's own key are built one at a time: two built at once would
       // read the same pending nonce.
-      const ownTransactions = new EVMNonceSequencer(this.provider, botAddress);
+      const ownTransactions = new EVMNonceSequencer(this.provider, botAddress)
 
       // 8. Assemble BotContext
       const subscriptions = new LevelSubscriptionManager(
-        state.sublevel("subscriptions"),
+        state.sublevel('subscriptions'),
         async (recipientAddress: string, items: MessageItem[]) => {
-          return this.sendCanonicalMessage(wallet, recipientAddress, items);
-        }
-      );
+          return this.sendCanonicalMessage(wallet, recipientAddress, items)
+        },
+      )
 
       // Handler tasks and side tasks of this bot (`runInBackground`): stop waits for all of them.
-      const tasks = new Set<Promise<unknown>>();
+      const tasks = new Set<Promise<unknown>>()
       const context: BotContext = {
         botId: definition.id,
         address: botAddress,
@@ -1014,226 +1042,238 @@ export class FrankBotHost {
         ...(openedLotus
           ? registryChainAmounts(openedLotus.payer.chainIdentifier)
           : chainAmounts(this.chain)),
-        checkMessagePayment: async (digest) => {
+        checkMessagePayment: async digest => {
           if (openedLotus) {
-            const claimed = await claimStoredBotLotusStamps(state, openedLotus.wallet, digest);
-            return mergeLotusMessagePayment(undefined, claimed);
+            const claimed = await claimStoredBotLotusStamps(
+              state,
+              openedLotus.wallet,
+              digest,
+            )
+            return mergeLotusMessagePayment(undefined, claimed)
           }
           if (!wallet.checkMessagePayment)
-            throw new Error(
-              "Wallet does not support received-payment evidence"
-            );
-          return wallet.checkMessagePayment(digest);
+            throw new Error('Wallet does not support received-payment evidence')
+          return wallet.checkMessagePayment(digest)
         },
         provider: this.provider,
         state,
         subscriptions,
         stopping: this.stopController.signal,
         contractCalls: botContractCallsOf(wallet, () => {
-          const htlc = this.chain.getHtlcAddress?.();
-          if (!htlc) throw new Error("No GenericHTLC on this network");
-          return htlc;
+          const htlc = this.chain.getHtlcAddress?.()
+          if (!htlc) throw new Error('No GenericHTLC on this network')
+          return htlc
         }),
         tableSecrets: botTableSecretsOf(wallet),
 
         lookupPeer: (addr: string) => directory.lookupPeer(addr),
         minimumStampWei: async () => {
-          if (openedLotus) return openedLotus.wallet.minimumPaymentAtoms();
+          if (openedLotus) return openedLotus.wallet.minimumPaymentAtoms()
           return (
             (await this.chain.directMessages
               .minimumStamp?.({ wallet })
               .catch(() => 0n)) ?? 0n
-          );
+          )
         },
 
         sendMessage: async (
           recipientAddress: string,
           items,
           conversationId?: string,
-          options?: BotSendOptions
+          options?: BotSendOptions,
         ) => {
           return this.sendCanonicalMessage(
             wallet,
             recipientAddress,
             items,
             conversationId,
-            options
-          );
+            options,
+          )
         },
 
         sendDirectMessage: async (
           recipientAddress: string,
           items,
           conversationId?: string,
-          options?: BotSendOptions
+          options?: BotSendOptions,
         ) => {
           return this.sendCanonicalMessage(
             wallet,
             recipientAddress,
             items,
             conversationId,
-            options
-          );
+            options,
+          )
         },
 
-        onNewUserRegistered: (cb) => {
-          this.registrationListeners.add(cb);
+        onNewUserRegistered: cb => {
+          this.registrationListeners.add(cb)
         },
 
         sendTransaction: async ({ to, data, valueWei = 0n }) => {
           if (
-            definition.id === "faucet" &&
+            definition.id === 'faucet' &&
             this.fundingWallet &&
             this.nonceSequencer
           ) {
-            return this.nonceSequencer.withNonce(async (nonce) => {
+            return this.nonceSequencer.withNonce(async nonce => {
               const tx = await this.fundingWallet!.sendTransaction({
                 to,
-                data: data ?? "0x",
+                data: data ?? '0x',
                 value: valueWei,
                 nonce,
-              });
-              return { txHash: tx.hash };
-            });
+              })
+              return { txHash: tx.hash }
+            })
           }
 
           return ownTransactions.runExclusive(async () => {
-          const botWallet = new Wallet(
-            wallet.identity.toPrivateKeyHex(),
-            this.provider
-          );
-          const botBalance = await this.provider.getBalance(botAddress);
-          const feeData = await this.provider.getFeeData();
-          const gasPrice = feeData.gasPrice ?? 1_000_000_000n;
-          const gasLimit = data && data !== "0x" ? 250_000n : 21_000n;
-          const needed = valueWei + gasLimit * gasPrice;
+            const botWallet = new Wallet(
+              wallet.identity.toPrivateKeyHex(),
+              this.provider,
+            )
+            const botBalance = await this.provider.getBalance(botAddress)
+            const feeData = await this.provider.getFeeData()
+            const gasPrice = feeData.gasPrice ?? 1_000_000_000n
+            const gasLimit = data && data !== '0x' ? 250_000n : 21_000n
+            const needed = valueWei + gasLimit * gasPrice
 
-          // A bot pays from its own balance. A handler cannot make the shared funding wallet
-          // pay: that wallet only makes the host's bounded top-up, on the poll.
-          if (botBalance < needed)
-            throw new BotBalanceShortError(definition.id, botBalance, needed);
+            // A bot pays from its own balance. A handler cannot make the shared funding wallet
+            // pay: that wallet only makes the host's bounded top-up, on the poll.
+            if (botBalance < needed)
+              throw new BotBalanceShortError(definition.id, botBalance, needed)
 
-          // The identity account is also a coin the wallet pays stamps from: the transfer is
-          // signed while the wallet holds that account in its claim, so it never shares a nonce
-          // with a message payment or a native send, and the account stays held until the
-          // chain shows this transfer.
-          const signed = async () => {
-            let tx: any;
-            let nextNonce = 0;
-            for (let attempt = 1; attempt <= 3; attempt++) {
-              try {
-                nextNonce = await this.provider.getTransactionCount(
-                  botAddress,
-                  "pending"
-                );
-                tx = await botWallet.sendTransaction({
-                  to,
-                  data: data ?? "0x",
-                  value: valueWei,
-                  nonce: nextNonce,
-                });
-                break;
-              } catch (err: any) {
-                const isNonceError =
-                  String(err).includes("nonce") ||
-                  String(err).includes("NONCE_EXPIRED") ||
-                  err?.code === "NONCE_EXPIRED";
-                if (isNonceError && attempt < 3) {
-                  await new Promise((r) => setTimeout(r, 600 * attempt));
-                  continue;
+            // The identity account is also a coin the wallet pays stamps from: the transfer is
+            // signed while the wallet holds that account in its claim, so it never shares a nonce
+            // with a message payment or a native send, and the account stays held until the
+            // chain shows this transfer.
+            const signed = async () => {
+              let tx:
+                | Awaited<ReturnType<typeof botWallet.sendTransaction>>
+                | undefined
+              let nextNonce = 0
+              for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                  nextNonce = await this.provider.getTransactionCount(
+                    botAddress,
+                    'pending',
+                  )
+                  tx = await botWallet.sendTransaction({
+                    to,
+                    data: data ?? '0x',
+                    value: valueWei,
+                    nonce: nextNonce,
+                  })
+                  break
+                } catch (err: unknown) {
+                  const errCode =
+                    typeof err === 'object' && err !== null && 'code' in err
+                      ? (err as { code?: unknown }).code
+                      : undefined
+                  const isNonceError =
+                    String(err).includes('nonce') ||
+                    String(err).includes('NONCE_EXPIRED') ||
+                    errCode === 'NONCE_EXPIRED'
+                  if (isNonceError && attempt < 3) {
+                    await new Promise(r => setTimeout(r, 600 * attempt))
+                    continue
+                  }
+                  throw err
                 }
-                throw err;
+              }
+              if (!tx) {
+                throw new Error('Transaction broadcast failed after retries')
+              }
+              return {
+                txHash: tx.hash,
+                from: botAddress,
+                nonce: nextNonce,
               }
             }
-            return {
-              txHash: tx.hash as string,
-              from: botAddress,
-              nonce: nextNonce,
-            };
-          };
-          const sent = await (wallet.runOwnTransfer
-            ? wallet.runOwnTransfer(signed)
-            : signed());
-          return { txHash: sent.txHash };
-          });
+            const sent = await (wallet.runOwnTransfer
+              ? wallet.runOwnTransfer(signed)
+              : signed())
+            return { txHash: sent.txHash }
+          })
         },
 
         sendTransfer: async ({ to, valueWei }) => {
-          return context.sendTransaction({ to, data: "0x", valueWei });
+          return context.sendTransaction({ to, data: '0x', valueWei })
         },
 
         buildAndSignTransfer: async ({ to, valueWei }) => {
           if (
-            definition.id === "faucet" &&
+            definition.id === 'faucet' &&
             this.fundingWallet &&
             this.nonceSequencer
           ) {
-            return this.nonceSequencer.withNonce(async (nonce) => {
+            return this.nonceSequencer.withNonce(async nonce => {
               const populated = await this.fundingWallet!.populateTransaction({
                 to,
                 value: valueWei,
                 nonce,
-              });
-              const rawTx = await this.fundingWallet!.signTransaction(
-                populated
-              );
+              })
+              const rawTx = await this.fundingWallet!.signTransaction(populated)
               const txHash = (await this.provider.broadcastTransaction(rawTx))
-                .hash;
-              return { rawTx, txHash };
-            });
+                .hash
+              return { rawTx, txHash }
+            })
           }
 
           return ownTransactions.runExclusive(async () => {
-          const botWallet = new Wallet(
-            wallet.identity.toPrivateKeyHex(),
-            this.provider
-          );
-          const botBalance = await this.provider.getBalance(botAddress);
-          const feeData = await this.provider.getFeeData();
-          const gasPrice = feeData.gasPrice ?? 1_000_000_000n;
-          const gasLimit = 21_000n;
-          const needed = valueWei + gasLimit * gasPrice;
+            const botWallet = new Wallet(
+              wallet.identity.toPrivateKeyHex(),
+              this.provider,
+            )
+            const botBalance = await this.provider.getBalance(botAddress)
+            const feeData = await this.provider.getFeeData()
+            const gasPrice = feeData.gasPrice ?? 1_000_000_000n
+            const gasLimit = 21_000n
+            const needed = valueWei + gasLimit * gasPrice
 
-          // A bot pays from its own balance. A handler cannot make the shared funding wallet
-          // pay: that wallet only makes the host's bounded top-up, on the poll.
-          if (botBalance < needed)
-            throw new BotBalanceShortError(definition.id, botBalance, needed);
+            // A bot pays from its own balance. A handler cannot make the shared funding wallet
+            // pay: that wallet only makes the host's bounded top-up, on the poll.
+            if (botBalance < needed)
+              throw new BotBalanceShortError(definition.id, botBalance, needed)
 
-          // Through the wallet's claim, as `sendTransaction` above.
-          const signed = async () => {
-            const populated = await botWallet.populateTransaction({
-              to,
-              value: valueWei,
-            });
-            const rawTx = await botWallet.signTransaction(populated);
-            const txHash = (await this.provider.broadcastTransaction(rawTx))
-              .hash;
-            return {
-              rawTx,
-              txHash,
-              from: botAddress,
-              nonce: Number(populated.nonce ?? 0),
-            };
-          };
-          const sent = await (wallet.runOwnTransfer
-            ? wallet.runOwnTransfer(signed)
-            : signed());
-          return { rawTx: sent.rawTx, txHash: sent.txHash };
-          });
+            // Through the wallet's claim, as `sendTransaction` above.
+            const signed = async () => {
+              const populated = await botWallet.populateTransaction({
+                to,
+                value: valueWei,
+              })
+              const rawTx = await botWallet.signTransaction(populated)
+              const txHash = (await this.provider.broadcastTransaction(rawTx))
+                .hash
+              return {
+                rawTx,
+                txHash,
+                from: botAddress,
+                nonce: Number(populated.nonce ?? 0),
+              }
+            }
+            const sent = await (wallet.runOwnTransfer
+              ? wallet.runOwnTransfer(signed)
+              : signed())
+            return { rawTx: sent.rawTx, txHash: sent.txHash }
+          })
         },
 
         waitForReceipt: async (
           txHash: string,
-          timeoutMs = 60_000
+          timeoutMs = 60_000,
         ): Promise<TransactionReceipt | null> => {
-          return this.provider.waitForTransaction(txHash, 1, timeoutMs);
+          return this.provider.waitForTransaction(txHash, 1, timeoutMs)
         },
 
-        attemptForMessage: async (messageId: string) => (
-          await this.chain.directMessages.attemptOf?.({
-            wallet, messageId, lotusStampPayerForNetwork,
-          })
-        )?.payloadDigest,
+        attemptForMessage: async (messageId: string) =>
+          (
+            await this.chain.directMessages.attemptOf?.({
+              wallet,
+              messageId,
+              lotusStampPayerForNetwork,
+            })
+          )?.payloadDigest,
         attemptStatus: async (payloadDigest: string) =>
           (
             await this.chain.directMessages.reconcileAttempts({
@@ -1241,22 +1281,22 @@ export class FrankBotHost {
               payloadDigests: [payloadDigest],
               lotusStampPayerForNetwork,
             })
-          )[payloadDigest] ?? "unknown",
+          )[payloadDigest] ?? 'unknown',
 
         getBalance: async (address?: string): Promise<bigint> => {
           if (openedLotus && !address) {
-            return openedLotus.wallet.getBalance();
+            return openedLotus.wallet.getBalance()
           }
           if (address) {
-            return this.provider.getBalance(address);
+            return this.provider.getBalance(address)
           }
           // What the bot can pay with now: the coins its wallet's sends draw on, unreserved and
           // settled at the current head. Not the identity account alone (the wallet spends from
           // it and maintenance splits it like any other), and not the display balance (which
           // counts money held by an operation or still settling).
           if (!wallet.getSpendableBalance)
-            throw new Error("This wallet cannot say what it can spend now");
-          return wallet.getSpendableBalance();
+            throw new Error('This wallet cannot say what it can spend now')
+          return wallet.getSpendableBalance()
         },
 
         runInBackground: (what, task) => {
@@ -1264,20 +1304,20 @@ export class FrankBotHost {
           // closing its wallet: new work is refused, not run against it.
           if (this.closing) {
             console.warn(
-              `[bot-host] [${definition.id}] ${what} was not started: the host is stopping`
-            );
-            return;
+              `[bot-host] [${definition.id}] ${what} was not started: the host is stopping`,
+            )
+            return
           }
           const side = Promise.resolve()
             .then(task)
-            .catch((error) =>
+            .catch(error =>
               console.warn(
                 `[bot-host] [${definition.id}] ${what} failed:`,
-                error instanceof Error ? error.message : error
-              )
-            );
-          tasks.add(side);
-          void side.finally(() => tasks.delete(side));
+                error instanceof Error ? error.message : error,
+              ),
+            )
+          tasks.add(side)
+          void side.finally(() => tasks.delete(side))
         },
 
         publishTopicMessage: async ({ topic, entries, voteWeightWei }) => {
@@ -1285,47 +1325,50 @@ export class FrankBotHost {
             wallet,
             topic,
             entries,
-            direction: "up",
+            direction: 'up',
             // Topic policy remains its existing independent raw amount.
-            voteWeightWei: voteWeightWei ?? this.options.stampValueWei ?? 10_000_000_000_000_000n,
-          });
+            voteWeightWei:
+              voteWeightWei ??
+              this.options.stampValueWei ??
+              10_000_000_000_000_000n,
+          })
         },
-      };
+      }
 
       // A transfer that fails, for whatever reason, is said at error level here, whatever the
       // handler then does with the rejection: money a bot owed was not sent.
       const transfers = context as {
-        -readonly [K in
-          | "sendTransaction"
-          | "buildAndSignTransfer"]: BotContext[K];
-      };
-      for (const name of ["sendTransaction", "buildAndSignTransfer"] as const) {
+        -readonly [
+          K in 'sendTransaction' | 'buildAndSignTransfer'
+        ]: BotContext[K]
+      }
+      for (const name of ['sendTransaction', 'buildAndSignTransfer'] as const) {
         const inner = transfers[name] as (params: {
-          to: string;
-          valueWei?: bigint;
-        }) => Promise<never>;
+          to: string
+          valueWei?: bigint
+        }) => Promise<never>
         transfers[name] = (async (params: {
-          to: string;
-          valueWei?: bigint;
+          to: string
+          valueWei?: bigint
         }) => {
           try {
-            return await inner(params);
+            return await inner(params)
           } catch (error) {
             console.error(
               `[bot-host] [${definition.id}] TRANSFER FAILED: ${
                 params.valueWei ?? 0n
               } wei to ${params.to} was not sent:`,
-              error instanceof Error ? error.message : error
-            );
-            throw error;
+              error instanceof Error ? error.message : error,
+            )
+            throw error
           }
-        }) as never;
+        }) as never
       }
 
-      let savedCursor = 0;
+      let savedCursor = 0
       try {
-        const cursorStr = await state.get("cursor:lastPollTimestamp");
-        if (cursorStr) savedCursor = parseInt(cursorStr, 10);
+        const cursorStr = await state.get('cursor:lastPollTimestamp')
+        if (cursorStr) savedCursor = parseInt(cursorStr, 10)
       } catch {
         // ignore
       }
@@ -1363,36 +1406,36 @@ export class FrankBotHost {
         wakes: 0,
         pushFailures: 0,
         pushPausedUntilMs: 0,
-      };
+      }
 
       negotiation = startBotNegotiationRecovery({
         chain: this.chain,
         wallet,
         owner: operations.owner,
         rootLocation: botStateDir,
-      });
-      instance.negotiation = negotiation;
-      this.instances.set(definition.id, instance);
-      if (this.running) this.openMailboxPush(definition.id, instance);
+      })
+      instance.negotiation = negotiation
+      this.instances.set(definition.id, instance)
+      if (this.running) this.openMailboxPush(definition.id, instance)
 
       if (definition.schedules) {
         for (const schedule of definition.schedules) {
-          this.scheduler.register(definition.id, schedule, context);
+          this.scheduler.register(definition.id, schedule, context)
         }
       }
 
       if (definition.onStart) {
-        await definition.onStart(context);
+        await definition.onStart(context)
       }
       console.log(
-        `[bot-host] Bot "${definition.id}" is ready at address ${botAddress}`
-      );
+        `[bot-host] Bot "${definition.id}" is ready at address ${botAddress}`,
+      )
     } catch (error) {
-      bitcoinRoot?.bytes.fill(0);
-      const added = this.instances.get(definition.id);
-      if (added) this.closeMailboxPush(added);
-      this.instances.delete(definition.id);
-      uninstall?.();
+      bitcoinRoot?.bytes.fill(0)
+      const added = this.instances.get(definition.id)
+      if (added) this.closeMailboxPush(added)
+      this.instances.delete(definition.id)
+      uninstall?.()
       await Promise.allSettled([
         negotiation?.stop(),
         operations.close(),
@@ -1400,79 +1443,82 @@ export class FrankBotHost {
         openedLotus?.close(),
         closeLotusRecovery(),
         openedWallet?.close(),
-      ]);
-      await state.close();
-      throw error;
+      ])
+      await state.close()
+      throw error
     }
   }
 
   async start(): Promise<void> {
-    if (this.closing) throw new Error("Bot host is closed");
-    if (this.running) return;
-    this.running = true;
+    if (this.closing) throw new Error('Bot host is closed')
+    if (this.running) return
+    this.running = true
 
     // Set up shutdown hooks
     const shutdown = async () => {
-      console.log("\n[bot-host] shutting down hosted bots...");
+      console.log('\n[bot-host] shutting down hosted bots...')
       try {
-        await this.stop();
-        process.exit(0);
+        await this.stop()
+        process.exit(0)
       } catch (error) {
-        console.error("[bot-host] Shutdown failed; preserve retained state:", error);
-        process.exit(1);
+        console.error(
+          '[bot-host] Shutdown failed; preserve retained state:',
+          error,
+        )
+        process.exit(1)
       }
-    };
-    process.once("SIGINT", shutdown);
-    process.once("SIGTERM", shutdown);
+    }
+    process.once('SIGINT', shutdown)
+    process.once('SIGTERM', shutdown)
 
     // Start message polling loop: a bot's mailbox is read on every tick while it is active and
     // every idle interval otherwise; the relay's push reads it as soon as a message arrives.
     console.log(
-      `[bot-host] Polling messages (/api/v1/message/inbox) every ${this.options.pollIntervalMs}ms while active, ${this.options.idlePollIntervalMs}ms while idle`
-    );
+      `[bot-host] Polling messages (/api/v1/message/inbox) every ${this.options.pollIntervalMs}ms while active, ${this.options.idlePollIntervalMs}ms while idle`,
+    )
     for (const [id, instance] of this.instances)
-      this.openMailboxPush(id, instance);
+      this.openMailboxPush(id, instance)
     this.pollTimer = setInterval(() => {
-      void this.pollDueBots();
-    }, this.options.pollIntervalMs);
+      void this.pollDueBots()
+    }, this.options.pollIntervalMs)
 
     // Start registration watcher if enabled
     if (this.options.watchRegistrations) {
-      if (typeof this.lastRegistrationPollMs !== "number") {
-        this.lastRegistrationPollMs = 0;
+      if (typeof this.lastRegistrationPollMs !== 'number') {
+        this.lastRegistrationPollMs = 0
       }
-      void this.pollRegistrations();
+      void this.pollRegistrations()
       this.registrationTimer = setInterval(() => {
-        void this.pollRegistrations();
-      }, 5000);
+        void this.pollRegistrations()
+      }, 5000)
     }
 
     if (this.options.unrefTimers) {
-      this.pollTimer.unref();
-      if (this.registrationTimer) this.registrationTimer.unref();
+      this.pollTimer.unref()
+      if (this.registrationTimer) this.registrationTimer.unref()
     }
 
     // Start background event scheduler
-    this.scheduler.start();
+    this.scheduler.start()
 
     // Run initial shared Lotus treasury top-up & sweep-back pass sequentially across all bots.
-    if ([...this.instances.values()].some((inst) => inst.lotus !== undefined)) {
-      void this.rebalanceLotusTreasury();
+    if ([...this.instances.values()].some(inst => inst.lotus !== undefined)) {
+      void this.rebalanceLotusTreasury()
     }
 
     console.log(
-      `[bot-host] FrankBotHost started (${this.instances.size} bots running)`
-    );
+      `[bot-host] FrankBotHost started (${this.instances.size} bots running)`,
+    )
   }
 
   async waitUntilStopped(): Promise<void> {
-    if (!this.running) return;
+    if (!this.running) return
     if (!this.stopPromise) {
-      this.stopPromise = new Promise((resolve) => {
-        this.resolveStop = resolve;
-      });
+      this.stopPromise = new Promise(resolve => {
+        this.resolveStop = resolve
+      })
     }
-    return this.stopPromise;
+    return this.stopPromise
   }
 
   /** One poll pass of every bot. Each bot polls on its own: a relay call that hangs or fails for
@@ -1483,45 +1529,45 @@ export class FrankBotHost {
   private pollAllBots(): Promise<void> {
     return Promise.all(
       [...this.instances.entries()].map(async ([id, instance]) => {
-        await this.pollBot(id, instance);
-        await instance.walletQuestions;
-      })
-    ).then(() => undefined);
+        await this.pollBot(id, instance)
+        await instance.walletQuestions
+      }),
+    ).then(() => undefined)
   }
 
   /** The poll tick: every bot whose mailbox is due (see `nextMailboxPollMs`). A bot whose push
    * was closed for failing is offered it again once its pause is over. */
   private pollDueBots(): Promise<void> {
-    const now = Date.now();
-    const due: Promise<void>[] = [];
+    const now = Date.now()
+    const due: Promise<void>[] = []
     for (const [id, instance] of this.instances) {
-      if (this.running) this.openMailboxPush(id, instance);
-      if (now >= instance.nextPollMs) due.push(this.pollBot(id, instance));
+      if (this.running) this.openMailboxPush(id, instance)
+      if (now >= instance.nextPollMs) due.push(this.pollBot(id, instance))
     }
-    return Promise.all(due).then(() => undefined);
+    return Promise.all(due).then(() => undefined)
   }
 
   /** One single-flight poll pass of one bot, then when the tick reads it next. */
   private pollBot(id: string, instance: ActiveBotInstance): Promise<void> {
-    if (instance.polling) return instance.polling;
-    const startedMs = Date.now();
-    const wakes = instance.wakes;
+    if (instance.polling) return instance.polling
+    const startedMs = Date.now()
+    const wakes = instance.wakes
     const pass = this.pollOnce(id, instance).finally(() => {
-      instance.polling = undefined;
-      const endedMs = Date.now();
-      if (this.hasWorkInProgress(instance)) instance.lastActiveMs = endedMs;
+      instance.polling = undefined
+      const endedMs = Date.now()
+      if (this.hasWorkInProgress(instance)) instance.lastActiveMs = endedMs
       instance.nextPollMs = nextMailboxPollMs({
         startedMs,
         endedMs,
         lastActiveMs: instance.lastActiveMs,
         idlePollIntervalMs: this.options.idlePollIntervalMs,
-      });
+      })
       // A record pushed while this pass ran may be newer than what it read.
       if (instance.wakes !== wakes && this.running && !this.closing)
-        void this.pollBot(id, instance);
-    });
-    instance.polling = pass;
-    return pass;
+        void this.pollBot(id, instance)
+    })
+    instance.polling = pass
+    return pass
   }
 
   /** A handler, reply, retry or retained message of this bot is not finished: each is moved on
@@ -1533,15 +1579,15 @@ export class FrankBotHost {
       instance.pollWaiters.size > 0 ||
       instance.retrying
     )
-      return true;
+      return true
     try {
       return (
         instance.operations.isFaulted ||
         instance.operations.listStarted().length > 0 ||
         instance.operations.listDeferred().length > 0
-      );
+      )
     } catch {
-      return true;
+      return true
     }
   }
 
@@ -1549,11 +1595,12 @@ export class FrankBotHost {
    * The poll stays the only reader that admits messages and moves the cursor. */
   private wakeMailbox(id: string, instance: ActiveBotInstance): void {
     // Not a bot that has been removed (a failed registration) or is being stopped.
-    if (!this.running || this.closing || this.instances.get(id) !== instance) return;
-    instance.wakes++;
-    instance.lastActiveMs = Date.now();
-    instance.nextPollMs = 0;
-    if (!instance.polling) void this.pollBot(id, instance);
+    if (!this.running || this.closing || this.instances.get(id) !== instance)
+      return
+    instance.wakes++
+    instance.lastActiveMs = Date.now()
+    instance.nextPollMs = 0
+    if (!instance.polling) void this.pollBot(id, instance)
   }
 
   /** Opens the relay's mailbox push for one bot, when the chain has one and it is not paused.
@@ -1561,112 +1608,113 @@ export class FrankBotHost {
    * work outlives `stop()`; the poll reads the mailbox. A bot's own notes to self wake it too,
    * and that poll finds nothing new. */
   private openMailboxPush(id: string, instance: ActiveBotInstance): void {
-    const directMessages = this.chain?.directMessages;
+    const directMessages = this.chain?.directMessages
     if (
       this.closing ||
       instance.closePush ||
       this.instances.get(id) !== instance ||
-      typeof directMessages?.subscribeMailboxWake !== "function" ||
+      typeof directMessages?.subscribeMailboxWake !== 'function' ||
       Date.now() < instance.pushPausedUntilMs
     )
-      return;
+      return
     try {
       instance.closePush = directMessages.subscribeMailboxWake({
         wallet: instance.wallet,
         onInbound: () => {
-          instance.pushFailures = 0;
-          this.wakeMailbox(id, instance);
+          instance.pushFailures = 0
+          this.wakeMailbox(id, instance)
         },
         onReady: () => {
-          instance.pushFailures = 0;
+          instance.pushFailures = 0
         },
-        onError: (error) => {
-          if (++instance.pushFailures < MAILBOX_PUSH_FAILURES_BEFORE_PAUSE) return;
+        onError: error => {
+          if (++instance.pushFailures < MAILBOX_PUSH_FAILURES_BEFORE_PAUSE)
+            return
           console.warn(
             `[bot-host] [${id}] Mailbox push keeps failing; polling only for ${MAILBOX_PUSH_PAUSE_MS / 60_000} min:`,
-            error instanceof Error ? error.message : error
-          );
-          this.closeMailboxPush(instance);
-          instance.pushFailures = 0;
-          instance.pushPausedUntilMs = Date.now() + MAILBOX_PUSH_PAUSE_MS;
+            error instanceof Error ? error.message : error,
+          )
+          this.closeMailboxPush(instance)
+          instance.pushFailures = 0
+          instance.pushPausedUntilMs = Date.now() + MAILBOX_PUSH_PAUSE_MS
         },
-      });
+      })
     } catch (error) {
-      instance.pushPausedUntilMs = Date.now() + MAILBOX_PUSH_PAUSE_MS;
+      instance.pushPausedUntilMs = Date.now() + MAILBOX_PUSH_PAUSE_MS
       console.warn(
         `[bot-host] [${id}] Mailbox push could not be opened; polling only:`,
-        error instanceof Error ? error.message : error
-      );
+        error instanceof Error ? error.message : error,
+      )
     }
   }
 
   private closeMailboxPush(instance: ActiveBotInstance): void {
-    const close = instance.closePush;
-    instance.closePush = undefined;
+    const close = instance.closePush
+    instance.closePush = undefined
     try {
-      close?.();
+      close?.()
     } catch {
       /* Already closed. */
     }
   }
 
   private async maybeSendFundingLowAlert(
-    knownFunderBal?: bigint
+    knownFunderBal?: bigint,
   ): Promise<void> {
-    const alertAddress = this.options.fundingAlertAddress;
+    const alertAddress = this.options.fundingAlertAddress
     if (!alertAddress || !this.fundingWallet || this.fundingAlertInFlight) {
-      return;
+      return
     }
     const sender =
-      this.instances.get("faucet") ??
-      this.instances.get("qwen") ??
-      this.instances.values().next().value;
-    if (!sender) return;
+      this.instances.get('faucet') ??
+      this.instances.get('qwen') ??
+      this.instances.values().next().value
+    if (!sender) return
 
-    this.fundingAlertInFlight = true;
+    this.fundingAlertInFlight = true
     try {
       const funderBal =
         knownFunderBal ??
-        (await this.provider.getBalance(this.fundingWallet.address));
+        (await this.provider.getBalance(this.fundingWallet.address))
       if (funderBal >= this.options.fundingAlertBelowWei) {
-        this.lastFundingAlertMs = 0;
-        return;
+        this.lastFundingAlertMs = 0
+        return
       }
-      const now = Date.now();
+      const now = Date.now()
       if (
         this.lastFundingAlertMs > 0 &&
         now - this.lastFundingAlertMs < this.options.fundingAlertCooldownMs
       ) {
-        return;
+        return
       }
       const remainingText = sender.context.formatAmount(funderBal, {
-        round: "down",
-      });
+        round: 'down',
+      })
       const thresholdText = sender.context.formatAmount(
-        this.options.fundingAlertBelowWei
-      );
+        this.options.fundingAlertBelowWei,
+      )
       await sender.context.sendMessage(
         alertAddress,
         [
           {
-            type: "text",
+            type: 'text',
             text: `⚠️ Shared bot funding wallet (${this.fundingWallet.address}) is running low: ${remainingText} remaining (below ${thresholdText} alert threshold). Please top up ${this.fundingWallet.address}.`,
           },
         ],
         undefined,
-        { stampValueWei: 0n }
-      );
-      this.lastFundingAlertMs = Date.now();
+        { stampValueWei: 0n },
+      )
+      this.lastFundingAlertMs = Date.now()
       console.warn(
-        `[bot-host] Sent low-funding DM alert to ${alertAddress} (${remainingText} remaining in ${this.fundingWallet.address})`
-      );
+        `[bot-host] Sent low-funding DM alert to ${alertAddress} (${remainingText} remaining in ${this.fundingWallet.address})`,
+      )
     } catch (err) {
       console.warn(
         `[bot-host] Failed sending low-funding DM alert to ${alertAddress}:`,
-        err instanceof Error ? err.message : err
-      );
+        err instanceof Error ? err.message : err,
+      )
     } finally {
-      this.fundingAlertInFlight = false;
+      this.fundingAlertInFlight = false
     }
   }
 
@@ -1675,83 +1723,82 @@ export class FrankBotHost {
    * not be looked at or funded; nothing is lost, the next call tries again. */
   private async fundBot(
     id: string,
-    targets: readonly FundingTarget[]
-  ): Promise<"sent" | "idle" | "failed"> {
-    if (!this.fundingWallet || !this.nonceSequencer) return "idle";
-    let outcome: "sent" | "idle" | "failed" = "idle";
-    let latestFunderBal: bigint | undefined;
+    targets: readonly FundingTarget[],
+  ): Promise<'sent' | 'idle' | 'failed'> {
+    if (!this.fundingWallet || !this.nonceSequencer) return 'idle'
+    let outcome: 'sent' | 'idle' | 'failed' = 'idle'
+    let latestFunderBal: bigint | undefined
     for (const target of targets) {
-      let sent = false;
+      let sent = false
       try {
-        const bal = await this.provider.getBalance(target.addr);
-        if (bal >= target.belowWei) continue;
+        const bal = await this.provider.getBalance(target.addr)
+        if (bal >= target.belowWei) continue
         const funderBal = await this.provider.getBalance(
-          this.fundingWallet.address
-        );
-        latestFunderBal = funderBal;
+          this.fundingWallet.address,
+        )
+        latestFunderBal = funderBal
         // Up to the target, and never into the funding wallet's reserve.
-        const wanted = target.toWei - bal;
-        const spare = funderBal - this.options.fundingReserveWei;
-        const fundAmount = wanted < spare ? wanted : spare;
+        const wanted = target.toWei - bal
+        const spare = funderBal - this.options.fundingReserveWei
+        const fundAmount = wanted < spare ? wanted : spare
         if (fundAmount <= 10_000_000_000_000_000n) {
-          outcome = outcome === "sent" ? "sent" : "failed";
+          outcome = outcome === 'sent' ? 'sent' : 'failed'
           console.error(
-            `[bot-host] FUNDING WALLET EXHAUSTED: ${this.fundingWallet.address} holds ${funderBal} wei, of which ${this.options.fundingReserveWei} is the reserve left for the faucet. ${target.label} (${target.addr}) of bot ${id} was not topped up`
-          );
-          continue;
+            `[bot-host] FUNDING WALLET EXHAUSTED: ${this.fundingWallet.address} holds ${funderBal} wei, of which ${this.options.fundingReserveWei} is the reserve left for the faucet. ${target.label} (${target.addr}) of bot ${id} was not topped up`,
+          )
+          continue
         }
         // The shared sequence is held only while the transfer is built and handed to the
         // node, never while it is mined: one slow transfer must not stall every bot's top-up
         // and the faucet.
-        const tx = await this.nonceSequencer.withNonce((nonce) =>
+        const tx = await this.nonceSequencer.withNonce(nonce =>
           this.fundingWallet!.sendTransaction({
             to: target.addr,
             value: fundAmount,
             nonce,
-          })
-        );
-        sent = true;
-        outcome = "sent";
-        latestFunderBal =
-          funderBal > fundAmount ? funderBal - fundAmount : 0n;
+          }),
+        )
+        sent = true
+        outcome = 'sent'
+        latestFunderBal = funderBal > fundAmount ? funderBal - fundAmount : 0n
         try {
-          await tx.wait(1, TOP_UP_RECEIPT_MS);
+          await tx.wait(1, TOP_UP_RECEIPT_MS)
         } catch (waitError) {
           // Not seen mined in time: it may still land, or the node may have dropped it. The
           // next transfer takes its nonce from the node's pending count, which says which.
-          this.nonceSequencer.resetNonce();
-          throw waitError;
+          this.nonceSequencer.resetNonce()
+          throw waitError
         }
         console.log(
-          `[bot-host] Topped up ${target.label} (${target.addr}) of bot ${id}`
-        );
+          `[bot-host] Topped up ${target.label} (${target.addr}) of bot ${id}`,
+        )
       } catch (fundErr) {
-        if (!sent && outcome !== "sent") outcome = "failed";
+        if (!sent && outcome !== 'sent') outcome = 'failed'
         console.warn(
           `[bot-host] Failed funding ${target.label} (${target.addr}) of bot ${id}; it is tried again on a later poll:`,
-          fundErr instanceof Error ? fundErr.message : fundErr
-        );
+          fundErr instanceof Error ? fundErr.message : fundErr,
+        )
       }
     }
-    await this.maybeSendFundingLowAlert(latestFunderBal);
-    return outcome;
+    await this.maybeSendFundingLowAlert(latestFunderBal)
+    return outcome
   }
 
   private ensureLotusTreasury(
-    config?: DiscoveredLotusPaymentConfig
+    config?: DiscoveredLotusPaymentConfig,
   ): Promise<LotusTreasuryRuntime | undefined> {
-    if (this.closing) return Promise.resolve(undefined);
-    if (this.lotusTreasury) return Promise.resolve(this.lotusTreasury);
-    if (this.lotusTreasuryOpening) return this.lotusTreasuryOpening;
+    if (this.closing) return Promise.resolve(undefined)
+    if (this.lotusTreasury) return Promise.resolve(this.lotusTreasury)
+    if (this.lotusTreasuryOpening) return this.lotusTreasuryOpening
 
     const opening = (async (): Promise<LotusTreasuryRuntime | undefined> => {
-      const lotusConfig = config ?? (await this.resolveLotusPaymentConfig());
-      if (!lotusConfig || this.closing) return undefined;
+      const lotusConfig = config ?? (await this.resolveLotusPaymentConfig())
+      if (!lotusConfig || this.closing) return undefined
       const treasuryRoot = deriveLotusTreasuryRoot({
         fundingPrivateKeyHex: this.options.fundingPrivateKeyHex,
         lotusFundingRoot: this.options.lotusFundingRoot,
-      });
-      if (!treasuryRoot) return undefined;
+      })
+      if (!treasuryRoot) return undefined
       const opened = await openLotusTreasuryRuntime({
         network: lotusConfig.network,
         checkpoint: lotusConfig.checkpoint,
@@ -1759,49 +1806,49 @@ export class FrankBotHost {
         stateDir: this.options.stateDir,
         treasuryRoot,
         indexer: this.options.lotusIndexer,
-      });
+      })
       if (this.closing) {
-        await opened.close().catch(() => undefined);
-        return undefined;
+        await opened.close().catch(() => undefined)
+        return undefined
       }
-      this.lotusTreasury = opened;
+      this.lotusTreasury = opened
       console.log(
-        `[bot-host] Shared Lotus treasury ready on ${opened.network} (${opened.address})`
-      );
-      return opened;
-    })();
+        `[bot-host] Shared Lotus treasury ready on ${opened.network} (${opened.address})`,
+      )
+      return opened
+    })()
 
-    this.lotusTreasuryOpening = opening;
+    this.lotusTreasuryOpening = opening
     void opening
       .finally(() => {
         if (this.lotusTreasuryOpening === opening) {
-          this.lotusTreasuryOpening = undefined;
+          this.lotusTreasuryOpening = undefined
         }
       })
-      .catch(() => undefined);
-    return opening;
+      .catch(() => undefined)
+    return opening
   }
 
   private enqueueLotusTreasury<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.lotusTreasuryQueue.then(work, work);
-    this.lotusTreasuryQueue = next.catch(() => undefined);
-    return next;
+    const next = this.lotusTreasuryQueue.then(work, work)
+    this.lotusTreasuryQueue = next.catch(() => undefined)
+    return next
   }
 
   private lotusThresholdsFor(id: string): {
-    readonly belowAtoms: bigint;
-    readonly toAtoms: bigint;
+    readonly belowAtoms: bigint
+    readonly toAtoms: bigint
   } {
-    if (id === "faucet") {
+    if (id === 'faucet') {
       return {
         belowAtoms: this.options.lotusFaucetTopUpBelowAtoms,
         toAtoms: this.options.lotusFaucetTopUpToAtoms,
-      };
+      }
     }
     return {
       belowAtoms: this.options.lotusTopUpBelowAtoms,
       toAtoms: this.options.lotusTopUpToAtoms,
-    };
+    }
   }
 
   /**
@@ -1811,49 +1858,49 @@ export class FrankBotHost {
    */
   private async rebalanceLotusBotSerialized(
     id: string,
-    instance: ActiveBotInstance
-  ): Promise<"sent" | "idle" | "failed"> {
-    const treasury = this.lotusTreasury;
-    const botLotus = instance.lotus;
-    if (this.closing || !treasury || !botLotus) return "idle";
+    instance: ActiveBotInstance,
+  ): Promise<'sent' | 'idle' | 'failed'> {
+    const treasury = this.lotusTreasury
+    const botLotus = instance.lotus
+    if (this.closing || !treasury || !botLotus) return 'idle'
     try {
-      const botBal = await botLotus.wallet.getBalance();
-      const { belowAtoms, toAtoms } = this.lotusThresholdsFor(id);
+      const botBal = await botLotus.wallet.getBalance()
+      const { belowAtoms, toAtoms } = this.lotusThresholdsFor(id)
 
       if (botBal < belowAtoms) {
-        const recipient = botLotus.wallet.localReceiveAddress();
+        const recipient = botLotus.wallet.localReceiveAddress()
         const { transaction, value } = await treasury.wallet.sendNativeUpTo({
           recipient,
           value: toAtoms - botBal,
           minimumRemainingBalance: this.options.lotusTreasuryReserveAtoms,
-        });
+        })
         console.log(
-          `[bot-host] Topped up Lotus wallet of bot "${id}" (${recipient.raw}) with ${value} atoms (tx ${transaction.txHash})`
-        );
-        return "sent";
+          `[bot-host] Topped up Lotus wallet of bot "${id}" (${recipient.raw}) with ${value} atoms (tx ${transaction.txHash})`,
+        )
+        return 'sent'
       }
 
-      if (id !== "faucet" && botBal > this.options.lotusSweepAboveAtoms) {
-        const sweepAmount = botBal - toAtoms;
-        if (sweepAmount >= await botLotus.wallet.minimumPaymentAtoms()) {
+      if (id !== 'faucet' && botBal > this.options.lotusSweepAboveAtoms) {
+        const sweepAmount = botBal - toAtoms
+        if (sweepAmount >= (await botLotus.wallet.minimumPaymentAtoms())) {
           const tx = await botLotus.wallet.sendNative({
             recipient: { raw: treasury.address },
             value: sweepAmount,
-          });
+          })
           console.log(
-            `[bot-host] Swept ${sweepAmount} atoms from bot "${id}" back to shared Lotus treasury (${treasury.address}) (tx ${tx.txHash})`
-          );
-          return "sent";
+            `[bot-host] Swept ${sweepAmount} atoms from bot "${id}" back to shared Lotus treasury (${treasury.address}) (tx ${tx.txHash})`,
+          )
+          return 'sent'
         }
       }
 
-      return "idle";
+      return 'idle'
     } catch (error) {
       console.warn(
         `[bot-host] Failed Lotus treasury rebalance for bot "${id}"; it is tried again on a later poll:`,
-        error instanceof Error ? error.message : error
-      );
-      return "failed";
+        error instanceof Error ? error.message : error,
+      )
+      return 'failed'
     }
   }
 
@@ -1862,31 +1909,31 @@ export class FrankBotHost {
    * shared Lotus treasury. Safe to call on startup or periodically; strictly serialized.
    */
   async rebalanceLotusTreasury(): Promise<void> {
-    if (this.closing) return;
-    const treasury = await this.ensureLotusTreasury().catch((error) => {
+    if (this.closing) return
+    const treasury = await this.ensureLotusTreasury().catch(error => {
       console.warn(
-        "[bot-host] Shared Lotus treasury could not be opened:",
-        error instanceof Error ? error.message : error
-      );
-      return undefined;
-    });
-    if (!treasury || this.closing) return;
+        '[bot-host] Shared Lotus treasury could not be opened:',
+        error instanceof Error ? error.message : error,
+      )
+      return undefined
+    })
+    if (!treasury || this.closing) return
     await this.enqueueLotusTreasury(async () => {
       for (const [id, instance] of this.instances) {
-        if (this.closing) return;
-        if (!instance.lotus || instance.toppingUp) continue;
-        instance.toppingUp = true;
-        let outcome: "sent" | "idle" | "failed" = "failed";
+        if (this.closing) return
+        if (!instance.lotus || instance.toppingUp) continue
+        instance.toppingUp = true
+        let outcome: 'sent' | 'idle' | 'failed' = 'failed'
         try {
-          outcome = await this.rebalanceLotusBotSerialized(id, instance);
+          outcome = await this.rebalanceLotusBotSerialized(id, instance)
         } finally {
-          instance.toppingUp = false;
+          instance.toppingUp = false
           instance.nextTopUpMs =
             Date.now() +
-            (outcome === "sent" ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS);
+            (outcome === 'sent' ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS)
         }
       }
-    });
+    })
   }
 
   /** The poll's top-up: every reply is paid from the bot's own account, so a bot funded only at
@@ -1899,19 +1946,19 @@ export class FrankBotHost {
         instance.toppingUp ||
         Date.now() < instance.nextTopUpMs
       )
-        return;
-      instance.toppingUp = true;
+        return
+      instance.toppingUp = true
       void this.enqueueLotusTreasury(() =>
-        this.rebalanceLotusBotSerialized(id, instance)
+        this.rebalanceLotusBotSerialized(id, instance),
       )
-        .catch(() => "failed" as const)
-        .then((outcome) => {
-          instance.toppingUp = false;
+        .catch(() => 'failed' as const)
+        .then(outcome => {
+          instance.toppingUp = false
           instance.nextTopUpMs =
             Date.now() +
-            (outcome === "sent" ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS);
-        });
-      return;
+            (outcome === 'sent' ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS)
+        })
+      return
     }
     if (
       instance.fundingTargets.length === 0 ||
@@ -1919,16 +1966,16 @@ export class FrankBotHost {
       instance.toppingUp ||
       Date.now() < instance.nextTopUpMs
     )
-      return;
-    instance.toppingUp = true;
+      return
+    instance.toppingUp = true
     void this.fundBot(id, instance.fundingTargets)
-      .catch(() => "failed" as const)
-      .then((outcome) => {
-        instance.toppingUp = false;
+      .catch(() => 'failed' as const)
+      .then(outcome => {
+        instance.toppingUp = false
         instance.nextTopUpMs =
           Date.now() +
-          (outcome === "sent" ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS);
-      });
+          (outcome === 'sent' ? TOP_UP_INTERVAL_MS : TOP_UP_CHECK_MS)
+      })
   }
 
   /** A write to the bot's journal failed, and the bot answers nothing while that stands. Said
@@ -1937,24 +1984,24 @@ export class FrankBotHost {
    * the poll goes on to finish both. Throws, by name, while the journal cannot be read. */
   private async recoverJournal(
     id: string,
-    instance: ActiveBotInstance
+    instance: ActiveBotInstance,
   ): Promise<void> {
     console.error(
-      `[bot-host] BOT "${id}" IS NOT ANSWERING: a write to its message journal failed. Reading the journal back from disk...`
-    );
+      `[bot-host] BOT "${id}" IS NOT ANSWERING: a write to its message journal failed. Reading the journal back from disk...`,
+    )
     try {
-      await instance.operations.recover();
+      await instance.operations.recover()
     } catch (error) {
       throw new Error(
         `Bot "${id}" still cannot read its message journal and answers nothing; check the disk under its state directory, then restart it (${
           error instanceof Error ? error.message : error
-        })`
-      );
+        })`,
+      )
     }
     // `recover` resolved: the journal was read AND took a write again.
     console.error(
-      `[bot-host] Bot "${id}" read its message journal back, wrote to it again, and is answering`
-    );
+      `[bot-host] Bot "${id}" read its message journal back, wrote to it again, and is answering`,
+    )
   }
 
   /** One poll's questions to the wallet, beside the poll's mailbox read (see `pollOnce`):
@@ -1964,20 +2011,20 @@ export class FrankBotHost {
    * the forum posts and votes it kept unresolved. Idle, it may then merge small coins. */
   private async askWallet(
     id: string,
-    instance: ActiveBotInstance
+    instance: ActiveBotInstance,
   ): Promise<void> {
-    let asked = false;
+    let asked = false
     // Whether a question to the wallet failed: then nothing is funded ahead.
-    let held = false;
-    const now = Date.now();
+    let held = false
+    const now = Date.now()
     for (const row of instance.operations.listStarted()) {
-      if (this.closing) return;
-      if (instance.inFlightDigests.has(row.digest)) continue;
-      const outbound = row.reply?.digest;
+      if (this.closing) return
+      if (instance.inFlightDigests.has(row.digest)) continue
+      const outbound = row.reply?.digest
       // Not with the wallet yet: sent by the retry pass (`retryReplies`).
-      if (!row.reply || !outbound) continue;
-      asked = true;
-      let status: string;
+      if (!row.reply || !outbound) continue
+      asked = true
+      let status: string
       try {
         status =
           (
@@ -1987,39 +2034,39 @@ export class FrankBotHost {
                 payloadDigests: [outbound],
                 lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
               }),
-              "Asking the wallet about a reply",
-              this.options.callTimeoutMs
+              'Asking the wallet about a reply',
+              this.options.callTimeoutMs,
             )
-          )[outbound] ?? "unknown";
+          )[outbound] ?? 'unknown'
       } catch (error) {
-        held = true;
-        instance.operations.assertOpen(); // a failed journal write faults admission, not just recovery
+        held = true
+        instance.operations.assertOpen() // a failed journal write faults admission, not just recovery
         console.warn(
           `[bot-host] [${id}] The wallet could not be asked about the reply to ${row.peerAddress}; asked again on the next poll:`,
-          error instanceof Error ? error.message : error
-        );
+          error instanceof Error ? error.message : error,
+        )
         // Not known this poll. The bound below still applies: a question that keeps failing
         // must not keep its conversation waiting for ever.
-        status = "unknown";
+        status = 'unknown'
       }
-      if (status === "delivered")
+      if (status === 'delivered')
         void this.track(instance, row, () =>
-          this.finish(instance, row.digest, true)
-        );
-      else if (status === "dead")
+          this.finish(instance, row.digest, true),
+        )
+      else if (status === 'dead')
         void this.track(instance, row, () =>
-          this.giveUp(instance, row.digest, "the relay ended its delivery")
-        );
+          this.giveUp(instance, row.digest, 'the relay ended its delivery'),
+        )
       else if (now - row.reply.since >= this.options.replyGiveUpMs)
         void this.track(instance, row, () =>
           this.giveUp(
             instance,
             row.digest,
-            "it was paid for but not delivered in time; the wallet keeps its payment and may still deliver it"
-          )
-        );
+            'it was paid for but not delivered in time; the wallet keeps its payment and may still deliver it',
+          ),
+        )
     }
-    if (this.closing) return;
+    if (this.closing) return
     // A paid reply this host has no incomplete row for any more is still the wallet's to
     // finish. The wallet retries every unresolved payment it holds whichever ones it is asked
     // about, so when no row asked, ask about none: the same exact bytes are sent again, never
@@ -2034,20 +2081,20 @@ export class FrankBotHost {
             lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
           }),
           "Retrying the wallet's earlier payments",
-          this.options.callTimeoutMs
-        );
-        this.walletRetryWarned.delete(id);
+          this.options.callTimeoutMs,
+        )
+        this.walletRetryWarned.delete(id)
       } catch (error) {
-        held = true;
+        held = true
         if (!this.walletRetryWarned.has(id)) {
-          this.walletRetryWarned.add(id);
+          this.walletRetryWarned.add(id)
           console.warn(
             `[bot-host] [${id}] Earlier reply payments could not be retried; preserve state:`,
-            error instanceof Error ? error.message : error
-          );
+            error instanceof Error ? error.message : error,
+          )
         }
       }
-      if (this.closing) return;
+      if (this.closing) return
     }
     // The bot's paid forum posts and votes the wallet kept unresolved (a crash or a timeout
     // left their outcome unknown): the wallet sends the same signed set again and settles it
@@ -2057,31 +2104,38 @@ export class FrankBotHost {
     // failing (one whose value is spread over too many coins, say) may need the merge itself.
     if (
       !instance.lotus &&
-      (await this.reconcileTopicOperations(id, instance)) === "running"
+      (await this.reconcileTopicOperations(id, instance)) === 'running'
     )
-      held = true;
-    if (this.closing) return;
+      held = true
+    if (this.closing) return
     if (instance.lotus) {
-      void instance.lotus.wallet.reconcilePending().catch((error) =>
-        console.warn(
-          `[bot-host] [${id}] Lotus wallet reconciliation failed:`,
-          error instanceof Error ? error.message : error
+      void instance.lotus.wallet
+        .reconcilePending()
+        .catch(error =>
+          console.warn(
+            `[bot-host] [${id}] Lotus wallet reconciliation failed:`,
+            error instanceof Error ? error.message : error,
+          ),
         )
-      );
     }
     // Idle (no reply being handled or asked about): the EVM wallet may merge the small coins
     // stamps and payouts left (owner, 2026-10-26). Skipped when Lotus payments are active so
     // bots do not poll Monad EVM RPC unnecessarily.
-    if (!instance.lotus && !asked && !held && instance.inFlightDigests.size === 0)
+    if (
+      !instance.lotus &&
+      !asked &&
+      !held &&
+      instance.inFlightDigests.size === 0
+    )
       try {
         void instance.wallet
           .maintainCoins?.()
-          .catch((error) =>
+          .catch(error =>
             console.warn(
               `[bot-host] [${id}] Background coin maintenance failed:`,
-              error instanceof Error ? error.message : error
-            )
-          );
+              error instanceof Error ? error.message : error,
+            ),
+          )
       } catch {
         /* Nothing to do. */
       }
@@ -2094,96 +2148,98 @@ export class FrankBotHost {
    * try again: the operation stays kept by the wallet, unpaid again. */
   private async reconcileTopicOperations(
     id: string,
-    instance: ActiveBotInstance
-  ): Promise<"done" | "failed" | "running"> {
-    if (this.closing) return "done";
+    instance: ActiveBotInstance,
+  ): Promise<'done' | 'failed' | 'running'> {
+    if (this.closing) return 'done'
     // A pass that outlived an earlier poll's bound goes on; this poll does not start another.
-    if (instance.topicReconcile) return "running";
-    let ended = false;
+    if (instance.topicReconcile) return 'running'
+    let ended = false
     const pass = Promise.resolve()
       .then(() =>
-        this.chain.topics.reconcileOperations({ wallet: instance.wallet })
+        this.chain.topics.reconcileOperations({ wallet: instance.wallet }),
       )
       .then(
         () => {
-          ended = true;
+          ended = true
           if (this.topicReconcileWarned.delete(id))
             console.log(
-              `[bot-host] [${id}] The wallet's kept forum operations reconcile again`
-            );
+              `[bot-host] [${id}] The wallet's kept forum operations reconcile again`,
+            )
         },
-        (error) => {
-          ended = true;
+        error => {
+          ended = true
           if (!this.topicReconcileWarned.has(id)) {
-            this.topicReconcileWarned.add(id);
+            this.topicReconcileWarned.add(id)
             console.warn(
               `[bot-host] [${id}] The wallet's kept forum operations could not be reconciled; retried on later polls, never paid again:`,
-              error instanceof Error ? error.message : error
-            );
+              error instanceof Error ? error.message : error,
+            )
           }
-          throw error;
-        }
-      );
-    const settled = pass.catch(() => undefined);
-    instance.topicReconcile = settled;
+          throw error
+        },
+      )
+    const settled = pass.catch(() => undefined)
+    instance.topicReconcile = settled
     void settled.finally(() => {
-      if (instance.topicReconcile === settled) instance.topicReconcile = undefined;
-    });
+      if (instance.topicReconcile === settled)
+        instance.topicReconcile = undefined
+    })
     try {
       await bounded(
         pass,
         "Reconciling the wallet's forum operations",
-        this.options.callTimeoutMs
-      );
-      return "done";
+        this.options.callTimeoutMs,
+      )
+      return 'done'
     } catch (error) {
       // A failed pass was warned above; one still running past the bound is said here.
-      if (ended) return "failed";
+      if (ended) return 'failed'
       console.warn(
         `[bot-host] [${id}] ${
           error instanceof Error ? error.message : error
-        }; it goes on beside later polls`
-      );
-      return "running";
+        }; it goes on beside later polls`,
+      )
+      return 'running'
     }
   }
 
   private async pollOnce(
     id: string,
-    instance: ActiveBotInstance
+    instance: ActiveBotInstance,
   ): Promise<void> {
     {
       try {
-        if (this.closing) return;
-        if (instance.operations.isFaulted) await this.recoverJournal(id, instance);
-        instance.operations.assertOpen();
-        this.topUp(id, instance);
-        const now = Date.now();
+        if (this.closing) return
+        if (instance.operations.isFaulted)
+          await this.recoverJournal(id, instance)
+        instance.operations.assertOpen()
+        this.topUp(id, instance)
+        const now = Date.now()
         for (const row of instance.operations.listStarted()) {
-          if (this.closing) return;
+          if (this.closing) return
           // Started, no handler running and nothing owed: a restart interrupted its handler.
           if (!row.reply && !instance.inFlightDigests.has(row.digest))
             void this.track(instance, row, () =>
-              this.finishInterrupted(instance, row.digest)
-            );
+              this.finishInterrupted(instance, row.digest),
+            )
         }
         // The wallet's questions (its earlier replies' fate, and its retry of every unresolved
         // payment) run beside the mailbox read, never ahead of it: a slow chain or relay must not
         // keep new messages from being read and answered. Single flight: one still running when
         // the next poll comes is not started again beside it.
         if (!instance.walletQuestions) {
-          const questions = this.askWallet(id, instance).catch((error) => {
+          const questions = this.askWallet(id, instance).catch(error => {
             // A failed journal write is mended by the next poll (`recoverJournal`).
-            (instance.operations.isFaulted ? console.error : console.warn)(
+            ;(instance.operations.isFaulted ? console.error : console.warn)(
               `[bot-host] [${id}] The wallet's questions of this poll stopped:`,
-              error instanceof Error ? error.message : error
-            );
-          });
-          instance.walletQuestions = questions;
+              error instanceof Error ? error.message : error,
+            )
+          })
+          instance.walletQuestions = questions
           void questions.finally(() => {
             if (instance.walletQuestions === questions)
-              instance.walletQuestions = undefined;
-          });
+              instance.walletQuestions = undefined
+          })
         }
         // Native EVM transfers this wallet broadcast and nothing has seen confirm: skipped when
         // Lotus payments are active so bots do not poll Monad EVM RPC unnecessarily.
@@ -2191,42 +2247,45 @@ export class FrankBotHost {
           try {
             void instance.wallet
               .reobserveNativeOperations?.()
-              .catch(() => undefined);
+              .catch(() => undefined)
           } catch {
             /* Nothing to do. */
           }
         }
         // A read that outlived an earlier poll's bound is joined, or its result used, not
         // started again beside it: abandoned reads would pile up and starve every bot of CPU.
-        instance.mailboxRead ??= this.readMailbox(instance).catch((error) => {
-          instance.mailboxRead = undefined;
-          throw error;
-        });
+        instance.mailboxRead ??= this.readMailbox(instance).catch(error => {
+          instance.mailboxRead = undefined
+          throw error
+        })
         const { messages, passed, incomplete } = await bounded(
           instance.mailboxRead,
-          "Reading the mailbox",
-          this.options.callTimeoutMs
-        );
-        instance.mailboxRead = undefined;
-        if (incomplete !== undefined && incomplete !== instance.incompleteWarned)
+          'Reading the mailbox',
+          this.options.callTimeoutMs,
+        )
+        instance.mailboxRead = undefined
+        if (
+          incomplete !== undefined &&
+          incomplete !== instance.incompleteWarned
+        )
           console.warn(
-            `[bot-host] [${id}] Mailbox record at ${incomplete} cannot be read yet; it is read again on every poll and holds the cursor`
-          );
-        instance.incompleteWarned = incomplete;
+            `[bot-host] [${id}] Mailbox record at ${incomplete} cannot be read yet; it is read again on every poll and holds the cursor`,
+          )
+        instance.incompleteWarned = incomplete
         // Set when a message of this read is not durable here: the cursor must not pass it.
-        let unsettled = false;
+        let unsettled = false
         const accepted: {
-          identity: InboundIdentity;
-          items: MessageItem[];
-          stampValueWei: bigint;
-          paymentTxHashes: string[];
-          stampPayments: readonly StampPaymentInfo[];
-          stampSharedPoint?: string;
-        }[] = [];
+          identity: InboundIdentity
+          items: MessageItem[]
+          stampValueWei: bigint
+          paymentTxHashes: string[]
+          stampPayments: readonly StampPaymentInfo[]
+          stampSharedPoint?: string
+        }[] = []
         for (const msg of messages) {
           // The scan also returns what this bot wrote: what it sent, and its notes to self (a
           // sealed reply's copy and its spends, addressed to its own key). Not inbound work.
-          if (writtenBySelf(msg, instance.operations.owner)) continue;
+          if (writtenBySelf(msg, instance.operations.owner)) continue
           try {
             accepted.push({
               identity: inboundIdentity(msg, instance.operations.owner),
@@ -2234,161 +2293,163 @@ export class FrankBotHost {
               // Only what the wallet read from the delivered stamp payments; anything else is
               // "nothing was paid", never a value taken from the message's own content.
               stampValueWei:
-                typeof msg.stampValueWei === "bigint" && msg.stampValueWei > 0n
+                typeof msg.stampValueWei === 'bigint' && msg.stampValueWei > 0n
                   ? msg.stampValueWei
                   : 0n,
               paymentTxHashes: (msg.stampPayments ?? []).map(
-                (payment) => payment.txHash
+                payment => payment.txHash,
               ),
               stampPayments: structuredClone(msg.stampPayments ?? []),
               ...(msg.stampSharedPoint
                 ? { stampSharedPoint: msg.stampSharedPoint }
                 : {}),
-            });
+            })
           } catch {
             const refused =
-              typeof msg.payloadDigest === "string"
+              typeof msg.payloadDigest === 'string'
                 ? msg.payloadDigest
-                : `at ${String(msg.receivedTime)}`;
+                : `at ${String(msg.receivedTime)}`
             if (!instance.refusedWarned.has(refused)) {
               if (instance.refusedWarned.size >= REFUSED_WARNED_LIMIT)
                 instance.refusedWarned.delete(
-                  instance.refusedWarned.values().next().value as string
-                );
-              instance.refusedWarned.add(refused);
+                  instance.refusedWarned.values().next().value as string,
+                )
+              instance.refusedWarned.add(refused)
               console.warn(
-                `[bot-host] [${id}] Unsupported inbound identity for message ${refused}; no handler admitted`
-              );
+                `[bot-host] [${id}] Unsupported inbound identity for message ${refused}; no handler admitted`,
+              )
             }
           }
         }
         // Retain every identity, in handling order, before any handler of this batch can run:
         // a later message must not move the cursor past one that is not durable yet.
-        accepted.sort((a, b) => inboundOrder(a.identity, b.identity));
-        const fetched = new Map<string, (typeof accepted)[number]>();
+        accepted.sort((a, b) => inboundOrder(a.identity, b.identity))
+        const fetched = new Map<string, (typeof accepted)[number]>()
         for (const entry of accepted) {
-          const { identity } = entry;
+          const { identity } = entry
           // Finished earlier and read again because an older message still pins the scan.
-          if (await instance.operations.finished(identity.digest)) continue;
+          if (await instance.operations.finished(identity.digest)) continue
           if (!instance.operations.get(identity.digest)) {
-            let drop = instance.loopGuard.shouldDrop(identity.peerAddress);
+            let drop = instance.loopGuard.shouldDrop(identity.peerAddress)
             // The reply budget exists to end two bots answering each other for ever. A person
             // is never limited: only a peer whose own profile says it is a bot.
             if (
-              drop === "rate-limited" &&
+              drop === 'rate-limited' &&
               !(await this.peerIsBot(instance, identity.peerAddress))
             )
-              drop = null;
-            if (drop === "rate-limited")
-              this.noticeRateLimited(instance, identity);
-            if (drop) continue;
+              drop = null
+            if (drop === 'rate-limited')
+              this.noticeRateLimited(instance, identity)
+            if (drop) continue
           }
-          let outcome: "retained" | "known" | "finished";
+          let outcome: 'retained' | 'known' | 'finished'
           try {
-            outcome = await instance.operations.retain(identity);
+            outcome = await instance.operations.retain(identity)
           } catch {
-            instance.operations.assertOpen(); // a failed journal write holds the whole pass
+            instance.operations.assertOpen() // a failed journal write holds the whole pass
             console.warn(
-              `[bot-host] [${id}] Inbound retention held; preserve state`
-            );
-            unsettled = true;
-            continue;
+              `[bot-host] [${id}] Inbound retention held; preserve state`,
+            )
+            unsettled = true
+            continue
           }
-          if (outcome === "finished") continue;
-          fetched.set(identity.digest, entry);
+          if (outcome === 'finished') continue
+          fetched.set(identity.digest, entry)
         }
         // New inbound work: the conversation is likely to go on, so keep reading at the tick.
-        if (fetched.size > 0) instance.lastActiveMs = Date.now();
+        if (fetched.size > 0) instance.lastActiveMs = Date.now()
         // Every message of the read is now finished, retained, or never to be handled (a peer
         // bot over its reply budget included); what this bot sent itself needs nothing. The cursor passes them all, so the next read
         // opens only newer records; a retained row still pins the scan until it is started.
         if (!unsettled && passed > instance.lastPollTimestamp)
-          instance.lastPollTimestamp = await instance.operations.advance(passed);
+          instance.lastPollTimestamp = await instance.operations.advance(passed)
         for (const row of instance.operations.listDeferred()) {
-          const match = fetched.get(row.digest);
+          const match = fetched.get(row.digest)
           if (!match) {
             const seen = instance.unmatched.get(row.digest) ?? {
               since: now,
               warned: now,
-            };
-            instance.unmatched.set(row.digest, seen);
+            }
+            instance.unmatched.set(row.digest, seen)
             if (now - seen.warned >= UNMATCHED_WARN_MS) {
-              seen.warned = now;
+              seen.warned = now
               console.warn(
                 `[bot-host] [${id}] Retained inbound ${
                   row.digest
                 } not returned by any fetch for ${Math.floor(
-                  (now - seen.since) / 1000
-                )}s; it stays deferred and keeps pinning the scan`
-              );
+                  (now - seen.since) / 1000,
+                )}s; it stays deferred and keeps pinning the scan`,
+              )
             }
-            continue;
+            continue
           }
-          instance.unmatched.delete(row.digest);
+          instance.unmatched.delete(row.digest)
           // Start, handler, storing its reply and the first send are one task. Once the start write has
           // committed the handler runs, even if stop() landed meanwhile: stop() drains it.
           void this.track(instance, row, async () => {
-            if (this.closing) return;
+            if (this.closing) return
             await storeBotLotusStampProof(
               instance.state,
               match.identity.digest,
               match.stampSharedPoint,
               match.stampPayments,
-            );
+            )
             // What a reply may carry is settled before the handler starts and kept with the
             // row, so a reply owed after a restart is stamped the same.
-            const paidWei = await this.confirmedPaidWei(instance, match);
+            const paidWei = await this.confirmedPaidWei(instance, match)
             if (
               !(await instance.operations.start(
                 match.identity,
                 paidWei,
-                match.stampPayments.map((payment) => ({
+                match.stampPayments.map(payment => ({
                   txHash: payment.txHash,
                   destinationAddress: payment.destinationAddress,
                   valueWei: payment.valueWei.toString(),
-                  ...(payment.network === undefined ? {} : { network: payment.network }),
-                }))
+                  ...(payment.network === undefined
+                    ? {}
+                    : { network: payment.network }),
+                })),
               ))
             )
-              return;
-            instance.confirmedPaid.delete(row.digest);
+              return
+            instance.confirmedPaid.delete(row.digest)
             // The retained identity, not this fetch's relay time, is the invocation's.
-            await this.dispatch(instance, row, { ...match, paidWei });
-          });
+            await this.dispatch(instance, row, { ...match, paidWei })
+          })
         }
-        this.retryReplies(instance);
+        this.retryReplies(instance)
       } catch (err: unknown) {
         // A bot that cannot use its journal is not a passing warning.
-        (instance.operations.isFaulted ? console.error : console.warn)(
+        ;(instance.operations.isFaulted ? console.error : console.warn)(
           `[bot-host] Failed polling messages for bot "${id}":`,
-          err
-        );
+          err,
+        )
         const errObj = err as
           | { code?: string; status?: number; message?: string }
           | null
-          | undefined;
+          | undefined
         const isMailboxDesync =
           err instanceof MonadMailboxAuthError ||
           err instanceof MonadMailboxRetryableError ||
-          errObj?.code === "mailbox_auth_failed" ||
-          errObj?.code === "canonical_mailbox_unavailable" ||
+          errObj?.code === 'mailbox_auth_failed' ||
+          errObj?.code === 'canonical_mailbox_unavailable' ||
           errObj?.status === 401 ||
           errObj?.status === 404 ||
           errObj?.status === 503 ||
-          (typeof errObj?.message === "string" &&
-            (errObj.message.includes("canonical_mailbox_unavailable") ||
-              errObj.message.includes("mailbox_auth_failed") ||
-              errObj.message.includes("Recipient is not registered")));
+          (typeof errObj?.message === 'string' &&
+            (errObj.message.includes('canonical_mailbox_unavailable') ||
+              errObj.message.includes('mailbox_auth_failed') ||
+              errObj.message.includes('Recipient is not registered')))
 
         if (isMailboxDesync) {
-          const now = Date.now();
-          const lastRecovery = instance.lastAuthRecoveryMs ?? 0;
+          const now = Date.now()
+          const lastRecovery = instance.lastAuthRecoveryMs ?? 0
           if (now - lastRecovery >= 10_000) {
-            await this.autoHealBotRegistration(id, instance, err);
+            await this.autoHealBotRegistration(id, instance, err)
           }
         }
       } finally {
-        this.wakeReplies(instance);
+        this.wakeReplies(instance)
       }
     }
   }
@@ -2398,32 +2459,32 @@ export class FrankBotHost {
    * a person: the bot answers. */
   private async peerIsBot(
     instance: ActiveBotInstance,
-    peerAddress: string
+    peerAddress: string,
   ): Promise<boolean> {
-    const known = instance.botPeers.get(peerAddress);
-    if (known !== undefined) return known;
-    let profile;
+    const known = instance.botPeers.get(peerAddress)
+    if (known !== undefined) return known
+    let profile
     try {
-      profile = await instance.directory.lookupPeer(peerAddress);
+      profile = await instance.directory.lookupPeer(peerAddress)
     } catch {
-      return false;
+      return false
     }
-    if (!profile) return false;
-    const isBot = profile.isBot === true;
-    instance.botPeers.set(peerAddress, isBot);
-    return isBot;
+    if (!profile) return false
+    const isBot = profile.isBot === true
+    instance.botPeers.set(peerAddress, isBot)
+    return isBot
   }
 
   /** Resolves once this bot's next poll pass has ended, or at once when the host is stopping. */
   private nextPoll(instance: ActiveBotInstance): Promise<void> {
-    if (this.closing) return Promise.resolve();
-    return new Promise((resolve) => instance.pollWaiters.add(resolve));
+    if (this.closing) return Promise.resolve()
+    return new Promise(resolve => instance.pollWaiters.add(resolve))
   }
 
   private wakeReplies(instance: ActiveBotInstance): void {
-    const waiters = [...instance.pollWaiters];
-    instance.pollWaiters.clear();
-    for (const wake of waiters) wake();
+    const waiters = [...instance.pollWaiters]
+    instance.pollWaiters.clear()
+    for (const wake of waiters) wake()
   }
 
   /** Sends one reply a running handler makes itself. A send the wallet refused with its
@@ -2436,21 +2497,21 @@ export class FrankBotHost {
     instance: ActiveBotInstance,
     inbound: InboundIdentity,
     captured: {
-      recipient: string;
-      conversationId?: string;
-      stampValue: bigint;
+      recipient: string
+      conversationId?: string
+      stampValue: bigint
       /** The handler named the amount (a payout or refund), as opposed to the reply stamp. */
-      namedAmount: boolean;
+      namedAmount: boolean
       /** The amount is money the bot owes: paid whatever its size. */
-      settlement?: boolean;
-      messageId?: string;
-      storedItems?: boolean;
-      items: MessageItem[];
+      settlement?: boolean
+      messageId?: string
+      storedItems?: boolean
+      items: MessageItem[]
     },
-    linked: () => Promise<void>
+    linked: () => Promise<void>,
   ): Promise<DirectMessageSendResult> {
     for (let sends = 1; ; sends++) {
-      let reported = false;
+      let reported = false
       try {
         const result = await this.sendCanonicalMessage(
           instance.wallet,
@@ -2464,39 +2525,39 @@ export class FrankBotHost {
             ...(captured.settlement ? { settlement: true } : {}),
           },
           () => {
-            reported = true;
-            return linked();
+            reported = true
+            return linked()
           },
-          captured.namedAmount
-        );
-        if (!reported) await linked();
-        return result;
+          captured.namedAmount,
+        )
+        if (!reported) await linked()
+        return result
       } catch (error) {
         // Refused before anything was paid, and not to be sent again by the host: the handler
         // is told at once, and the operator why.
         const final = reported
           ? undefined
-          : permanentRefusal(error) ?? tiedUpRefusal(error);
+          : (permanentRefusal(error) ?? tiedUpRefusal(error))
         if (final) {
           console.error(
-            `[bot-host] [${instance.definition.id}] Reply to ${inbound.peerAddress} for message ${inbound.messageId} was not sent and is not sent again: ${final}`
-          );
-          throw error;
+            `[bot-host] [${instance.definition.id}] Reply to ${inbound.peerAddress} for message ${inbound.messageId} was not sent and is not sent again: ${final}`,
+          )
+          throw error
         }
         // The wallet's label is about this one call and is read from this rejection, here.
-        if (!isDirectMessageNotAttempted(error) || reported) throw error;
+        if (!isDirectMessageNotAttempted(error) || reported) throw error
         if (sends >= MAX_REPLY_SENDS) {
           console.error(
-            `[bot-host] [${instance.definition.id}] Reply to ${inbound.peerAddress} for message ${inbound.messageId} refused ${sends} times without an attempt`
-          );
-          throw error;
+            `[bot-host] [${instance.definition.id}] Reply to ${inbound.peerAddress} for message ${inbound.messageId} refused ${sends} times without an attempt`,
+          )
+          throw error
         }
         if (sends === 1)
           console.warn(
-            `[bot-host] [${instance.definition.id}] Reply to ${inbound.peerAddress} for message ${inbound.messageId} refused before any attempt; sending it again on later polls`
-          );
-        await this.nextPoll(instance);
-        if (this.closing) throw new Error("Bot invocation is no longer active");
+            `[bot-host] [${instance.definition.id}] Reply to ${inbound.peerAddress} for message ${inbound.messageId} refused before any attempt; sending it again on later polls`,
+          )
+        await this.nextPoll(instance)
+        if (this.closing) throw new Error('Bot invocation is no longer active')
       }
     }
   }
@@ -2508,35 +2569,35 @@ export class FrankBotHost {
    * the guard still stops the exchange. A budget of zero means never reply, and says nothing. */
   private noticeRateLimited(
     instance: ActiveBotInstance,
-    identity: InboundIdentity
+    identity: InboundIdentity,
   ): void {
-    if (!instance.loopGuard.noticeDue(identity.peerAddress)) return;
-    const id = instance.definition.id;
-    const limit = instance.loopGuard.limit;
+    if (!instance.loopGuard.noticeDue(identity.peerAddress)) return
+    const id = instance.definition.id
+    const limit = instance.loopGuard.limit
     console.warn(
-      `[bot-host] [${id}] Reply limit reached for ${identity.peerAddress} (${limit} per hour); its messages are not handled until the hour's window frees`
-    );
-    if (limit === 0 || this.closing) return;
+      `[bot-host] [${id}] Reply limit reached for ${identity.peerAddress} (${limit} per hour); its messages are not handled until the hour's window frees`,
+    )
+    if (limit === 0 || this.closing) return
     const notice = this.sendCanonicalMessage(
       instance.wallet,
       identity.peerAddress,
       [
         {
-          type: "text",
+          type: 'text',
           text: `Slow down: you have had ${limit} replies from me in the last hour, which is my limit for one account. Messages you send now may go unanswered. Please try again later.`,
         },
       ],
       identity.conversationId,
-      { stampValueWei: 0n }
+      { stampValueWei: 0n },
     ).then(
       () => undefined,
       () =>
         console.warn(
-          `[bot-host] [${id}] Reply-limit notice to ${identity.peerAddress} was not sent`
-        )
-    );
-    instance.tasks.add(notice);
-    void notice.finally(() => instance.tasks.delete(notice));
+          `[bot-host] [${id}] Reply-limit notice to ${identity.peerAddress} was not sent`,
+        ),
+    )
+    instance.tasks.add(notice)
+    void notice.finally(() => instance.tasks.delete(notice))
   }
 
   /** Runs `work` as the one tracked task of an inbound digest, on its peer's lane. A second
@@ -2544,28 +2605,28 @@ export class FrankBotHost {
   private track<T>(
     instance: ActiveBotInstance,
     row: { digest: string; peerAddress: string },
-    work: () => Promise<T>
+    work: () => Promise<T>,
   ): Promise<T | undefined> | undefined {
-    if (instance.inFlightDigests.has(row.digest)) return undefined;
-    instance.inFlightDigests.add(row.digest);
+    if (instance.inFlightDigests.has(row.digest)) return undefined
+    instance.inFlightDigests.add(row.digest)
     const task = instance.peerQueue.enqueue(row.peerAddress, async () => {
       try {
-        return await work();
+        return await work()
       } catch (error) {
         // The row stays as it is. A later poll finds it with no task running and finishes it:
         // a stored reply is sent again, anything else is answered with the failure text.
         console.error(
           `[bot-host] [${instance.definition.id}] Handling of a message from ${row.peerAddress} was interrupted; a later poll finishes it:`,
-          error instanceof Error ? error.message : error
-        );
-        return undefined;
+          error instanceof Error ? error.message : error,
+        )
+        return undefined
       } finally {
-        instance.inFlightDigests.delete(row.digest);
+        instance.inFlightDigests.delete(row.digest)
       }
-    });
-    instance.tasks.add(task);
-    void task.finally(() => instance.tasks.delete(task));
-    return task;
+    })
+    instance.tasks.add(task)
+    void task.finally(() => instance.tasks.delete(task))
+    return task
   }
 
   /** Match replies against wallet-verified stamp receipts. Unresolved evidence never
@@ -2573,58 +2634,58 @@ export class FrankBotHost {
   private async confirmedPaidWei(
     instance: ActiveBotInstance,
     message: {
-      identity: InboundIdentity;
-      stampValueWei: bigint;
-      paymentTxHashes: string[];
-      stampPayments: readonly StampPaymentInfo[];
-    }
+      identity: InboundIdentity
+      stampValueWei: bigint
+      paymentTxHashes: string[]
+      stampPayments: readonly StampPaymentInfo[]
+    },
   ): Promise<bigint> {
     const isLotus =
       instance.lotus !== undefined &&
-      message.stampPayments.some((p) => p.network === instance.lotus?.network);
+      message.stampPayments.some(p => p.network === instance.lotus?.network)
     if (
       isLotus
         ? message.stampValueWei <= 0n
         : message.stampValueWei <= this.options.minStampValueWei
     )
-      return 0n;
-    const known = instance.confirmedPaid.get(message.identity.digest);
-    if (known !== undefined) return known;
+      return 0n
+    const known = instance.confirmedPaid.get(message.identity.digest)
+    if (known !== undefined) return known
     try {
       const payments = await bounded(
         checkStampPayments(instance.context, message.identity.digest),
         "Checking a message's payment",
-        PAYMENT_CHECK_MS
-      );
-      if (!payments.length) return 0n;
-      let paidWei = 0n;
-      const seen = new Set<string>();
+        PAYMENT_CHECK_MS,
+      )
+      if (!payments.length) return 0n
+      let paidWei = 0n
+      const seen = new Set<string>()
       for (const payment of payments) {
-        const address = payment.address.toLowerCase();
-        if (seen.has(address)) continue;
-        seen.add(address);
-        const amount = payment.receivedAmountWei ?? 0n;
-        if (payment.status !== "received" || amount <= 0n) continue;
+        const address = payment.address.toLowerCase()
+        if (seen.has(address)) continue
+        seen.add(address)
+        const amount = payment.receivedAmountWei ?? 0n
+        if (payment.status !== 'received' || amount <= 0n) continue
         const delivered = message.stampPayments.find(
-          (item) => item.destinationAddress.toLowerCase() === address
-        );
+          item => item.destinationAddress.toLowerCase() === address,
+        )
         // The delivered hash remains the durable attribution ID, not receipt proof.
         if (
           !delivered ||
           !(await claimTransfer(
             instance.state,
             delivered.txHash,
-            message.identity.digest
+            message.identity.digest,
           ))
         )
-          continue;
-        paidWei += amount;
+          continue
+        paidWei += amount
       }
       if (paidWei > 0n)
-        instance.confirmedPaid.set(message.identity.digest, paidWei);
-      return paidWei;
+        instance.confirmedPaid.set(message.identity.digest, paidWei)
+      return paidWei
     } catch {
-      return 0n;
+      return 0n
     }
   }
 
@@ -2637,41 +2698,49 @@ export class FrankBotHost {
    * is answered with no stamp at all (the wallet's unpaid send): free mail gets a free answer,
    * so answering it can never cost the bot anything. */
   private async defaultStampWei(wallet: EvmChainWalletHandle): Promise<bigint> {
-    if (this.options.stampValueWei !== undefined) return this.options.stampValueWei;
-    const quote = await this.chain.directMessages.defaultStampQuote!({ wallet });
-    if (quote.status === 'unavailable') throw new DefaultStampUnavailableError(quote);
-    return quote.amount;
+    if (this.options.stampValueWei !== undefined)
+      return this.options.stampValueWei
+    const quote = await this.chain.directMessages.defaultStampQuote!({ wallet })
+    if (quote.status === 'unavailable')
+      throw new DefaultStampUnavailableError(quote)
+    return quote.amount
   }
 
-  private async replyStampWei(instance: ActiveBotInstance, paidWei: bigint): Promise<bigint> {
+  private async replyStampWei(
+    instance: ActiveBotInstance,
+    paidWei: bigint,
+  ): Promise<bigint> {
     if (instance.lotus) {
       // Reserve the network fee of the reply's own payment (the incoming stamp coin spent into
       // a stamp and change), at the rate the node reports now, so the bot can spend the incoming
       // stamp directly without paying out more than came in. A small receipt that cannot cover
       // a dust reply plus that fee gets a free reply, and so does any reply while the fee
       // cannot be read.
-      let quote: { fee: bigint; minimumPayment: bigint };
+      let quote: { fee: bigint; minimumPayment: bigint }
       try {
-        quote = await instance.lotus.wallet.quotePayment(1, 2);
+        quote = await instance.lotus.wallet.quotePayment(1, 2)
       } catch {
-        return 0n;
+        return 0n
       }
-      const netAvailable = paidWei - quote.fee;
-      if (netAvailable < quote.minimumPayment) return 0n;
-      const defaultCeiling = LOTUS_DEFAULT_REPLY_STAMP_ATOMS >= quote.minimumPayment
-        ? LOTUS_DEFAULT_REPLY_STAMP_ATOMS
-        : quote.minimumPayment;
-      const ceiling = this.options.lotusStampValueAtoms ?? defaultCeiling;
-      const stamp = netAvailable < ceiling ? netAvailable : ceiling;
-      return stamp >= quote.minimumPayment ? stamp : 0n;
+      const netAvailable = paidWei - quote.fee
+      if (netAvailable < quote.minimumPayment) return 0n
+      const defaultCeiling =
+        LOTUS_DEFAULT_REPLY_STAMP_ATOMS >= quote.minimumPayment
+          ? LOTUS_DEFAULT_REPLY_STAMP_ATOMS
+          : quote.minimumPayment
+      const ceiling = this.options.lotusStampValueAtoms ?? defaultCeiling
+      const stamp = netAvailable < ceiling ? netAvailable : ceiling
+      return stamp >= quote.minimumPayment ? stamp : 0n
     }
-    if (paidWei <= 0n || paidWei < this.options.minStampValueWei) return 0n;
+    if (paidWei <= 0n || paidWei < this.options.minStampValueWei) return 0n
     // A small receipt which cannot pay its own transfer still gets a free reply, without
     // needing an oracle. The adapter owns this floor; it is never an added payment.
-    const floor = await this.chain.directMessages.minimumStamp?.({ wallet: instance.wallet });
-    if (floor !== undefined && paidWei < floor) return 0n;
-    const ceiling = await this.defaultStampWei(instance.wallet);
-    return paidWei < ceiling ? paidWei : ceiling;
+    const floor = await this.chain.directMessages.minimumStamp?.({
+      wallet: instance.wallet,
+    })
+    if (floor !== undefined && paidWei < floor) return 0n
+    const ceiling = await this.defaultStampWei(instance.wallet)
+    return paidWei < ceiling ? paidWei : ceiling
   }
 
   /** Stores the one text reply the host owes for a message and sends it, stamped by
@@ -2681,28 +2750,29 @@ export class FrankBotHost {
     instance: ActiveBotInstance,
     digest: string,
     text: string,
-    paidWei: bigint
+    paidWei: bigint,
   ): Promise<void> {
-    const stamp = (await this.replyStampWei(instance, paidWei)).toString();
+    const stamp = (await this.replyStampWei(instance, paidWei)).toString()
     try {
-      await instance.operations.stageReply(digest, text, stamp, Date.now());
+      await instance.operations.stageReply(digest, text, stamp, Date.now())
     } catch {
-      instance.operations.assertOpen(); // a failed journal write holds everything
-      if (instance.operations.get(digest)?.reply) return;
-      const over = typeof text === "string" ? replyTextOverLimit(text) : undefined;
+      instance.operations.assertOpen() // a failed journal write holds everything
+      if (instance.operations.get(digest)?.reply) return
+      const over =
+        typeof text === 'string' ? replyTextOverLimit(text) : undefined
       console.error(
         `[bot-host] [${instance.definition.id}] The reply for ${digest} could not be stored${
-          over ? ` (it is too large to send: ${over})` : ""
-        }; the peer is told its message failed`
-      );
+          over ? ` (it is too large to send: ${over})` : ''
+        }; the peer is told its message failed`,
+      )
       await instance.operations.stageReply(
         digest,
         FAILED_REPLY_TEXT,
         stamp,
-        Date.now()
-      );
+        Date.now(),
+      )
     }
-    await this.deliver(instance, digest);
+    await this.deliver(instance, digest)
   }
 
   /** Sends the stored reply of a message. Every send of it, in any process lifetime, carries the
@@ -2712,52 +2782,51 @@ export class FrankBotHost {
    * it answers with that attempt, which the poll then reconciles. "waiting": still owed. */
   private async deliver(
     instance: ActiveBotInstance,
-    digest: string
-  ): Promise<"waiting" | undefined> {
-    const row = instance.operations.get(digest);
-    if (this.closing || row?.phase !== "started" || !row.reply)
-      return undefined;
+    digest: string,
+  ): Promise<'waiting' | undefined> {
+    const row = instance.operations.get(digest)
+    if (this.closing || row?.phase !== 'started' || !row.reply) return undefined
     // With the wallet already: the poll asks the wallet what became of it.
-    if (row.reply.digest) return undefined;
+    if (row.reply.digest) return undefined
     // An unlinked reply is still owed. Insufficient funds or an interrupted send can
     // outlive the delivery bound; neither proves that discarding its only durable
     // text is safe. Retry this same identity so a wallet attempt, if any, is reused.
-    const text = await instance.operations.replyText(digest);
-    const messageId = replyMessageId(instance.operations.owner, digest);
+    const text = await instance.operations.replyText(digest)
+    const messageId = replyMessageId(instance.operations.owner, digest)
     // The wallet ended an earlier send of this reply itself, before anything of it was signed,
     // because the bot's money was still in its earlier sends (its background pass, after a
     // restart or a send that failed on its way): that ruling stands (owner ruling 2026-10-26),
     // and the host does not send the reply again by itself.
-    const tiedUp = await this.endedForTiedUpFunds(instance, messageId);
+    const tiedUp = await this.endedForTiedUpFunds(instance, messageId)
     if (tiedUp !== undefined) {
       await this.giveUp(
         instance,
         digest,
-        `the wallet ended it: ${tiedUp} of the bot's funds is tied up in a previous send that has not reached the chain yet; it is not sent again by itself`
-      );
-      return undefined;
+        `the wallet ended it: ${tiedUp} of the bot's funds is tied up in a previous send that has not reached the chain yet; it is not sent again by itself`,
+      )
+      return undefined
     }
     try {
       const attempt = await this.chain.directMessages.attemptOf?.({
         wallet: instance.wallet,
         messageId,
         lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
-      });
+      })
       if (attempt?.paid) {
-        await instance.operations.linkReply(digest, attempt.payloadDigest);
-        return undefined;
+        await instance.operations.linkReply(digest, attempt.payloadDigest)
+        return undefined
       }
-      const wanted = BigInt(row.reply.stampValue);
+      const wanted = BigInt(row.reply.stampValue)
       if (wanted > 0n && this.recoveredReplyValue(instance, row, wanted) === 0n)
-        return "waiting";
+        return 'waiting'
       // A long text goes as consecutive text items, the same ones on every send of it.
-      const items = outgoingItems([{ type: "text", text }]);
+      const items = outgoingItems([{ type: 'text', text }])
       // Bounded like the poll's other calls: a send that hangs must not hold this peer's lane
       // and the retry pass. The call left behind cannot lead to a second payment: the next
       // send carries the same message identity, the wallet runs sends one at a time, and it
       // answers the repeat with the first attempt or refuses it while that one is unresolved.
       // Paid only if what it carries is at or above the chain's fee floor right now.
-      const stampValue = await this.atLeastTheFloor(instance, wanted);
+      const stampValue = await this.atLeastTheFloor(instance, wanted)
       await bounded(
         this.chain.directMessages.send({
           wallet: instance.wallet,
@@ -2772,51 +2841,51 @@ export class FrankBotHost {
             ? { lotusStampPayer: instance.lotus.payer }
             : {}),
           lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
-          onAttemptCreated: (outbound) =>
+          onAttemptCreated: outbound =>
             // The row may be finished by the time an abandoned call reports.
             instance.operations.linkReply(digest, outbound).catch(() => {}),
         }),
-        "Sending a reply",
-        this.options.callTimeoutMs
-      );
+        'Sending a reply',
+        this.options.callTimeoutMs,
+      )
     } catch (error) {
-      instance.operations.assertOpen(); // a failed journal write holds everything
+      instance.operations.assertOpen() // a failed journal write holds everything
       if (error instanceof DirectMessageAlreadyAttemptedError)
-        await instance.operations.linkReply(digest, error.payloadDigest);
-      if (instance.operations.get(digest)?.reply?.digest) return undefined;
+        await instance.operations.linkReply(digest, error.payloadDigest)
+      if (instance.operations.get(digest)?.reply?.digest) return undefined
       // Refused before anything was paid or handed out as too large, unencodable or carrying an
       // older version's payment: it never could be sent, so it is not sent again.
-      const permanent = permanentRefusal(error);
+      const permanent = permanentRefusal(error)
       if (permanent) {
-        await this.giveUp(instance, digest, permanent);
-        return undefined;
+        await this.giveUp(instance, digest, permanent)
+        return undefined
       }
       // Refused because the bot's money is still in its earlier sends (owner ruling 2026-10-26:
       // fail with a clear reason; the peer's next message is answered anew). Given up only when
       // the wallet's own record says it ended the send unsigned; otherwise the wallet may still
       // finish it, and the reply stays owed under its one message ID.
       if (tiedUpRefusal(error) !== undefined) {
-        const ended = await this.endedForTiedUpFunds(instance, messageId);
+        const ended = await this.endedForTiedUpFunds(instance, messageId)
         if (ended !== undefined) {
           await this.giveUp(
             instance,
             digest,
-            `${ended} of the bot's funds is tied up in a previous send that has not reached the chain yet; it is not sent again by itself`
-          );
-          return undefined;
+            `${ended} of the bot's funds is tied up in a previous send that has not reached the chain yet; it is not sent again by itself`,
+          )
+          return undefined
         }
       }
       if (!instance.sendWarned.has(digest)) {
-        instance.sendWarned.add(digest);
+        instance.sendWarned.add(digest)
         console.warn(
           `[bot-host] [${instance.definition.id}] Reply to ${row.peerAddress} for message ${row.messageId} was not sent; nothing was paid and it is sent again on later polls:`,
-          error instanceof Error ? error.message : error
-        );
+          error instanceof Error ? error.message : error,
+        )
       }
-      return "waiting";
+      return 'waiting'
     }
-    await this.finish(instance, digest, true);
-    return undefined;
+    await this.finish(instance, digest, true)
+    return undefined
   }
 
   /** When the wallet holds an attempt for `messageId` that it ended because the bot's money was
@@ -2825,24 +2894,24 @@ export class FrankBotHost {
    * wallet cannot say. Reads the wallet's own record; no request. */
   private async endedForTiedUpFunds(
     instance: ActiveBotInstance,
-    messageId: string
+    messageId: string,
   ): Promise<string | undefined> {
-    const messages = this.chain.directMessages;
+    const messages = this.chain.directMessages
     try {
       const held = await messages.attemptOf?.({
         wallet: instance.wallet,
         messageId,
         lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
-      });
-      if (!held?.paid) return undefined;
+      })
+      if (!held?.paid) return undefined
       const end = await messages.endOf?.({
         wallet: instance.wallet,
         payloadDigest: held.payloadDigest,
-      });
-      if (end?.reason !== "funds-tied-up") return undefined;
-      return end.tiedUpWei === undefined ? "money" : `${end.tiedUpWei} wei`;
+      })
+      if (end?.reason !== 'funds-tied-up') return undefined
+      return end.tiedUpWei === undefined ? 'money' : `${end.tiedUpWei} wei`
     } catch {
-      return undefined;
+      return undefined
     }
   }
 
@@ -2851,59 +2920,63 @@ export class FrankBotHost {
    * never past `incomplete`, the earliest record the wallet could not translate yet. The other
    * messages are still handled; that record is read again until it can be. */
   private async readMailbox(instance: ActiveBotInstance): Promise<MailboxRead> {
-    const sinceMs = instance.operations.scanFloor(instance.lastPollTimestamp);
-    let passed = sinceMs;
-    let incomplete: number | undefined;
+    const sinceMs = instance.operations.scanFloor(instance.lastPollTimestamp)
+    let passed = sinceMs
+    let incomplete: number | undefined
     const messages = await this.chain.directMessages.fetchSince({
       wallet: instance.wallet,
       sinceMs,
-      onIncompleteTimestamp: (receivedTime) => {
-        incomplete = Math.min(incomplete ?? receivedTime, receivedTime);
+      onIncompleteTimestamp: receivedTime => {
+        incomplete = Math.min(incomplete ?? receivedTime, receivedTime)
       },
-      onQuarantinedTimestamp: (receivedTime) => {
-        passed = Math.max(passed, receivedTime);
+      onQuarantinedTimestamp: receivedTime => {
+        passed = Math.max(passed, receivedTime)
       },
-    });
+    })
     for (const message of messages)
-      passed = Math.max(passed, message.receivedTime);
-    if (incomplete !== undefined) passed = Math.min(passed, incomplete);
-    return { messages, passed, ...(incomplete === undefined ? {} : { incomplete }) };
+      passed = Math.max(passed, message.receivedTime)
+    if (incomplete !== undefined) passed = Math.min(passed, incomplete)
+    return {
+      messages,
+      passed,
+      ...(incomplete === undefined ? {} : { incomplete }),
+    }
   }
 
   /** Finishes a started message: its row goes, with the scan cursor the reads reached. */
   private async finish(
     instance: ActiveBotInstance,
     digest: string,
-    delivered: boolean
+    delivered: boolean,
   ): Promise<void> {
-    const row = instance.operations.get(digest);
-    if (row?.phase !== "started") return;
+    const row = instance.operations.get(digest)
+    if (row?.phase !== 'started') return
     // Only a read moves the cursor, to what it covered completely; finishing a message does
     // not, so it can never pass a record that is not read yet.
     const committedCursor = await instance.operations.complete(
       digest,
-      instance.lastPollTimestamp
-    );
+      instance.lastPollTimestamp,
+    )
     instance.lastPollTimestamp = Math.max(
       instance.lastPollTimestamp,
-      committedCursor
-    );
-    instance.sendWarned.delete(digest);
-    if (delivered) instance.loopGuard.recordReply(row.peerAddress);
+      committedCursor,
+    )
+    instance.sendWarned.delete(digest)
+    if (delivered) instance.loopGuard.recordReply(row.peerAddress)
   }
 
   /** Stops trying to deliver a stored reply, and says so where an operator sees it. */
   private async giveUp(
     instance: ActiveBotInstance,
     digest: string,
-    why: string
+    why: string,
   ): Promise<void> {
-    const row = instance.operations.get(digest);
-    if (row?.phase !== "started") return;
+    const row = instance.operations.get(digest)
+    if (row?.phase !== 'started') return
     console.error(
-      `[bot-host] [${instance.definition.id}] Giving up on the reply to ${row.peerAddress} for message ${row.messageId}: ${why}`
-    );
-    await this.finish(instance, digest, false);
+      `[bot-host] [${instance.definition.id}] Giving up on the reply to ${row.peerAddress} for message ${row.messageId}: ${why}`,
+    )
+    await this.finish(instance, digest, false)
   }
 
   /** A started message with no handler running and no stored reply: a restart interrupted its
@@ -2911,13 +2984,13 @@ export class FrankBotHost {
    * own reached the wallet, the wallet finishes delivering it; otherwise the peer is told. */
   private async finishInterrupted(
     instance: ActiveBotInstance,
-    digest: string
+    digest: string,
   ): Promise<void> {
-    const row = instance.operations.get(digest);
-    if (this.closing || row?.phase !== "started" || row.reply) return;
+    const row = instance.operations.get(digest)
+    if (this.closing || row?.phase !== 'started' || row.reply) return
     console.error(
-      `[bot-host] [${instance.definition.id}] Handling of message ${row.messageId} from ${row.peerAddress} was interrupted`
-    );
+      `[bot-host] [${instance.definition.id}] Handling of message ${row.messageId} from ${row.peerAddress} was interrupted`,
+    )
     // The bot is told, with the transfers the message came with: its handler may have died
     // before it wrote anything down, and money that came with the message must not stay with
     // the bot unaccounted. What the bot does with it (a refund, or nothing because it already
@@ -2928,19 +3001,25 @@ export class FrankBotHost {
           payloadDigest: row.digest,
           peerAddress: row.peerAddress,
           conversationId: row.conversationId,
-          stampPayments: (row.payments ?? []).map((payment) => ({
+          stampPayments: (row.payments ?? []).map(payment => ({
             txHash: payment.txHash,
             destinationAddress: payment.destinationAddress,
             valueWei: BigInt(payment.valueWei),
-            ...(payment.network === undefined ? {} : { network: payment.network }),
+            ...(payment.network === undefined
+              ? {}
+              : { network: payment.network }),
           })),
         },
-        instance.context
-      );
-    if (row.replied) await this.finish(instance, digest, false);
+        instance.context,
+      )
+    if (row.replied) await this.finish(instance, digest, false)
     else
-      await this.owe(instance, digest, FAILED_REPLY_TEXT,
-        this.recoveredReplyValue(instance, row, BigInt(row.paid ?? "0")));
+      await this.owe(
+        instance,
+        digest,
+        FAILED_REPLY_TEXT,
+        this.recoveredReplyValue(instance, row, BigInt(row.paid ?? '0')),
+      )
   }
 
   private recoveredReplyValue(
@@ -2948,12 +3027,14 @@ export class FrankBotHost {
     row: InboundDispatch,
     value: bigint,
   ): bigint {
-    const identityNetwork = instance.operations.owner.chainIdentifier;
-    const paymentNetwork = instance.context.paymentChainIdentifier;
-    if (!paymentNetwork || !row.payments?.length) return 0n;
-    return row.payments.every(payment =>
-      (payment.network ?? identityNetwork) === paymentNetwork
-    ) ? value : 0n;
+    const identityNetwork = instance.operations.owner.chainIdentifier
+    const paymentNetwork = instance.context.paymentChainIdentifier
+    if (!paymentNetwork || !row.payments?.length) return 0n
+    return row.payments.every(
+      payment => (payment.network ?? identityNetwork) === paymentNetwork,
+    )
+      ? value
+      : 0n
   }
 
   /** Sends stored replies that are not with the wallet yet. One tracked pass at a time, in
@@ -2962,36 +3043,35 @@ export class FrankBotHost {
    * the wallet cannot send, and a reply that cannot be sent for its own recipient is overtaken
    * by the others. */
   private retryReplies(instance: ActiveBotInstance): void {
-    if (instance.retrying) return;
+    if (instance.retrying) return
     const waiting = instance.operations
       .listStarted()
-      .filter((row) => row.reply && !row.reply.digest);
-    if (!waiting.length) return;
-    const next =
-      waiting.findIndex((row) => row.digest === instance.refused) + 1;
-    instance.retrying = true;
+      .filter(row => row.reply && !row.reply.digest)
+    if (!waiting.length) return
+    const next = waiting.findIndex(row => row.digest === instance.refused) + 1
+    instance.retrying = true
     const pass = (async () => {
       try {
         for (const row of [...waiting.slice(next), ...waiting.slice(0, next)]) {
-          if (this.closing) return;
-          instance.operations.assertOpen();
+          if (this.closing) return
+          instance.operations.assertOpen()
           const outcome = await this.track(instance, row, () =>
-            this.deliver(instance, row.digest)
-          );
-          if (outcome === "waiting") {
-            instance.refused = row.digest;
-            return;
+            this.deliver(instance, row.digest),
+          )
+          if (outcome === 'waiting') {
+            instance.refused = row.digest
+            return
           }
         }
-        instance.refused = undefined;
+        instance.refused = undefined
       } catch {
         // A faulted journal: nothing further is sent by this process.
       } finally {
-        instance.retrying = false;
+        instance.retrying = false
       }
-    })();
-    instance.tasks.add(pass);
-    void pass.finally(() => instance.tasks.delete(pass));
+    })()
+    instance.tasks.add(pass)
+    void pass.finally(() => instance.tasks.delete(pass))
   }
 
   /**
@@ -3004,28 +3084,28 @@ export class FrankBotHost {
   async autoHealBotRegistration(
     id: string,
     instance: ActiveBotInstance,
-    cause?: unknown
+    cause?: unknown,
   ): Promise<boolean> {
     const reason =
       cause instanceof Error
         ? cause.message
-        : (cause as { code?: string })?.code ?? "mailbox_desync";
+        : ((cause as { code?: string })?.code ?? 'mailbox_desync')
     console.info(
-      `[bot-host] Detected mailbox/directory desync for bot "${id}" (${reason}); auto-healing directory entry and profile on relay...`
-    );
-    instance.lastAuthRecoveryMs = Date.now();
-    let healed = false;
+      `[bot-host] Detected mailbox/directory desync for bot "${id}" (${reason}); auto-healing directory entry and profile on relay...`,
+    )
+    instance.lastAuthRecoveryMs = Date.now()
+    let healed = false
     try {
-      await instance.directory.publish();
+      await instance.directory.publish()
       console.info(
-        `[bot-host] Successfully auto-healed directory entry on relay for bot "${id}"`
-      );
-      healed = true;
+        `[bot-host] Successfully auto-healed directory entry on relay for bot "${id}"`,
+      )
+      healed = true
     } catch (dirErr) {
       console.warn(
         `[bot-host] Failed auto-healing directory entry for bot "${id}":`,
-        dirErr
-      );
+        dirErr,
+      )
     }
     try {
       await RelayProfileManager.registerProfile({
@@ -3036,45 +3116,42 @@ export class FrankBotHost {
         force: true,
         network: instance.directory.network,
         statementNetwork: instance.directory.network,
-      });
+      })
       console.info(
-        `[bot-host] Successfully re-registered profile on relay for bot "${id}"`
-      );
+        `[bot-host] Successfully re-registered profile on relay for bot "${id}"`,
+      )
     } catch (recoveryErr) {
       console.warn(
         `[bot-host] Failed re-registering profile for bot "${id}":`,
-        recoveryErr
-      );
+        recoveryErr,
+      )
     }
-    return healed;
+    return healed
   }
 
   async autoHealBot(id: string, cause?: unknown): Promise<boolean> {
-    const instance = this.instances.get(id);
-    if (!instance) return false;
-    return this.autoHealBotRegistration(id, instance, cause);
+    const instance = this.instances.get(id)
+    if (!instance) return false
+    return this.autoHealBotRegistration(id, instance, cause)
   }
 
   async autoHealAll(): Promise<void> {
     for (const [id, instance] of this.instances.entries()) {
-      await this.autoHealBotRegistration(id, instance, "manual_heal");
+      await this.autoHealBotRegistration(id, instance, 'manual_heal')
     }
   }
 
   private saveRegistrationCursor(): void {
     try {
-      mkdirSync(this.options.stateDir, { recursive: true });
-      const cursorFile = join(
-        this.options.stateDir,
-        "registration-cursor.json"
-      );
+      mkdirSync(this.options.stateDir, { recursive: true })
+      const cursorFile = join(this.options.stateDir, 'registration-cursor.json')
       writeFileSync(
         cursorFile,
         JSON.stringify({
           sinceMs: this.lastRegistrationPollMs,
           updatedAt: Date.now(),
-        })
-      );
+        }),
+      )
     } catch {
       // non-fatal
     }
@@ -3082,40 +3159,42 @@ export class FrankBotHost {
 
   /** One admitted pass owns its fetch, greeting claims and callbacks until they settle. */
   private pollRegistrations(): Promise<void> {
-    if (this.closing) return Promise.resolve();
-    return (this.registrationPolling ??= this.pollRegistrationsOnce().finally(() => {
-      this.registrationPolling = undefined;
-    }));
+    if (this.closing) return Promise.resolve()
+    return (this.registrationPolling ??= this.pollRegistrationsOnce().finally(
+      () => {
+        this.registrationPolling = undefined
+      },
+    ))
   }
 
   private async pollRegistrationsOnce(): Promise<void> {
     const hasInterestedBots = Array.from(this.instances.values()).some(
-      (inst) => typeof inst.definition.onNewUser === "function"
-    );
-    if (!hasInterestedBots && this.registrationListeners.size === 0) return;
+      inst => typeof inst.definition.onNewUser === 'function',
+    )
+    if (!hasInterestedBots && this.registrationListeners.size === 0) return
 
     try {
       const profiles = await fetchMonadProfilesSince({
         relayBaseUrl: this.options.relayBaseUrl,
         sinceMs: this.lastRegistrationPollMs,
-      });
+      })
 
       for (const entry of profiles) {
-        let decoded: ReturnType<typeof decodeProfileBytes> | undefined;
+        let decoded: ReturnType<typeof decodeProfileBytes> | undefined
         try {
           decoded = decodeProfileBytes(entry.rawBytes, {
             expectedAddress: entry.address,
-          });
+          })
         } catch {
-          continue;
+          continue
         }
 
-        const registeredAt = decoded.timestampMs || Date.now();
+        const registeredAt = decoded.timestampMs || Date.now()
         this.lastRegistrationPollMs = Math.max(
           this.lastRegistrationPollMs,
-          registeredAt + 1
-        );
-        this.saveRegistrationCursor();
+          registeredAt + 1,
+        )
+        this.saveRegistrationCursor()
 
         const event: NewUserEvent = {
           address: entry.address,
@@ -3126,44 +3205,44 @@ export class FrankBotHost {
             avatar: decoded.avatar,
             bot: decoded.bot,
           },
-        };
+        }
 
         // 1. Dispatch to registered bots implementing onNewUser
         for (const [id, instance] of this.instances.entries()) {
-          if (typeof instance.definition.onNewUser !== "function") continue;
+          if (typeof instance.definition.onNewUser !== 'function') continue
 
           const dropReason = instance.loopGuard.shouldDrop(
             entry.address,
-            decoded.bot
-          );
-          if (dropReason) continue;
+            decoded.bot,
+          )
+          if (dropReason) continue
 
-          const greetedKey = `greeted:${entry.address.toLowerCase()}`;
-          const alreadyGreeted = await instance.state.get(greetedKey);
-          if (alreadyGreeted) continue;
+          const greetedKey = `greeted:${entry.address.toLowerCase()}`
+          const alreadyGreeted = await instance.state.get(greetedKey)
+          if (alreadyGreeted) continue
 
           // Durably record claim before sending to guarantee at-most-once greeting
-          await instance.state.put(greetedKey, String(Date.now()));
+          await instance.state.put(greetedKey, String(Date.now()))
 
           try {
-            if (id !== "faucet") {
-              await new Promise((r) =>
-                setTimeout(r, 1000 + Math.floor(Math.random() * 4000))
-              );
+            if (id !== 'faucet') {
+              await new Promise(r =>
+                setTimeout(r, 1000 + Math.floor(Math.random() * 4000)),
+              )
             }
-            await instance.definition.onNewUser(event, instance.context);
+            await instance.definition.onNewUser(event, instance.context)
           } catch (err) {
-            console.error(`[bot-host] error in bot "${id}".onNewUser:`, err);
-            await instance.state.del(greetedKey).catch(() => {});
+            console.error(`[bot-host] error in bot "${id}".onNewUser:`, err)
+            await instance.state.del(greetedKey).catch(() => {})
           }
         }
 
         // 2. Dispatch to custom listeners
         for (const listener of this.registrationListeners) {
           try {
-            await listener(event);
+            await listener(event)
           } catch (err) {
-            console.error("[bot-host] error in registration listener:", err);
+            console.error('[bot-host] error in registration listener:', err)
           }
         }
       }
@@ -3181,60 +3260,68 @@ export class FrankBotHost {
       stampPayments,
       paidWei,
     }: {
-      items: MessageItem[];
-      stampValueWei: bigint;
-      stampPayments: readonly StampPaymentInfo[];
-      paidWei: bigint;
-    }
+      items: MessageItem[]
+      stampValueWei: bigint
+      stampPayments: readonly StampPaymentInfo[]
+      paidWei: bigint
+    },
   ): Promise<void> {
-    const replies: Promise<DirectMessageSendResult>[] = [];
-    let accepting = true;
+    const replies: Promise<DirectMessageSendResult>[] = []
+    let accepting = true
     // Whether the wallet holds an attempt for a reply this handler sent itself.
-    let linked = false;
-    const send: BotContext["sendMessage"] = (
+    let linked = false
+    const send: BotContext['sendMessage'] = (
       recipient,
       items,
       conversationId,
-      options
+      options,
     ) => {
       if (!accepting || this.closing)
-        return Promise.reject(new Error("Bot invocation is no longer active"));
+        return Promise.reject(new Error('Bot invocation is no longer active'))
       // Snapshot caller-owned values before any asynchronous work. A send that fails rejects to
       // the handler and to nothing else: a handler that catches it can still send.
       const captured = {
-          recipient: getAddress(recipient).toLowerCase(),
-          conversationId:
-            conversationId === undefined
-              ? undefined
-              : conversationIdentity(conversationId),
-          // An amount the handler names (a payout) is the handler's. Anything else it sends
-          // while answering this message carries the reply stamp.
-          stampValue: options?.stampValueWei,
-          namedAmount: options?.stampValueWei !== undefined,
-          ...(options?.settlement ? { settlement: true } : {}),
-          messageId: options?.messageId,
-          storedItems: options?.storedItems,
-          items: structuredClone(items),
-      };
-      const reply = (async () => this.sendReply(instance, identity,
-        { ...captured, stampValue: captured.stampValue ?? await this.replyStampWei(instance, paidWei) },
-        async () => {
-          linked = true;
-          await instance.operations.markReplied(identity.digest);
-        }
-      ))();
-      replies.push(reply);
-      void reply.catch(() => undefined);
-      return reply;
-    };
-    const owner = instance.operations.owner;
-    const network = canonicalNetworkDescriptor(instance.context.networkTag);
+        recipient: getAddress(recipient).toLowerCase(),
+        conversationId:
+          conversationId === undefined
+            ? undefined
+            : conversationIdentity(conversationId),
+        // An amount the handler names (a payout) is the handler's. Anything else it sends
+        // while answering this message carries the reply stamp.
+        stampValue: options?.stampValueWei,
+        namedAmount: options?.stampValueWei !== undefined,
+        ...(options?.settlement ? { settlement: true } : {}),
+        messageId: options?.messageId,
+        storedItems: options?.storedItems,
+        items: structuredClone(items),
+      }
+      const reply = (async () =>
+        this.sendReply(
+          instance,
+          identity,
+          {
+            ...captured,
+            stampValue:
+              captured.stampValue ??
+              (await this.replyStampWei(instance, paidWei)),
+          },
+          async () => {
+            linked = true
+            await instance.operations.markReplied(identity.digest)
+          },
+        ))()
+      replies.push(reply)
+      void reply.catch(() => undefined)
+      return reply
+    }
+    const owner = instance.operations.owner
+    const network = canonicalNetworkDescriptor(instance.context.networkTag)
     if (
       network.network !== owner.chainIdentifier ||
       instance.context.subject !== owner.subject ||
       getAddress(instance.context.address).toLowerCase() !== owner.address
     )
-      throw new Error("Bot invocation context does not match admitted owner");
+      throw new Error('Bot invocation context does not match admitted owner')
     const context: BotContext = Object.freeze({
       ...instance.context,
       address: owner.address,
@@ -3242,17 +3329,17 @@ export class FrankBotHost {
       networkTag: network.tag,
       sendMessage: send,
       sendDirectMessage: send,
-    });
-    const boundReply: BotMessageContext["reply"] = async (items, options) => {
+    })
+    const boundReply: BotMessageContext['reply'] = async (items, options) => {
       const result = await send(
         identity.peerAddress,
         items,
         identity.conversationId,
-        options
-      );
-      instance.loopGuard.recordReply(identity.peerAddress);
-      return result;
-    };
+        options,
+      )
+      instance.loopGuard.recordReply(identity.peerAddress)
+      return result
+    }
     const msgCtx: BotMessageContext = Object.freeze({
       conversationId: identity.conversationId,
       peerAddress: identity.peerAddress,
@@ -3263,45 +3350,45 @@ export class FrankBotHost {
       stampValueWei,
       stampPayments,
       reply: boundReply,
-    });
-    let prepared: PreparedReply | undefined;
-    let threw = false;
+    })
+    let prepared: PreparedReply | undefined
+    let threw = false
     try {
-      const returned = await instance.definition.onMessage(msgCtx, context);
+      const returned = await instance.definition.onMessage(msgCtx, context)
       if (returned && !Array.isArray(returned)) {
         // A stored reply is the invocation's only reply; it gets no subscription fallback.
         if (replies.length)
-          throw new Error("Prepared reply returned after a direct reply");
-        prepared = returned;
+          throw new Error('Prepared reply returned after a direct reply')
+        prepared = returned
       } else {
-        let reply = returned || undefined;
+        let reply = returned || undefined
         if (!reply || !reply.length)
           reply =
             (await context.subscriptions.handleSubscriptionCommand(
               items,
-              identity.peerAddress
-            )) ?? undefined;
-        if (reply?.length) await boundReply(reply);
+              identity.peerAddress,
+            )) ?? undefined
+        if (reply?.length) await boundReply(reply)
       }
     } catch (error) {
-      threw = true;
-      prepared = undefined;
+      threw = true
+      prepared = undefined
       console.error(
         `[bot-host] [${instance.definition.id}] Handler failed for message ${identity.messageId} from ${identity.peerAddress}:`,
-        error instanceof Error ? error.message : error
-      );
+        error instanceof Error ? error.message : error,
+      )
     } finally {
-      accepting = false;
-      await Promise.allSettled(replies);
+      accepting = false
+      await Promise.allSettled(replies)
     }
     // A handler is run once. One that failed having sent nothing leaves the peer a plain
     // failure reply, stored and delivered like any other; one that sent something is finished,
     // and the wallet completes what it sent.
     if (prepared)
-      return this.owe(instance, identity.digest, prepared.text, paidWei);
+      return this.owe(instance, identity.digest, prepared.text, paidWei)
     if (threw && !linked)
-      return this.owe(instance, identity.digest, FAILED_REPLY_TEXT, paidWei);
-    await this.finish(instance, identity.digest, false);
+      return this.owe(instance, identity.digest, FAILED_REPLY_TEXT, paidWei)
+    await this.finish(instance, identity.digest, false)
   }
 
   /**
@@ -3311,17 +3398,19 @@ export class FrankBotHost {
    */
   private async atLeastTheFloor(
     instance: ActiveBotInstance,
-    valueWei: bigint
+    valueWei: bigint,
   ): Promise<bigint> {
-    if (valueWei <= 0n) return 0n;
+    if (valueWei <= 0n) return 0n
     if (instance.lotus) {
-      const minimum = await instance.lotus.wallet.minimumPaymentAtoms().catch(() => undefined);
-      return minimum === undefined || valueWei < minimum ? 0n : valueWei;
+      const minimum = await instance.lotus.wallet
+        .minimumPaymentAtoms()
+        .catch(() => undefined)
+      return minimum === undefined || valueWei < minimum ? 0n : valueWei
     }
     const floor = await this.chain.directMessages
       .minimumStamp?.({ wallet: instance.wallet })
-      .catch(() => 0n);
-    return valueWei < (floor ?? 0n) ? 0n : valueWei;
+      .catch(() => 0n)
+    return valueWei < (floor ?? 0n) ? 0n : valueWei
   }
 
   private async sendCanonicalMessage(
@@ -3332,37 +3421,39 @@ export class FrankBotHost {
     options?: BotSendOptions,
     onAttemptCreated?: (digest: string) => Promise<void>,
     /** `options.stampValueWei` is an amount the bot's handler named, not a reply stamp. */
-    namedAmount = true
+    namedAmount = true,
   ): Promise<DirectMessageSendResult> {
     const instance = [...this.instances.values()].find(
-      (value) => value.wallet === wallet
-    );
+      value => value.wallet === wallet,
+    )
     if (!instance || this.closing)
-      throw new Error("Bot send admission unavailable");
-    instance.operations.assertOpen();
-    void namedAmount;
+      throw new Error('Bot send admission unavailable')
+    instance.operations.assertOpen()
+    void namedAmount
     const wanted =
       options?.stampValueWei ??
       (instance.lotus
         ? (this.options.lotusStampValueAtoms ?? LOTUS_DEFAULT_REPLY_STAMP_ATOMS)
-        : await this.defaultStampWei(wallet));
+        : await this.defaultStampWei(wallet))
     // Money the bot owes (the outbox settling a payout or a refund) is paid whatever its size.
     // Anything else below the chain's fee floor (a reply stamp) goes out with no stamp.
-    const settlement = options?.settlement === true && wanted > 0n;
+    const settlement = options?.settlement === true && wanted > 0n
     const stampValue = settlement
       ? wanted
-      : await this.atLeastTheFloor(instance, wanted);
+      : await this.atLeastTheFloor(instance, wanted)
     return this.chain.directMessages.send({
       wallet,
       recipient: toChainAddress(recipientAddress),
       // A long text goes as consecutive text items; more than a message carries is refused.
-      items: outgoingItems(options?.storedItems
-        ? items
-        : withStampOfferNetwork(
-            items,
-            instance.context.paymentChainIdentifier,
-            instance.context.contractCalls?.chainIdentifier,
-          )),
+      items: outgoingItems(
+        options?.storedItems
+          ? items
+          : withStampOfferNetwork(
+              items,
+              instance.context.paymentChainIdentifier,
+              instance.context.contractCalls?.chainIdentifier,
+            ),
+      ),
       // Sealed: the relay learns the recipient, not who wrote to them.
       sealedSender: true,
       conversationId:
@@ -3377,97 +3468,124 @@ export class FrankBotHost {
       ...(options?.messageId ? { messageId: options.messageId } : {}),
       lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
       onAttemptCreated,
-    });
+    })
   }
 
   /** Copied signed evidence and feature health, independent of ordinary bot dispatch. */
-  negotiationStatus(botId: string): BotNegotiationRecovery["snapshot"] | undefined {
-    return this.instances.get(botId)?.negotiation?.snapshot;
+  negotiationStatus(
+    botId: string,
+  ): BotNegotiationRecovery['snapshot'] | undefined {
+    return this.instances.get(botId)?.negotiation?.snapshot
   }
 
   stop(): Promise<void> {
-    if (this.shutdownCompletion) return this.shutdownCompletion;
+    if (this.shutdownCompletion) return this.shutdownCompletion
     if (
-      !this.running && this.instances.size === 0 &&
-      this.registrations.size === 0 && !this.registrationPolling &&
-      !this.lotusTreasury && !this.lotusTreasuryOpening
-    ) return Promise.resolve();
-    this.closing = true;
-    this.running = false;
-    this.stopController.abort();
+      !this.running &&
+      this.instances.size === 0 &&
+      this.registrations.size === 0 &&
+      !this.registrationPolling &&
+      !this.lotusTreasury &&
+      !this.lotusTreasuryOpening
+    )
+      return Promise.resolve()
+    this.closing = true
+    this.running = false
+    this.stopController.abort()
 
     if (this.resolveStop) {
-      this.resolveStop();
-      this.resolveStop = undefined;
-      this.stopPromise = undefined;
+      this.resolveStop()
+      this.resolveStop = undefined
+      this.stopPromise = undefined
     }
 
-    if (this.pollTimer) clearInterval(this.pollTimer);
-    if (this.registrationTimer) clearInterval(this.registrationTimer);
-    for (const instance of this.instances.values()) this.closeMailboxPush(instance);
+    if (this.pollTimer) clearInterval(this.pollTimer)
+    if (this.registrationTimer) clearInterval(this.registrationTimer)
+    for (const instance of this.instances.values())
+      this.closeMailboxPush(instance)
     this.shutdownCompletion = (async () => {
-      const failures: Error[] = [];
+      const failures: Error[] = []
       // Invoke inside the guard: a synchronous throw must not skip sibling cleanup.
-      const attempt = async (stage: string, close: () => unknown): Promise<void> => {
+      const attempt = async (
+        stage: string,
+        close: () => unknown,
+      ): Promise<void> => {
         try {
-          await close();
+          await close()
         } catch (cause) {
-          failures.push(new Error(`Bot shutdown failed during ${stage}`, { cause }));
+          failures.push(
+            new Error(`Bot shutdown failed during ${stage}`, { cause }),
+          )
         }
-      };
+      }
       // Drain existing work before closing stores. Ordinary task/poll failures retain their
       // existing handling; they are not resource teardown failures.
       // Already-admitted callbacks (including scheduled work) can be queued behind a reply
       // waiting for its next poll. Wake those replies before waiting for their dependents.
       for (const [id, instance] of this.instances)
-        await attempt(`${id}: wake replies`, () => this.wakeReplies(instance));
-      await attempt("scheduler.stop", () => this.scheduler.stop());
+        await attempt(`${id}: wake replies`, () => this.wakeReplies(instance))
+      await attempt('scheduler.stop', () => this.scheduler.stop())
       // An admitted register may still attach an instance or be running its onStart hook.
       // An admitted registration pass keeps its original claim/callback semantics while
       // resources remain open. Neither kind of work can be admitted after closing.
-      await Promise.allSettled([...this.registrations]);
-      await Promise.allSettled([this.registrationPolling]);
+      await Promise.allSettled([...this.registrations])
+      await Promise.allSettled([this.registrationPolling])
       // A registration admitted before closing may have attached another instance meanwhile.
       for (const [id, instance] of this.instances)
-        await attempt(`${id}: wake replies`, () => this.wakeReplies(instance));
-      await Promise.all([...this.instances].map(([id, instance]) =>
-        attempt(`${id}: negotiation.stop`, () => instance.negotiation?.stop())
-      ));
+        await attempt(`${id}: wake replies`, () => this.wakeReplies(instance))
+      await Promise.all(
+        [...this.instances].map(([id, instance]) =>
+          attempt(`${id}: negotiation.stop`, () =>
+            instance.negotiation?.stop(),
+          ),
+        ),
+      )
       await Promise.allSettled(
         [...this.instances.values()].flatMap(instance => [
           instance.polling,
           instance.mailboxRead,
           instance.walletQuestions,
           instance.topicReconcile,
-        ])
-      );
+        ]),
+      )
       await Promise.allSettled([
         this.lotusTreasuryOpening,
         this.lotusTreasuryQueue,
-      ]);
+      ])
       for (const [id, instance] of this.instances) {
         while (instance.tasks.size)
-          await Promise.allSettled([...instance.tasks]);
-        await attempt(`${id}: operations.close`, () => instance.operations.close());
-        await attempt(`${id}: onStop`, () => instance.definition.onStop?.(instance.context));
-        await attempt(`${id}: uninstallDirectory`, () => instance.uninstallDirectory());
+          await Promise.allSettled([...instance.tasks])
+        await attempt(`${id}: operations.close`, () =>
+          instance.operations.close(),
+        )
+        await attempt(`${id}: onStop`, () =>
+          instance.definition.onStop?.(instance.context),
+        )
+        await attempt(`${id}: uninstallDirectory`, () =>
+          instance.uninstallDirectory(),
+        )
         await Promise.all([
           attempt(`${id}: directory.close`, () => instance.directory.close()),
           attempt(`${id}: state.close`, () => instance.state.close()),
           attempt(`${id}: lotus.close`, () => instance.lotus?.close()),
-          attempt(`${id}: lotus recovery.close`, () => instance.closeLotusRecovery()),
+          attempt(`${id}: lotus recovery.close`, () =>
+            instance.closeLotusRecovery(),
+          ),
           attempt(`${id}: wallet.close`, () => instance.wallet.close()),
-        ]);
+        ])
       }
-      const treasuryToClose = this.lotusTreasury;
-      this.lotusTreasury = undefined;
+      const treasuryToClose = this.lotusTreasury
+      this.lotusTreasury = undefined
       if (treasuryToClose) {
-        await attempt("lotusTreasury.close", () => treasuryToClose.close());
+        await attempt('lotusTreasury.close', () => treasuryToClose.close())
       }
-      this.instances.clear();
+      this.instances.clear()
       if (failures.length)
-        throw new AggregateError(failures, "Bot shutdown failed; preserve retained state");
-    })();
-    return this.shutdownCompletion;
+        throw new AggregateError(
+          failures,
+          'Bot shutdown failed; preserve retained state',
+        )
+    })()
+    return this.shutdownCompletion
   }
 }

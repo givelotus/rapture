@@ -1,12 +1,7 @@
 /** @jest-environment jsdom */
 import { setActivePinia, createPinia, type Pinia } from 'pinia'
-import {
-  useTabCoordinatorStore,
-  generateTabId,
-  type TabSyncMessage,
-} from './tab-coordinator'
+import { useTabCoordinatorStore, generateTabId } from './tab-coordinator'
 import { accountSession, accountStatus } from '../accounts/session'
-import { useLeaderStore } from './leader'
 
 jest.mock('../accounts/session', () => ({
   accountStatus: jest.requireActual('vue').reactive({

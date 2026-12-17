@@ -213,12 +213,12 @@ describe('canonical exact request', () => {
         kind === 'preamble'
           ? Buffer.concat([text('x'), body])
           : kind === 'trailing'
-          ? Buffer.concat([body, text('x')])
-          : text(
-              Buffer.from(body)
-                .toString()
-                .replace('name="context"', 'name="delivery"'),
-            )
+            ? Buffer.concat([body, text('x')])
+            : text(
+                Buffer.from(body)
+                  .toString()
+                  .replace('name="context"', 'name="delivery"'),
+              )
       expect(() =>
         restoreCanonicalRequest({
           body: changed,

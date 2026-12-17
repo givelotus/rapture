@@ -1,13 +1,13 @@
-import type { Provider } from "ethers";
+import type { Provider } from 'ethers'
 
 /** A block the journal saw a transaction included in: its height and its hash. */
 export interface EvmIncludedBlock {
-  readonly blockNumber: number;
-  readonly blockHash: string;
+  readonly blockNumber: number
+  readonly blockHash: string
 }
 
 /** Most distinct blocks one `readEvmBlockTimes` call reads. */
-export const MAX_BLOCK_TIME_READS = 256;
+export const MAX_BLOCK_TIME_READS = 256
 
 /**
  * When each of these blocks was made (epoch ms), keyed by block hash. Each block is read by its
@@ -18,41 +18,41 @@ export const MAX_BLOCK_TIME_READS = 256;
  * times already read: a block's time never changes.
  */
 export async function readEvmBlockTimes(
-  provider: Pick<Provider, "getBlock">,
+  provider: Pick<Provider, 'getBlock'>,
   blocks: readonly EvmIncludedBlock[],
-  known: Map<string, number> = new Map()
+  known: Map<string, number> = new Map(),
 ): Promise<ReadonlyMap<string, number>> {
-  const wanted = new Map<string, number>();
+  const wanted = new Map<string, number>()
   for (const { blockNumber, blockHash } of blocks) {
-    const hash = blockHash.toLowerCase();
+    const hash = blockHash.toLowerCase()
     if (
       /^0x[0-9a-f]{64}$/.test(hash) &&
       Number.isSafeInteger(blockNumber) &&
       blockNumber >= 0 &&
       !wanted.has(hash)
     )
-      wanted.set(hash, blockNumber);
+      wanted.set(hash, blockNumber)
   }
-  const reads = [...wanted].slice(0, MAX_BLOCK_TIME_READS);
-  const times = new Map<string, number>();
+  const reads = [...wanted].slice(0, MAX_BLOCK_TIME_READS)
+  const times = new Map<string, number>()
   for (let start = 0; start < reads.length; start += 8) {
     await Promise.all(
       reads.slice(start, start + 8).map(async ([hash, blockNumber]) => {
-        const remembered = known.get(hash);
+        const remembered = known.get(hash)
         if (remembered !== undefined) {
-          times.set(hash, remembered);
-          return;
+          times.set(hash, remembered)
+          return
         }
         try {
-          const block = await provider.getBlock(blockNumber);
-          if (block?.hash?.toLowerCase() !== hash) return;
-          known.set(hash, block.timestamp * 1000);
-          times.set(hash, block.timestamp * 1000);
+          const block = await provider.getBlock(blockNumber)
+          if (block?.hash?.toLowerCase() !== hash) return
+          known.set(hash, block.timestamp * 1000)
+          times.set(hash, block.timestamp * 1000)
         } catch {
           // Unread: the caller shows the transaction undated.
         }
-      })
-    );
+      }),
+    )
   }
-  return times;
+  return times
 }

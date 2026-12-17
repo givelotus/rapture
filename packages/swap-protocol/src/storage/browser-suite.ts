@@ -12,7 +12,6 @@ import {
   coverageCapacity,
   corruptCoverage,
   a,
-  b,
   assert,
   binding,
   byteCapacity,
@@ -162,12 +161,16 @@ export async function run(phase: string): Promise<Record<string, unknown>> {
           operation === 'list'
             ? reopened.listRecords()
             : operation === 'coverage'
-            ? reopened.readCoverage('monad-testnet')
-            : operation === 'row'
-            ? reopened.read(row.key)
-            : operation === 'coverage-cas'
-            ? reopened.compareAndSwapCoverage('monad-testnet', undefined, 0)
-            : reopened.compareAndSwap(row.key, row.raw, row.raw),
+              ? reopened.readCoverage('monad-testnet')
+              : operation === 'row'
+                ? reopened.read(row.key)
+                : operation === 'coverage-cas'
+                  ? reopened.compareAndSwapCoverage(
+                      'monad-testnet',
+                      undefined,
+                      0,
+                    )
+                  : reopened.compareAndSwap(row.key, row.raw, row.raw),
         )
         await reopened.close()
       }
@@ -401,8 +404,8 @@ export async function run(phase: string): Promise<Record<string, unknown>> {
             config === 'keyPath'
               ? { keyPath: 'id' }
               : config === 'autoIncrement'
-              ? { autoIncrement: true }
-              : undefined,
+                ? { autoIncrement: true }
+                : undefined,
           )
           if (config === 'index') records.createIndex('unexpected', 'field')
         }
@@ -573,9 +576,9 @@ export async function run(phase: string): Promise<Record<string, unknown>> {
     const reading = store.compareAndSwapCoverage('monad-testnet', undefined, 0)
     await waitForAsync(
       async () =>
-        (
-          await navigator.locks.query()
-        ).pending?.some(lock => lock.name === store.namespace) === true,
+        (await navigator.locks.query()).pending?.some(
+          lock => lock.name === store.namespace,
+        ) === true,
     )
     const closing = store.close()
     await rejects(() => store.read(row.key), 'closed')

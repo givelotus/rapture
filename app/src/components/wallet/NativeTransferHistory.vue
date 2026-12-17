@@ -120,8 +120,8 @@
                       height: row.height,
                     })
                   : row.state === 'pending'
-                  ? $t('walletHistory.notYetInBlock')
-                  : formatTransferTime(row.recordedAt!)
+                    ? $t('walletHistory.notYetInBlock')
+                    : formatTransferTime(row.recordedAt!)
               }}
             </span>
             <a

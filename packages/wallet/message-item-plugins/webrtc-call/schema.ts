@@ -1,12 +1,11 @@
 import {
-  decodeCanonical,
   encodeCanonical,
   standaloneItemBudget,
   type Encodable,
   type FrankValue,
 } from '@frank/codec'
 import { sha256 } from '@noble/hashes/sha256'
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
+import { bytesToHex } from '@noble/hashes/utils'
 import type { ApplicationMessageItem } from '@frank/cashweb/types/messages'
 import type {
   ApplicationItemPlugin,
@@ -32,19 +31,12 @@ export const WEBRTC_MAX_REASON_CHARS = 280
 export const WEBRTC_MAX_DEVICE_ID_CHARS = 128
 
 export type WebRtcCallAction =
-  | 'invite'
-  | 'accept'
-  | 'reject'
-  | 'cancel'
-  | 'hangup'
-  | 'ice_batch'
+  'invite' | 'accept' | 'reject' | 'cancel' | 'hangup' | 'ice_batch'
 
 export type WebRtcMediaIntent = 'audio' | 'video' | 'screen'
 
 export type WebRtcIceTransportPolicy =
-  | 'direct-preferred'
-  | 'relay-only'
-  | 'direct-only'
+  'direct-preferred' | 'relay-only' | 'direct-only'
 
 export interface WebRtcCallPayload {
   schemaVersion: 1
@@ -887,7 +879,10 @@ export function parseWebRtcCallApplicationItem(
   }
 
   if (candidate.type === undefined && candidate.itemType === undefined) {
-    if (candidate.payload !== undefined && candidate.payload !== itemOrPayload) {
+    if (
+      candidate.payload !== undefined &&
+      candidate.payload !== itemOrPayload
+    ) {
       const fromPayload = parseWebRtcCallApplicationItem(candidate.payload)
       if (fromPayload) return fromPayload
     }
@@ -944,7 +939,8 @@ function unwrapWebRtcCallPayload(
 }
 
 export interface WebRtcCallPluginContract
-  extends ApplicationItemPlugin<WebRtcCallPayload>,
+  extends
+    ApplicationItemPlugin<WebRtcCallPayload>,
     Omit<
       MessageItemPlugin<ApplicationMessageItem, WebRtcCallPayload>,
       'encode' | 'decode' | 'previewText' | 'hydrate'
@@ -961,9 +957,7 @@ export interface WebRtcCallPluginContract
     bytes: Uint8Array,
     context?: MessageItemDecodeContext,
   ): WebRtcCallPayload
-  hydrate(
-    raw: ApplicationMessageItem | WebRtcCallPayload,
-  ): WebRtcCallPayload
+  hydrate(raw: ApplicationMessageItem | WebRtcCallPayload): WebRtcCallPayload
 }
 
 export const webrtcCallPlugin: WebRtcCallPluginContract = {
@@ -1014,7 +1008,9 @@ function validateDataChannelSeq(seq: unknown): number {
     seq < 0 ||
     Object.is(seq, -0)
   ) {
-    throw new TypeError('DataChannel message seq must be a non-negative integer')
+    throw new TypeError(
+      'DataChannel message seq must be a non-negative integer',
+    )
   }
   return seq
 }
@@ -1126,7 +1122,9 @@ function validateDataChannelMessageStructure(
       }
     }
     default:
-      throw new TypeError(`Unsupported DataChannel message type: ${String(type)}`)
+      throw new TypeError(
+        `Unsupported DataChannel message type: ${String(type)}`,
+      )
   }
 }
 

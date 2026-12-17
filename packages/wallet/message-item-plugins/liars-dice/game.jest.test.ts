@@ -65,7 +65,9 @@ describe("Liar's Dice Game State Machine", () => {
     expect(verifyLiarsDiceReveal(game).verified).toBe(true)
 
     // Loser has lost 1 die
-    const loser = game.players.find(p => p.address === challenge.resolution!.loserAddress)!
+    const loser = game.players.find(
+      p => p.address === challenge.resolution!.loserAddress,
+    )!
     expect(loser.diceCount).toBe(1)
     expect(loser.eliminated).toBe(false)
 
@@ -75,7 +77,9 @@ describe("Liar's Dice Game State Machine", () => {
 
     // Bidding in round 2
     applyBid(game, activeRound2.address, 1, 2)
-    const otherPlayer = game.players.find(p => p.address !== activeRound2.address)!
+    const otherPlayer = game.players.find(
+      p => p.address !== activeRound2.address,
+    )!
 
     // Other player challenges
     const challenge2 = applyChallenge(game, otherPlayer.address)
@@ -90,7 +94,9 @@ describe("Liar's Dice Game State Machine", () => {
         startNextRound(game)
         const currentActive = getActivePlayer(game)!
         applyBid(game, currentActive.address, 1, 2)
-        const opponent = game.players.find(p => !p.eliminated && p.address !== currentActive.address)!
+        const opponent = game.players.find(
+          p => !p.eliminated && p.address !== currentActive.address,
+        )!
         applyChallenge(game, opponent.address)
       }
     }
@@ -98,7 +104,9 @@ describe("Liar's Dice Game State Machine", () => {
     expect(game.status).toBe('resolved')
     expect(game.winnerAddress).toBeDefined()
     expect(game.players.filter(p => !p.eliminated)).toHaveLength(1)
-    expect(game.players.find(p => !p.eliminated)!.address).toBe(game.winnerAddress)
+    expect(game.players.find(p => !p.eliminated)!.address).toBe(
+      game.winnerAddress,
+    )
   })
 
   it('verifies multi-party committed seeds and rejects tampered dice cups or mismatched seed reveals', () => {
@@ -114,11 +122,17 @@ describe("Liar's Dice Game State Machine", () => {
 
     const aliceSeed = 'alice-secret-seed'
     const bobSeed = 'bob-secret-seed'
-    expect(setPlayerRoundCommit(game, '0xAlice', commitSeed(aliceSeed)).success).toBe(true)
-    expect(setPlayerRoundCommit(game, '0xBob', commitSeed(bobSeed)).success).toBe(true)
+    expect(
+      setPlayerRoundCommit(game, '0xAlice', commitSeed(aliceSeed)).success,
+    ).toBe(true)
+    expect(
+      setPlayerRoundCommit(game, '0xBob', commitSeed(bobSeed)).success,
+    ).toBe(true)
 
     // Mismatched player seed reveal is rejected
-    expect(setPlayerRoundSecret(game, '0xAlice', 'wrong-seed').success).toBe(false)
+    expect(setPlayerRoundSecret(game, '0xAlice', 'wrong-seed').success).toBe(
+      false,
+    )
     expect(setPlayerRoundSecret(game, '0xAlice', aliceSeed).success).toBe(true)
     expect(setPlayerRoundSecret(game, '0xBob', bobSeed).success).toBe(true)
 

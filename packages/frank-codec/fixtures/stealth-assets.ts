@@ -1,6 +1,5 @@
 /** Source generator for docs/protocol/cbor/vectors/stealth-assets.json. */
 import {
-  cborMap,
   decodeCanonical,
   encodeFrame,
   encodeStealthAssetMessageItem,

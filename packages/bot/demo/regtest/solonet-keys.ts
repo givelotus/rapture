@@ -51,15 +51,23 @@ const TRANSFER_GAS = 21_000n
 
 /** Where every run directory goes. */
 export function solonetKeyRoot(env: NodeJS.ProcessEnv = process.env): string {
-  const root = env.FRANK_SOLONET_KEY_DIR?.trim() || join(homedir(), '.frank-regtest', 'solonet-keys')
-  if (!isAbsolute(root)) throw new Error(`FRANK_SOLONET_KEY_DIR must be an absolute path, not ${root}`)
+  const root =
+    env.FRANK_SOLONET_KEY_DIR?.trim() ||
+    join(homedir(), '.frank-regtest', 'solonet-keys')
+  if (!isAbsolute(root))
+    throw new Error(
+      `FRANK_SOLONET_KEY_DIR must be an absolute path, not ${root}`,
+    )
   return root
 }
 
 /** Write `contents` to `path` durably: a fresh file beside it, flushed, renamed, directory flushed. */
 export function writeDurably(path: string, contents: string): void {
   const dir = join(path, '..')
-  const partial = join(dir, `.${path.split('/').pop()}.${Math.random().toString(16).slice(2, 10)}.partial`)
+  const partial = join(
+    dir,
+    `.${path.split('/').pop()}.${Math.random().toString(16).slice(2, 10)}.partial`,
+  )
   const fd = openSync(partial, 'wx', 0o600)
   try {
     writeSync(fd, contents)
@@ -85,9 +93,13 @@ export interface SweepReport {
   unswept: string[]
 }
 
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, ms))
 
-async function waitBlocks(provider: JsonRpcProvider, count: number): Promise<void> {
+async function waitBlocks(
+  provider: JsonRpcProvider,
+  count: number,
+): Promise<void> {
   const target = (await provider.getBlockNumber()) + count
   while ((await provider.getBlockNumber()) < target) await sleep(300)
 }
@@ -107,12 +119,15 @@ export async function sweepKeysExactly(
   const report: SweepReport = { returnedWei: 0n, unswept: [] }
   const keys = [...new Set(privateKeys)]
   if (keys.length === 0) return { report, outcomes }
-  const provider = new JsonRpcProvider(rpcUrl, MONAD_REGTEST_CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  const provider = new JsonRpcProvider(rpcUrl, MONAD_REGTEST_CHAIN_ID, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+  })
   provider.pollingInterval = 250
   try {
     for (const key of keys) {
       const address = new Wallet(key).address
-      for (const deadline = Date.now() + 120_000; Date.now() < deadline; ) {
+      for (const deadline = Date.now() + 120_000; Date.now() < deadline;) {
         const [pending, latest] = await Promise.all([
           provider.getTransactionCount(address, 'pending'),
           provider.getTransactionCount(address, 'latest'),
@@ -135,7 +150,9 @@ export async function sweepKeysExactly(
           continue
         }
         await sweepToFaucet(key, rpcUrl).catch(error =>
-          console.warn(`[solonet] sweep of ${address}: ${error instanceof Error ? error.message : String(error)}`),
+          console.warn(
+            `[solonet] sweep of ${address}: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         )
         const after = await provider.getBalance(address, 'latest')
         if (after <= fee) {
@@ -165,7 +182,9 @@ function savedKeys(dir: string): { file: string; key: string }[] {
   try {
     names = readdirSync(dir)
   } catch (error) {
-    console.warn(`[solonet] cannot read ${dir}: ${(error as Error).message}; left in place`)
+    console.warn(
+      `[solonet] cannot read ${dir}: ${(error as Error).message}; left in place`,
+    )
     return saved
   }
   for (const name of names) {
@@ -177,14 +196,19 @@ function savedKeys(dir: string): { file: string; key: string }[] {
       new Wallet(key)
       saved.push({ file, key })
     } catch (error) {
-      console.warn(`[solonet] ${file} is not a readable private key (${(error as Error).message}); skipped and left in place`)
+      console.warn(
+        `[solonet] ${file} is not a readable private key (${(error as Error).message}); skipped and left in place`,
+      )
     }
   }
   return saved
 }
 
 /** Sweep every key saved in `dir`, and remove each file whose key is done. */
-async function sweepKeyFiles(dir: string, rpcUrl: string): Promise<SweepReport> {
+async function sweepKeyFiles(
+  dir: string,
+  rpcUrl: string,
+): Promise<SweepReport> {
   const saved = savedKeys(dir)
   const { report, outcomes } = await sweepKeysExactly(
     rpcUrl,
@@ -193,7 +217,12 @@ async function sweepKeyFiles(dir: string, rpcUrl: string): Promise<SweepReport> 
   for (const { file, key } of saved) {
     const outcome = outcomes.get(key)
     const old = Date.now() - statSync(file).mtimeMs > UNUSED_EMPTY_KEY_KEPT_MS
-    if (outcome === 'swept' || outcome === 'empty' || (outcome === 'unfunded' && old)) rmSync(file, { force: true })
+    if (
+      outcome === 'swept' ||
+      outcome === 'empty' ||
+      (outcome === 'unfunded' && old)
+    )
+      rmSync(file, { force: true })
   }
   return report
 }
@@ -206,7 +235,13 @@ function removeIfDone(dir: string): boolean {
   } catch {
     return true
   }
-  if (names.every(name => name === '.lock' || (name.endsWith('.partial') && !name.includes('.key.')))) {
+  if (
+    names.every(
+      name =>
+        name === '.lock' ||
+        (name.endsWith('.partial') && !name.includes('.key.')),
+    )
+  ) {
     rmSync(dir, { recursive: true, force: true })
     return true
   }
@@ -264,7 +299,10 @@ function take(stale: string): string | undefined {
  * Sweep the keys of every earlier run whose lock is stale (it was killed, or its sweep did not
  * land), and remove the run directories left with nothing to keep. A live run is left alone.
  */
-export async function sweepLeftoverKeyRuns(rpcUrl: string, own?: SolonetKeyRun): Promise<SweepReport> {
+export async function sweepLeftoverKeyRuns(
+  rpcUrl: string,
+  own?: SolonetKeyRun,
+): Promise<SweepReport> {
   const total: SweepReport = { returnedWei: 0n, unswept: [] }
   const root = solonetKeyRoot()
   let runs: string[] = []
@@ -277,18 +315,24 @@ export async function sweepLeftoverKeyRuns(rpcUrl: string, own?: SolonetKeyRun):
     const stale = join(root, name)
     if (stale === own?.dir) continue
     if (lockAgeMs(stale) <= LOCK_STALE_MS) {
-      console.log(`[solonet] ${stale} belongs to a run that is still alive; left to a later run`)
+      console.log(
+        `[solonet] ${stale} belongs to a run that is still alive; left to a later run`,
+      )
       continue
     }
     const dir = take(stale)
     if (!dir) continue
     const keys = savedKeys(dir)
     if (keys.length > 0) {
-      console.log(`[solonet] ${keys.length} keys of an earlier run left in ${dir}; sweeping them first`)
+      console.log(
+        `[solonet] ${keys.length} keys of an earlier run left in ${dir}; sweeping them first`,
+      )
       const report = await sweepKeyFiles(dir, rpcUrl)
       total.returnedWei += report.returnedWei
       total.unswept.push(...report.unswept)
-      console.log(`[solonet] returned ${formatEther(report.returnedWei)} MON from ${dir}`)
+      console.log(
+        `[solonet] returned ${formatEther(report.returnedWei)} MON from ${dir}`,
+      )
     }
     removeIfDone(dir)
   }
@@ -304,7 +348,10 @@ export class SolonetKeyRun {
 
   static open(label: string): SolonetKeyRun {
     const root = solonetKeyRoot()
-    const dir = join(root, `run-${Math.floor(Date.now() / 1000)}-${label}-${Math.random().toString(16).slice(2, 10)}`)
+    const dir = join(
+      root,
+      `run-${Math.floor(Date.now() / 1000)}-${label}-${Math.random().toString(16).slice(2, 10)}`,
+    )
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const lock = join(dir, '.lock')
     writeDurably(lock, String(process.pid))
@@ -339,7 +386,9 @@ export class SolonetKeyRun {
   close(): void {
     clearInterval(this.heartbeat)
     if (!removeIfDone(this.dir))
-      console.warn(`[solonet] keys not yet done (funds left, or a funding that may still land) stay in ${this.dir}; a later run's leftover sweep returns them`)
+      console.warn(
+        `[solonet] keys not yet done (funds left, or a funding that may still land) stay in ${this.dir}; a later run's leftover sweep returns them`,
+      )
   }
 }
 
@@ -349,7 +398,10 @@ export class SolonetKeyRun {
  *
  *   yarn --cwd packages/bot regtest:monad-sweep-state <dir>
  */
-export async function sweepStateDir(rpcUrl: string, dir: string): Promise<SweepReport> {
+export async function sweepStateDir(
+  rpcUrl: string,
+  dir: string,
+): Promise<SweepReport> {
   const keys = (await findWallets(dir))
     .flatMap(wallet => wallet.accounts)
     .flatMap(account => (account.privateKey ? [account.privateKey] : []))
@@ -368,7 +420,9 @@ if (require.main === module) {
     report => {
       console.log(
         `returned ${formatEther(report.returnedWei)} MON to the faucet${
-          report.unswept.length ? `; still holding funds: ${report.unswept.join(', ')}` : '; every found account is empty'
+          report.unswept.length
+            ? `; still holding funds: ${report.unswept.join(', ')}`
+            : '; every found account is empty'
         }`,
       )
       process.exit(report.unswept.length ? 1 : 0)

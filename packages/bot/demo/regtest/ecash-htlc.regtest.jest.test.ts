@@ -15,7 +15,9 @@ import { nodeSuiteReady } from '@frank/wallet/node-binaries.testutil'
 import { availableBitcoinAbc, bitcoinAbcBinary } from './bitcoin-abc'
 
 const bitcoind = availableBitcoinAbc()
-const suite = nodeSuiteReady('ecash-htlc.regtest', [bitcoinAbcBinary(bitcoind)]) ? describe : describe.skip
+const suite = nodeSuiteReady('ecash-htlc.regtest', [bitcoinAbcBinary(bitcoind)])
+  ? describe
+  : describe.skip
 
 suite('eCash HTLC on a real xec-regtest node', () => {
   it('funds through the native-operation path, claims, refuses bad preimages, refunds after T_A, and reveals via Chronik', async () => {
@@ -29,7 +31,10 @@ suite('eCash HTLC on a real xec-regtest node', () => {
           maxBuffer: 16 * 1024 * 1024,
           timeout: 280_000,
         },
-        (error, stdout, stderr) => (error ? fail(new Error(`${error.message}\n${stdout}${stderr}`)) : done(stdout)),
+        (error, stdout, stderr) =>
+          error
+            ? fail(new Error(`${error.message}\n${stdout}${stderr}`))
+            : done(stdout),
       ),
     )
     const checks = output.split('\n').filter(line => line.startsWith('ok - '))

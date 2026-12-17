@@ -6,23 +6,28 @@
  * `LotusChain`, once one is actually built for real -- see issue #41's "Non-goals"), never a
  * runtime branch anywhere else in the app.
  */
-import { createEvmChain, loadMonadChainConfigFromEnv } from "./evm-chain";
-import { createRelayStampDefaultResolver } from "./evm-host";
-import { defaultNativeEvmTransactionBuilder as nativeStampTransfer } from "./evm-transaction-builder";
-import type { StampDefaultResolver } from "../oracle/stamp-policy";
-import { stampPolicyConfig } from "../oracle/stamp-policy";
-import { readViteEnv } from "./vite-env";
-export { createRelayPricedEvmChain, createNativeOnlyEvmChain } from "./evm-host";
-export type { NativeOnlyEvmChain } from "./evm-host";
-const defaultHostConfig = loadMonadChainConfigFromEnv();
-const MonadChain = createEvmChain(defaultHostConfig);
-defaultHostConfig.resolveDefaultStamp = createRelayStampDefaultResolver(defaultHostConfig, MonadChain, stampPolicyConfig(
-  readViteEnv("QCLI_FRANK_DM_DEFAULT_STAMP_AVU") ?? process.env.FRANK_DM_DEFAULT_STAMP_AVU,
-));
-import { ActiveChain } from "./active-chain";
-export { createChain } from "./chain-factory";
-export type { ChainFactoryConfig } from "./chain-factory";
-export type { EcashChainConfig } from "./ecash-chain";
+import { createEvmChain, loadMonadChainConfigFromEnv } from './evm-chain'
+import { createRelayStampDefaultResolver } from './evm-host'
+import { defaultNativeEvmTransactionBuilder as nativeStampTransfer } from './evm-transaction-builder'
+import type { StampDefaultResolver } from '../oracle/stamp-policy'
+import { stampPolicyConfig } from '../oracle/stamp-policy'
+import { readViteEnv } from './vite-env'
+export { createRelayPricedEvmChain, createNativeOnlyEvmChain } from './evm-host'
+export type { NativeOnlyEvmChain } from './evm-host'
+const defaultHostConfig = loadMonadChainConfigFromEnv()
+const MonadChain = createEvmChain(defaultHostConfig)
+defaultHostConfig.resolveDefaultStamp = createRelayStampDefaultResolver(
+  defaultHostConfig,
+  MonadChain,
+  stampPolicyConfig(
+    readViteEnv('QCLI_FRANK_DM_DEFAULT_STAMP_AVU') ??
+      process.env.FRANK_DM_DEFAULT_STAMP_AVU,
+  ),
+)
+import { ActiveChain } from './active-chain'
+export { createChain } from './chain-factory'
+export type { ChainFactoryConfig } from './chain-factory'
+export type { EcashChainConfig } from './ecash-chain'
 export {
   canonicalEcashNetworkId,
   ECASH_CHECKPOINTS,
@@ -30,8 +35,8 @@ export {
   ECASH_MAINNET_CHECKPOINT_HASH,
   ECASH_TESTNET_CHECKPOINT_HEIGHT,
   ECASH_TESTNET_CHECKPOINT_HASH,
-} from "../ecash-wallet";
-export type { EcashNetworkId, EcashAddressPrefix } from "../ecash-wallet";
+} from '../ecash-wallet'
+export type { EcashNetworkId, EcashAddressPrefix } from '../ecash-wallet'
 export {
   createEvmChain,
   installCanonicalDirectory,
@@ -42,87 +47,106 @@ export {
   onCustomRelayChange,
   setCustomRelayBaseUrl,
   getDefaultRelayBaseUrl,
-} from "./evm-chain";
-export type { EvmChainConfig } from "./evm-chain-config";
-export type { EvmWalletHandle, EvmChainWalletHandle } from "../evm-wallet-handle";
+} from './evm-chain'
+export type { EvmChainConfig } from './evm-chain-config'
+export type {
+  EvmWalletHandle,
+  EvmChainWalletHandle,
+} from '../evm-wallet-handle'
 export {
   NativeEvmTransactionBuilder,
   defaultNativeEvmTransactionBuilder,
   Tip20TransactionBuilder,
   defaultTempoTransactionBuilder,
   TEMPO_PATH_USD_ADDRESS,
-} from "./evm-transaction-builder";
+} from './evm-transaction-builder'
 export type {
   EvmTransactionBuilder,
   EvmTransferParams,
   EvmBurnParams,
   EvmDrainParams,
-} from "./evm-transaction-builder";
-export type { SolanaChainConfig } from "./solana-chain";
+} from './evm-transaction-builder'
+export type { SolanaChainConfig } from './solana-chain'
 export {
   fetchSolanaBalance,
   fetchSolanaTokenAccounts,
   DEFAULT_SOLANA_RPC_URLS,
   KNOWN_SOLANA_DEVNET_TOKENS,
-} from "./solana-balance";
+} from './solana-balance'
 export type {
   FetchSolanaBalanceOptions,
   SolanaBalanceResult,
   SolanaTokenAccount,
-} from "./solana-balance";
+} from './solana-balance'
 export {
   EvmLegacyConsolidator,
   EvmNativeOperationPendingError,
-} from "./evm-legacy-consolidator";
-export type { EvmLegacyConsolidatorConfig } from "./evm-legacy-consolidator";
-export { EvmNativeOperationJournal, EvmNativeJournalError } from "../storage/evm-native-operation-journal";
+} from './evm-legacy-consolidator'
+export type { EvmLegacyConsolidatorConfig } from './evm-legacy-consolidator'
+export {
+  EvmNativeOperationJournal,
+  EvmNativeJournalError,
+} from '../storage/evm-native-operation-journal'
 export type {
   EvmNativeOperation,
   EvmNativeSource,
-} from "../storage/evm-native-operation-journal";
+} from '../storage/evm-native-operation-journal'
 
-let currentActiveChain: ActiveChain = MonadChain;
-const activeChainListeners = new Set<(chain: ActiveChain) => void>();
+let currentActiveChain: ActiveChain = MonadChain
+const activeChainListeners = new Set<(chain: ActiveChain) => void>()
 
-export const activeChain: ActiveChain = Object.assign({}, MonadChain);
+export const activeChain: ActiveChain = Object.assign({}, MonadChain)
 
 export function setActiveChain(chain: ActiveChain): void {
-  currentActiveChain = chain;
+  currentActiveChain = chain
   for (const key of Object.keys(activeChain)) {
-    delete (activeChain as any)[key];
+    delete (activeChain as unknown as Record<string, unknown>)[key]
   }
-  Object.assign(activeChain, chain);
+  Object.assign(activeChain, chain)
   for (const listener of activeChainListeners) {
     try {
-      listener(chain);
+      listener(chain)
     } catch (err) {
-      console.error("Error in activeChain change listener", err);
+      console.error('Error in activeChain change listener', err)
     }
   }
 }
 
 /** Host boot composition only: install before account activation, never redirect a live wallet. */
-export function installDefaultStampResolver(chainIdentifier: string, resolver: StampDefaultResolver): void {
-  if (currentActiveChain !== MonadChain || currentActiveChain.chainIdentifier !== chainIdentifier)
-    throw new Error('Default stamp composition does not match the configured chain');
+export function installDefaultStampResolver(
+  chainIdentifier: string,
+  resolver: StampDefaultResolver,
+): void {
+  if (
+    currentActiveChain !== MonadChain ||
+    currentActiveChain.chainIdentifier !== chainIdentifier
+  )
+    throw new Error(
+      'Default stamp composition does not match the configured chain',
+    )
   // A token builder needs its own priced-asset identity, even if its decimals match native wei.
-  defaultHostConfig.resolveDefaultStamp = defaultHostConfig.transactionBuilder !== undefined &&
+  defaultHostConfig.resolveDefaultStamp =
+    defaultHostConfig.transactionBuilder !== undefined &&
     defaultHostConfig.transactionBuilder !== nativeStampTransfer
-    ? async () => ({ status: "unavailable", chainIdentifier, reason: "unsupported" })
-    : resolver;
+      ? async () => ({
+          status: 'unavailable',
+          chainIdentifier,
+          reason: 'unsupported',
+        })
+      : resolver
 }
 
 export function getActiveChain(): ActiveChain {
-  return currentActiveChain;
+  return currentActiveChain
 }
 
 export function onActiveChainChange(
-  listener: (chain: ActiveChain) => void
+  listener: (chain: ActiveChain) => void,
 ): () => void {
-  activeChainListeners.add(listener);
+  activeChainListeners.add(listener)
   return () => {
-    activeChainListeners.delete(listener);
-  };
+    activeChainListeners.delete(listener)
+  }
 }
 
 export {
@@ -140,7 +164,7 @@ export {
   getChainsByNetwork,
   resolveNetworkId,
   validateChainAddress,
-} from "./chains-registry";
+} from './chains-registry'
 export type {
   ChainRegistryEntry,
   ChainWalletSupport,
@@ -150,7 +174,7 @@ export type {
   SupportedChainKind,
   SupportedCurve,
   SupportedNetwork,
-} from "./chains-registry";
+} from './chains-registry'
 
 export {
   DirectMessageAlreadyAttemptedError,
@@ -159,19 +183,19 @@ export {
   DirectMessageStampBelowFeeError,
   NativeTransactionSubmissionError,
   TopicPostOutcomeUnknownError,
-} from "./active-chain";
+} from './active-chain'
 export {
   CanonicalMessagingPendingError,
   CanonicalMessageItemsNotInstalledError,
   CanonicalRecipientNotPublishedError,
   CanonicalRelayCannotForwardError,
-} from "./canonical-dm";
+} from './canonical-dm'
 export {
   DefaultNativeTransactionAttemptStore,
   InMemoryNativeTransactionAttemptStore,
   defaultNativeTransactionAttemptStore,
   nativeTransactionAttemptKey,
-} from "./chain-wallet";
+} from './chain-wallet'
 
 export type {
   ActiveChain,
@@ -217,7 +241,7 @@ export type {
   ReceivedCoinSweep,
   MessagePayment,
   WalletOpenOptions,
-} from "./active-chain";
+} from './active-chain'
 export {
   ContactPaymentPendingError,
   ContactPaymentFailedError,
@@ -228,19 +252,19 @@ export {
   ContactPaymentTooLargeError,
   MAX_STEALTH_ITEM_AMOUNT,
   balanceOfParts,
-} from "./active-chain";
+} from './active-chain'
 
-export type { NativeTransactionAttemptStore, NativeTransferRecord } from "./chain-wallet";
+export type {
+  NativeTransactionAttemptStore,
+  NativeTransferRecord,
+} from './chain-wallet'
 export type {
   NotedSend,
   NotedSendPurpose,
   NotedSendStatus,
-} from "../evm-noted-sends";
-export { notedSendGroupKeys, notedSendPurpose } from "../evm-noted-sends";
-export type {
-  EvmDepositAsset,
-  EvmExternalDeposit,
-} from "../evm-deposit-scan";
+} from '../evm-noted-sends'
+export { notedSendGroupKeys, notedSendPurpose } from '../evm-noted-sends'
+export type { EvmDepositAsset, EvmExternalDeposit } from '../evm-deposit-scan'
 
 export {
   deriveEvmStealthAddress,
@@ -248,11 +272,11 @@ export {
   evmStealthItem,
   stealthCoinFromItem,
   stealthItemTransfer,
-} from "../evm-stealth";
+} from '../evm-stealth'
 export type {
   EvmStealthDestination,
   EvmStealthDerivedAccount,
-} from "../evm-stealth";
+} from '../evm-stealth'
 
 export {
   SOLANA_MIN_STEALTH_LAMPORTS,
@@ -262,7 +286,7 @@ export {
   deriveSolanaStealthAddress,
   deriveSolanaStealthKeypair,
   buildSolanaStealthPayment,
-} from "../solana-stealth";
+} from '../solana-stealth'
 export type {
   SolanaStealthDestination,
   SolanaStealthDerivedAccount,
@@ -271,32 +295,32 @@ export type {
   SolanaStealthMetadata,
   BuildSolanaStealthPaymentParams,
   SolanaStealthPaymentResult,
-} from "../solana-stealth";
+} from '../solana-stealth'
 
 export {
   ElectrumClient,
   ElectrumRpcError,
   toElectrumScriptHash,
-} from "./electrum-client";
+} from './electrum-client'
 export type {
   ElectrumUtxo,
   ElectrumHistoryItem,
   ElectrumBalance,
   ElectrumClientOptions,
-} from "./electrum-client";
+} from './electrum-client'
 
-export { electrumIndexer, relayElectrumUrl } from "./electrum-indexer";
+export { electrumIndexer, relayElectrumUrl } from './electrum-indexer'
 export {
   NativeCommitmentUnsupportedError,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
-} from "./chain-wallet";
-export { createUtxoChain } from "./utxo-chain";
-export { openRelayUtxoChain } from "./utxo-family";
-export type { RelayUtxoChain } from "./utxo-family";
-export { resolveBaseChain, UnsupportedBaseChainError } from "./base-chain";
-export { LotusUnsupportedNetworkError } from "../lotus/network";
-export type { UtxoChain, UtxoChainConfig } from "./utxo-chain";
+} from './chain-wallet'
+export { createUtxoChain } from './utxo-chain'
+export { openRelayUtxoChain } from './utxo-family'
+export type { RelayUtxoChain } from './utxo-family'
+export { resolveBaseChain, UnsupportedBaseChainError } from './base-chain'
+export { LotusUnsupportedNetworkError } from '../lotus/network'
+export type { UtxoChain, UtxoChainConfig } from './utxo-chain'
 
 export {
   summarizeEvmNativeOperation,
@@ -304,11 +328,11 @@ export {
   findEvmNativeOperationStatus,
   classifyEvmOperation,
   EVM_CANCELLATION_STAGE,
-} from "./evm-native-operation-status";
+} from './evm-native-operation-status'
 export type {
   EvmNativeOperationStatus,
   EvmSendPurpose,
-} from "./evm-native-operation-status";
+} from './evm-native-operation-status'
 export {
   ChainUnreachableError,
   ChainWaitCancelledError,
@@ -316,7 +340,7 @@ export {
   type ChainHealth,
 } from '../evm-block-watcher'
 
-export * from "./chain-adapter";
+export * from './chain-adapter'
 export {
   DEFAULT_DECODE_BATCH_SIZE,
   DEFAULT_YIELD_BUDGET_MS,
@@ -325,6 +349,4 @@ export {
   yieldToEventLoop,
   type CooperativeBatchYielder,
   type EventLoopYieldFn,
-} from "./event-loop-yield";
-
-
+} from './event-loop-yield'

@@ -124,18 +124,24 @@ export function evmTransactionSetCapability(
         throw new Error(
           'Transaction-set submission is unavailable for this wallet',
         )
-      const authoritative = await preparer.readTransactionSet(prepared.operationId)
+      const authoritative = await preparer.readTransactionSet(
+        prepared.operationId,
+      )
       assertPublicWrapper(prepared, project(authoritative))
       return submit(authoritative)
     },
     async releaseTransactionSet(operationId): Promise<boolean> {
       if (!release)
-        throw new Error('Transaction-set release is unavailable for this wallet')
+        throw new Error(
+          'Transaction-set release is unavailable for this wallet',
+        )
       return release(operationId)
     },
     async observeTransactionSet(operationId): Promise<boolean> {
       if (!observe)
-        throw new Error('Transaction-set observation is unavailable for this wallet')
+        throw new Error(
+          'Transaction-set observation is unavailable for this wallet',
+        )
       return observe(operationId)
     },
   }

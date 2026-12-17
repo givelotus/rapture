@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- ambient module declaration required for downstream TS consumers (check-node-consumer.cjs)
 /// <reference path="./storage/native-level.d.ts" />
 
 import type { Anchor, DirectoryStore, OpenMode } from './index'

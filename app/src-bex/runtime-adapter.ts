@@ -4,23 +4,192 @@ export const FRANK_DAPP_BRIDGE_CHANNEL = 'frank-dapp-bridge-v1'
 export const FRANK_PWA_EXTENSION_SYNC_CHANNEL = 'frank-pwa-extension-sync-v1'
 export const FRANK_SYNC_NAVIGATION_TIMEOUT_MS = 5_000
 export const FRANK_POPUP_FRAME_ID = 'frank-popup-app'
+import type {
+  ConnectRuntimePort,
+  ExtensionStorageArea,
+} from './cashweb-sign-in-channel'
+
+export interface ExtensionEvent<TListener> {
+  addListener(listener: TListener): void
+  removeListener?(listener: TListener): void
+}
+
+export interface ExtensionTab {
+  id?: number
+  windowId?: number
+  url?: string
+  active?: boolean
+  status?: string
+  [key: string]: unknown
+}
+
+export interface ExtensionWindow {
+  id?: number
+  type?: string
+  focused?: boolean
+  [key: string]: unknown
+}
+
+export interface ExtensionMessageSender {
+  id?: string
+  url?: string
+  origin?: string
+  frameId?: number
+  documentLifecycle?: string
+  tab?: ExtensionTab
+  [key: string]: unknown
+}
+
+export interface ExtensionSessionStorageArea extends ExtensionStorageArea {
+  setAccessLevel?: (options: { accessLevel: string }) => Promise<void> | void
+}
+export interface ExtensionStorageChange {
+  oldValue?: unknown
+  newValue?: unknown
+}
+
+export interface RawExtensionApi {
+  runtime: {
+    id: string
+    getURL?: (path: string) => string
+    sendMessage?: (
+      message: unknown,
+      callback?: (response: unknown) => void,
+    ) => unknown
+    onMessage?: ExtensionEvent<
+      (
+        message: unknown,
+        sender: ExtensionMessageSender,
+        sendResponse: (response: unknown) => void,
+      ) => unknown
+    >
+    onConnect?: ExtensionEvent<(port: ConnectRuntimePort) => void>
+    connect?: (options: { name: string }) => ConnectRuntimePort
+    onInstalled?: ExtensionEvent<(...args: unknown[]) => void>
+    onStartup?: ExtensionEvent<(...args: unknown[]) => void>
+    lastError?: { message?: string } | null
+    getContexts?: (filter: {
+      contextTypes?: string[]
+      windowIds?: number[]
+    }) => Promise<Array<{ documentUrl?: string }>>
+  }
+  storage?: {
+    local?: ExtensionStorageArea
+    session?: ExtensionSessionStorageArea
+    onChanged?: ExtensionEvent<
+      (
+        changes: Record<string, ExtensionStorageChange>,
+        areaName?: string,
+      ) => void
+    >
+  }
+  windows?: {
+    create?: (options: {
+      url: string
+      type?: string
+      width?: number
+      height?: number
+      focused?: boolean
+    }) => Promise<ExtensionWindow | undefined>
+    get?: (windowId: number) => Promise<ExtensionWindow | undefined>
+    getCurrent?: () => Promise<ExtensionWindow | undefined>
+    update?: (
+      windowId: number,
+      updateInfo: { focused?: boolean },
+    ) => Promise<ExtensionWindow | undefined>
+    remove?: (windowId: number) => Promise<void>
+    onRemoved?: ExtensionEvent<(windowId: number) => void>
+  }
+  tabs?: {
+    create?: (options: {
+      url: string
+      active?: boolean
+    }) => Promise<ExtensionTab | undefined>
+    get?: (tabId: number) => Promise<ExtensionTab | undefined>
+    getCurrent?: () => Promise<ExtensionTab | undefined>
+    query?: (queryInfo: Record<string, unknown>) => Promise<ExtensionTab[]>
+    update?: (
+      tabId: number,
+      updateProperties: { active?: boolean; url?: string },
+    ) => Promise<ExtensionTab | undefined>
+    remove?: (tabId: number) => Promise<void>
+    sendMessage?: (
+      tabId: number,
+      message: unknown,
+      options?: { frameId?: number },
+    ) => Promise<unknown>
+    onRemoved?: ExtensionEvent<(tabId: number) => void>
+    onUpdated?: ExtensionEvent<
+      (tabId: number, changeInfo: { status?: string; url?: string }) => void
+    >
+    onReplaced?: ExtensionEvent<
+      (addedTabId: number, removedTabId: number) => void
+    >
+  }
+  sidePanel?: {
+    open?: (options: { windowId?: number; tabId?: number }) => Promise<void>
+    setPanelBehavior?: (options: {
+      openPanelOnActionClick?: boolean
+    }) => Promise<void>
+  }
+  sidebarAction?: {
+    open?: () => Promise<void>
+    toggle?: () => Promise<void>
+  }
+  action?: {
+    openPopup?: () => Promise<void>
+    setPopup?: (details: { popup: string }) => Promise<void> | void
+    onClicked?: ExtensionEvent<(tab?: ExtensionTab) => void>
+  }
+  alarms?: {
+    create?: (name: string, alarmInfo: Record<string, unknown>) => void
+    onAlarm?: ExtensionEvent<(alarm: { name?: string }) => void>
+  }
+  scripting?: {
+    executeScript?: (injection: Record<string, unknown>) => Promise<unknown>
+  }
+  offscreen?: {
+    hasDocument?: () => Promise<boolean>
+    createDocument?: (options: Record<string, unknown>) => Promise<void>
+  }
+  extension?: {
+    getViews?: () => unknown[]
+    getBackgroundPage?: () => unknown
+  }
+}
+
+export interface ExtensionRuntimeScope {
+  browser?: RawExtensionApi
+  chrome?: RawExtensionApi
+  window?: ExtensionRuntimeScope
+  parent?: ExtensionRuntimeScope
+  frameElement?: { id?: string } | null
+  frankPopupHost?: ExtensionPopupHost
+  navigator?: { userAgent?: string }
+  open?: (url?: string, target?: string, features?: string) => unknown
+  close?: () => void
+  [key: string]: unknown
+}
+
 export interface ExtensionPopupHost {
   close(): void
   requestSyncSender(): Promise<unknown>
 }
 
-function popupHost(scope: Record<string, any>): ExtensionPopupHost | undefined {
+function popupHost(
+  scope: ExtensionRuntimeScope,
+): ExtensionPopupHost | undefined {
   const view = scope.window ?? scope
   try {
     if (view.frameElement?.id === FRANK_POPUP_FRAME_ID)
-      return view.parent.frankPopupHost
+      return view.parent?.frankPopupHost
   } catch {
     // Cross-origin frames do not have access to the extension popup host.
   }
 }
 
 export function closeExtensionView(
-  scope: Record<string, any> = globalThis,
+  scope: ExtensionRuntimeScope = globalThis as unknown as ExtensionRuntimeScope,
 ): boolean {
   const host = popupHost(scope)
   if (host) {
@@ -86,10 +255,7 @@ export const FRANK_DAPP_APPROVALS_CHANGED = 'approvals-changed'
 export const FRANK_DAPP_PROVISION_SITE_PERSONAS = 'provision-site-personas'
 
 export type RuntimeEnvironmentKind =
-  | 'pwa'
-  | 'chrome-extension'
-  | 'firefox-extension'
-  | 'safari-extension'
+  'pwa' | 'chrome-extension' | 'firefox-extension' | 'safari-extension'
 
 export interface ExtensionRuntimeInfo {
   isExtension: boolean
@@ -100,10 +266,10 @@ export interface ExtensionRuntimeInfo {
 }
 
 export function getRawExtensionApi(
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
-): Record<string, any> | null {
+): RawExtensionApi | null {
   const browserApi = globalScope.browser
   if (browserApi && browserApi.runtime && browserApi.runtime.id) {
     return browserApi
@@ -116,8 +282,8 @@ export function getRawExtensionApi(
 }
 
 export function getExtensionRuntime(
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
 ): ExtensionRuntimeInfo {
   const api = getRawExtensionApi(globalScope)
@@ -169,7 +335,7 @@ export function getExtensionRuntime(
 }
 
 export function isBrowserExtensionRuntime(
-  globalScope?: Record<string, any>,
+  globalScope?: ExtensionRuntimeScope,
 ): boolean {
   return getExtensionRuntime(globalScope).isExtension
 }
@@ -195,7 +361,7 @@ export async function openCompanionPanel(
     windowId?: number
     tabId?: number
   } = {},
-  globalScope?: Record<string, any>,
+  globalScope?: ExtensionRuntimeScope,
 ): Promise<{
   opened: boolean
   mode: 'sidePanel' | 'sidebarAction' | 'popup' | 'noop'
@@ -242,11 +408,13 @@ export async function openCompanionPanel(
   return { opened: false, mode: 'noop' }
 }
 
-export async function sendRuntimeMessage<TReq = unknown, TRes = any>(
+export async function sendRuntimeMessage<TReq = unknown, TRes = unknown>(
   message: TReq,
-  globalScope?: Record<string, any>,
+  globalScope?: ExtensionRuntimeScope,
 ): Promise<TRes | null> {
-  const host = popupHost(globalScope ?? globalThis)
+  const host = popupHost(
+    globalScope ?? (globalThis as unknown as ExtensionRuntimeScope),
+  )
   if (
     host &&
     (message as { channel?: unknown })?.channel ===
@@ -262,7 +430,8 @@ export async function sendRuntimeMessage<TReq = unknown, TRes = any>(
 
   // Prefer promise-based browser.runtime.sendMessage or modern chrome.runtime.sendMessage
   if (api.runtime.sendMessage.length <= 1) {
-    const maybePromise = api.runtime.sendMessage(message)
+    const maybePromise = api.runtime.sendMessage(message) as
+      Promise<TRes | null> | undefined
     if (maybePromise && typeof maybePromise.then === 'function') {
       return await maybePromise
     }
@@ -270,17 +439,17 @@ export async function sendRuntimeMessage<TReq = unknown, TRes = any>(
 
   return await new Promise<TRes | null>((resolve, reject) => {
     try {
-      const maybePromise = api.runtime.sendMessage(
+      const maybePromise = api.runtime.sendMessage!(
         message,
-        (response: TRes) => {
+        (response: unknown) => {
           const lastError = api.runtime?.lastError
           if (lastError) {
             reject(new Error(lastError.message || String(lastError)))
             return
           }
-          resolve(response ?? null)
+          resolve((response as TRes | undefined) ?? null)
         },
-      )
+      ) as Promise<TRes | null> | undefined
       if (maybePromise && typeof maybePromise.then === 'function') {
         maybePromise.then(resolve, reject)
       }
@@ -290,9 +459,12 @@ export async function sendRuntimeMessage<TReq = unknown, TRes = any>(
   })
 }
 
-export function onRuntimeMessage<TReq = any, TRes = any>(
-  handler: (message: TReq, sender: any) => Promise<TRes> | TRes,
-  globalScope?: Record<string, any>,
+export function onRuntimeMessage<TReq = unknown, TRes = unknown>(
+  handler: (
+    message: TReq,
+    sender: ExtensionMessageSender,
+  ) => Promise<TRes> | TRes,
+  globalScope?: ExtensionRuntimeScope,
 ): () => void {
   const api = getRawExtensionApi(globalScope)
   if (
@@ -306,12 +478,12 @@ export function onRuntimeMessage<TReq = any, TRes = any>(
   }
 
   const listener = (
-    message: TReq,
-    sender: any,
-    sendResponse: (res: any) => void,
+    message: unknown,
+    sender: ExtensionMessageSender,
+    sendResponse: (res: unknown) => void,
   ) => {
     try {
-      const result = handler(message, sender)
+      const result = handler(message as TReq, sender)
       if (result && typeof (result as Promise<TRes>).then === 'function') {
         ;(result as Promise<TRes>)
           .then(res => sendResponse(res))
@@ -350,7 +522,7 @@ export function onRuntimeMessage<TReq = any, TRes = any>(
 
 export function getExtensionResourceUrl(
   resourcePath: string,
-  globalScope?: Record<string, any>,
+  globalScope?: ExtensionRuntimeScope,
 ): string | null {
   const api = getRawExtensionApi(globalScope)
   if (!api || typeof api.runtime?.getURL !== 'function') {
@@ -361,7 +533,7 @@ export function getExtensionResourceUrl(
 
 async function createExtensionWindow(
   options: { path?: string; width?: number; height?: number },
-  globalScope: Record<string, any>,
+  globalScope: ExtensionRuntimeScope,
 ): Promise<{
   opened: boolean
   mode: 'window' | 'tab' | 'noop'
@@ -400,10 +572,10 @@ async function createExtensionWindow(
     typeof globalScope.open === 'function'
       ? globalScope.open.bind(globalScope)
       : typeof globalScope.window?.open === 'function'
-      ? globalScope.window.open.bind(globalScope.window)
-      : typeof window !== 'undefined' && typeof window.open === 'function'
-      ? window.open.bind(window)
-      : null
+        ? globalScope.window.open.bind(globalScope.window)
+        : typeof window !== 'undefined' && typeof window.open === 'function'
+          ? window.open.bind(window)
+          : null
 
   if (winOpen) {
     winOpen(url, '_blank', `popup=yes,width=${width},height=${height}`)
@@ -426,9 +598,7 @@ async function createExtensionWindow(
 export const FRANK_MAIN_WINDOW_ID_KEY = 'frankMainWindowId'
 const MAIN_WINDOW_PATH = 'index.html?extMode=window'
 
-function mainWindowStorage(
-  api: Record<string, any>,
-): Record<string, any> | null {
+function mainWindowStorage(api: RawExtensionApi): ExtensionStorageArea | null {
   const session = api.storage?.session
   if (session && typeof session.get === 'function') return session
   const local = api.storage?.local
@@ -460,13 +630,13 @@ export function isMainExtensionWindowUrl(
  * browser has no getContexts: window IDs are not reused within a browser session.
  */
 async function isRecordedMainWindow(
-  api: Record<string, any>,
+  api: RawExtensionApi,
   windowId: number,
-  globalScope: Record<string, any>,
+  globalScope: ExtensionRuntimeScope,
 ): Promise<boolean> {
   let win: { type?: string } | undefined
   try {
-    win = await api.windows.get(windowId)
+    win = await api.windows?.get?.(windowId)
   } catch {
     return false // windows.get rejects for a closed window.
   }
@@ -490,8 +660,8 @@ async function isRecordedMainWindow(
 
 /** The open main pop-out window's ID, or null when none is open. */
 export async function findMainExtensionWindow(
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
 ): Promise<number | null> {
   const api = getRawExtensionApi(globalScope)
@@ -527,8 +697,8 @@ let mainWindowOpening: Promise<{
  */
 export async function focusOrOpenMainExtensionWindow(
   options: { width?: number; height?: number } = {},
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
 ): Promise<{
   opened: boolean
@@ -578,8 +748,8 @@ export async function focusOrOpenMainExtensionWindow(
  * Returns false outside an extension or when the browser refuses.
  */
 export async function focusOwnExtensionView(
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
 ): Promise<boolean> {
   const api = getRawExtensionApi(globalScope)
@@ -617,8 +787,8 @@ export async function focusOwnExtensionView(
  * open besides the calling page. Null when the browser cannot tell.
  */
 export async function hasOtherExtensionViews(
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
 ): Promise<boolean | null> {
   const api = getRawExtensionApi(globalScope)
@@ -647,8 +817,8 @@ export async function hasOtherExtensionViews(
 
 export async function openExtensionTab(
   options: { path?: string } = {},
-  globalScope: Record<string, any> = typeof globalThis !== 'undefined'
-    ? (globalThis as Record<string, any>)
+  globalScope: ExtensionRuntimeScope = typeof globalThis !== 'undefined'
+    ? (globalThis as unknown as ExtensionRuntimeScope)
     : {},
 ): Promise<{
   opened: boolean
@@ -668,10 +838,10 @@ export async function openExtensionTab(
     typeof globalScope.open === 'function'
       ? globalScope.open.bind(globalScope)
       : typeof globalScope.window?.open === 'function'
-      ? globalScope.window.open.bind(globalScope.window)
-      : typeof window !== 'undefined' && typeof window.open === 'function'
-      ? window.open.bind(window)
-      : null
+        ? globalScope.window.open.bind(globalScope.window)
+        : typeof window !== 'undefined' && typeof window.open === 'function'
+          ? window.open.bind(window)
+          : null
 
   if (winOpen) {
     winOpen(url, '_blank')

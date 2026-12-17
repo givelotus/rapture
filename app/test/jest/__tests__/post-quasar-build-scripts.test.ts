@@ -43,11 +43,9 @@ describe('post-Quasar extension and Electron build scripts', () => {
   })
 
   test('manual-chunks maps UI primitives to vendor-ui and never vendor-quasar', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { resolveManualChunk } = require(path.join(
-      appDir,
-      'config/manual-chunks.cjs',
-    ))
+    const { resolveManualChunk } = require(
+      path.join(appDir, 'config/manual-chunks.cjs'),
+    )
     expect(resolveManualChunk('/repo/node_modules/reka-ui/dist/index.js')).toBe(
       'vendor-ui',
     )

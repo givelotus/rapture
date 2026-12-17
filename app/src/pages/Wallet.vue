@@ -161,10 +161,10 @@
                               balancePresentation.status === 'loading'
                                 ? 'walletPanel.balanceLoading'
                                 : balancePresentation.status === 'pending'
-                                ? 'walletPanel.balancePending'
-                                : balanceUnsupported
-                                ? 'walletPanel.balanceUnsupported'
-                                : balanceUnavailableKey,
+                                  ? 'walletPanel.balancePending'
+                                  : balanceUnsupported
+                                    ? 'walletPanel.balanceUnsupported'
+                                    : balanceUnavailableKey,
                             )
                       }}
                     </div>
@@ -511,9 +511,9 @@
                                         balancePresentation.status === 'loading'
                                           ? 'walletPanel.balanceLoading'
                                           : balancePresentation.status ===
-                                            'pending'
-                                          ? 'walletPanel.balancePending'
-                                          : balanceUnavailableKey,
+                                              'pending'
+                                            ? 'walletPanel.balancePending'
+                                            : balanceUnavailableKey,
                                       )
                                 }}
                               </div>
@@ -1054,8 +1054,8 @@ export default defineComponent({
       return presentation.status === 'available'
         ? presentation.observation
         : presentation.status === 'unavailable'
-        ? presentation.lastKnown
-        : undefined
+          ? presentation.lastKnown
+          : undefined
     })
     // Every digit, on hover: the balance line itself is shortened for reading.
     const balanceTitle = computed(() => {
@@ -1084,7 +1084,9 @@ export default defineComponent({
     )
 
     const currentUnitRateAvu = computed(() => {
-      const asset = selectedWallet.value as any
+      const asset = selectedWallet.value as Parameters<
+        typeof oracle.formatAvuAmount
+      >[0]
       return oracle.formatUnitRate ? oracle.formatUnitRate(asset) : ''
     })
 
@@ -1092,7 +1094,7 @@ export default defineComponent({
       const observation = balanceObservation.value
       if (!observation?.balance) return ''
       return oracle.formatAvuAmount(
-        selectedWallet.value as any,
+        selectedWallet.value as Parameters<typeof oracle.formatAvuAmount>[0],
         observation.balance,
       )
     })
@@ -1298,7 +1300,7 @@ export default defineComponent({
         // A rotating-address wallet (e.g. UTXO) derives its next unused receive address, so a cached one may already have been paid.
         displayAddress.value = rotatesAddress
           ? ''
-          : accountSession.getCachedChainAddress?.(chain) ?? ''
+          : (accountSession.getCachedChainAddress?.(chain) ?? '')
         let current = true
         onCleanup(() => {
           current = false
@@ -1476,8 +1478,8 @@ export default defineComponent({
       ),
       walletUnit: computed(() =>
         !selectedHasNativeCoin.value
-          ? selectedChainAdapter.value?.unit ?? ''
-          : support.value.entry?.unit ?? '',
+          ? (selectedChainAdapter.value?.unit ?? '')
+          : (support.value.entry?.unit ?? ''),
       ),
       selectedChain: selectedWallet,
       currentWalletConfig,

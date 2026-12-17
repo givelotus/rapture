@@ -70,8 +70,7 @@ let mockPrimary: {
 const mockGetWallet = jest.fn(async () => mockPrimary)
 let mockRelay = 'https://relay.invalid'
 let mockSessionOverride:
-  | ReturnType<typeof import('./session').createAccountSession>
-  | undefined
+  ReturnType<typeof import('./session').createAccountSession> | undefined
 jest.mock('./session', () => ({
   accountSession: {
     get state() {
@@ -83,8 +82,8 @@ jest.mock('./session', () => ({
       mockSessionOverride
         ? mockSessionOverride.peekWallet()
         : mockState.status === 'ready'
-        ? mockPrimary
-        : undefined,
+          ? mockPrimary
+          : undefined,
   },
 }))
 jest.mock('@frank/wallet/chain', () => ({
@@ -100,7 +99,7 @@ jest.mock('@frank/wallet/chain', () => ({
             {
               ...e,
               wallet: mockEnabledPeerNetworks.has(id)
-                ? e.wallet ?? true
+                ? (e.wallet ?? true)
                 : undefined,
             },
           ]
@@ -121,7 +120,7 @@ jest.mock('@frank/wallet/chain', () => ({
       return {
         ...entry,
         wallet: mockEnabledPeerNetworks.has(id)
-          ? entry.wallet ?? true
+          ? (entry.wallet ?? true)
           : undefined,
       }
     }
@@ -320,9 +319,8 @@ hyperLive(
     const { join } = await import('node:path')
     const { deriveDomainRoot } = jest.requireActual('@frank/domain-roots')
     const actual = jest.requireActual('@frank/wallet/chain')
-    const { verifyEvmWalletRpcIdentity } = await import(
-      './evm-wallet-verification'
-    )
+    const { verifyEvmWalletRpcIdentity } =
+      await import('./evm-wallet-verification')
     const stateDir = await mkdtemp(join(tmpdir(), 'frank-hyper-owner-live-'))
     const checkpoint = getChainRegistryEntry(
       'hyperliquid-testnet',
@@ -673,8 +671,8 @@ describe('a network whose registry row requires an operator block checkpoint', (
       number === anchor.blockNumber && !pruned
         ? { number, hash: anchor.blockHash }
         : number === renewed.blockNumber
-        ? { number, hash: renewed.blockHash }
-        : null) as never)
+          ? { number, hash: renewed.blockHash }
+          : null) as never)
     const first = await openEvmWallet('monad-regtest')
     expect(block).toHaveBeenCalledTimes(1)
     expect(block).toHaveBeenLastCalledWith(anchor.blockNumber)
@@ -937,7 +935,7 @@ it('rechecks an actual session owner after invalidation at the same persisted re
             })),
         }),
         close: () => undefined,
-      } as unknown as import('./custody').AccountCustody),
+      }) as unknown as import('./custody').AccountCustody,
     createWallet: async () =>
       (await actualEvmOwner(
         'monad-testnet',

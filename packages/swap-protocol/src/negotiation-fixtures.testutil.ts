@@ -41,4 +41,4 @@ export function fixtureAcceptFields(
   }
 }
 export const fixtureAccept = (overrides: Partial<AcceptFields> = {}) =>
-  ({ kind: 'accept', fields: fixtureAcceptFields(overrides) } as const)
+  ({ kind: 'accept', fields: fixtureAcceptFields(overrides) }) as const

@@ -22,7 +22,6 @@ import {
   buildMentalPokerAccept,
   buildMentalPokerBetAction,
   buildMentalPokerChallenge,
-  buildMentalPokerCheck,
   buildMentalPokerLockAndDeal,
   buildMentalPokerRaise,
   buildMentalPokerUnlockHoleCards,

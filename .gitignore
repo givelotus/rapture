@@ -21,3 +21,5 @@ scratchpad/
 frank-wallet-state-*/
 frank-monad-wallet-state-*/
 **/.blackjack-p2p/
+
+.ruff_cache/

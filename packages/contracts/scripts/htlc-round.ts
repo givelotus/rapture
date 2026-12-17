@@ -13,7 +13,11 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { ethers } from 'ethers'
 import GenericHTLCArtifact from '../artifacts/GenericHTLC.json'
-import { confirmedSender, resolveCliTarget, type DeploymentRecord } from './deploy'
+import {
+  confirmedSender,
+  resolveCliTarget,
+  type DeploymentRecord,
+} from './deploy'
 
 const NATIVE = ethers.ZeroAddress
 /** GenericHTLC `State`: 0 none, 1 open, 2 withdrawn, 3 refunded. */
@@ -73,7 +77,8 @@ export async function htlcRound(options: {
   const hashLock = ethers.sha256(preimage)
 
   // A lock's deadline is absolute and judged by the chain's clock, not this machine's.
-  const chainNow = async () => BigInt((await provider.getBlock('latest'))!.timestamp)
+  const chainNow = async () =>
+    BigInt((await provider.getBlock('latest'))!.timestamp)
   const openLock = async (label: string, expiresAt: bigint) => {
     const terms = [self, self, NATIVE, amount, hashLock, expiresAt] as const
     const lockId: string = await htlc.lockIdOf(self, ...terms)
@@ -101,7 +106,8 @@ export async function htlcRound(options: {
         () => 'accepted',
         () => 'refused',
       )
-    if (early !== 'refused') throw new Error('refund before the deadline was not refused')
+    if (early !== 'refused')
+      throw new Error('refund before the deadline was not refused')
     log('refund before the deadline: refused')
   }
   // The refund is mined in a later block, whose timestamp must have reached the deadline. A
@@ -120,20 +126,24 @@ export async function htlcRound(options: {
     withdraw,
     shortLock,
     refund,
-  ].map(
-    receipt => receipt.hash,
-  )
+  ].map(receipt => receipt.hash)
   return { lockTx, withdrawTx, shortLockTx, refundTx }
 }
 
 async function main(argv: readonly string[]) {
   const target = await resolveCliTarget(argv)
   const recordFile = path.join(target.outDir, `${target.chainIdentifier}.json`)
-  const record = JSON.parse(fs.readFileSync(recordFile, 'utf8')) as DeploymentRecord
+  const record = JSON.parse(
+    fs.readFileSync(recordFile, 'utf8'),
+  ) as DeploymentRecord
   const htlcAddress = record.contracts.GenericHTLC.address
   const before = await target.provider.getBalance(target.signer.address)
   console.log(`GenericHTLC on ${target.chainIdentifier}: ${htlcAddress}`)
-  await htlcRound({ signer: target.signer, htlcAddress, log: line => console.log(line) })
+  await htlcRound({
+    signer: target.signer,
+    htlcAddress,
+    log: line => console.log(line),
+  })
   const after = await target.provider.getBalance(target.signer.address)
   console.log(`Spent on gas: ${ethers.formatEther(before - after)}`)
 }

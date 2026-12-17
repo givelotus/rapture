@@ -259,9 +259,8 @@ describe('wallet-lifetime EVM native operations', () => {
     expect(original.members.every(member => !member.exposed)).toBe(true)
     expect(state.raws).toHaveLength(0)
     await reopen()
-    const resumed = await owner(state).executor.signIndependentPayment(
-      independent(),
-    )
+    const resumed =
+      await owner(state).executor.signIndependentPayment(independent())
     expect(resumed.operationId).toBe(original.operationId)
     expect(resumed.members[0]!.signed).toEqual(original.members[0]!.signed)
     expect(
@@ -355,9 +354,8 @@ describe('wallet-lifetime EVM native operations', () => {
   })
   it('invalidates orphaned independent inclusion after reopen and retries only that original member', async () => {
     const state = chain([50000n, 50000n])
-    const row = await owner(state).executor.signIndependentPayment(
-      independent(),
-    )
+    const row =
+      await owner(state).executor.signIndependentPayment(independent())
     await owner(state).executor.resumeOperation(row.operationId)
     await owner(state).executor.observe(row.operationId, 0)
     await owner(state).executor.observe(row.operationId, 1)
@@ -728,10 +726,7 @@ describe('wallet-lifetime EVM native operations', () => {
     jest.restoreAllMocks()
     for (const store of stores.splice(0)) await store.Close().catch(() => {})
   })
-  async function composed(
-    state: ReturnType<typeof chain>,
-    balances: bigint[],
-  ) {
+  async function composed(state: ReturnType<typeof chain>, balances: bigint[]) {
     const keyring = MonadHdKeyring.fromMnemonic(mnemonic),
       changeKeyring = MonadChangeKeyring.fromMnemonic(mnemonic)
     const store = new LevelSubAccountPoolStore(location)
@@ -887,7 +882,12 @@ describe('wallet-lifetime EVM native operations', () => {
     const c = await composed(chain([]), [200000n])
     let failCompletion = true
     const checkpoint = jest.fn(async () => {
-      if (journal.list().some(row => row.members.some(member => member.syncApplied)) && failCompletion)
+      if (
+        journal
+          .list()
+          .some(row => row.members.some(member => member.syncApplied)) &&
+        failCompletion
+      )
         throw new Error('completion storage unavailable')
     })
     const executor = c.another({ onSyncCheckpoint: checkpoint })
@@ -897,22 +897,15 @@ describe('wallet-lifetime EVM native operations', () => {
     expect(journal.get(row.operationId).members[0]!.syncApplied).toBe(true)
     expect(executor.syncTransportFailed(row.operationId)).toBe(true)
     expect(c.sync).toHaveBeenCalledTimes(1)
-    await expect(executor.flushSync(row.operationId)).rejects.toThrow('completion storage unavailable')
+    await expect(executor.flushSync(row.operationId)).rejects.toThrow(
+      'completion storage unavailable',
+    )
     failCompletion = false
     await executor.flushSync(row.operationId)
     expect(executor.syncTransportFailed(row.operationId)).toBe(false)
     expect(c.sync).toHaveBeenCalledTimes(1)
     expect(checkpoint).toHaveBeenCalled()
   })
-
-
-
-
-
-
-
-
-
 
   // ---------------------------------------------------------------------------------------
   // Stage C of #1235: a plan that never signed is cancelled; held members are not re-projected.
@@ -1105,14 +1098,6 @@ describe('wallet-lifetime EVM native operations', () => {
     expect(state.raws).toEqual([])
   })
 
-
-
-
-
-
-
-
-
   // ---------------------------------------------------------------------------------------
   // Stage 3 of #1235: bounded re-observation of broadcast members nothing has seen confirm.
   //
@@ -1141,8 +1126,7 @@ describe('wallet-lifetime EVM native operations', () => {
     const used = new Set(
       journal.list().flatMap(row => row.members.map(m => m.source.address)),
     )
-    for (let index = 0; ; index++)
-      if (!used.has(c.address(index))) return index
+    for (let index = 0; ; index++) if (!used.has(c.address(index))) return index
   }
   /** One send the node keeps without a receipt. Native: returned as soon as it is broadcast. */
   const broadcastNative = async (
@@ -1943,7 +1927,6 @@ describe('wallet-lifetime EVM native operations', () => {
     }
   })
 
-
   it('a look that observes the same member while a re-observation is mid-observation: the later observer records, the earlier one is discarded, and no pool row is written', async () => {
     const state = chain([])
     const c = await composed(state, [121000n, 50000n])
@@ -2088,7 +2071,6 @@ describe('wallet-lifetime EVM native operations', () => {
     expect(journal.list()[0]).toEqual(recorded[0])
     expect(c.pool.getRecord(0)).toEqual(rowRecord)
   })
-
 
   it('an unreadable journal or a wallet lifetime that has ended: no request, nothing thrown', async () => {
     const state = chain([])
@@ -2328,7 +2310,10 @@ describe('wallet-lifetime EVM native operations', () => {
   // for 15 minutes.
   for (const [name, kind] of [
     ['the node stops reporting final blocks', 'frozen'],
-    ['the money is not shown settled once the head is past where it would show', 'unsettled'],
+    [
+      'the money is not shown settled once the head is past where it would show',
+      'unsettled',
+    ],
     ['the chain stops making blocks', 'stalled'],
   ] as const)
     it(`a transfer whose funds the node cannot show settled is kept signed and not handed over: ${name}`, async () => {
@@ -2340,7 +2325,9 @@ describe('wallet-lifetime EVM native operations', () => {
       }
       const { state, executor, looks } = settleNode(node)
       looks.moves = kind !== 'stalled'
-      const refused = await pay(executor, { value: 100000n }).catch(error => error)
+      const refused = await pay(executor, { value: 100000n }).catch(
+        error => error,
+      )
       expect(refused).toBeInstanceOf(EvmNativeOperationPendingError)
       expect(state.provider.broadcastTransaction).not.toHaveBeenCalled()
       const row = journal.list().find(r => !r.cancelled)!
@@ -2368,7 +2355,9 @@ describe('wallet-lifetime EVM native operations', () => {
     }
     const { state, executor, looks, clock } = settleNode(node)
     looks.moves = false
-    const refused = await pay(executor, { value: 100000n }).catch(error => error)
+    const refused = await pay(executor, { value: 100000n }).catch(
+      error => error,
+    )
     expect(refused).toBeInstanceOf(EvmNativeOperationPendingError)
     expect(state.provider.broadcastTransaction).not.toHaveBeenCalled()
     expect(clock()).toBe(FUNDS_SETTLE_WAIT_MS)
@@ -2417,9 +2406,6 @@ describe('wallet-lifetime EVM native operations', () => {
     expect(state.raws).toHaveLength(1)
   })
 
-
-
-
   // ---------------------------------------------------------------------------------------
   // The transport gate. A contract call or token payment has no local record to wait for: once
   // included it is transported. A transaction set is transported only after its own inventory
@@ -2438,9 +2424,9 @@ describe('wallet-lifetime EVM native operations', () => {
     await current.executor.flushSync(result.operationId)
     expect(current.sync).not.toHaveBeenCalled()
     await current.executor.lookAtOperation(result.operationId)
-    expect(
-      journal.get(result.operationId).members[0]!.observation.state,
-    ).toBe('included-success')
+    expect(journal.get(result.operationId).members[0]!.observation.state).toBe(
+      'included-success',
+    )
     await current.executor.flushSync(result.operationId)
     await current.executor.flushSync()
     expect(current.sync).toHaveBeenCalledTimes(1)
@@ -2473,7 +2459,11 @@ describe('wallet-lifetime EVM native operations', () => {
     const change = HDNodeWallet.fromSeed('0x' + '03'.repeat(32))
     const deriveChange = (index: number) => {
       const key = change.deriveChild(index)
-      return { account: key.address, privateKey: key.privateKey, changeIndex: index }
+      return {
+        account: key.address,
+        privateKey: key.privateKey,
+        changeIndex: index,
+      }
     }
     const preparer = new EvmTransactionSetPreparer({
       coins,
@@ -2504,7 +2494,9 @@ describe('wallet-lifetime EVM native operations', () => {
     for (let i = 0; i < set.members.length; i++) {
       // A member that spends a change output of this same set is mined after its parent.
       state.balances.set(
-        Transaction.from(set.members[i]!.signed!.rawTransaction).from!.toLowerCase(),
+        Transaction.from(
+          set.members[i]!.signed!.rawTransaction,
+        ).from!.toLowerCase(),
         10n ** 18n,
       )
       await journal.markExposed(set.operationId, i)
@@ -2517,7 +2509,9 @@ describe('wallet-lifetime EVM native operations', () => {
         .members.every(m => m.observation.state === 'included-success'),
     ).toBe(true)
     // Included, but not yet applied to the coin list: held, and the error names the set.
-    await expect(current.executor.flushSync(set.operationId)).rejects.toMatchObject({
+    await expect(
+      current.executor.flushSync(set.operationId),
+    ).rejects.toMatchObject({
       operation: { operationId: set.operationId },
     })
     expect(current.sync).not.toHaveBeenCalled()
@@ -2532,8 +2526,8 @@ describe('wallet-lifetime EVM native operations', () => {
       expect(call[0]).toMatchObject({
         operation: { id: 'evm-transaction-set:gate' },
       })
-    expect(
-      journal.get(set.operationId).members.every(m => m.syncApplied),
-    ).toBe(true)
+    expect(journal.get(set.operationId).members.every(m => m.syncApplied)).toBe(
+      true,
+    )
   })
 })

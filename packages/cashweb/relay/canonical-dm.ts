@@ -121,7 +121,10 @@ const frame = (typeId: number, payload: Encodable, version = 1): Uint8Array =>
 
 /** Encode text directly as type 22; callers pass exact frames for containers/opaque items. */
 export function directMessageText(text: string): Uint8Array {
-  const bytes = frame(TYPE_TEXT_MESSAGE_ITEM, cborMap([[TEXT_MESSAGE_ITEM.text, text]]))
+  const bytes = frame(
+    TYPE_TEXT_MESSAGE_ITEM,
+    cborMap([[TEXT_MESSAGE_ITEM.text, text]]),
+  )
   parseFrame(bytes)
   return bytes
 }
@@ -146,10 +149,7 @@ function evidence(
   ).toString('hex')}`
   let parsed = verifiedEvidenceCache.get(key)
   if (!parsed) {
-    parsed = verifyPreviewDirectoryEvidence(
-      copy(value.attestation),
-      network,
-    )
+    parsed = verifyPreviewDirectoryEvidence(copy(value.attestation), network)
     verifiedEvidenceCache.set(key, parsed)
   }
   if (
@@ -164,8 +164,8 @@ function compareTime(a: Timestamp, b: Timestamp): number {
   return a.seconds < b.seconds
     ? -1
     : a.seconds > b.seconds
-    ? 1
-    : a.nanoseconds - b.nanoseconds
+      ? 1
+      : a.nanoseconds - b.nanoseconds
 }
 
 function unexpired(parsed: PreviewDirectoryEvidence, now: Timestamp): void {
@@ -311,8 +311,14 @@ export function prepareDirectMessage(input: {
   input = { ...input }
   let plaintext: Uint8Array | undefined
   try {
-    const sender = current(input.directoryNetwork ?? input.network, input.senderCurrent)
-    const recipient = current(input.directoryNetwork ?? input.network, input.recipientCurrent)
+    const sender = current(
+      input.directoryNetwork ?? input.network,
+      input.senderCurrent,
+    )
+    const recipient = current(
+      input.directoryNetwork ?? input.network,
+      input.recipientCurrent,
+    )
     localRoles(input.roles, sender, true)
     const sealedSender = input.sealedSender === true
     const messageId = copy(input.messageId)
@@ -467,10 +473,14 @@ export function peekSealedDirectMessageSender(input: {
     const payload = copy(input.payload)
     const suppliedContext = copy(input.context)
     const root = parseFrame(payload)
-    if (root.kind !== 'parsed' || root.typeId !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD)
+    if (
+      root.kind !== 'parsed' ||
+      root.typeId !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD
+    )
       throw new DirectMessageError('context')
     session = beginDirectMessageValidation(payload, defaultContext())
-    if (session.payload.typeId !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD) throw new DirectMessageError('context')
+    if (session.payload.typeId !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD)
+      throw new DirectMessageError('context')
     const encrypted = session.payload.typed
     if (
       encrypted?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
@@ -489,8 +499,8 @@ export function peekSealedDirectMessageSender(input: {
       const opened = openOwn.call(input.roles, {
         envelope: copy(encrypted.cryptoBoxEnvelope),
         recipientPublicKey: copy(
-          decodeDirectMessageCryptoContext(suppliedContext)
-            .recipientMessageKey.keyBytes,
+          decodeDirectMessageCryptoContext(suppliedContext).recipientMessageKey
+            .keyBytes,
         ),
         context: suppliedContext,
       })
@@ -625,19 +635,37 @@ export function openDirectMessage(
     let senderHead: PreviewDirectoryEvidence | undefined
     let recipientHead: PreviewDirectoryEvidence | undefined
     if (input.mode === 'archive') {
-      sender = evidence(input.directoryNetwork ?? input.network, input.senderEvidence)
-      recipient = evidence(input.directoryNetwork ?? input.network, input.recipientEvidence)
+      sender = evidence(
+        input.directoryNetwork ?? input.network,
+        input.senderEvidence,
+      )
+      recipient = evidence(
+        input.directoryNetwork ?? input.network,
+        input.recipientEvidence,
+      )
     } else {
-      senderHead = current(input.directoryNetwork ?? input.network, input.senderCurrent)
+      senderHead = current(
+        input.directoryNetwork ?? input.network,
+        input.senderCurrent,
+      )
       sender =
         input.senderEvidence === undefined
           ? senderHead
-          : evidence(input.directoryNetwork ?? input.network, input.senderEvidence)
-      recipientHead = current(input.directoryNetwork ?? input.network, input.recipientCurrent)
+          : evidence(
+              input.directoryNetwork ?? input.network,
+              input.senderEvidence,
+            )
+      recipientHead = current(
+        input.directoryNetwork ?? input.network,
+        input.recipientCurrent,
+      )
       recipient =
         input.recipientEvidence === undefined
           ? recipientHead
-          : evidence(input.directoryNetwork ?? input.network, input.recipientEvidence)
+          : evidence(
+              input.directoryNetwork ?? input.network,
+              input.recipientEvidence,
+            )
       if (
         !accountEqual(sender.statement.subject, senderHead.statement.subject) ||
         !accountEqual(
@@ -827,18 +855,36 @@ export function openOwnDirectMessage(
     let recipientHead: PreviewDirectoryEvidence | undefined
     const mode = input.mode ?? 'send'
     if (input.mode === 'archive') {
-      sender = evidence(input.directoryNetwork ?? input.network, input.senderEvidence)
-      recipient = evidence(input.directoryNetwork ?? input.network, input.recipientEvidence)
+      sender = evidence(
+        input.directoryNetwork ?? input.network,
+        input.senderEvidence,
+      )
+      recipient = evidence(
+        input.directoryNetwork ?? input.network,
+        input.recipientEvidence,
+      )
     } else {
-      senderHead = current(input.directoryNetwork ?? input.network, input.senderCurrent)
+      senderHead = current(
+        input.directoryNetwork ?? input.network,
+        input.senderCurrent,
+      )
       sender =
         input.senderEvidence === undefined
           ? senderHead
-          : evidence(input.directoryNetwork ?? input.network, input.senderEvidence)
-      recipientHead = current(input.directoryNetwork ?? input.network, input.recipientCurrent)
+          : evidence(
+              input.directoryNetwork ?? input.network,
+              input.senderEvidence,
+            )
+      recipientHead = current(
+        input.directoryNetwork ?? input.network,
+        input.recipientCurrent,
+      )
       recipient =
         input.recipientEvidence !== undefined
-          ? evidence(input.directoryNetwork ?? input.network, input.recipientEvidence)
+          ? evidence(
+              input.directoryNetwork ?? input.network,
+              input.recipientEvidence,
+            )
           : recipientHead
 
       if (

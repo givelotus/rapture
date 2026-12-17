@@ -11,7 +11,7 @@ declare module 'level-js' {
 }
 declare module 'level-packager' {
   import { LevelDB } from 'level'
-  import LevelJS = require('level-js')
+  type LevelJS = InstanceType<typeof import('level-js')>
   function packager(
     backend: (location: string, options?: object) => LevelJS,
   ): (

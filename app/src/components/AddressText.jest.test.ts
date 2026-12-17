@@ -54,7 +54,7 @@ function mountAddress() {
   jest
     .spyOn(probe, 'getBoundingClientRect')
     .mockImplementation(
-      () => ({ width: (probe.textContent?.length ?? 0) * 8 } as DOMRect),
+      () => ({ width: (probe.textContent?.length ?? 0) * 8 }) as DOMRect,
     )
   return {
     wrapper,
@@ -151,7 +151,7 @@ it('widens again when its box is sized by its content (a History transaction has
   jest
     .spyOn(probe, 'getBoundingClientRect')
     .mockImplementation(
-      () => ({ width: (probe.textContent?.length ?? 0) * 8 } as DOMRect),
+      () => ({ width: (probe.textContent?.length ?? 0) * 8 }) as DOMRect,
     )
   const setRoom = async (value: number) => {
     room = value

@@ -58,8 +58,8 @@ async function fixture(
             index === 1
               ? ('stealth' as const)
               : index === 2
-              ? ('root' as const)
-              : ('identity' as const),
+                ? ('root' as const)
+                : ('identity' as const),
           privateKey: () => key(index).privateKey,
         }),
       ),

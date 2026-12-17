@@ -7,7 +7,6 @@ import {
   buildRtcConfiguration,
   buildSFrameHeader,
   computeCallTranscriptBindingHash,
-  createWebRtcCallPlugin,
   decodeDataChannelMessage,
   decodeWebRtcCallPayload,
   deriveSFrameEpochKey,
@@ -131,11 +130,9 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
       expect(registry.previewText(appItem)).toContain('Video call invitation')
 
       const wireItem = registry.encodeItem(appItem)
-      const roundtripped = registry.decodeItem(
-        wireItem.type,
-        wireItem.bytes,
-        { budget: standaloneItemBudget() },
-      )
+      const roundtripped = registry.decodeItem(wireItem.type, wireItem.bytes, {
+        budget: standaloneItemBudget(),
+      })
       expect(roundtripped).toEqual({
         kind: 'item',
         item: appItem,
@@ -201,9 +198,9 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
     it('normalizes SHA-256 DTLS fingerprints and rejects weak or mismatched multi-m-line SDPs', () => {
       const hex64 = CALLER_FP.replace(/:/g, '').toLowerCase()
       expect(normalizeDtlsFingerprintSha256(hex64)).toBe(CALLER_FP)
-      expect(normalizeDtlsFingerprintSha256(`sha-256 ${CALLER_FP.toLowerCase()}`)).toBe(
-        CALLER_FP,
-      )
+      expect(
+        normalizeDtlsFingerprintSha256(`sha-256 ${CALLER_FP.toLowerCase()}`),
+      ).toBe(CALLER_FP)
 
       expect(() =>
         normalizeDtlsFingerprintSha256(
@@ -215,8 +212,12 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
       const validMultiMediaSdp = makeSampleSdp(CALLER_FP, {
         multiMediaFingerprint: CALLER_FP,
       })
-      expect(extractSdpDtlsFingerprintSha256(validMultiMediaSdp)).toBe(CALLER_FP)
-      expect(verifyRemoteSdpFingerprint(validMultiMediaSdp, CALLER_FP)).toBe(true)
+      expect(extractSdpDtlsFingerprintSha256(validMultiMediaSdp)).toBe(
+        CALLER_FP,
+      )
+      expect(verifyRemoteSdpFingerprint(validMultiMediaSdp, CALLER_FP)).toBe(
+        true,
+      )
       expect(verifyRemoteSdpFingerprint(validMultiMediaSdp, ATTACKER_FP)).toBe(
         false,
       )
@@ -225,7 +226,9 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
       const mismatchedMultiMediaSdp = makeSampleSdp(CALLER_FP, {
         multiMediaFingerprint: ATTACKER_FP,
       })
-      expect(extractSdpDtlsFingerprintSha256(mismatchedMultiMediaSdp)).toBeNull()
+      expect(
+        extractSdpDtlsFingerprintSha256(mismatchedMultiMediaSdp),
+      ).toBeNull()
       expect(
         verifyRemoteSdpFingerprint(mismatchedMultiMediaSdp, CALLER_FP),
       ).toBe(false)
@@ -257,8 +260,14 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
       expect(h1).toBe(h2)
       expect(h1).toMatch(/^[0-9a-f]{64}$/)
 
-      const offerA = { callerAddress: '0x1111', callId: 'call_aaaaaaaaaaaa0001' }
-      const offerB = { callerAddress: '0x2222', callId: 'call_bbbbbbbbbbbb0002' }
+      const offerA = {
+        callerAddress: '0x1111',
+        callId: 'call_aaaaaaaaaaaa0001',
+      }
+      const offerB = {
+        callerAddress: '0x2222',
+        callId: 'call_bbbbbbbbbbbb0002',
+      }
       expect(resolveGlareWinner(offerA, offerB)).toBe('A')
       expect(resolveGlareWinner(offerB, offerA)).toBe('B')
     })
@@ -434,7 +443,13 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
       })
 
       const failedInviteState = foldWebRtcCallState(
-        [{ outbound: false, senderAddress: '0xAlice', items: [tamperedInvite] }],
+        [
+          {
+            outbound: false,
+            senderAddress: '0xAlice',
+            items: [tamperedInvite],
+          },
+        ],
         callId,
       )
       expect(failedInviteState!.phase).toBe('failed')
@@ -466,7 +481,11 @@ describe('webrtc-call-v1 plugin & protocol suite (#462-#469)', () => {
       const injectedState = foldWebRtcCallState(
         [
           { outbound: false, senderAddress: '0xAlice', items: [validInvite] },
-          { outbound: false, senderAddress: '0xMallory', items: [malloryAccept] },
+          {
+            outbound: false,
+            senderAddress: '0xMallory',
+            items: [malloryAccept],
+          },
         ],
         callId,
         { localAddress: '0xBob', peerAddress: '0xAlice' },

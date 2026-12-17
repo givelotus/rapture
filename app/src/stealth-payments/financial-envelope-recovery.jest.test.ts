@@ -305,18 +305,15 @@ it.each(['capture', 'expose', 'submit'] as const)(
 
 it('continues a later rotating batch while one original submission is stalled', async () => {
   const f = fixture()
-  const rows = Array.from(
-    { length: 17 },
-    (_, i): FinancialEnvelopeBinding => ({
-      ...pending,
-      messageId: `${String(i).padStart(8, '0')}-2222-4333-8444-555555555555`,
-      phase: 'bound',
-      payloadDigest: i.toString(16).padStart(64, '0'),
-      financialOperations: [
-        { chainIdentifier: 'solana-devnet', operationId: `original-${i}` },
-      ],
-    }),
-  )
+  const rows = Array.from({ length: 17 }, (_, i): FinancialEnvelopeBinding => ({
+    ...pending,
+    messageId: `${String(i).padStart(8, '0')}-2222-4333-8444-555555555555`,
+    phase: 'bound',
+    payloadDigest: i.toString(16).padStart(64, '0'),
+    financialOperations: [
+      { chainIdentifier: 'solana-devnet', operationId: `original-${i}` },
+    ],
+  }))
   f.options.store.financialEnvelopeBindings = async () => rows
   f.options.deliveryOf.mockResolvedValue('delivered')
   let release!: () => void

@@ -83,7 +83,9 @@ export interface EvmDexWallet extends SwapWallet {
 /** A swap record names a transaction that the named account did not send to this exchange. */
 export class SwapRecordMismatchError extends Error {
   constructor() {
-    super('The recorded transaction is not a swap by this account on this exchange')
+    super(
+      'The recorded transaction is not a swap by this account on this exchange',
+    )
     this.name = 'SwapRecordMismatchError'
   }
 }

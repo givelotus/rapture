@@ -1397,7 +1397,8 @@ test('a sealed peek without the sealed-open capability is refused, not guessed',
     sealedSender: true,
   })
   const withoutCapability = roles()
-  delete (withoutCapability as { openSealedMessage?: unknown }).openSealedMessage
+  delete (withoutCapability as { openSealedMessage?: unknown })
+    .openSealedMessage
   expect(() =>
     peekSealedDirectMessageSender({
       network: corpus.network,

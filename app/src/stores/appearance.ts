@@ -43,8 +43,8 @@ export async function restoreAppearance(
   let appearance = '{}'
   try {
     appearance = await storage.get('appearance')
-  } catch (err) {
-    //
+  } catch {
+    // Missing or unreadable saved appearance falls back to defaults.
   }
   const deserializedProfile = JSON.parse(appearance) as Partial<State>
   // A saved value that is not a scheme (an older format) is not restored: the default applies.

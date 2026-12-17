@@ -44,7 +44,9 @@ describe('dice fairness', () => {
   test('the roll depends on both the secret and the player value', () => {
     expect(diceRoll(secret, clientSeed)).toBe(diceRoll(secret, clientSeed))
     const rolls = new Set(
-      Array.from({ length: 64 }, (_, i) => diceRoll(secret, `${i}`.padStart(32, '0'))),
+      Array.from({ length: 64 }, (_, i) =>
+        diceRoll(secret, `${i}`.padStart(32, '0')),
+      ),
     )
     expect(rolls.size).toBeGreaterThan(32)
   })

@@ -4,7 +4,6 @@ import {
 } from '@frank/cashweb/message-items/registry'
 import {
   accepterShuffleAndLockDeck,
-  ALL_SHOWDOWN_INDICES,
   challengerEncryptInitialDeck,
   challengerStripAndLockDeck,
   compareHandRanks,
@@ -36,20 +35,36 @@ const HAND_ID = 'hand-test-mental-poker-001'
 
 describe('mental-poker-v1 commutative cryptography & state machine (#62)', () => {
   it('deterministically derives shuffle scalar, 52 lock scalars, and a valid 52-card permutation via HKDF-SHA256', () => {
-    const secretsA1 = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
-    const secretsA2 = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
+    const secretsA1 = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
+    const secretsA2 = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
     const secretsB = deriveMentalPokerSecrets(BOB_PRIV_KEY, HAND_ID, 'accepter')
 
     expect(secretsA1).toEqual(secretsA2)
     expect(secretsA1.shuffleScalar).not.toBe(secretsB.shuffleScalar)
     expect(secretsA1.lockScalars).toHaveLength(DECK_SIZE)
     expect(secretsB.lockScalars).toHaveLength(DECK_SIZE)
-    expect([...secretsA1.permutation].sort((a, b) => a - b)).toEqual([...FULL_DECK])
-    expect([...secretsB.permutation].sort((a, b) => a - b)).toEqual([...FULL_DECK])
+    expect([...secretsA1.permutation].sort((a, b) => a - b)).toEqual([
+      ...FULL_DECK,
+    ])
+    expect([...secretsB.permutation].sort((a, b) => a - b)).toEqual([
+      ...FULL_DECK,
+    ])
   })
 
   it('performs 2-party commutative SRA shuffle, lock, and deal over secp256k1', () => {
-    const secretsA = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
+    const secretsA = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
     const secretsB = deriveMentalPokerSecrets(BOB_PRIV_KEY, HAND_ID, 'accepter')
 
     const deckX = challengerEncryptInitialDeck(secretsA)
@@ -85,7 +100,11 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
   })
 
   it('preserves private hole card secrecy before showdown: Alice decrypts 0,1 only and Bob decrypts 2,3 only', () => {
-    const secretsA = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
+    const secretsA = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
     const secretsB = deriveMentalPokerSecrets(BOB_PRIV_KEY, HAND_ID, 'accepter')
 
     const deckX = challengerEncryptInitialDeck(secretsA)
@@ -137,8 +156,16 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
     // Alice knows her own hole cards (indices 0, 1) and CANNOT know Bob's hole cards (2, 3)
     expect(aliceView.viewerHoleCards).toHaveLength(2)
     expect(aliceView.viewerHoleCards).toEqual([
-      decryptLockedCard(deckZ[0], secretsA.lockScalars[0], secretsB.lockScalars[0]),
-      decryptLockedCard(deckZ[1], secretsA.lockScalars[1], secretsB.lockScalars[1]),
+      decryptLockedCard(
+        deckZ[0],
+        secretsA.lockScalars[0],
+        secretsB.lockScalars[0],
+      ),
+      decryptLockedCard(
+        deckZ[1],
+        secretsA.lockScalars[1],
+        secretsB.lockScalars[1],
+      ),
     ])
     expect(aliceView.opponentHoleCards).toEqual([])
     expect(aliceView.decryptedByIndex[2]).toBeUndefined()
@@ -147,8 +174,16 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
     // Bob knows his own hole cards (indices 2, 3) and CANNOT know Alice's hole cards (0, 1)
     expect(bobView.viewerHoleCards).toHaveLength(2)
     expect(bobView.viewerHoleCards).toEqual([
-      decryptLockedCard(deckZ[2], secretsA.lockScalars[2], secretsB.lockScalars[2]),
-      decryptLockedCard(deckZ[3], secretsA.lockScalars[3], secretsB.lockScalars[3]),
+      decryptLockedCard(
+        deckZ[2],
+        secretsA.lockScalars[2],
+        secretsB.lockScalars[2],
+      ),
+      decryptLockedCard(
+        deckZ[3],
+        secretsA.lockScalars[3],
+        secretsB.lockScalars[3],
+      ),
     ])
     expect(bobView.opponentHoleCards).toEqual([])
     expect(bobView.decryptedByIndex[0]).toBeUndefined()
@@ -160,7 +195,11 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
   })
 
   it('progresses through preflop, flop, turn, river, showdown, and settlement with deterministic hand evaluation', () => {
-    const secretsA = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
+    const secretsA = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
     const secretsB = deriveMentalPokerSecrets(BOB_PRIV_KEY, HAND_ID, 'accepter')
 
     const deckX = challengerEncryptInitialDeck(secretsA)
@@ -349,7 +388,11 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
   })
 
   it('detects cheating when a player sends a forged lock scalar that fails to unlock a valid card', () => {
-    const secretsA = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
+    const secretsA = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
     const secretsB = deriveMentalPokerSecrets(BOB_PRIV_KEY, HAND_ID, 'accepter')
 
     const deckX = challengerEncryptInitialDeck(secretsA)
@@ -392,11 +435,17 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
 
     const aliceState = foldMentalPokerState(messages, 'challenger', secretsA)
     expect(aliceState.cheatingDetected).toBe(true)
-    expect(aliceState.cheatingReason).toMatch(/Key verification failed at deck index 0/)
+    expect(aliceState.cheatingReason).toMatch(
+      /Key verification failed at deck index 0/,
+    )
   })
 
   it('round-trips through canonical CBOR codec and MessageItemRegistry', () => {
-    const secretsA = deriveMentalPokerSecrets(ALICE_PRIV_KEY, HAND_ID, 'challenger')
+    const secretsA = deriveMentalPokerSecrets(
+      ALICE_PRIV_KEY,
+      HAND_ID,
+      'challenger',
+    )
     const deckX = challengerEncryptInitialDeck(secretsA)
 
     const payload: MentalPokerPayload = {
@@ -419,7 +468,9 @@ describe('mental-poker-v1 commutative cryptography & state machine (#62)', () =>
     )
 
     const appItem = toMentalPokerApplicationItem(payload)
-    expect(registry.previewText(appItem)).toContain('Mental Poker: Heads-Up Challenge')
+    expect(registry.previewText(appItem)).toContain(
+      'Mental Poker: Heads-Up Challenge',
+    )
     const wireEncoded = registry.encodeItem(appItem)
     expect(wireEncoded.type).toBe(MENTAL_POKER_PLUGIN_ID)
     expect(mentalPokerPlugin.decode(wireEncoded.bytes)).toEqual(payload)

@@ -23,7 +23,10 @@ import {
   RelayReceiptIdentity,
 } from './storage'
 import { MessageWrapper } from '../../types/messages'
-import { parseMessageRecord, stringifyMessageRecord } from './message-record-json'
+import {
+  parseMessageRecord,
+  stringifyMessageRecord,
+} from './message-record-json'
 import level, { LevelDB } from 'level'
 import { join } from 'path'
 import {
@@ -81,11 +84,18 @@ type JsonMessageWrapper = Omit<MessageWrapper, 'message'> & {
 }
 
 function isMessageWrapperRoot(value: unknown): boolean {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    return false
   const wrapper = value as Record<string, unknown>
-  return wrapper.message !== null && typeof wrapper.message === 'object' && !Array.isArray(wrapper.message) &&
-    typeof wrapper.index === 'string' && typeof wrapper.outbound === 'boolean' &&
-    typeof wrapper.senderAddress === 'string' && typeof wrapper.copartyAddress === 'string'
+  return (
+    wrapper.message !== null &&
+    typeof wrapper.message === 'object' &&
+    !Array.isArray(wrapper.message) &&
+    typeof wrapper.index === 'string' &&
+    typeof wrapper.outbound === 'boolean' &&
+    typeof wrapper.senderAddress === 'string' &&
+    typeof wrapper.copartyAddress === 'string'
+  )
 }
 
 function parseStoredWei(
@@ -136,7 +146,10 @@ export function serializeMessageWrapper(
 }
 
 export function deserializeMessageWrapper(value: string): MessageWrapper {
-  const stored = parseMessageRecord(value, isMessageWrapperRoot) as JsonMessageWrapper
+  const stored = parseMessageRecord(
+    value,
+    isMessageWrapperRoot,
+  ) as JsonMessageWrapper
   const { stampValueWei, stampPayments, ...message } = stored.message
   return {
     ...stored,
@@ -663,7 +676,10 @@ export class LevelMessageStore implements MessageStore {
 
   async saveMessage(
     messageWrapper: MessageWrapper,
-    { advanceCursor = true, isCancelled }: {
+    {
+      advanceCursor = true,
+      isCancelled,
+    }: {
       advanceCursor?: boolean
       /** Checked at the serialized mutation boundary and immediately before the durable write. */
       isCancelled?: () => boolean

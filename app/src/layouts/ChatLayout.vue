@@ -605,8 +605,7 @@ export default defineComponent({
       confirmClearOpen: false,
       confirmDeleteOpen: false,
       webrtcCallHandler: null as
-        | ((options: { withVideo: boolean }) => void)
-        | null,
+        ((options: { withVideo: boolean }) => void) | null,
     }
   },
   mounted() {
@@ -784,11 +783,11 @@ export default defineComponent({
       const retained = this.retainedChat
       return Boolean(
         retained &&
-          retained.id === this.address &&
-          retained.account === accountStatus.account &&
-          retained.revision === accountStatus.revision &&
-          retained.chainIdentifier === activeChain.chainIdentifier &&
-          accountStatus.status === 'ready',
+        retained.id === this.address &&
+        retained.account === accountStatus.account &&
+        retained.revision === accountStatus.revision &&
+        retained.chainIdentifier === activeChain.chainIdentifier &&
+        accountStatus.status === 'ready',
       )
     },
     narrow(): boolean {
@@ -899,7 +898,7 @@ export default defineComponent({
       if (conv?.name && !isChainAddress(this.effectiveAddress)) return conv.name
       return sameCanonicalAddress(this.effectiveAddress, this.ownAddress)
         ? this.$t('selfChat.you')
-        : this.resolvedProfileName(this.contactProfile?.name) ?? fallbackAddr
+        : (this.resolvedProfileName(this.contactProfile?.name) ?? fallbackAddr)
     },
     /** Everyone in the conversation, this user included. */
     participantCount(): number {
@@ -951,14 +950,14 @@ export default defineComponent({
     hasNotifyToggle(): boolean {
       return Boolean(
         this.effectiveAddress &&
-          isChainAddress(this.effectiveAddress) &&
-          !sameCanonicalAddress(this.effectiveAddress, this.ownAddress),
+        isChainAddress(this.effectiveAddress) &&
+        !sameCanonicalAddress(this.effectiveAddress, this.ownAddress),
       )
     },
     notifications: {
       get(): boolean {
         return this.effectiveAddress && isChainAddress(this.effectiveAddress)
-          ? this.getNotify(this.effectiveAddress) ?? false
+          ? (this.getNotify(this.effectiveAddress) ?? false)
           : false
       },
       set(value: boolean) {

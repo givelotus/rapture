@@ -61,17 +61,28 @@ jest.mock('../message-item-plugins/blackjack/entropy', () => {
 /** The cards in the order they are drawn: player, dealer up, player, the player's further cards,
  * then the dealer's hole card and draws. Rank is `card % 13`: 0 ace, 9..12 tens. */
 function deckStarting(...first: number[]): number[] {
-  return [...first, ...Array.from({ length: 52 }, (_, i) => i).filter(c => !first.includes(c))]
+  return [
+    ...first,
+    ...Array.from({ length: 52 }, (_, i) => i).filter(c => !first.includes(c)),
+  ]
 }
 /** The player's bet, with a fresh seed of its own kept before its commitment leaves. */
-async function bet(player: Seat, gameId: string, wagerWei: bigint): Promise<void> {
+async function bet(
+  player: Seat,
+  gameId: string,
+  wagerWei: bigint,
+): Promise<void> {
   const seed = player.seeds.get(gameId) ?? freshSeed()
   player.seeds.set(gameId, seed)
   const state = player.hand(gameId)
   const item =
     buildBet(state, seed) ??
     // Not the hand's turn for a bet: sent anyway, as a careless client might.
-    ({ ...rawNext(player, gameId), action: 'bet', commitment: 'c'.repeat(64) } as HandItem)
+    ({
+      ...rawNext(player, gameId),
+      action: 'bet',
+      commitment: 'c'.repeat(64),
+    } as HandItem)
   await player.send(item, wagerWei)
 }
 /** The chain fields of the hand's next message, for items built by hand. */
@@ -89,7 +100,11 @@ type Move = 'hit' | 'stand' | 'double'
 let games = 0
 let seedCounter = 0
 const freshSeed = () =>
-  seedFromBytes(new Uint8Array(32).fill(0).map((_, i) => (i === 0 ? ++seedCounter : i * 7) & 255))
+  seedFromBytes(
+    new Uint8Array(32)
+      .fill(0)
+      .map((_, i) => (i === 0 ? ++seedCounter : i * 7) & 255),
+  )
 
 /** Opens a hand: challenge (and accept, when the challenger plays). */
 async function challenge(
@@ -182,7 +197,6 @@ describe('two typed wallets play blackjack through stamped messages', () => {
   })
   afterEach(() => f.close())
 
-
   const WAGER = 40_000n
   // Draw order: player, dealer (up), player, the player's further cards, dealer (hole), draws.
   const scripts: {
@@ -192,65 +206,114 @@ describe('two typed wallets play blackjack through stamped messages', () => {
     outcome: string
     owed: bigint
   }[] = [
-    { name: 'win', deck: deckStarting(9, 35, 22, 6), moves: ['stand'], outcome: 'player_win', owed: WAGER * 2n },
-    { name: 'loss', deck: deckStarting(9, 35, 6, 22), moves: ['stand'], outcome: 'dealer_win', owed: 0n },
-    { name: 'push', deck: deckStarting(9, 22, 7, 20), moves: ['stand'], outcome: 'push', owed: WAGER },
-    { name: 'blackjack', deck: deckStarting(0, 35, 12, 6), moves: ['stand'], outcome: 'player_blackjack', owed: (WAGER * 5n) / 2n },
-    { name: 'double', deck: deckStarting(4, 9, 5, 22, 19), moves: ['double'], outcome: 'player_win', owed: WAGER * 4n },
-    { name: 'bust', deck: deckStarting(9, 22, 5, 35, 19), moves: ['hit'], outcome: 'dealer_win', owed: 0n },
+    {
+      name: 'win',
+      deck: deckStarting(9, 35, 22, 6),
+      moves: ['stand'],
+      outcome: 'player_win',
+      owed: WAGER * 2n,
+    },
+    {
+      name: 'loss',
+      deck: deckStarting(9, 35, 6, 22),
+      moves: ['stand'],
+      outcome: 'dealer_win',
+      owed: 0n,
+    },
+    {
+      name: 'push',
+      deck: deckStarting(9, 22, 7, 20),
+      moves: ['stand'],
+      outcome: 'push',
+      owed: WAGER,
+    },
+    {
+      name: 'blackjack',
+      deck: deckStarting(0, 35, 12, 6),
+      moves: ['stand'],
+      outcome: 'player_blackjack',
+      owed: (WAGER * 5n) / 2n,
+    },
+    {
+      name: 'double',
+      deck: deckStarting(4, 9, 5, 22, 19),
+      moves: ['double'],
+      outcome: 'player_win',
+      owed: WAGER * 4n,
+    },
+    {
+      name: 'bust',
+      deck: deckStarting(9, 22, 5, 35, 19),
+      moves: ['hit'],
+      outcome: 'dealer_win',
+      owed: 0n,
+    },
   ]
 
-  describe.each(['dealer', 'player'] as const)('the challenger is the %s', role => {
-    it.each(scripts)('$name: the dealer pays exactly what is owed', async script => {
-      mockScriptedDeck = script.deck
-      const moves = [...script.moves]
-      const final = await playHand(alice, role, WAGER, () => moves.shift()!)
-      const dealer = role === 'dealer' ? alice : bob
-      const player = dealer.peer
-      expect(moves).toEqual([])
-      expect(final).toMatchObject({
-        phase: 'resolved',
-        outcome: script.outcome,
-        dealer: dealer.address,
-        player: player.address,
-        wagerWei: WAGER,
-        doubled: script.name === 'double',
-        owedWei: script.owed,
-      })
-      expect(handValue(final.playerCards).bust).toBe(script.name === 'bust')
-      // The money the player put in is the bet's stamp (and the double's), as the dealer's own
-      // wallet verified it on receipt.
-      expect(dealer.received.get(final.betDigest!)).toBe(WAGER)
-      expect([...dealer.received.values()].filter(v => v === WAGER)).toHaveLength(
-        script.name === 'double' ? 2 : 1,
+  describe.each(['dealer', 'player'] as const)(
+    'the challenger is the %s',
+    role => {
+      it.each(scripts)(
+        '$name: the dealer pays exactly what is owed',
+        async script => {
+          mockScriptedDeck = script.deck
+          const moves = [...script.moves]
+          const final = await playHand(alice, role, WAGER, () => moves.shift()!)
+          const dealer = role === 'dealer' ? alice : bob
+          const player = dealer.peer
+          expect(moves).toEqual([])
+          expect(final).toMatchObject({
+            phase: 'resolved',
+            outcome: script.outcome,
+            dealer: dealer.address,
+            player: player.address,
+            wagerWei: WAGER,
+            doubled: script.name === 'double',
+            owedWei: script.owed,
+          })
+          expect(handValue(final.playerCards).bust).toBe(script.name === 'bust')
+          // The money the player put in is the bet's stamp (and the double's), as the dealer's own
+          // wallet verified it on receipt.
+          expect(dealer.received.get(final.betDigest!)).toBe(WAGER)
+          expect(
+            [...dealer.received.values()].filter(v => v === WAGER),
+          ).toHaveLength(script.name === 'double' ? 2 : 1)
+          expect(totalStakeWei(final)).toBe(
+            script.name === 'double' ? WAGER * 2n : WAGER,
+          )
+          // The payout is the stamp of the dealer's last message, as the player's wallet verified it.
+          const reveal = player.events[player.events.length - 1]
+          expect(reveal.item.action).toBe('reveal')
+          expect(player.received.get(reveal.digest)).toBe(
+            script.owed > 0n ? script.owed : STAMP,
+          )
+          expect(final.paidWei).toBe(script.owed > 0n ? script.owed : STAMP)
+          expect(dealer.paid[dealer.paid.length - 1]).toBe(
+            script.owed > 0n ? script.owed : STAMP,
+          )
+          // Nothing else the dealer sent carried more than an ordinary stamp.
+          expect(dealer.paid.slice(0, -1).every(v => v === STAMP)).toBe(true)
+          // Spendable balances only went down, by at least what each paid: what a wallet receives
+          // as stamps is not spendable. (A stamp is paid straight from the main account, and the
+          // offline chain charges no gas, so nothing more than the stamps themselves left it.)
+          // What a wallet received as stamps is money it can spend (a coin once the chain shows
+          // it), so a balance is at most what it started with, less what it paid, plus that.
+          expect(await player.displayBalance()).toBeLessThanOrEqual(
+            START_BALANCE - totalStakeWei(final) + player.totalReceived(),
+          )
+          expect(await dealer.displayBalance()).toBeLessThanOrEqual(
+            START_BALANCE - script.owed + dealer.totalReceived(),
+          )
+        },
       )
-      expect(totalStakeWei(final)).toBe(script.name === 'double' ? WAGER * 2n : WAGER)
-      // The payout is the stamp of the dealer's last message, as the player's wallet verified it.
-      const reveal = player.events[player.events.length - 1]
-      expect(reveal.item.action).toBe('reveal')
-      expect(player.received.get(reveal.digest)).toBe(script.owed > 0n ? script.owed : STAMP)
-      expect(final.paidWei).toBe(script.owed > 0n ? script.owed : STAMP)
-      expect(dealer.paid[dealer.paid.length - 1]).toBe(script.owed > 0n ? script.owed : STAMP)
-      // Nothing else the dealer sent carried more than an ordinary stamp.
-      expect(dealer.paid.slice(0, -1).every(v => v === STAMP)).toBe(true)
-      // Spendable balances only went down, by at least what each paid: what a wallet receives
-      // as stamps is not spendable. (A stamp is paid straight from the main account, and the
-      // offline chain charges no gas, so nothing more than the stamps themselves left it.)
-      // What a wallet received as stamps is money it can spend (a coin once the chain shows
-      // it), so a balance is at most what it started with, less what it paid, plus that.
-      expect(await player.displayBalance()).toBeLessThanOrEqual(
-        START_BALANCE - totalStakeWei(final) + player.totalReceived(),
-      )
-      expect(await dealer.displayBalance()).toBeLessThanOrEqual(
-        START_BALANCE - script.owed + dealer.totalReceived(),
-      )
-    })
-  })
+    },
+  )
 
   it('plays an unscripted hand with the real deck derivation, verified on reveal', async () => {
     mockScriptedDeck = undefined
     const final = await playHand(bob, 'dealer', WAGER, state =>
-      handValue(state.playerCards).total < 17 && !handValue(state.playerCards).blackjack
+      handValue(state.playerCards).total < 17 &&
+      !handValue(state.playerCards).blackjack
         ? 'hit'
         : 'stand',
     )
@@ -285,7 +348,11 @@ describe('two typed wallets play blackjack through stamped messages', () => {
     mockScriptedDeck = deckStarting(9, 35, 22, 6)
     const { gameId, dealer, player } = await challenge(alice, 'dealer', WAGER)
     // Out of turn: the player stands before betting. The dealer has nothing to send.
-    await player.send({ ...rawNext(player, gameId), action: 'stand', link: 'a'.repeat(64) })
+    await player.send({
+      ...rawNext(player, gameId),
+      action: 'stand',
+      link: 'a'.repeat(64),
+    })
     await dealer.poll()
     expect(dealer.hand(gameId)?.phase).toBe('open')
     expect(await dealerActs(dealer, gameId)).toBe(0)
@@ -304,8 +371,16 @@ describe('two typed wallets play blackjack through stamped messages', () => {
     expect(await dealerActs(dealer, gameId)).toBe(0)
 
     // Out of turn: the dealer's own move types sent by the player change nothing.
-    await player.send({ ...rawNext(player, gameId), action: 'card', link: 'a'.repeat(64) })
-    await player.send({ ...rawNext(player, gameId), action: 'reveal', link: 'a'.repeat(64) })
+    await player.send({
+      ...rawNext(player, gameId),
+      action: 'card',
+      link: 'a'.repeat(64),
+    })
+    await player.send({
+      ...rawNext(player, gameId),
+      action: 'reveal',
+      link: 'a'.repeat(64),
+    })
     await dealer.poll()
     expect(dealer.hand(gameId)).toEqual(afterDeal)
     expect(await dealerActs(dealer, gameId)).toBe(0)
@@ -313,7 +388,9 @@ describe('two typed wallets play blackjack through stamped messages', () => {
 
     // Tampered: the dealer opens a link of another chain, which would give other cards. The
     // player's hand does not settle on it.
-    await player.send(playerStep(player.hand(gameId), 'stand', player.seeds.get(gameId)!)!)
+    await player.send(
+      playerStep(player.hand(gameId), 'stand', player.seeds.get(gameId)!)!,
+    )
     await dealer.poll()
     const honest = dealerStep(dealer.hand(gameId), dealer.seeds.get(gameId)!)!
     expect(honest.payWei).toBe(WAGER * 2n)
@@ -338,7 +415,10 @@ describe('two typed wallets play blackjack through stamped messages', () => {
     // 21,000 gas at 3 wei. `spend` funds the main account so that it can spend exactly `spendable`.
     const MOVE_FEE = 21_000n * 3n
     const spend = async (seat: Seat, spendable: bigint) =>
-      mockBalances.set((await seat.wallet.getReceiveAddress()).raw.toLowerCase(), spendable + MOVE_FEE)
+      mockBalances.set(
+        (await seat.wallet.getReceiveAddress()).raw.toLowerCase(),
+        spendable + MOVE_FEE,
+      )
     // A dealer with 4 units above the reserve may offer at most 1 unit.
     await spend(alice, RESERVE + 400_000n)
     const asDealer = (maxBetWei: bigint, spendableWei: bigint) =>
@@ -351,35 +431,59 @@ describe('two typed wallets play blackjack through stamped messages', () => {
         seed: freshSeed(),
       })
     expect(await alice.balance()).toBe(RESERVE + 400_000n)
-    expect(asDealer(100_001n, await alice.balance())).toEqual({ error: 'above-own-limit' })
+    expect(asDealer(100_001n, await alice.balance())).toEqual({
+      error: 'above-own-limit',
+    })
     expect('item' in asDealer(100_000n, await alice.balance())).toBe(true)
     // A challenging player may name at most what it can send.
     const asPlayer = (maxBetWei: bigint, spendableWei: bigint) =>
-      buildChallenge({ gameId: 'ab'.repeat(16), role: 'player', maxBetWei, spendableWei, reserveWei: RESERVE })
-    expect(asPlayer(400_001n, await alice.balance())).toEqual({ error: 'above-own-limit' })
+      buildChallenge({
+        gameId: 'ab'.repeat(16),
+        role: 'player',
+        maxBetWei,
+        spendableWei,
+        reserveWei: RESERVE,
+      })
+    expect(asPlayer(400_001n, await alice.balance())).toEqual({
+      error: 'above-own-limit',
+    })
     expect('item' in asPlayer(400_000n, await alice.balance())).toBe(true)
 
     // Alice challenges as player for 400000; Bob can only cover 50000 and accepts at that.
     await spend(bob, RESERVE + 1_200_000n)
     const bobCap = maxDealerBetWei(await bob.balance(), RESERVE)
     expect(bobCap).toBe(300_000n)
-    const { gameId, dealer, player } = await challenge(alice, 'player', 400_000n)
+    const { gameId, dealer, player } = await challenge(
+      alice,
+      'player',
+      400_000n,
+    )
     const accepted = dealer.hand(gameId)!
     expect(accepted.phase).toBe('open')
     // Bob's cover does not count the challenge's own stamp: at 1,000 wei it is below this
     // fixture's payment floor (its 21,000 wei change floor), too small to move, so not spendable.
-    expect(accepted.maxBetWei).toBe(maxDealerBetWei(RESERVE + 1_200_000n, RESERVE))
+    expect(accepted.maxBetWei).toBe(
+      maxDealerBetWei(RESERVE + 1_200_000n, RESERVE),
+    )
     expect(player.hand(gameId)).toEqual(accepted)
     // The player's own check refuses more than the dealer's figure...
     expect(
-      checkWager(accepted, accepted.maxBetWei + 1n, await player.balance(), RESERVE),
+      checkWager(
+        accepted,
+        accepted.maxBetWei + 1n,
+        await player.balance(),
+        RESERVE,
+      ),
     ).toBe('above-max-bet')
     // ...and a player that sends it anyway is refunded, not dealt.
     await bet(player, gameId, accepted.maxBetWei + 1n)
     await dealer.poll()
     expect(dealer.hand(gameId)?.phase).toBe('open')
     const step = dealerStep(dealer.hand(gameId), dealer.seeds.get(gameId)!)!
-    expect(step).toMatchObject({ item: { action: 'refund' }, payWei: accepted.maxBetWei + 1n })
+    expect(step).toMatchObject({
+      item: { action: 'refund' },
+      payWei: accepted.maxBetWei + 1n,
+    })
   })
 
   it('lets the dealer return the bet instead of dealing', async () => {
@@ -389,7 +493,10 @@ describe('two typed wallets play blackjack through stamped messages', () => {
     const step = refundBetStep(dealer.hand(gameId))!
     await dealer.send(step.item, step.payWei)
     await player.poll()
-    expect(player.hand(gameId)).toMatchObject({ phase: 'refunded', refundedWei: WAGER })
+    expect(player.hand(gameId)).toMatchObject({
+      phase: 'refunded',
+      refundedWei: WAGER,
+    })
     expect(player.hand(gameId)).toEqual(dealer.hand(gameId))
     expect(await dealerActs(dealer, gameId)).toBe(0)
   })

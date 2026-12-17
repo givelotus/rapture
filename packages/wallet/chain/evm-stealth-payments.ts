@@ -109,7 +109,12 @@ export interface EvmStealthPaymentDriver {
    * `stampWei`, a combined stamp kept back across the original operation's private carriers:
    * `estimatedNativeFeeAtomic` counts keeping it, `messageStampFeeAtomic` is the aggregate
    * fee of its recipient transfers. */
-  quoteNative(amountWei: bigint, recipientAddress?: string, minimumPaymentWei?: bigint, stampWei?: bigint): Promise<{
+  quoteNative(
+    amountWei: bigint,
+    recipientAddress?: string,
+    minimumPaymentWei?: bigint,
+    stampWei?: bigint,
+  ): Promise<{
     nativeBalanceAtomic: bigint
     assetBalanceAtomic: bigint
     estimatedNativeFeeAtomic: bigint
@@ -119,7 +124,9 @@ export interface EvmStealthPaymentDriver {
     params: ConstructEvmTransactionSetRequest,
   ): Promise<EvmNativeOperation>
   operations(): EvmNativeOperation[]
-  readPreparation(preparationId: string): Promise<EvmNativeOperation | undefined>
+  readPreparation(
+    preparationId: string,
+  ): Promise<EvmNativeOperation | undefined>
   signIndependentPayment(
     params: PreparedIndependentPaymentParams,
   ): Promise<EvmNativeOperation>
@@ -140,8 +147,8 @@ export function configuredEvmStealthToken(
 ): string {
   const normalized = getAddress(address).toLowerCase()
   if (
-    !listEnabledEvmDexEntries(chainIdentifier).some((venue) =>
-      venue.tokens.some((token) => token.address?.toLowerCase() === normalized),
+    !listEnabledEvmDexEntries(chainIdentifier).some(venue =>
+      venue.tokens.some(token => token.address?.toLowerCase() === normalized),
     )
   )
     throw new Error('Unsupported configured ERC20 asset')
@@ -162,16 +169,24 @@ function validateFeeAuthorization(row: EvmStealthPreparation): void {
       'Unsupported EVM stealth preparation format; development financial preparation reset requires explicit review, never key or wallet deletion',
     )
   if (row.version === 2 && row.messageStamp !== undefined)
-    throw new Error('Legacy stealth preparation cannot authorize a combined message stamp')
-  if (row.messageStamp && (row.asset.kind !== 'native' ||
+    throw new Error(
+      'Legacy stealth preparation cannot authorize a combined message stamp',
+    )
+  if (
+    row.messageStamp &&
+    (row.asset.kind !== 'native' ||
       !/^[1-9][0-9]{0,77}$/.test(row.messageStamp.amountAtomic) ||
       !/^(0|[1-9][0-9]{0,77})$/.test(row.messageStamp.maxNativeFeeAtomic) ||
       BigInt(row.messageStamp.amountAtomic) >= 1n << 256n ||
-      BigInt(row.messageStamp.maxNativeFeeAtomic) >= 1n << 256n))
+      BigInt(row.messageStamp.maxNativeFeeAtomic) >= 1n << 256n)
+  )
     throw new Error('Invalid combined message stamp authorization')
-  if (row.minimumPaymentWei !== undefined && (!sharedNativePreparation(row) ||
+  if (
+    row.minimumPaymentWei !== undefined &&
+    (!sharedNativePreparation(row) ||
       !/^(0|[1-9][0-9]{0,77})$/.test(row.minimumPaymentWei) ||
-      BigInt(row.minimumPaymentWei) > BigInt(row.amountAtomic)))
+      BigInt(row.minimumPaymentWei) > BigInt(row.amountAtomic))
+  )
     throw new Error('Invalid stealth payment floor')
   if (row.allocation) validateAllocation(row)
   const authorization = row.feeAuthorization
@@ -270,9 +285,11 @@ function matches(
     )
       return false
     const payments = row.members.filter(
-      (member) => (member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined),
+      member =>
+        member.transactionSet?.role === 'payment' &&
+        member.transactionSet.stageId === undefined,
     )
-    if (!payments.length || row.members.some((member) => !member.signed))
+    if (!payments.length || row.members.some(member => !member.signed))
       return false
     const totalFee = row.members.reduce(
       (sum, member) =>
@@ -280,8 +297,10 @@ function matches(
       0n,
     )
     return (
-      totalFee <= BigInt(preparation.feeAuthorization.maxNativeFeeAtomic) + BigInt(preparation.messageStamp?.maxNativeFeeAtomic ?? 0) &&
-      payments.every((member) => {
+      totalFee <=
+        BigInt(preparation.feeAuthorization.maxNativeFeeAtomic) +
+          BigInt(preparation.messageStamp?.maxNativeFeeAtomic ?? 0) &&
+      payments.every(member => {
         const tx = Transaction.from(member.signed!.rawTransaction)
         return (
           tx.chainId === chainId &&
@@ -321,9 +340,13 @@ function matches(
     )
       return false
     if (preparation.asset.kind === 'native') {
-      if (row.kind !== 'native' || tx.data !== '0x' ||
-          tx.to?.toLowerCase() !== preparation.recipientAddress ||
-          tx.value !== BigInt(allocation.recipientAmountAtomic)) return false
+      if (
+        row.kind !== 'native' ||
+        tx.data !== '0x' ||
+        tx.to?.toLowerCase() !== preparation.recipientAddress ||
+        tx.value !== BigInt(allocation.recipientAmountAtomic)
+      )
+        return false
     } else if (
       row.kind !== 'contract' ||
       row.submissionPolicy !== 'explicit' ||
@@ -357,8 +380,7 @@ export function createEvmStealthPayments(
         driver.assertActive()
         await driver.store.refresh()
         const retained = driver.store.get(id)
-        if (retained)
-          await driver.refreshJournal(preparationId(retained))
+        if (retained) await driver.refreshJournal(preparationId(retained))
         driver.assertActive()
         return work()
       },
@@ -376,21 +398,35 @@ export function createEvmStealthPayments(
     return row
   }
   // Only active journal rows own input holds; historical evidence is resolved asynchronously.
-  const activeOperation = (row: EvmStealthPreparation): EvmNativeOperation | undefined => {
-    const candidate = driver.operations().find(candidate => candidate.preparationId === preparationId(row))
+  const activeOperation = (
+    row: EvmStealthPreparation,
+  ): EvmNativeOperation | undefined => {
+    const candidate = driver
+      .operations()
+      .find(candidate => candidate.preparationId === preparationId(row))
     if (candidate?.cancelled && row.released) return undefined
-    if (candidate && (!matches(candidate, row, driver.nativeChainId) ||
-        (row.journalOperationId !== undefined && candidate.operationId !== row.journalOperationId)))
+    if (
+      candidate &&
+      (!matches(candidate, row, driver.nativeChainId) ||
+        (row.journalOperationId !== undefined &&
+          candidate.operationId !== row.journalOperationId))
+    )
       throw new Error('Stealth preparation journal mismatch')
     return candidate
   }
-  const operation = async (row: EvmStealthPreparation): Promise<EvmNativeOperation | undefined> => {
+  const operation = async (
+    row: EvmStealthPreparation,
+  ): Promise<EvmNativeOperation | undefined> => {
     read(row.operationId)
     const candidate = await driver.readPreparation(preparationId(row))
     driver.assertActive()
-    if (candidate && (candidate.preparationId !== preparationId(row) ||
+    if (
+      candidate &&
+      (candidate.preparationId !== preparationId(row) ||
         candidate.binding.chainIdentifier !== driver.chainIdentifier ||
-        (row.journalOperationId !== undefined && candidate.operationId !== row.journalOperationId)))
+        (row.journalOperationId !== undefined &&
+          candidate.operationId !== row.journalOperationId))
+    )
       throw new Error('Stealth preparation journal mismatch')
     if (candidate?.cancelled && row.released) return undefined
     if (candidate && !matches(candidate, row, driver.nativeChainId))
@@ -403,10 +439,14 @@ export function createEvmStealthPayments(
     row: EvmStealthPreparation,
     journal: EvmNativeOperation,
   ): PreparedStealthPayment => ({
-    ...(sharedNativePreparation(row) && row.messageStamp ? { messageStamp: {
-      amountAtomic: BigInt(row.messageStamp.amountAtomic),
-      maxNativeFeeAtomic: BigInt(row.messageStamp.maxNativeFeeAtomic),
-    } } : {}),
+    ...(sharedNativePreparation(row) && row.messageStamp
+      ? {
+          messageStamp: {
+            amountAtomic: BigInt(row.messageStamp.amountAtomic),
+            maxNativeFeeAtomic: BigInt(row.messageStamp.maxNativeFeeAtomic),
+          },
+        }
+      : {}),
     operationId: row.operationId,
     chainIdentifier: row.chainIdentifier,
     asset: { ...row.asset },
@@ -417,16 +457,20 @@ export function createEvmStealthPayments(
     ephemeralPublicKey: getBytes(row.ephemeralPublicKey),
     members: journal.members
       .filter(
-        (member) =>
+        member =>
           !sharedNativePreparation(row) ||
-          (member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined),
+          (member.transactionSet?.role === 'payment' &&
+            member.transactionSet.stageId === undefined),
       )
       .map((member, index) => ({
         rawTransaction: member.signed!.rawTransaction,
         txHash: member.signed!.transactionHash,
         recipientAmountAtomic: BigInt(
           sharedNativePreparation(row)
-            ? BigInt(member.transactionSet!.intendedValueWei ?? Transaction.from(member.signed!.rawTransaction).value)
+            ? BigInt(
+                member.transactionSet!.intendedValueWei ??
+                  Transaction.from(member.signed!.rawTransaction).value,
+              )
             : row.allocation!.sources[index]!.recipientAmountAtomic,
         ),
       })),
@@ -437,8 +481,13 @@ export function createEvmStealthPayments(
     const journal = await operation(row)
     const amount = BigInt(row.amountAtomic)
     // Not signed yet (or never): nothing can have left the wallet.
-    if (!journal || journal.members.some((member) => !member.signed))
-      return { status: 'pending', intendedAmountAtomic: amount, submitted: false, members: [] }
+    if (!journal || journal.members.some(member => !member.signed))
+      return {
+        status: 'pending',
+        intendedAmountAtomic: amount,
+        submitted: false,
+        members: [],
+      }
     let received = 0n,
       fee = 0n,
       known = 0,
@@ -450,22 +499,26 @@ export function createEvmStealthPayments(
     // transfers land.
     const own = journal.members
     for (const member of own)
-      if ('feeWei' in member.observation) fee += BigInt(member.observation.feeWei)
+      if ('feeWei' in member.observation)
+        fee += BigInt(member.observation.feeWei)
     const feeKnown =
-      own.some((member) => 'feeWei' in member.observation) &&
-      own.every((member) => 'feeWei' in member.observation || nativeMemberEnded(member))
+      own.some(member => 'feeWei' in member.observation) &&
+      own.every(
+        member => 'feeWei' in member.observation || nativeMemberEnded(member),
+      )
     // Handed to the chain: the set's submission was authorized, or some transfer was exposed.
     const submitted =
       journal.submissionAuthorized === true ||
       journal.members.some(
-        (member) =>
+        member =>
           member.exposed ||
           !['unknown', 'missing'].includes(member.observation.state),
       )
     const paymentMembers = journal.members.filter(
-      (member) =>
+      member =>
         !sharedNativePreparation(row) ||
-        (member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined),
+        (member.transactionSet?.role === 'payment' &&
+          member.transactionSet.stageId === undefined),
     )
     const members: StealthPaymentMemberStatus[] = []
     for (let i = 0; i < paymentMembers.length; i++) {
@@ -484,7 +537,8 @@ export function createEvmStealthPayments(
           txHash,
           recipientAmountAtomic,
           state: 'failed',
-          failure: observation.state === 'included-revert' ? 'reverted' : 'replaced',
+          failure:
+            observation.state === 'included-revert' ? 'reverted' : 'replaced',
         })
         continue
       }
@@ -515,11 +569,12 @@ export function createEvmStealthPayments(
         received >= amount && known === paymentMembers.length
           ? 'succeeded'
           : received > 0n ||
-            (known === paymentMembers.length && failed < paymentMembers.length)
-          ? 'partial'
-          : failed === paymentMembers.length
-          ? 'failed'
-          : 'pending',
+              (known === paymentMembers.length &&
+                failed < paymentMembers.length)
+            ? 'partial'
+            : failed === paymentMembers.length
+              ? 'failed'
+              : 'pending',
       intendedAmountAtomic: amount,
       ...(known ? { verifiedReceivedAmountAtomic: received } : {}),
       ...(feeKnown ? { nativeFeeAtomic: fee } : {}),
@@ -540,7 +595,11 @@ export function createEvmStealthPayments(
       throw new Error('Invalid stealth payment intent')
     const asset = assetOf(driver.chainIdentifier, intent.asset)
     let row = driver.store.get(intent.operationId)
-    if (asset.kind === 'native' && row?.version !== 2 && intent.sourceAddress !== undefined)
+    if (
+      asset.kind === 'native' &&
+      row?.version !== 2 &&
+      intent.sourceAddress !== undefined
+    )
       throw new Error(
         'Shared native payments do not support a caller-selected source',
       )
@@ -564,7 +623,10 @@ export function createEvmStealthPayments(
         minimumPaymentWei = await driver.paymentFloorWei()
         driver.assertActive()
         if (intent.amountAtomic < minimumPaymentWei)
-          throw new ContactPaymentBelowFloorError(intent.amountAtomic, minimumPaymentWei)
+          throw new ContactPaymentBelowFloorError(
+            intent.amountAtomic,
+            minimumPaymentWei,
+          )
       }
       const derived = driver.derive(intent.recipientSpendPublicKey)
       driver.assertActive()
@@ -572,7 +634,9 @@ export function createEvmStealthPayments(
         ...immutable,
         version: 3 as const,
         feeAuthorization: { status: 'unapproved' as const },
-        ...(minimumPaymentWei === undefined ? {} : { minimumPaymentWei: minimumPaymentWei.toString() }),
+        ...(minimumPaymentWei === undefined
+          ? {}
+          : { minimumPaymentWei: minimumPaymentWei.toString() }),
         recipientAddress: getAddress(derived.stealthAddress).toLowerCase(),
         ephemeralPublicKey: hexlify(derived.ephemeralPubKey),
       }
@@ -601,7 +665,9 @@ export function createEvmStealthPayments(
   ): Promise<EvmStealthPreparation> => {
     if (sharedNativePreparation(row) || row.allocation) return row
     if (row.version === 2)
-      throw new Error('Legacy stealth preparation has no frozen source allocation')
+      throw new Error(
+        'Legacy stealth preparation has no frozen source allocation',
+      )
     const facts = await driver.quote({
       asset: row.asset,
       recipientAddress: row.recipientAddress,
@@ -612,7 +678,7 @@ export function createEvmStealthPayments(
     const allocated: EvmStealthPreparation = {
       ...row,
       allocation: {
-        sources: facts.sources.map((source) => ({
+        sources: facts.sources.map(source => ({
           sourceAddress: getAddress(source.sourceAddress).toLowerCase(),
           recipientAmountAtomic: source.recipientAmountAtomic.toString(),
           nativeBalanceAtomic: source.nativeBalanceAtomic.toString(),
@@ -637,15 +703,19 @@ export function createEvmStealthPayments(
         throw new Error('Token availability is unavailable for this wallet')
       return driver.tokenAvailable(asset.contractAddress)
     },
-    quote: (input) => {
+    quote: input => {
       const { messageStamp, ...rest } = input
       const intent = {
         ...rest,
         asset: { ...input.asset },
         recipientSpendPublicKey: new Uint8Array(input.recipientSpendPublicKey),
       }
-      if (messageStamp !== undefined && (input.asset.kind !== 'native' ||
-          messageStamp.amountAtomic <= 0n || messageStamp.amountAtomic >= 1n << 256n))
+      if (
+        messageStamp !== undefined &&
+        (input.asset.kind !== 'native' ||
+          messageStamp.amountAtomic <= 0n ||
+          messageStamp.amountAtomic >= 1n << 256n)
+      )
         throw new Error('Invalid combined message stamp')
       return exclusive(intent.operationId, async () => {
         const intentRow = await ensureIntent(intent)
@@ -661,11 +731,16 @@ export function createEvmStealthPayments(
             recipientSpendPublicKey: getBytes(row.recipientSpendPublicKey),
             ephemeralPublicKey: getBytes(row.ephemeralPublicKey),
             sources: [],
-            ...await driver.quoteNative(BigInt(row.amountAtomic), row.recipientAddress,
-              row.minimumPaymentWei === undefined ? undefined : BigInt(row.minimumPaymentWei),
-              messageStamp?.amountAtomic),
+            ...(await driver.quoteNative(
+              BigInt(row.amountAtomic),
+              row.recipientAddress,
+              row.minimumPaymentWei === undefined
+                ? undefined
+                : BigInt(row.minimumPaymentWei),
+              messageStamp?.amountAtomic,
+            )),
           } satisfies StealthPaymentQuote
-        const sources = row.allocation!.sources.map((source) => ({
+        const sources = row.allocation!.sources.map(source => ({
           sourceAddress: source.sourceAddress,
           recipientAmountAtomic: BigInt(source.recipientAmountAtomic),
           nativeBalanceAtomic: BigInt(source.nativeBalanceAtomic),
@@ -700,10 +775,12 @@ export function createEvmStealthPayments(
         } satisfies StealthPaymentQuote
       })
     },
-    prepare: (input) => {
+    prepare: input => {
       const intent = {
         ...input,
-        ...(input.messageStamp === undefined ? {} : { messageStamp: { ...input.messageStamp } }),
+        ...(input.messageStamp === undefined
+          ? {}
+          : { messageStamp: { ...input.messageStamp } }),
         asset: { ...input.asset },
         recipientSpendPublicKey: new Uint8Array(input.recipientSpendPublicKey),
       }
@@ -716,15 +793,26 @@ export function createEvmStealthPayments(
           throw new Error('Invalid stealth fee ceiling')
         let row = await ensureIntent(intent)
         if (row.version === 2 && intent.messageStamp !== undefined)
-          throw new Error('Legacy stealth preparation cannot authorize a combined message stamp')
+          throw new Error(
+            'Legacy stealth preparation cannot authorize a combined message stamp',
+          )
         row = await ensureAllocation(row)
-        const messageStamp = intent.messageStamp === undefined ? undefined : {
-          amountAtomic: intent.messageStamp.amountAtomic.toString(),
-          maxNativeFeeAtomic: intent.messageStamp.maxNativeFeeAtomic.toString(),
-        }
-        if (messageStamp && (row.asset.kind !== 'native' || intent.messageStamp!.amountAtomic <= 0n ||
-            intent.messageStamp!.amountAtomic >= 1n << 256n || intent.messageStamp!.maxNativeFeeAtomic < 0n ||
-            intent.messageStamp!.maxNativeFeeAtomic >= 1n << 256n))
+        const messageStamp =
+          intent.messageStamp === undefined
+            ? undefined
+            : {
+                amountAtomic: intent.messageStamp.amountAtomic.toString(),
+                maxNativeFeeAtomic:
+                  intent.messageStamp.maxNativeFeeAtomic.toString(),
+              }
+        if (
+          messageStamp &&
+          (row.asset.kind !== 'native' ||
+            intent.messageStamp!.amountAtomic <= 0n ||
+            intent.messageStamp!.amountAtomic >= 1n << 256n ||
+            intent.messageStamp!.maxNativeFeeAtomic < 0n ||
+            intent.messageStamp!.maxNativeFeeAtomic >= 1n << 256n)
+        )
           throw new Error('Invalid combined message stamp authorization')
         if (row.feeAuthorization.status === 'approved') {
           if (JSON.stringify(row.messageStamp) !== JSON.stringify(messageStamp))
@@ -751,7 +839,7 @@ export function createEvmStealthPayments(
         }
         const asset = row.asset
         let journal = await operation(row)
-        if (!journal || journal.members.some((member) => !member.signed)) {
+        if (!journal || journal.members.some(member => !member.signed)) {
           if (row.payloadDigest !== undefined)
             throw new Error('Exposed preparation lost its signed operation')
           if (asset.kind === 'erc20')
@@ -766,42 +854,61 @@ export function createEvmStealthPayments(
                   'Insufficient ERC20 funds at quoted source',
                 )
             }
-          journal =
-            sharedNativePreparation(row)
-              ? await driver.constructNativePayment({
-                  operationId: evmStealthTransactionSetOperationId(
-                    intent.operationId,
-                  ),
-                  amountWei: BigInt(row.amountAtomic),
-                  maxPaymentParts: STEALTH_NATIVE_PAYMENT_PARTS,
-                  ...(row.minimumPaymentWei === undefined ? {} : {
-                    minimumPaymentWei: BigInt(row.minimumPaymentWei) }),
-                  kdf: () => row.recipientAddress,
-                  maxFeeWei: intent.maxNativeFeeAtomic + (intent.messageStamp?.maxNativeFeeAtomic ?? 0n),
-                  // The exact stamp and its approved fee allocation belong to this graph.
-                  // Independent carriers and all eventual stamp fees must fit the same
-                  // captured whole-operation bound before any external exposure.
-                  ...(intent.messageStamp ? {
-                    reserveForContinuationWei:
-                      intent.messageStamp.amountAtomic + intent.messageStamp.maxNativeFeeAtomic,
-                    continuationFeeWei: intent.messageStamp.maxNativeFeeAtomic,
-                  } : {}),
-                })
-              : await driver.signIndependentPayment({
-                  preparationId: `stealth-payment:${intent.operationId}`,
-                  kind: asset.kind === 'native' ? 'native' : 'contract',
-                  recipient: { raw: asset.kind === 'native' ? row.recipientAddress : asset.contractAddress },
-                  maxNativeFeeWei: intent.maxNativeFeeAtomic,
-                  members: row.allocation!.sources.map((source) => ({
-                    sourceAddress: source.sourceAddress,
-                    value: asset.kind === 'native' ? BigInt(source.recipientAmountAtomic) : 0n,
-                    ...(asset.kind === 'native' ? { gasLimit: 21_000n } : {
-                      data: erc20.encodeFunctionData('transfer', [
-                        row.recipientAddress, BigInt(source.recipientAmountAtomic),
-                      ]),
+          journal = sharedNativePreparation(row)
+            ? await driver.constructNativePayment({
+                operationId: evmStealthTransactionSetOperationId(
+                  intent.operationId,
+                ),
+                amountWei: BigInt(row.amountAtomic),
+                maxPaymentParts: STEALTH_NATIVE_PAYMENT_PARTS,
+                ...(row.minimumPaymentWei === undefined
+                  ? {}
+                  : {
+                      minimumPaymentWei: BigInt(row.minimumPaymentWei),
                     }),
-                  })),
-                })
+                kdf: () => row.recipientAddress,
+                maxFeeWei:
+                  intent.maxNativeFeeAtomic +
+                  (intent.messageStamp?.maxNativeFeeAtomic ?? 0n),
+                // The exact stamp and its approved fee allocation belong to this graph.
+                // Independent carriers and all eventual stamp fees must fit the same
+                // captured whole-operation bound before any external exposure.
+                ...(intent.messageStamp
+                  ? {
+                      reserveForContinuationWei:
+                        intent.messageStamp.amountAtomic +
+                        intent.messageStamp.maxNativeFeeAtomic,
+                      continuationFeeWei:
+                        intent.messageStamp.maxNativeFeeAtomic,
+                    }
+                  : {}),
+              })
+            : await driver.signIndependentPayment({
+                preparationId: `stealth-payment:${intent.operationId}`,
+                kind: asset.kind === 'native' ? 'native' : 'contract',
+                recipient: {
+                  raw:
+                    asset.kind === 'native'
+                      ? row.recipientAddress
+                      : asset.contractAddress,
+                },
+                maxNativeFeeWei: intent.maxNativeFeeAtomic,
+                members: row.allocation!.sources.map(source => ({
+                  sourceAddress: source.sourceAddress,
+                  value:
+                    asset.kind === 'native'
+                      ? BigInt(source.recipientAmountAtomic)
+                      : 0n,
+                  ...(asset.kind === 'native'
+                    ? { gasLimit: 21_000n }
+                    : {
+                        data: erc20.encodeFunctionData('transfer', [
+                          row.recipientAddress,
+                          BigInt(source.recipientAmountAtomic),
+                        ]),
+                      }),
+                })),
+              })
           driver.assertActive()
           if (!matches(journal, row, driver.nativeChainId))
             throw new Error('Prepared transaction differs from intent')
@@ -817,7 +924,7 @@ export function createEvmStealthPayments(
         return manifest(row, journal)
       })
     },
-    expose: (input) => {
+    expose: input => {
       const binding = { ...input }
       return exclusive(binding.operationId, async () => {
         if (!/^[0-9a-fA-F]{64}$/.test(binding.payloadDigest))
@@ -827,7 +934,7 @@ export function createEvmStealthPayments(
         if (
           row.released ||
           !journal ||
-          journal.members.some((member) => !member.signed)
+          journal.members.some(member => !member.signed)
         )
           throw new Error('Stealth preparation unavailable')
         const digest = binding.payloadDigest.toLowerCase()
@@ -846,7 +953,7 @@ export function createEvmStealthPayments(
         driver.assertActive()
       })
     },
-    submit: (id) =>
+    submit: id =>
       exclusive(id, async () => {
         const row = read(id)
         if (row.released || row.payloadDigest === undefined)
@@ -864,7 +971,7 @@ export function createEvmStealthPayments(
         driver.assertActive()
         return progress(read(id))
       }),
-    reconcile: (id) =>
+    reconcile: id =>
       exclusive(id, async () => {
         const row = read(id)
         const journal = await operation(row)
@@ -872,12 +979,12 @@ export function createEvmStealthPayments(
           await driver.observe(journal.operationId)
         return progress(read(id))
       }),
-    release: (id) =>
+    release: id =>
       exclusive(id, async () => {
         const row = read(id)
         if (row.payloadDigest !== undefined) return false
         const journal = await operation(row)
-        if (journal?.members.some((member) => member.exposed)) return false
+        if (journal?.members.some(member => member.exposed)) return false
         if (
           !row.released &&
           !(await driver.store.compareAndPut(id, row, {
@@ -895,11 +1002,11 @@ export function createEvmStealthPayments(
       driver.assertActive()
       return driver.store
         .all()
-        .filter((row) => {
+        .filter(row => {
           validateFeeAuthorization(row)
           return !row.released
         })
-        .map((row) => ({
+        .map(row => ({
           operationId: row.operationId,
           ...(row.payloadDigest === undefined
             ? {}
@@ -919,7 +1026,11 @@ export function createEvmStealthPayments(
     async status(id) {
       driver.assertActive()
       const row = driver.store.get(id)
-      if (!row || row.chainIdentifier !== driver.chainIdentifier || row.operationId !== id)
+      if (
+        !row ||
+        row.chainIdentifier !== driver.chainIdentifier ||
+        row.operationId !== id
+      )
         return undefined
       validateFeeAuthorization(row)
       if (row.released)
@@ -932,13 +1043,13 @@ export function createEvmStealthPayments(
         }
       return progress(row)
     },
-    get: (id) =>
+    get: id =>
       exclusive(id, async () => {
         const row = driver.store.get(id)
         if (!row || row.released) return undefined
         const journal = await operation(row)
         return journal === undefined ||
-          journal.members.some((member) => !member.signed)
+          journal.members.some(member => !member.signed)
           ? undefined
           : manifest(row, journal)
       }),
@@ -962,7 +1073,7 @@ export function createEvmStealthPayments(
       return driver.store
         .all()
         .some(
-          (row) =>
+          row =>
             !row.released &&
             row.payloadDigest === undefined &&
             activeOperation(row)?.operationId === id,

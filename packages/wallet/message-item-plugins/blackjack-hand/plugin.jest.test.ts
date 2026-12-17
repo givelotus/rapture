@@ -13,7 +13,10 @@ import {
   blackjackItems,
   BLACKJACK_PAYMENT_NETWORK,
 } from '../blackjack/payment-network'
-import { STAMP_OFFER_NETWORK, initStampOfferNetworkPlugin } from '../stamp-offer-network'
+import {
+  STAMP_OFFER_NETWORK,
+  initStampOfferNetworkPlugin,
+} from '../stamp-offer-network'
 import { MessageItemDecodeError } from '@frank/cashweb/message-items/registry'
 import {
   standaloneDecodeContext,
@@ -65,7 +68,8 @@ describe('blackjack-hand wire bytes', () => {
       metadata.encodeItem(currency).bytes,
       standaloneDecodeContext(),
     )
-    if (decoded.kind !== 'item') throw new Error('Payment network was not decoded')
+    if (decoded.kind !== 'item')
+      throw new Error('Payment network was not decoded')
     expect(soleHandItem([offer, decoded.item])).toMatchObject({
       paymentNetwork: 'lotus-testnet',
     })
@@ -112,7 +116,9 @@ describe('blackjack-hand wire bytes', () => {
       maxBetWei: '1000000000000000000',
       minBetWei: '10000000000000000',
     })
-    expect(decode('challenge-as-dealer-without-min')).not.toHaveProperty('minBetWei')
+    expect(decode('challenge-as-dealer-without-min')).not.toHaveProperty(
+      'minBetWei',
+    )
     expect(decode('accept-without-min')).not.toHaveProperty('minBetWei')
   })
 

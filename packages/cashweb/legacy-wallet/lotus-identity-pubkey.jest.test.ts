@@ -2,8 +2,7 @@ import { FrankIdentity } from './lotus-identity'
 import { lotusIdentityPublicKey } from './lotus-identity-pubkey'
 import { sec1Point, SEC1_N_MINUS_1, SEC1_ONE, SEC1_SECRET } from '../sec1-pins'
 
-const N_HEX =
-  'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+const N_HEX = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
 
 it('matches the pinned FrankIdentity public keys', () => {
   const secret = Buffer.from(SEC1_SECRET, 'hex')

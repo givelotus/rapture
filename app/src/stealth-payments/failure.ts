@@ -52,8 +52,7 @@ export function notSentFailureFloorWei(error: unknown): bigint | undefined {
 export function notSentFailureMessage(
   error: unknown,
   assetOf: () =>
-    | Pick<StealthAssetOption, 'nativeUnit' | 'nativeDecimals'>
-    | undefined,
+    Pick<StealthAssetOption, 'nativeUnit' | 'nativeDecimals'> | undefined,
   t: (key: string, params?: Record<string, unknown>) => string,
 ): string {
   const failure =

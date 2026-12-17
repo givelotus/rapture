@@ -125,7 +125,11 @@ it('actual app and all-bots registries carry signed offer/accept/reject bidirect
     const unknownFrames = [
       encodePluginMessageItem({ itemType: 'uninstalled-swap-v9', data: offer }),
       encodeFrame(
-        { typeId: TYPE_PLUGIN_MESSAGE_ITEM, schemaVersion: 3, minReaderVersion: 3 },
+        {
+          typeId: TYPE_PLUGIN_MESSAGE_ITEM,
+          schemaVersion: 3,
+          minReaderVersion: 3,
+        },
         new Map<number, Encodable>([
           [0, 'swap-negotiation-v1'],
           [1, offer],
@@ -186,12 +190,14 @@ it('actual app and all-bots registries carry signed offer/accept/reject bidirect
       (['accept', 'reject'] as const).map(async kind =>
         must(
           encodeSignedSwapEvent(
-            must(await buildNegotiationResponse(
-              context,
-              offer,
-              kind === 'accept' ? fixtureAccept() : { kind },
-              signB,
-            )),
+            must(
+              await buildNegotiationResponse(
+                context,
+                offer,
+                kind === 'accept' ? fixtureAccept() : { kind },
+                signB,
+              ),
+            ),
           ),
         ),
       ),
@@ -276,9 +282,8 @@ it('encrypted app/bot deliveries preserve human text and the wakeup sidecar inde
   const bot = createBotMessageItemRegistry()
   installMessageItemRegistry(alice.wallet, app)
   installMessageItemRegistry(bob.wallet, bot)
-  const { isWakeupCapabilitySidecar } = await import(
-    '../../wallet/message-item-plugins/contact-card/plugin'
-  )
+  const { isWakeupCapabilitySidecar } =
+    await import('../../wallet/message-item-plugins/contact-card/plugin')
   try {
     for (const [sender, recipient] of [
       [alice, bob],

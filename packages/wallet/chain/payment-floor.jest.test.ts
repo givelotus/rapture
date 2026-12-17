@@ -29,22 +29,30 @@ describe('the payment floor', () => {
     // The relay's floor: the same multiple at the registry's minimum gas price.
     for (const id of ['monad-mainnet', 'monad-testnet', 'monad-regtest']) {
       const row = protocolChains.chains.find(chain => chain.id === id) as
-        | { min_gas_price_wei?: string }
-        | undefined
+        { min_gas_price_wei?: string } | undefined
       const minimum = BigInt(row!.min_gas_price_wei!)
       expect(minimum).toBe(100_000_000_000n)
       const relayFloor = evmPaymentFloorWei(minimum)
       expect(relayFloor).toBe(21_000_000_000_000_000n)
       // A node's gas price is the base fee (never below the minimum) plus a tip.
-      expect(evmPaymentFloorWei(minimum + 2_000_000_000n)).toBeGreaterThan(relayFloor)
+      expect(evmPaymentFloorWei(minimum + 2_000_000_000n)).toBeGreaterThan(
+        relayFloor,
+      )
     }
   })
 
   test('the registry projection refuses a missing or non-positive multiple', () => {
     expect(projectPaymentFloorMultiple({ payment_floor_multiple: 3 })).toBe(3n)
-    for (const bad of [{}, { payment_floor_multiple: 0 }, { payment_floor_multiple: -1 },
-      { payment_floor_multiple: 1.5 }, { payment_floor_multiple: '10' }])
-      expect(() => projectPaymentFloorMultiple(bad)).toThrow(/payment_floor_multiple/)
+    for (const bad of [
+      {},
+      { payment_floor_multiple: 0 },
+      { payment_floor_multiple: -1 },
+      { payment_floor_multiple: 1.5 },
+      { payment_floor_multiple: '10' },
+    ])
+      expect(() => projectPaymentFloorMultiple(bad)).toThrow(
+        /payment_floor_multiple/,
+      )
     expect(() => evmPaymentFloorWei(-1n)).toThrow(RangeError)
   })
 })

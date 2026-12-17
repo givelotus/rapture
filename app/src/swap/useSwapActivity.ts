@@ -95,14 +95,14 @@ export function useSwapActivity(chainIdentifier: Ref<string | undefined>) {
         outcome?.status === 'failed' || outcome?.status === 'cancelled'
           ? '0'
           : outcome?.amountOut !== undefined
-          ? readableTokenAmount(
-              BigInt(outcome.amountOut),
-              record.assetOut.decimals,
-            )
-          : exactTokenAmount(
-              BigInt(record.minimumAmountOut),
-              record.assetOut.decimals,
-            ),
+            ? readableTokenAmount(
+                BigInt(outcome.amountOut),
+                record.assetOut.decimals,
+              )
+            : exactTokenAmount(
+                BigInt(record.minimumAmountOut),
+                record.assetOut.decimals,
+              ),
       toAsset: swapAssetSymbol(record.chainIdentifier, record.assetOut),
       route:
         solanaSwapActivity(record.chainIdentifier)?.venueName(record.venueId) ??

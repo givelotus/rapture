@@ -49,7 +49,6 @@ jest.mock('../utils/contact-username', () => ({
   relayHandleOf: jest.fn().mockResolvedValue(undefined),
 }))
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import { activeChain } from '@frank/wallet/chain'
@@ -164,7 +163,7 @@ beforeEach(() => {
   jest.spyOn(console, 'debug').mockImplementation(() => undefined)
   jest
     .spyOn(activeChain.directMessages, 'send')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     .mockImplementation(async (params: any) => {
       if (sendFails) throw new Error('relay unreachable')
       // A note to self, and free.

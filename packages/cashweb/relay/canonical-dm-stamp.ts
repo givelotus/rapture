@@ -36,12 +36,7 @@ export interface CanonicalStampInput extends CanonicalStampProof {
 export class CanonicalStampError extends Error {
   constructor(
     readonly code:
-      | 'network'
-      | 'point'
-      | 'scalar'
-      | 'proof'
-      | 'index'
-      | 'random',
+      'network' | 'point' | 'scalar' | 'proof' | 'index' | 'random',
   ) {
     super(`canonical-stamp:${code}`)
     this.name = 'CanonicalStampError'

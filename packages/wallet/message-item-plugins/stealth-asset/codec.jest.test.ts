@@ -18,7 +18,7 @@ import {
 } from './codec'
 
 const registry = createDefaultMessageItemRegistry(
-  pluginCapabilitiesNotYetAvailable
+  pluginCapabilitiesNotYetAvailable,
 )
 const sample: RecipientAssetPaymentItem = {
   type: 'stealth-asset',
@@ -47,14 +47,21 @@ const sample: RecipientAssetPaymentItem = {
 function children(frames: Uint8Array[]) {
   const revision = validateFrame(
     encodeFrame(
-      { typeId: TYPE_MESSAGE_CONTENT_REVISION, schemaVersion: 1, minReaderVersion: 1 },
+      {
+        typeId: TYPE_MESSAGE_CONTENT_REVISION,
+        schemaVersion: 1,
+        minReaderVersion: 1,
+      },
       new Map<number, Encodable>([
         [0, 'frank'],
         [1, frames],
-      ])
-    )
+      ]),
+    ),
   )
-  if (revision.kind !== 'parsed' || revision.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION)
+  if (
+    revision.kind !== 'parsed' ||
+    revision.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION
+  )
     throw new Error('Expected revision')
   return revision.typed.items
 }
@@ -63,10 +70,10 @@ it('round trips exact recipient amounts through composed dedicated-frame messagi
   const frames = encodeItemFrames(registry, [sample])
   const parsed = validateFrame(frames[0])
   expect(
-    parsed.kind === 'parsed' && [parsed.typeId, parsed.schemaVersion]
+    parsed.kind === 'parsed' && [parsed.typeId, parsed.schemaVersion],
   ).toEqual([TYPE_STEALTH_MESSAGE_ITEM, 2])
   expect(
-    decodeItemFrames(registry, children(frames), standaloneItemBudget())
+    decodeItemFrames(registry, children(frames), standaloneItemBudget()),
   ).toEqual([sample])
   expect(registry.tallyValue([sample])).toBe(0)
 })
@@ -83,9 +90,9 @@ it('keeps legacy native and schema-2 payments distinct in one revision', () => {
   const items = decodeItemFrames(
     registry,
     children([native, encodeRecipientAssetPaymentItem(sample)]),
-    standaloneItemBudget()
+    standaloneItemBudget(),
   )
-  expect(items.map((item) => item.type)).toEqual(['stealth', 'stealth-asset'])
+  expect(items.map(item => item.type)).toEqual(['stealth', 'stealth-asset'])
 })
 
 it('preserves unknown positive schemes, SPL program and context without invoking capabilities', async () => {
@@ -114,13 +121,13 @@ it('preserves unknown positive schemes, SPL program and context without invoking
   const received = decodeItemFrames(
     registry,
     children(encodeItemFrames(registry, [item])),
-    standaloneItemBudget()
+    standaloneItemBudget(),
   )
   expect(received).toEqual([item])
   expect(
     await registry
       .get('stealth-asset')!
-      .hydrate(received[0] as never, {} as never)
+      .hydrate(received[0] as never, {} as never),
   ).toEqual(item)
 })
 
@@ -141,8 +148,8 @@ it('preserves UTXO output identity and exact native amount', () => {
     decodeItemFrames(
       registry,
       children(encodeItemFrames(registry, [item])),
-      standaloneItemBudget()
-    )
+      standaloneItemBudget(),
+    ),
   ).toEqual([item])
 })
 
@@ -158,7 +165,7 @@ it('uses already validated children without reopening frames or resetting a budg
     }),
   }
   expect(
-    decodeRecipientAssetPaymentItem(parsed.frame, { frame: parsed, budget })
+    decodeRecipientAssetPaymentItem(parsed.frame, { frame: parsed, budget }),
   ).toEqual(sample)
   expect(budget.openFrame).not.toHaveBeenCalled()
   expect(budget.decodeCbor).not.toHaveBeenCalled()
@@ -170,7 +177,7 @@ it('rejects a schema-2 item hidden in generic type 27', () => {
     data: encodeRecipientAssetPaymentItem(sample),
   })
   expect(
-    decodeItemFrames(registry, children([wrapped]), standaloneItemBudget())[0]
+    decodeItemFrames(registry, children([wrapped]), standaloneItemBudget())[0],
   ).toMatchObject({
     type: 'unsupported',
     reason: 'malformed',
@@ -180,13 +187,13 @@ it('rejects a schema-2 item hidden in generic type 27', () => {
 
 it.each(['ecash-testnet', 'MONT', 'unknown-chain'])(
   'rejects noncanonical chain %s before sending',
-  (chainIdentifier) => {
+  chainIdentifier => {
     expect(() =>
       encodeItemFrames(registry, [
         { ...sample, transfers: [{ ...sample.transfers[0], chainIdentifier }] },
-      ])
+      ]),
     ).toThrow()
-  }
+  },
 )
 
 it('rejects zero schemes and malformed exact amounts', () => {
@@ -194,13 +201,13 @@ it('rejects zero schemes and malformed exact amounts', () => {
     encodeRecipientAssetPaymentItem({
       ...sample,
       transfers: [{ ...sample.transfers[0], derivationScheme: 0 }],
-    })
+    }),
   ).toThrow()
   expect(() =>
     encodeRecipientAssetPaymentItem({
       ...sample,
       transfers: [{ ...sample.transfers[0], amountAtomic: '01' }],
-    })
+    }),
   ).toThrow()
 })
 
@@ -220,18 +227,18 @@ it('round trips allocated key type 3 under an unknown scheme without claiming ex
   const received = decodeItemFrames(
     registry,
     children(frames),
-    standaloneItemBudget()
+    standaloneItemBudget(),
   )
   expect(received).toEqual([item])
   expect(
     await registry
       .get('stealth-asset')!
-      .hydrate(received[0] as never, {} as never)
+      .hydrate(received[0] as never, {} as never),
   ).toEqual(item)
   expect(() =>
     encodeRecipientAssetPaymentItem({
       ...item,
       transfers: [{ ...item.transfers[0], derivationScheme: 1 }],
-    })
+    }),
   ).toThrow('requires secp keys')
 })

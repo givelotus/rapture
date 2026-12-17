@@ -17,7 +17,6 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { activeChain } = jest.requireMock('@frank/wallet/chain')
 
 const mockedDiscoverTopics = activeChain.topics.discoverTopics as jest.Mock
@@ -142,8 +141,7 @@ it('restores only the names of saved topics, nothing else they carried', async (
 
 it('rejects restore on a storage read error or unparseable topics record', async () => {
   let storageOptions:
-    | { restore(storage: unknown): Promise<unknown> }
-    | undefined
+    { restore(storage: unknown): Promise<unknown> } | undefined
   const pinia = createPinia()
   pinia.use(({ options }) => {
     storageOptions = options.storage as typeof storageOptions

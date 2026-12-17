@@ -226,11 +226,11 @@ export function defaultContext(
         (typeId === TYPE_DIRECTORY_STATEMENT
           ? 3
           : typeId === TYPE_DIRECT_MESSAGE_DELIVERY ||
-            typeId === TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
-            typeId === TYPE_STEALTH_MESSAGE_ITEM ||
-            typeId === TYPE_TOPIC_POST
-          ? 2
-          : 1),
+              typeId === TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
+              typeId === TYPE_STEALTH_MESSAGE_ITEM ||
+              typeId === TYPE_TOPIC_POST
+            ? 2
+            : 1),
     })),
     opaqueRetentionAllowed: false,
     priorDirectoryStatementFrame: null,
@@ -1095,8 +1095,7 @@ export function beginDirectMessageValidation(
     )
   const ctx = ownedCopy(context)
   let point:
-    | { payload: ParsedFrame; depth: number; location: string }
-    | undefined
+    { payload: ParsedFrame; depth: number; location: string } | undefined
   const sh: Shared = {
     ctx,
     supported: new Map(

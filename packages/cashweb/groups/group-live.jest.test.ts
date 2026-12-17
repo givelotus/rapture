@@ -24,7 +24,7 @@ describe('group live subscriptions', () => {
     const client = new GroupRelayClient('https://foreign.example', {
       homeRelayUrl: 'https://home.example',
       subscriberTag: async () => 'ab'.repeat(32),
-      webSocketFactory: (url) => {
+      webSocketFactory: url => {
         urls.push(url)
         const socket = new Socket()
         sockets.push(socket)
@@ -32,7 +32,7 @@ describe('group live subscriptions', () => {
       },
     })
     let release!: () => void
-    const blocked = new Promise<void>((resolve) => {
+    const blocked = new Promise<void>(resolve => {
       release = resolve
     })
     const wake = jest
@@ -46,7 +46,9 @@ describe('group live subscriptions', () => {
       wake,
     )
     await settle()
-    expect(urls).toEqual([`wss://home.example/api/v1/groups/${'11'.repeat(32)}/live`])
+    expect(urls).toEqual([
+      `wss://home.example/api/v1/groups/${'11'.repeat(32)}/live`,
+    ])
     sockets[0].onopen!()
     expect(JSON.parse(sockets[0].send.mock.calls[0][0])).toEqual({
       epoch: 3,
@@ -84,7 +86,7 @@ describe('group live subscriptions', () => {
 
   it('does not open a socket after asynchronous subscriber derivation is cancelled', async () => {
     let release!: (tag: string) => void
-    const tag = new Promise<string>((resolve) => {
+    const tag = new Promise<string>(resolve => {
       release = resolve
     })
     const factory = jest.fn()

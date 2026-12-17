@@ -1,13 +1,13 @@
-import { execFileSync } from "child_process";
-import path from "path";
+import { execFileSync } from 'child_process'
+import path from 'path'
 
-it("matches the actual SDK historical writer without network access or seed conversion", () => {
+it('matches the actual SDK historical writer without network access or seed conversion', () => {
   const output = execFileSync(
     process.execPath,
     [
-      "--import",
-      "tsx",
-      "--eval",
+      '--import',
+      'tsx',
+      '--eval',
       `
     const assert = require('node:assert/strict');
     const { mnemonicToSeedSync } = require('bip39');
@@ -29,9 +29,9 @@ it("matches the actual SDK historical writer without network access or seed conv
     })().finally(() => seed.fill(0)).catch(error => { console.error(error); process.exitCode = 1; });
   `,
     ],
-    { cwd: path.resolve(__dirname), encoding: "utf8" }
-  );
+    { cwd: path.resolve(__dirname), encoding: 'utf8' },
+  )
   expect(output).toContain(
-    "Historical eCash SDK identity and address branches match"
-  );
-});
+    'Historical eCash SDK identity and address branches match',
+  )
+})

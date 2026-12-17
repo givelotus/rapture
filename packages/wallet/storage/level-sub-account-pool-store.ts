@@ -89,7 +89,8 @@ export class LevelSubAccountPoolStore implements SubAccountPoolStore {
    * called (and awaited) before using the store — same lifecycle as `LevelUtxoStore.Open()`. */
   async Open(): Promise<void> {
     this.assertMutationAllowed()
-    if (this.loaded || this.flushing) throw new Error('Persistent pool store is already open or closing')
+    if (this.loaded || this.flushing)
+      throw new Error('Persistent pool store is already open or closing')
     this.loaded = false
     this.openedDb = level(this.dbLocation)
     await openDurableLevel(
@@ -115,7 +116,11 @@ export class LevelSubAccountPoolStore implements SubAccountPoolStore {
       await this.flush()
     } catch (error) {
       // Release the database lock even when durability is uncertain; preserve that failure.
-      try { await this.db.close() } catch { /* report the original write failure */ }
+      try {
+        await this.db.close()
+      } catch {
+        /* report the original write failure */
+      }
       throw error
     }
     await this.db.close()
@@ -310,7 +315,9 @@ export class LevelSubAccountPoolStore implements SubAccountPoolStore {
       )
     }
     this.nextIndex = index
-    void this.enqueueWrite(() => durablePut(this.db, NEXT_INDEX_KEY, JSON.stringify(index)))
+    void this.enqueueWrite(() =>
+      durablePut(this.db, NEXT_INDEX_KEY, JSON.stringify(index)),
+    )
   }
 
   replaceWithCheckpoint(checkpoint: TerminalSubAccountCheckpoint): void {
@@ -357,7 +364,9 @@ export class LevelSubAccountPoolStore implements SubAccountPoolStore {
         }
       })()
       this.flushing = draining
-      try { await draining } finally {
+      try {
+        await draining
+      } finally {
         if (this.flushing === draining) this.flushing = undefined
       }
     }

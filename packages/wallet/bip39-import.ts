@@ -12,10 +12,7 @@ import {
   type JsonRpcProvider,
   type Provider,
 } from 'ethers'
-import {
-  MONAD_IDENTITY_DERIVATION_PATH,
-  MonadIdentity,
-} from './evm-identity'
+import { MONAD_IDENTITY_DERIVATION_PATH, MonadIdentity } from './evm-identity'
 import { MonadHdKeyring } from './secp256k1-hd-keyring'
 import { MonadChangeKeyring } from './secp256k1-hd-keyring'
 import type { MonadWalletMaterial } from './evm-wallet-material'
@@ -27,7 +24,9 @@ export const FRANK_BURNER_POOL_PREFIX = "m/44'/60'/0'/0"
 
 export function burnerPoolPath(index: number): string {
   if (!Number.isInteger(index) || index < 0) {
-    throw new Error(`Burner pool index must be non-negative integer, got ${index}`)
+    throw new Error(
+      `Burner pool index must be non-negative integer, got ${index}`,
+    )
   }
   return `${FRANK_BURNER_POOL_PREFIX}/${index}`
 }
@@ -46,37 +45,37 @@ export const CANDIDATE_PATHS: readonly CandidatePath[] = Object.freeze([
   {
     path: CANONICAL_FRANK_PATH,
     label: 'Canonical Frank',
-    description: 'Canonical Frank Monad identity (m/44\'/60\'/1\'/0/0)',
+    description: "Canonical Frank Monad identity (m/44'/60'/1'/0/0)",
   },
   {
     path: STANDARD_EVM_PATH,
     label: 'Standard EVM',
-    description: 'Standard EVM / MetaMask Account 0 (m/44\'/60\'/0\'/0/0)',
+    description: "Standard EVM / MetaMask Account 0 (m/44'/60'/0'/0/0)",
   },
   {
     path: EARLY_FRANK_PATH,
     label: 'Early Frank',
-    description: 'Early Frank identity path (m/44\'/60\'/0\'/1/0)',
+    description: "Early Frank identity path (m/44'/60'/0'/1/0)",
   },
   {
     path: burnerPoolPath(1),
     label: 'Frank Burner 1',
-    description: 'Frank sub-account burner pool, index 1 (m/44\'/60\'/0\'/0/1)',
+    description: "Frank sub-account burner pool, index 1 (m/44'/60'/0'/0/1)",
   },
   {
     path: burnerPoolPath(2),
     label: 'Frank Burner 2',
-    description: 'Frank sub-account burner pool, index 2 (m/44\'/60\'/0\'/0/2)',
+    description: "Frank sub-account burner pool, index 2 (m/44'/60'/0'/0/2)",
   },
   {
     path: burnerPoolPath(3),
     label: 'Frank Burner 3',
-    description: 'Frank sub-account burner pool, index 3 (m/44\'/60\'/0\'/0/3)',
+    description: "Frank sub-account burner pool, index 3 (m/44'/60'/0'/0/3)",
   },
   {
     path: burnerPoolPath(4),
     label: 'Frank Burner 4',
-    description: 'Frank sub-account burner pool, index 4 (m/44\'/60\'/0\'/0/4)',
+    description: "Frank sub-account burner pool, index 4 (m/44'/60'/0'/0/4)",
   },
 ])
 
@@ -97,7 +96,11 @@ export interface ScannedCandidateAccount extends CandidateAccount {
 export interface ScanBip39AccountsParams {
   readonly phrase: string
   readonly passphrase?: string
-  readonly provider?: JsonRpcProvider | Provider | { getBalance(address: string): Promise<bigint> } | null
+  readonly provider?:
+    | JsonRpcProvider
+    | Provider
+    | { getBalance(address: string): Promise<bigint> }
+    | null
 }
 
 export interface ScanBip39AccountsResult extends ScannedCandidateAccount {
@@ -184,9 +187,7 @@ export async function scanBip39Accounts(
   }
 
   const selected =
-    best ??
-    scanned.find(c => c.path === CANONICAL_FRANK_PATH) ??
-    scanned[0]
+    best ?? scanned.find(c => c.path === CANONICAL_FRANK_PATH) ?? scanned[0]
 
   return {
     ...selected,

@@ -190,9 +190,11 @@ export class SubAccountLeaseManager {
     // A lease is taken through the pool's one claim: an account another operation holds is not
     // leased, and `holder` (the operation that prepared this account) takes its own.
     const claimant = holder ?? `lease:${index}`
-    if (this.pool.claim(claimant, free =>
-      free.some(row => row.index === index) ? [index] : undefined,
-    ) === undefined) {
+    if (
+      this.pool.claim(claimant, free =>
+        free.some(row => row.index === index) ? [index] : undefined,
+      ) === undefined
+    ) {
       throw new SubAccountAlreadyLeasedError(
         `Sub-account ${index} is held by another operation (${this.pool.claimedBy(index) ?? 'a native send'})`,
       )
@@ -233,8 +235,8 @@ export class SubAccountLeaseManager {
       outcome === 'confirmed'
         ? 'spent'
         : outcome === 'unused'
-        ? 'available'
-        : 'retired'
+          ? 'available'
+          : 'retired'
     return this.pool.setStatus(handle.index, nextStatus)
   }
 }

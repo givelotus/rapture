@@ -1,7 +1,10 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { canonicalDirectMessages, type CanonicalMessagingOwner } from './canonical-dm'
+import {
+  canonicalDirectMessages,
+  type CanonicalMessagingOwner,
+} from './canonical-dm'
 import { LevelOutgoingMessageStore } from '../storage/outgoing-message-store'
 
 it('reads durable paid and host-bound free delivery after reopening without any effect capability', async () => {
@@ -57,7 +60,7 @@ it('reads durable paid and host-bound free delivery after reopening without any 
           if (property === 'messages') return target.messages
           throw new Error(`Unexpected effect capability: ${String(property)}`)
         },
-      }
+      },
     ) as CanonicalMessagingOwner
     const client = canonicalDirectMessages(owner, async () => {
       throw new Error('must not resolve default')
@@ -68,32 +71,32 @@ it('reads durable paid and host-bound free delivery after reopening without any 
         await client.deliveryOf({
           wallet: {} as never,
           payloadDigest: String(index + 1).repeat(64),
-        })
+        }),
       ).toBe(expected[index])
       expect(
         await client.deliveryOf({
           wallet: {} as never,
           payloadDigest: String(index + 5).repeat(64),
-        })
+        }),
       ).toBe(expected[index])
     }
     expect(
       await client.deliveryOf({
         wallet: {} as never,
         payloadDigest: '9'.repeat(64),
-      })
+      }),
     ).toBeUndefined()
     expect(
       await client.deliveryOf({
         wallet: {} as never,
         payloadDigest: 'a'.repeat(64),
-      })
+      }),
     ).toBeUndefined()
     await expect(
       client.deliveryOf({
         wallet: {} as never,
         payloadDigest: '0x' + 'a'.repeat(64),
-      })
+      }),
     ).rejects.toThrow('canonical message payload digest')
     expect(put).not.toHaveBeenCalled()
     expect(setUnpaid).not.toHaveBeenCalled()

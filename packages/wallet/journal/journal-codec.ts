@@ -65,7 +65,10 @@ const subjectField: Field<string> = matching(
 )
 const boundedSubjectField: Field<string> = {
   enc: (v, path) =>
-    subjectField.enc(str(MAX_JOURNAL_SUBJECT_BYTES).enc(v, path) as string, path),
+    subjectField.enc(
+      str(MAX_JOURNAL_SUBJECT_BYTES).enc(v, path) as string,
+      path,
+    ),
   dec: (v, path) =>
     subjectField.dec(str(MAX_JOURNAL_SUBJECT_BYTES).dec(v, path), path),
 }
@@ -99,7 +102,10 @@ const rawOutboxMessageCodec = cborItemCodec<OutboxMessageItem>(
       listOf(hexBytes(1, MAX_OUTBOX_ITEM_FRAME_BYTES), MAX_OUTBOX_ITEM_FRAMES),
     ),
     text: opt(9, str(16_384, 1)),
-    stampNetwork: opt(10, matching(/^[a-z0-9-]{1,64}$/, "a canonical chain identifier")),
+    stampNetwork: opt(
+      10,
+      matching(/^[a-z0-9-]{1,64}$/, 'a canonical chain identifier'),
+    ),
   },
 )
 
@@ -155,11 +161,7 @@ const checkpointConversationEntryField =
     subjectSetAt: opt(5, timestampMs),
     tombstones: opt(
       6,
-      recordOf(
-        hash32,
-        timestampMs,
-        MAX_CHECKPOINT_TOMBSTONES_PER_CONVERSATION,
-      ),
+      recordOf(hash32, timestampMs, MAX_CHECKPOINT_TOMBSTONES_PER_CONVERSATION),
     ),
   })
 

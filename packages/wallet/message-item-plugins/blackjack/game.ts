@@ -84,7 +84,8 @@ export function validateBetWei(
   minWei: bigint = BLACKJACK_DEFAULT_MIN_WAGER_WEI,
   maxWei: bigint = BLACKJACK_DEFAULT_MAX_WAGER_WEI,
 ): string | undefined {
-  if (typeof wei !== 'bigint' || wei <= 0n) return 'Bet must be greater than zero'
+  if (typeof wei !== 'bigint' || wei <= 0n)
+    return 'Bet must be greater than zero'
   if (wei < minWei) return 'Bet is below the table minimum'
   if (wei > maxWei) return 'Bet is above the table maximum'
   return undefined
@@ -155,7 +156,8 @@ export function blackjackPayoutWei(
     if (p0 === undefined || p1 === undefined) return undefined
     return p0 + p1
   }
-  if (state.doubled && state.verifiedDoubleWagerWei === undefined) return undefined
+  if (state.doubled && state.verifiedDoubleWagerWei === undefined)
+    return undefined
   const wager = state.doubled
     ? state.verifiedWagerWei + (state.verifiedDoubleWagerWei ?? 0n)
     : state.verifiedWagerWei
@@ -196,23 +198,11 @@ export function parseBlackjackError(
 }
 
 export type BlackjackAction =
-  | 'bet'
-  | 'deal'
-  | 'hit'
-  | 'stand'
-  | 'double'
-  | 'split'
-  | 'reveal'
+  'bet' | 'deal' | 'hit' | 'stand' | 'double' | 'split' | 'reveal'
 export type BlackjackOutcome =
-  | 'player_win'
-  | 'dealer_win'
-  | 'push'
-  | 'player_blackjack'
+  'player_win' | 'dealer_win' | 'push' | 'player_blackjack'
 export type BlackjackPhase =
-  | 'awaiting_deal'
-  | 'player_turn'
-  | 'dealer_turn'
-  | 'resolved'
+  'awaiting_deal' | 'player_turn' | 'dealer_turn' | 'resolved'
 
 export interface BlackjackGameState {
   gameId: string
@@ -430,8 +420,8 @@ export function combineSplitOutcomes(
     o === 'player_win' || o === 'player_blackjack'
       ? 1
       : o === 'dealer_win'
-      ? -1
-      : 0
+        ? -1
+        : 0
   const score = scoreOf(outcomes[0]) + scoreOf(outcomes[1])
   if (score > 0) return 'player_win'
   if (score < 0) return 'dealer_win'
@@ -463,7 +453,8 @@ export function reduceBlackjackState(
       }
     }
     case 'deal': {
-      if (!prev || prev.phase !== 'awaiting_deal') return prev ?? emptyState(hydrated)
+      if (!prev || prev.phase !== 'awaiting_deal')
+        return prev ?? emptyState(hydrated)
       const playerCards = hydrated.playerCards ?? []
       const value = handValue(playerCards)
       const canSplit = !value.blackjack && isSplittablePair(playerCards)
@@ -478,8 +469,8 @@ export function reduceBlackjackState(
         availableActions: value.blackjack
           ? []
           : canSplit
-          ? ['hit', 'stand', 'double', 'split']
-          : ['hit', 'stand', 'double'],
+            ? ['hit', 'stand', 'double', 'split']
+            : ['hit', 'stand', 'double'],
       }
     }
     case 'split': {
@@ -531,13 +522,13 @@ export function reduceBlackjackState(
         const hand0 = hydrated.splitHands
           ? [...hydrated.splitHands[0]]
           : active === 0 && hydrated.playerCards
-          ? [...hydrated.playerCards]
-          : [...prev.splitHands[0]]
+            ? [...hydrated.playerCards]
+            : [...prev.splitHands[0]]
         const hand1 = hydrated.splitHands
           ? [...hydrated.splitHands[1]]
           : active === 1 && hydrated.playerCards
-          ? [...hydrated.playerCards]
-          : [...prev.splitHands[1]]
+            ? [...hydrated.playerCards]
+            : [...prev.splitHands[1]]
         const splitHands: [Card[], Card[]] = [hand0, hand1]
         if (active === 0) {
           const v0 = handValue(hand0)
@@ -597,7 +588,8 @@ export function reduceBlackjackState(
       // once the broadcast card actually lands (`playerCards.length` grows past 2), a third,
       // replayed 'double' is correctly rejected by the length check below, same as every other
       // case here guards against a message that doesn't belong to this point in the hand.
-      const awaitingBroadcastCard = prev?.doubled === true && prev.phase === 'dealer_turn'
+      const awaitingBroadcastCard =
+        prev?.doubled === true && prev.phase === 'dealer_turn'
       if (
         !prev ||
         prev.split ||
@@ -702,7 +694,9 @@ export function reduceBlackjackState(
  * later, the 'double' fold is eligible again from player_turn and re-locks to the real state.
  * Design limit: with no reply at all (old bot) the reducer cannot know, so the UI stays locked.
  */
-export function applyDoubleRejection(state: BlackjackGameState): BlackjackGameState {
+export function applyDoubleRejection(
+  state: BlackjackGameState,
+): BlackjackGameState {
   if (
     !state.doublePending ||
     state.phase !== 'dealer_turn' ||
@@ -722,7 +716,9 @@ export function applyDoubleRejection(state: BlackjackGameState): BlackjackGameSt
 
 /** Undoes the optimistic split lockout when the dealer answered the player's `split` request with
  * an error reply instead of the split hands. */
-export function applySplitRejection(state: BlackjackGameState): BlackjackGameState {
+export function applySplitRejection(
+  state: BlackjackGameState,
+): BlackjackGameState {
   if (!state.splitPending || !state.split) {
     return state
   }
@@ -838,14 +834,18 @@ export function playOutDealer(
  * player/dealer cards, per this file's "Dealing order convention" -- the actual fairness check a
  * player's own client should run before trusting a `reveal`. Never trusts `state.outcome` either;
  * recomputes it from the recovered hands and compares. */
-export function verifyRevealedHand(
-  state: BlackjackGameState,
-): { valid: boolean; reason?: string } {
+export function verifyRevealedHand(state: BlackjackGameState): {
+  valid: boolean
+  reason?: string
+} {
   if (!state.serverSeed || !state.serverSeedHash || !state.wagerTxHash) {
     return { valid: false, reason: 'missing seed/commitment/wager data' }
   }
   if (sha256Hex(state.serverSeed) !== state.serverSeedHash) {
-    return { valid: false, reason: 'serverSeed does not match the committed hash' }
+    return {
+      valid: false,
+      reason: 'serverSeed does not match the committed hash',
+    }
   }
   const deck = deriveDeck(state.serverSeed, state.wagerTxHash, 0)
   const initial = dealInitialCards(deck)
@@ -893,7 +893,9 @@ export function verifyRevealedHand(
       splitOutcomes: expectedSplitOutcomes,
       outcome: expectedOutcome,
     } = playOutSplitDealer(deck, [expectedHand0, expectedHand1], next)
-    if (JSON.stringify(expectedDealerCards) !== JSON.stringify(state.dealerCards)) {
+    if (
+      JSON.stringify(expectedDealerCards) !== JSON.stringify(state.dealerCards)
+    ) {
       return {
         valid: false,
         reason: 'recorded dealer cards do not match the committed shuffle',
@@ -926,14 +928,27 @@ export function verifyRevealedHand(
   }
   const { dealerCards: expectedDealerCards, outcome: expectedOutcome } =
     playOutDealer(deck, expectedPlayerCards, next)
-  if (JSON.stringify(expectedPlayerCards) !== JSON.stringify(state.playerCards)) {
-    return { valid: false, reason: 'recorded player cards do not match the committed shuffle' }
+  if (
+    JSON.stringify(expectedPlayerCards) !== JSON.stringify(state.playerCards)
+  ) {
+    return {
+      valid: false,
+      reason: 'recorded player cards do not match the committed shuffle',
+    }
   }
-  if (JSON.stringify(expectedDealerCards) !== JSON.stringify(state.dealerCards)) {
-    return { valid: false, reason: 'recorded dealer cards do not match the committed shuffle' }
+  if (
+    JSON.stringify(expectedDealerCards) !== JSON.stringify(state.dealerCards)
+  ) {
+    return {
+      valid: false,
+      reason: 'recorded dealer cards do not match the committed shuffle',
+    }
   }
   if (expectedOutcome !== state.outcome) {
-    return { valid: false, reason: 'recorded outcome does not match the committed shuffle' }
+    return {
+      valid: false,
+      reason: 'recorded outcome does not match the committed shuffle',
+    }
   }
   return { valid: true }
 }
@@ -1129,13 +1144,7 @@ function settleHand(
       const pLink = playerLinks
         ? playerLinks[k + 1]
         : sha256Hex(`${player.link}:${k + 1}`)
-      const card = drawCard(
-        state.gameId,
-        k,
-        dealerLinks[k + 1],
-        pLink,
-        drawn,
-      )
+      const card = drawCard(state.gameId, k, dealerLinks[k + 1], pLink, drawn)
       drawn.push(card)
       rest.push(card)
     }
@@ -1268,8 +1277,12 @@ export function applyHandEvent(
         }
       : rejectHand(prev, error)
 
-  if (stampWei > 0n && event.stampNetwork && prev.paymentNetwork &&
-      event.stampNetwork !== prev.paymentNetwork)
+  if (
+    stampWei > 0n &&
+    event.stampNetwork &&
+    prev.paymentNetwork &&
+    event.stampNetwork !== prev.paymentNetwork
+  )
     return rejectHand(prev, 'bad-amount')
 
   if (item.action === 'refund') {
@@ -1305,8 +1318,11 @@ export function applyHandEvent(
     case 'accept': {
       if (!fromDealer) return rejectHand(prev, 'wrong-sender')
       if (prev.phase !== 'challenged') return rejectHand(prev, 'wrong-phase')
-      if (prev.paymentNetwork && item.paymentNetwork &&
-          prev.paymentNetwork !== item.paymentNetwork)
+      if (
+        prev.paymentNetwork &&
+        item.paymentNetwork &&
+        prev.paymentNetwork !== item.paymentNetwork
+      )
         return rejectHand(prev, 'bad-amount')
       const maxBetWei = parseWeiStr(item.maxBetWei)
       if (
@@ -1317,7 +1333,8 @@ export function applyHandEvent(
         return rejectHand(prev, 'bad-amount')
       const minBetWei = offeredMinimum(item, maxBetWei)
       if (minBetWei === null) return rejectHand(prev, 'bad-amount')
-      if (!HEX64.test(item.commitment)) return rejectHand(prev, 'bad-commitment')
+      if (!HEX64.test(item.commitment))
+        return rejectHand(prev, 'bad-commitment')
       return next({
         phase: 'open',
         maxBetWei,
@@ -1414,8 +1431,8 @@ export function applyHandEvent(
         item.action === 'hit'
           ? cardsOut + 1
           : item.action === 'split'
-          ? cardsOut + 2
-          : CHAIN_LENGTH
+            ? cardsOut + 2
+            : CHAIN_LENGTH
       if (!verifyLink(item.link, index, prev.playerLink))
         return refuse('bad-link')
       const playerLink = { index, link: item.link }
@@ -1449,7 +1466,8 @@ export function applyHandEvent(
         })
       }
       const opened = { playerLink, draws, playerCards, dealerUpCard: draws[1] }
-      if (item.action === 'stand') return next({ ...opened, phase: 'dealer_turn' })
+      if (item.action === 'stand')
+        return next({ ...opened, phase: 'dealer_turn' })
       return next({
         ...opened,
         phase: 'awaiting_card',
@@ -1546,7 +1564,10 @@ export function applyHandEvent(
     case 'reveal': {
       if (!fromDealer) return rejectHand(prev, 'wrong-sender')
       if (prev.phase !== 'dealer_turn') return rejectHand(prev, 'wrong-phase')
-      if (!prev.dealerLink || !verifyLink(item.link, CHAIN_LENGTH, prev.dealerLink))
+      if (
+        !prev.dealerLink ||
+        !verifyLink(item.link, CHAIN_LENGTH, prev.dealerLink)
+      )
         return rejectHand(prev, 'bad-link')
       const dealerLink = { index: CHAIN_LENGTH, link: item.link }
       const end = settleHand(prev, dealerLink)
@@ -1800,4 +1821,3 @@ export function handPreviewText(item: HandItem): string {
       return 'Blackjack'
   }
 }
-

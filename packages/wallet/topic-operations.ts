@@ -41,7 +41,10 @@ export class TopicUnsupportedError extends Error {
   }
 }
 export class TopicOperationPendingError extends Error {
-  constructor(message: string, readonly cause: unknown) {
+  constructor(
+    message: string,
+    readonly cause: unknown,
+  ) {
     super(message)
     this.name = 'TopicOperationPendingError'
   }
@@ -49,7 +52,10 @@ export class TopicOperationPendingError extends Error {
 /** The relay counted the operation and then took it back, because its payment did not land.
  * Final for the relay; it never authorizes another payment. */
 export class TopicOperationDroppedError extends Error {
-  constructor(message: string, readonly cause: unknown) {
+  constructor(
+    message: string,
+    readonly cause: unknown,
+  ) {
     super(message)
     this.name = 'TopicOperationDroppedError'
   }

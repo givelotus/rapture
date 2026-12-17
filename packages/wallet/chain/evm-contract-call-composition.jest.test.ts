@@ -82,12 +82,13 @@ function stubNode(
   const blockHash = '0x' + 'ab'.repeat(32)
   let lose = false
   const p = wallet.provider
-  jest
-    .spyOn(p, 'getBlock')
-    .mockImplementation(async tag => ({
-      hash: blockHash,
-      number: typeof tag === 'number' ? tag : 100,
-    }) as Block)
+  jest.spyOn(p, 'getBlock').mockImplementation(
+    async tag =>
+      ({
+        hash: blockHash,
+        number: typeof tag === 'number' ? tag : 100,
+      }) as Block,
+  )
   jest.spyOn(p, 'getBlockNumber').mockResolvedValue(100)
   jest
     .spyOn(p, 'getBalance')
@@ -149,7 +150,12 @@ function stubNode(
       lose = value
     },
     carryOver: (next: EvmChainWalletHandle) => {
-      const again = stubNode(next, balances.get(mainAddress.toLowerCase())!, {}, mainAddress)
+      const again = stubNode(
+        next,
+        balances.get(mainAddress.toLowerCase())!,
+        {},
+        mainAddress,
+      )
       return again
     },
   }
@@ -158,29 +164,41 @@ function stubNode(
 afterEach(() => jest.restoreAllMocks())
 
 test('a dApp legacy subaccount sends through the composed wallet journal from its own nonce', async () => {
-  const wallet = (await createEvmChain(config).createWallet(roots())) as EvmChainWalletHandle
+  const wallet = (await createEvmChain(config).createWallet(
+    roots(),
+  )) as EvmChainWalletHandle
   try {
     const node = stubNode(wallet, 50_000n)
     const source = { kind: 'site' as const, origin: 'https://app.uniswap.org' }
-    await expect(wallet.sendLegacyFromSubAccount!({
-      operationId: 'wrong-account', source,
-      expectedSourceAddress: MAIN,
-      recipient: { raw: ROUTER }, value: 100_000n,
-    })).rejects.toThrow('Approved subaccount')
+    await expect(
+      wallet.sendLegacyFromSubAccount!({
+        operationId: 'wrong-account',
+        source,
+        expectedSourceAddress: MAIN,
+        recipient: { raw: ROUTER },
+        value: 100_000n,
+      }),
+    ).rejects.toThrow('Approved subaccount')
     expect(node.broadcast).not.toHaveBeenCalled()
     const account = await wallet.ensureLegacySubAccount!(source)
     node.fund(account.raw, 500_000n)
     wallet.invalidateBalanceCache?.()
     expect(await wallet.getBalance()).toBe(550_000n)
     // At the payment floor, so only the main account's coins (not the subaccount's) can refuse it.
-    await expect(wallet.sendLegacy!({
-      recipient: { raw: ROUTER }, value: wallet.transactionSetPreparer!.transactionSetPolicy().dustWei,
-    })).rejects.toThrow('Insufficient')
+    await expect(
+      wallet.sendLegacy!({
+        recipient: { raw: ROUTER },
+        value: wallet.transactionSetPreparer!.transactionSetPolicy().dustWei,
+      }),
+    ).rejects.toThrow('Insufficient')
     const sent = await wallet.sendLegacyFromSubAccount!({
-      operationId: 'uniswap-call-one', source,
+      operationId: 'uniswap-call-one',
+      source,
       expectedSourceAddress: account.raw,
-      recipient: { raw: ROUTER }, value: 100_000n,
-      data: '0x1234', gasLimit: 50_000n,
+      recipient: { raw: ROUTER },
+      value: 100_000n,
+      data: '0x1234',
+      gasLimit: 50_000n,
     })
     expect(sent.txHash).toMatch(/^0x[0-9a-f]{64}$/i)
     expect(node.broadcast).toHaveBeenCalledTimes(1)
@@ -190,19 +208,33 @@ test('a dApp legacy subaccount sends through the composed wallet journal from it
     expect(tx.nonce).toBe(0)
     expect(tx.to?.toLowerCase()).toBe(ROUTER.toLowerCase())
     expect(tx.data).toBe('0x1234')
-    await expect(wallet.reconcileLegacySubAccountAttempt({
-      source, account: account.raw, nonce: tx.nonce,
-      signedTransaction: raw, transactionHash: '0x' + '00'.repeat(32),
-    })).rejects.toThrow('invalid signed bytes')
-    expect(await wallet.reconcileLegacySubAccountAttempt({
-      source, account: account.raw, nonce: tx.nonce,
-      signedTransaction: raw, transactionHash: sent.txHash,
-    })).toEqual({ status: 'included', transactionHash: sent.txHash })
-    expect(wallet.transactionSetPreparer!.getOperation('uniswap-call-one')).toBeDefined()
+    await expect(
+      wallet.reconcileLegacySubAccountAttempt({
+        source,
+        account: account.raw,
+        nonce: tx.nonce,
+        signedTransaction: raw,
+        transactionHash: '0x' + '00'.repeat(32),
+      }),
+    ).rejects.toThrow('invalid signed bytes')
+    expect(
+      await wallet.reconcileLegacySubAccountAttempt({
+        source,
+        account: account.raw,
+        nonce: tx.nonce,
+        signedTransaction: raw,
+        transactionHash: sent.txHash,
+      }),
+    ).toEqual({ status: 'included', transactionHash: sent.txHash })
+    expect(
+      wallet.transactionSetPreparer!.getOperation('uniswap-call-one'),
+    ).toBeDefined()
     await wallet.sendLegacyFromSubAccount!({
-      operationId: 'uniswap-native-two', source,
+      operationId: 'uniswap-native-two',
+      source,
       expectedSourceAddress: account.raw,
-      recipient: { raw: ROUTER }, value: 10_000n,
+      recipient: { raw: ROUTER },
+      value: 10_000n,
     })
     expect(node.broadcast).toHaveBeenCalledTimes(2)
     const native = Transaction.from(node.broadcast.mock.calls[1]![0])
@@ -215,10 +247,15 @@ test('a dApp legacy subaccount sends through the composed wallet journal from it
 })
 
 test('the existing legacy send funds a persona once under a stable operation ID', async () => {
-  const wallet = (await createEvmChain(config).createWallet(roots())) as EvmChainWalletHandle
+  const wallet = (await createEvmChain(config).createWallet(
+    roots(),
+  )) as EvmChainWalletHandle
   try {
     const node = stubNode(wallet, 5n * 10n ** 18n)
-    const address = await wallet.ensureLegacySubAccount!({ kind: 'site', origin: 'https://app.uniswap.org' })
+    const address = await wallet.ensureLegacySubAccount!({
+      kind: 'site',
+      origin: 'https://app.uniswap.org',
+    })
     const request = {
       operationId: 'legacy-site-uniswap-funding-one',
       recipient: address,
@@ -227,9 +264,13 @@ test('the existing legacy send funds a persona once under a stable operation ID'
     const first = await wallet.sendLegacy!(request)
     const count = node.broadcast.mock.calls.length
     expect(count).toBeGreaterThan(0)
-    expect(await wallet.sendLegacy!(request)).toMatchObject({ txHash: first.txHash })
+    expect(await wallet.sendLegacy!(request)).toMatchObject({
+      txHash: first.txHash,
+    })
     expect(node.broadcast).toHaveBeenCalledTimes(count)
-    expect((await wallet.getBalanceParts!()).sending).toBeGreaterThanOrEqual(10n ** 18n)
+    expect((await wallet.getBalanceParts!()).sending).toBeGreaterThanOrEqual(
+      10n ** 18n,
+    )
     const fromSite = await wallet.sendLegacyFromSubAccount!({
       operationId: 'site-funded-followup',
       source: { kind: 'site', origin: 'https://app.uniswap.org' },
@@ -244,22 +285,31 @@ test('the existing legacy send funds a persona once under a stable operation ID'
 })
 
 test('a funded persona does not inflate ordinary stealth payment capacity', async () => {
-  const wallet = (await createEvmChain(config).createWallet(roots())) as EvmChainWalletHandle
+  const wallet = (await createEvmChain(config).createWallet(
+    roots(),
+  )) as EvmChainWalletHandle
   try {
     const node = stubNode(wallet, 0n)
-    const address = await wallet.ensureLegacySubAccount!({ kind: 'site', origin: 'https://app.uniswap.org' })
+    const address = await wallet.ensureLegacySubAccount!({
+      kind: 'site',
+      origin: 'https://app.uniswap.org',
+    })
     node.fund(address.raw, 1_000_000n)
     // The quote makes the payment's own selection over the coin list, which holds no persona
     // account: nothing can pay, and the available balance is zero.
-    await expect(wallet.stealthPayments!.quote!({
-      operationId: 'quote-excludes-persona',
-      chainIdentifier: 'monad-testnet',
-      asset: { kind: 'native' },
-      recipientSpendPublicKey: wallet.identity!.compressedPubKey,
-      // Above the payment floor (210,000 at gas price 1), and well within the persona's funds.
-      amountAtomic: 300_000n,
-    })).rejects.toThrow(/Insufficient available EVM coins/)
-    await expect(wallet.stealthPayments!.available!({ kind: 'native' })).resolves.toBe(0n)
+    await expect(
+      wallet.stealthPayments!.quote!({
+        operationId: 'quote-excludes-persona',
+        chainIdentifier: 'monad-testnet',
+        asset: { kind: 'native' },
+        recipientSpendPublicKey: wallet.identity!.compressedPubKey,
+        // Above the payment floor (210,000 at gas price 1), and well within the persona's funds.
+        amountAtomic: 300_000n,
+      }),
+    ).rejects.toThrow(/Insufficient available EVM coins/)
+    await expect(
+      wallet.stealthPayments!.available!({ kind: 'native' }),
+    ).resolves.toBe(0n)
   } finally {
     await wallet.close()
   }
@@ -270,12 +320,17 @@ test('an uncertain subaccount send retries its original signed transaction after
   const cfg = { ...config, walletStorageLocation: join(dir, 'wallet') }
   const source = { kind: 'site' as const, origin: 'https://app.uniswap.org' }
   const params = {
-    operationId: 'uniswap-uncertain-one', source,
+    operationId: 'uniswap-uncertain-one',
+    source,
     expectedSourceAddress: '',
-    recipient: { raw: ROUTER }, value: 100_000n,
-    data: '0x1234', gasLimit: 50_000n,
+    recipient: { raw: ROUTER },
+    value: 100_000n,
+    data: '0x1234',
+    gasLimit: 50_000n,
   }
-  let wallet = (await createEvmChain(cfg).createWallet(roots())) as EvmChainWalletHandle
+  let wallet = (await createEvmChain(cfg).createWallet(
+    roots(),
+  )) as EvmChainWalletHandle
   try {
     const first = stubNode(wallet, 1_000_000n)
     const address = await wallet.ensureLegacySubAccount!(source)
@@ -283,10 +338,13 @@ test('an uncertain subaccount send retries its original signed transaction after
     first.fund(address.raw, 500_000n)
     first.loseReplies(true)
     const pending = await wallet.sendLegacyFromSubAccount!(params)
-    const raw = wallet.transactionSetPreparer!.getOperation(params.operationId)!.members[0]!.signed!.rawTransaction
+    const raw = wallet.transactionSetPreparer!.getOperation(params.operationId)!
+      .members[0]!.signed!.rawTransaction
     expect(pending.txHash).toBe(Transaction.from(raw).hash)
     await wallet.close()
-    wallet = (await createEvmChain(cfg).createWallet(roots())) as EvmChainWalletHandle
+    wallet = (await createEvmChain(cfg).createWallet(
+      roots(),
+    )) as EvmChainWalletHandle
     const second = stubNode(wallet, 1_000_000n, { [address.raw]: 500_000n })
     const retried = await wallet.sendLegacyFromSubAccount!(params)
     expect(retried.txHash).toBe(pending.txHash)
@@ -857,9 +915,9 @@ test('the move into the main account notes each of its transactions like any Sen
       expect(note.items[0]).toMatchObject({ type: 'wallet-sync' })
       // Never paid out of the main account.
       expect(
-        (note.items[0] as { spentInputs: { address: string }[] }).spentInputs.map(
-          input => input.address.toLowerCase(),
-        ),
+        (
+          note.items[0] as { spentInputs: { address: string }[] }
+        ).spentInputs.map(input => input.address.toLowerCase()),
       ).not.toContain(MAIN.toLowerCase())
     }
     expect(notes.map(note => note.items[0])).toContainEqual(
@@ -961,23 +1019,27 @@ test('swap funding moves the other coins into the main account, fanning in when 
     // The §3 consolidation: both coins move to one fresh owned account, and that account pays
     // the main account once the chain lets it spend what arrived. Until then it is pending, and
     // the same operation is finished, never a second one started.
-    const pending = await wallet
-      .fundMainAccount!({ value: 500_000n })
-      .catch(error => error)
+    const pending = await wallet.fundMainAccount!({ value: 500_000n }).catch(
+      error => error,
+    )
     const operationId = pending.operation?.operationId as string
     expect(operationId).toBeDefined()
-    expect(wallet.getUnresolvedLegacySend!().map(row => row.operationId)).toEqual([
-      operationId,
-    ])
+    expect(
+      wallet.getUnresolvedLegacySend!().map(row => row.operationId),
+    ).toEqual([operationId])
     jest.spyOn(wallet.provider, 'getBlockNumber').mockResolvedValue(10_000)
     await wallet.resumeLegacySend!(operationId)
-    const sent = node.broadcast.mock.calls.map(([raw]) => Transaction.from(raw as string))
+    const sent = node.broadcast.mock.calls.map(([raw]) =>
+      Transaction.from(raw as string),
+    )
     expect(sent.some(tx => tx.from === MAIN)).toBe(false)
     expect(new Set(sent.map(tx => tx.from!.toLowerCase()))).toEqual(
-      new Set([identity.toLowerCase(), pooled.toLowerCase()].concat(
-        // the fan-in account that pays the main account
-        sent.filter(tx => tx.to === MAIN).map(tx => tx.from!.toLowerCase()),
-      )),
+      new Set(
+        [identity.toLowerCase(), pooled.toLowerCase()].concat(
+          // the fan-in account that pays the main account
+          sent.filter(tx => tx.to === MAIN).map(tx => tx.from!.toLowerCase()),
+        ),
+      ),
     )
     const payment = sent.filter(tx => tx.to === MAIN)
     expect(payment).toHaveLength(1)
@@ -988,9 +1050,9 @@ test('swap funding moves the other coins into the main account, fanning in when 
     expect((await wallet.getContractCallFunds!()).mainBalance).toBe(5_500_000n)
     // The main account's own coin can never fund itself: with nothing else, funding refuses.
     node.broadcast.mockClear()
-    await expect(wallet.fundMainAccount!({ value: 5_000_000n })).rejects.toThrow(
-      /Insufficient/,
-    )
+    await expect(
+      wallet.fundMainAccount!({ value: 5_000_000n }),
+    ).rejects.toThrow(/Insufficient/)
     expect(node.broadcast).not.toHaveBeenCalled()
   } finally {
     await wallet.close()
@@ -1013,9 +1075,9 @@ test('swap funding whose reply was lost resumes the same transaction set after t
     const identity = first.identity.address.raw
     const node = stubNode(first, 0n, { [identity]: 1_000_000n })
     node.loseReplies(true)
-    const failure = await first
-      .fundMainAccount!({ value: 400_000n })
-      .catch(error => error)
+    const failure = await first.fundMainAccount!({ value: 400_000n }).catch(
+      error => error,
+    )
     const operationId = failure.operation?.operationId as string
     expect(operationId).toBeDefined()
     const signed = node.broadcast.mock.calls.map(([raw]) => raw as string)
@@ -1029,9 +1091,9 @@ test('swap funding whose reply was lost resumes the same transaction set after t
       roots(),
     )) as EvmChainWalletHandle
     const again = stubNode(second, 0n, { [identity]: 1_000_000n })
-    expect(second.getUnresolvedLegacySend!().map(row => row.operationId)).toEqual([
-      operationId,
-    ])
+    expect(
+      second.getUnresolvedLegacySend!().map(row => row.operationId),
+    ).toEqual([operationId])
     const result = await second.resumeLegacySend!(operationId)
     // The same signed bytes, handed to the node again; nothing new is planned.
     const resent = again.broadcast.mock.calls.map(([raw]) => raw as string)

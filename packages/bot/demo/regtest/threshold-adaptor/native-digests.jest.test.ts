@@ -18,7 +18,7 @@ import {
 import { must, hex, freshJointKey } from './signing-fixture'
 
 const script = new Uint8Array(
-  Buffer.from(`76a914${'11'.repeat(20)}88ac`, 'hex')
+  Buffer.from(`76a914${'11'.repeat(20)}88ac`, 'hex'),
 )
 const tx: Transaction = {
   version: 2,
@@ -77,10 +77,10 @@ it('matches an independently assembled ForkID preimage, including prevout amount
     le(0x41n, 4),
   ])
   expect(hex(buildXecAdaptorSpend('xec-regtest', tx, script, 10000n))).toBe(
-    hex(sha(preimage))
+    hex(sha(preimage)),
   )
   expect(hex(buildXecAdaptorSpend('xec-regtest', tx, script, 10001n))).not.toBe(
-    hex(sha(preimage))
+    hex(sha(preimage)),
   )
   expect(
     hex(
@@ -96,14 +96,14 @@ it('matches an independently assembled ForkID preimage, including prevout amount
           ],
         },
         script,
-        10000n
-      )
-    )
+        10000n,
+      ),
+    ),
   ).not.toBe(hex(sha(preimage)))
 })
 it('pins the literal EIP-1559 unsigned bytes and rejects wrong chain before signing', () => {
   expect(buildEvmAdaptorTransfer(evm).preimage).toBe(
-    '0x02e1824eaf8002648252089400000000000000000000000000000000000000010180c0'
+    '0x02e1824eaf8002648252089400000000000000000000000000000000000000010180c0',
   )
   for (const patch of [
     { chainId: 143n },
@@ -113,16 +113,16 @@ it('pins the literal EIP-1559 unsigned bytes and rejects wrong chain before sign
   ])
     expect(() => buildEvmAdaptorTransfer({ ...evm, ...patch })).toThrow()
   expect(() => buildXecAdaptorSpend('bch-regtest', tx, script, 10000n)).toThrow(
-    'unsupported'
+    'unsupported',
   )
   expect(buildEvmAdaptorTransfer({ ...evm, value: 2n }).digest).not.toEqual(
-    buildEvmAdaptorTransfer(evm).digest
+    buildEvmAdaptorTransfer(evm).digest,
   )
   expect(
     buildEvmAdaptorTransfer({
       ...evm,
       to: '0x0000000000000000000000000000000000000002',
-    }).digest
+    }).digest,
   ).not.toEqual(buildEvmAdaptorTransfer(evm).digest)
 })
 it('rejects public URLs and credential-bearing endpoints', () => {
@@ -134,7 +134,7 @@ it('rejects public URLs and credential-bearing endpoints', () => {
   ])
     expect(() => requireLoopback(url)).toThrow()
   expect(requireLoopback('http://127.0.0.1:49080')).toBe(
-    'http://127.0.0.1:49080/'
+    'http://127.0.0.1:49080/',
   )
 })
 it('completes fresh dealerless adaptor signing and refuses another observation digest', () => {
@@ -145,15 +145,13 @@ it('completes fresh dealerless adaptor signing and refuses another observation d
     extractionVerified: true,
   })
   expect(() => result.observe(new Uint8Array(32), result.completed)).toThrow(
-    'binding'
+    'binding',
   )
-  const other = must(
-    generateAdaptorSecret((n) => new Uint8Array(randomBytes(n)))
-  )
+  const other = must(generateAdaptorSecret(n => new Uint8Array(randomBytes(n))))
   expect(
     must(
-      verifyAdaptorSignature({ ...result.context, digest: new Uint8Array(32) })
-    )
+      verifyAdaptorSignature({ ...result.context, digest: new Uint8Array(32) }),
+    ),
   ).toBe(false)
   expect(
     must(
@@ -161,21 +159,21 @@ it('completes fresh dealerless adaptor signing and refuses another observation d
         ...result.context,
         adaptorPoint: other.point,
         adaptorProof: other.proof,
-      })
-    )
+      }),
+    ),
   ).toBe(false)
   expect(
-    must(verifyAdaptorSignature({ ...result.context, publicKey: other.point }))
+    must(verifyAdaptorSignature({ ...result.context, publicKey: other.point })),
   ).toBe(false)
   expect(
-    recoveryBit(joint.publicKey, new Uint8Array(32), result.completed)
+    recoveryBit(joint.publicKey, new Uint8Array(32), result.completed),
   ).toBeNull()
   expect(() =>
     Signature.from({
       r: '0x' + hex(result.completed.subarray(0, 32)),
       s: '0x' + hex(result.completed.subarray(32)),
       yParity: 2,
-    })
+    }),
   ).toThrow()
   const badProof = other.proof.slice()
   badProof[0] ^= 1
@@ -183,12 +181,12 @@ it('completes fresh dealerless adaptor signing and refuses another observation d
     verifyAdaptorSignature({
       ...result.context,
       adaptorProof: badProof as typeof other.proof,
-    }).ok
+    }).ok,
   ).toBe(false)
   const parsed = secp256k1.Signature.fromCompact(result.completed)
   const high = new secp256k1.Signature(
     parsed.r,
-    secp256k1.CURVE.n - parsed.s
+    secp256k1.CURVE.n - parsed.s,
   ).toCompactRawBytes()
   expect(() => result.observe(digest, high)).toThrow('binding')
   expect(
@@ -196,8 +194,8 @@ it('completes fresh dealerless adaptor signing and refuses another observation d
       extractAdaptorSecret({
         ...result.context,
         completedSignature: must(compactEcdsaSignatureFromBytes(high)),
-      })
-    )
+      }),
+    ),
   ).toHaveLength(32)
   const changed = result.completed.slice()
   changed[0] ^= 1

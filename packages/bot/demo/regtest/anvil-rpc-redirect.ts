@@ -18,17 +18,24 @@ const host = Module as unknown as {
 }
 const load = host._load
 host._load = function (request, parent, isMain) {
-  const exports = load.call(this, request, parent, isMain) as Record<string, unknown>
+  const exports = load.call(this, request, parent, isMain) as Record<
+    string,
+    unknown
+  >
   let filename: string
   try {
     filename = host._resolveFilename(request, parent, isMain)
   } catch {
     return exports
   }
-  if (!/[\\/]packages[\\/]wallet[\\/]evm-provider\.ts$/.test(filename)) return exports
+  if (!/[\\/]packages[\\/]wallet[\\/]evm-provider\.ts$/.test(filename))
+    return exports
   const cached = patched.get(exports)
   if (cached) return cached
-  const create = exports.createMonadJsonRpcProvider as (options: { rpcUrl: string; chainId?: number | bigint }) => unknown
+  const create = exports.createMonadJsonRpcProvider as (options: {
+    rpcUrl: string
+    chainId?: number | bigint
+  }) => unknown
   const proxy = new Proxy(exports, {
     get(object, key) {
       if (key !== 'createMonadJsonRpcProvider') return Reflect.get(object, key)

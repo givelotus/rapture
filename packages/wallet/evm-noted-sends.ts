@@ -177,7 +177,10 @@ export class EvmNotedSends {
   }): Promise<string[]> {
     const recorded: string[] = []
     const burn = this.config.burnAddress?.toLowerCase()
-    for (const [noteIndex, { rawTx, txHash, operation, feeWei }] of note.transactions.entries()) {
+    for (const [
+      noteIndex,
+      { rawTx, txHash, operation, feeWei },
+    ] of note.transactions.entries()) {
       let tx: Transaction
       try {
         tx = Transaction.from(rawTx)
@@ -196,8 +199,8 @@ export class EvmNotedSends {
       const shown = tx.data.toLowerCase().startsWith(GROUP_WRITE_CALLDATA)
         ? ('group-write' as const)
         : to !== undefined && to === burn
-        ? ('forum' as const)
-        : undefined
+          ? ('forum' as const)
+          : undefined
       const message =
         note.message === undefined
           ? undefined
@@ -212,10 +215,10 @@ export class EvmNotedSends {
       recorded.push(hash)
       const facts = {
         ...(shown === undefined ? {} : { shown }),
-        ...(existing?.operation ?? operation
+        ...((existing?.operation ?? operation)
           ? { operation: existing?.operation ?? operation }
           : {}),
-        ...(existing?.message ?? message
+        ...((existing?.message ?? message)
           ? { message: existing?.message ?? message }
           : {}),
       }
@@ -224,15 +227,17 @@ export class EvmNotedSends {
         feeWei !== undefined &&
         feeWei !== existing.inclusion.feeWei
       const next: NotedSend = {
-        ...(existing !== undefined && stale ? withoutInclusion(existing) : existing ?? {
-          txHash: hash,
-          from: tx.from.toLowerCase(),
-          nonce: tx.nonce,
-          ...(to === undefined ? {} : { to }),
-          valueWei: tx.value.toString(),
-          call: tx.data !== '0x',
-          noteIndex,
-        }),
+        ...(existing !== undefined && stale
+          ? withoutInclusion(existing)
+          : (existing ?? {
+              txHash: hash,
+              from: tx.from.toLowerCase(),
+              nonce: tx.nonce,
+              ...(to === undefined ? {} : { to }),
+              valueWei: tx.value.toString(),
+              call: tx.data !== '0x',
+              noteIndex,
+            })),
         ...facts,
         purpose: notedSendPurpose(facts),
         notedAtMs: Math.min(existing?.notedAtMs ?? Infinity, note.notedAtMs),
@@ -248,7 +253,8 @@ export class EvmNotedSends {
           row.purpose,
           row.notedAtMs,
         ])
-      if (existing !== undefined && !stale && said(existing) === said(next)) continue
+      if (existing !== undefined && !stale && said(existing) === said(next))
+        continue
       await this.store.put(hash, next)
     }
     return recorded
@@ -263,7 +269,9 @@ export class EvmNotedSends {
    * block are asked about (at most `RECEIPT_READS_PER_PASS` per call, newest first); what the
    * chain showed in a block is kept. Read only on the chain: nothing is signed or sent.
    */
-  async read(provider: Pick<Provider, 'getTransactionReceipt' | 'getBlock'>): Promise<NotedSendStatus[]> {
+  async read(
+    provider: Pick<Provider, 'getTransactionReceipt' | 'getBlock'>,
+  ): Promise<NotedSendStatus[]> {
     const open = this.store
       .all()
       .filter(row => row.inclusion?.blockTimeMs === undefined)
@@ -333,8 +341,8 @@ export class EvmNotedSends {
             ? 'included'
             : 'reverted'
           : this.unreadable.has(row.txHash)
-          ? 'unknown'
-          : 'pending',
+            ? 'unknown'
+            : 'pending',
     }))
   }
 }

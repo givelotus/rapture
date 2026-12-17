@@ -230,18 +230,29 @@ describe('wallet state on disk', () => {
   })
 })
 
-
 describe('findWalletStateNetworks', () => {
   const owner = 'evm-0x' + 'ab'.repeat(20)
   it('finds a network by its state directories, for any owner, never a longer-named network', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'frank-state-networks-'))
     try {
       const base = join(dir, 'state')
-      mkdirSync(join(dir, `state-ethereum-sepolia-${owner}`, 'coins'), { recursive: true })
-      mkdirSync(join(dir, `state-monad-testnet-extra-${owner}`), { recursive: true })
-      const found = await findWalletStateNetworks(base, ['ethereum-sepolia', 'monad-testnet', 'hyperliquid-testnet'])
+      mkdirSync(join(dir, `state-ethereum-sepolia-${owner}`, 'coins'), {
+        recursive: true,
+      })
+      mkdirSync(join(dir, `state-monad-testnet-extra-${owner}`), {
+        recursive: true,
+      })
+      const found = await findWalletStateNetworks(base, [
+        'ethereum-sepolia',
+        'monad-testnet',
+        'hyperliquid-testnet',
+      ])
       expect(found).toEqual(new Set(['ethereum-sepolia']))
-      expect(await findWalletStateNetworks(join(dir, 'missing', 'state'), ['ethereum-sepolia'])).toEqual(new Set())
+      expect(
+        await findWalletStateNetworks(join(dir, 'missing', 'state'), [
+          'ethereum-sepolia',
+        ]),
+      ).toEqual(new Set())
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -252,14 +263,28 @@ describe('findWalletStateNetworks', () => {
     const saved = { window: g.window, indexedDB: g.indexedDB }
     try {
       g.window = {}
-      g.indexedDB = { databases: async () => [
-        { name: `level-js-frank-wallet-state-hyperliquid-testnet-${owner}/native-operation-journal` },
-        { name: 'level-js-frank-wallet-state-ethereum-sepolia-notanowner/coins' },
-      ] }
-      expect(await findWalletStateNetworks('frank-wallet-state', ['hyperliquid-testnet', 'ethereum-sepolia']))
-        .toEqual(new Set(['hyperliquid-testnet']))
+      g.indexedDB = {
+        databases: async () => [
+          {
+            name: `level-js-frank-wallet-state-hyperliquid-testnet-${owner}/native-operation-journal`,
+          },
+          {
+            name: 'level-js-frank-wallet-state-ethereum-sepolia-notanowner/coins',
+          },
+        ],
+      }
+      expect(
+        await findWalletStateNetworks('frank-wallet-state', [
+          'hyperliquid-testnet',
+          'ethereum-sepolia',
+        ]),
+      ).toEqual(new Set(['hyperliquid-testnet']))
       g.indexedDB = {}
-      expect(await findWalletStateNetworks('frank-wallet-state', ['hyperliquid-testnet'])).toBeUndefined()
+      expect(
+        await findWalletStateNetworks('frank-wallet-state', [
+          'hyperliquid-testnet',
+        ]),
+      ).toBeUndefined()
     } finally {
       g.window = saved.window
       g.indexedDB = saved.indexedDB

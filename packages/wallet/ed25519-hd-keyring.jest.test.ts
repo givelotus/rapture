@@ -1,5 +1,4 @@
 import {
-  Ed25519HdKeyring,
   SolanaHdKeyring,
   SolanaChangeKeyring,
   deriveEd25519MasterNode,

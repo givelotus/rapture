@@ -77,8 +77,8 @@ export default defineComponent({
       !activeChain.capabilities.directMessages
         ? 'groupChat.unavailableNetwork'
         : messagingState.status !== 'ready'
-        ? 'groupChat.messagingNotReady'
-        : '',
+          ? 'groupChat.messagingNotReady'
+          : '',
     )
     const members = computed(() => {
       const value = route.query.member

@@ -135,10 +135,10 @@ it.each(['paid', 'free', 'absent', 'error'] as const)(
       kind === 'paid'
         ? ['state:local:payment-pending']
         : kind === 'free'
-        ? ['exclusive:local']
-        : kind === 'absent'
-        ? ['state:local:error']
-        : [],
+          ? ['exclusive:local']
+          : kind === 'absent'
+            ? ['state:local:error']
+            : [],
     )
     if (kind === 'free')
       expect(f.ports.runExclusive).toHaveBeenCalledWith({

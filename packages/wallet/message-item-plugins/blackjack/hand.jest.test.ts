@@ -162,9 +162,21 @@ function expected(dealerSeed: string, playerSeed: string, hits: number) {
     draws.push(drawCard(GAME, k, d[k + 1], p[k + 1], draws))
   const playerCards = [draws[0], draws[2], ...draws.slice(3, 3 + hits)]
   if (handValue(playerCards).bust)
-    return { playerCards, upCard: draws[1], dealerCards: [draws[1]], outcome: 'dealer_win' }
+    return {
+      playerCards,
+      upCard: draws[1],
+      dealerCards: [draws[1]],
+      outcome: 'dealer_win',
+    }
   const [hole, ...more] = draws.slice(3 + hits)
-  const deck = [draws[0], draws[1], draws[2], hole, ...draws.slice(3, 3 + hits), ...more]
+  const deck = [
+    draws[0],
+    draws[1],
+    draws[2],
+    hole,
+    ...draws.slice(3, 3 + hits),
+    ...more,
+  ]
   const played = playOutDealer(deck, playerCards, 4 + hits)
   return {
     playerCards,
@@ -196,11 +208,17 @@ const seeds: Record<string, string> = {
   bust: findSeed(1, h => !natural(h.playerCards) && bust(h.playerCards)),
   doubleWin: findSeed(
     1,
-    h => !natural(h.playerCards) && !bust(h.playerCards) && h.outcome === 'player_win',
+    h =>
+      !natural(h.playerCards) &&
+      !bust(h.playerCards) &&
+      h.outcome === 'player_win',
   ),
   doubleLoss: findSeed(
     1,
-    h => !natural(h.playerCards) && !bust(h.playerCards) && h.outcome === 'dealer_win',
+    h =>
+      !natural(h.playerCards) &&
+      !bust(h.playerCards) &&
+      h.outcome === 'dealer_win',
   ),
   twoHits: findSeed(2, h => !natural(h.playerCards) && !bust(h.playerCards)),
 }
@@ -221,7 +239,8 @@ describe.each(['dealer', 'player'] as const)(
         for (const move of moves) {
           expect(playerMoves(table.state, table.playerSeed)).toContain(move)
           table.playerActs(move)
-          if (move !== 'stand') expect(table.dealerActs().item.action).toBe('card')
+          if (move !== 'stand')
+            expect(table.dealerActs().item.action).toBe('card')
         }
         expect(table.state?.phase).toBe('dealer_turn')
         const step = table.dealerActs()
@@ -255,15 +274,31 @@ describe.each(['dealer', 'player'] as const)(
     play('bust', ['hit'], 'dealer_win', 0n)
     play('doubleWin', ['double'], 'player_win', WAGER * 4n)
     play('doubleLoss', ['double'], 'dealer_win', 0n)
-    play('twoHits', ['hit', 'hit', 'stand'], expected(DEALER_SEED, seeds.twoHits, 2).outcome as BlackjackOutcome, payoutWei(expected(DEALER_SEED, seeds.twoHits, 2).outcome as BlackjackOutcome, WAGER, false))
+    play(
+      'twoHits',
+      ['hit', 'hit', 'stand'],
+      expected(DEALER_SEED, seeds.twoHits, 2).outcome as BlackjackOutcome,
+      payoutWei(
+        expected(DEALER_SEED, seeds.twoHits, 2).outcome as BlackjackOutcome,
+        WAGER,
+        false,
+      ),
+    )
 
     it('offers double only on the first two cards', () => {
       const table = open(challenger, seeds.twoHits)
       table.dealerActs()
-      expect(playerMoves(table.state, table.playerSeed)).toEqual(['hit', 'stand', 'double'])
+      expect(playerMoves(table.state, table.playerSeed)).toEqual([
+        'hit',
+        'stand',
+        'double',
+      ])
       table.playerActs('hit')
       table.dealerActs()
-      expect(playerMoves(table.state, table.playerSeed)).toEqual(['hit', 'stand'])
+      expect(playerMoves(table.state, table.playerSeed)).toEqual([
+        'hit',
+        'stand',
+      ])
       const late = table.next({
         action: 'double',
         link: entropyChain(table.playerSeed)[CHAIN_LENGTH],
@@ -280,7 +315,8 @@ describe.each(['dealer', 'player'] as const)(
       expect(playerMoves(table.state, table.playerSeed)).toEqual(['stand'])
       const chain = entropyChain(table.playerSeed)
       expect(
-        table.send(table.player, table.next({ action: 'hit', link: chain[4] })).error,
+        table.send(table.player, table.next({ action: 'hit', link: chain[4] }))
+          .error,
       ).toBe('wrong-phase')
       expect(table.state?.phase).toBe('player_turn')
     })
@@ -293,7 +329,11 @@ describe('no card exists before both sides opened its links', () => {
     // Before the deal nobody can know a card: the dealer has opened nothing.
     expect(handView(table.state, table.playerSeed).playerCards).toEqual([])
     table.dealerActs()
-    expect(table.state).toMatchObject({ phase: 'player_turn', draws: [], playerCards: [] })
+    expect(table.state).toMatchObject({
+      phase: 'player_turn',
+      draws: [],
+      playerCards: [],
+    })
     expect(table.state?.dealerUpCard).toBeUndefined()
     // The dealer holds only its own chain: no card yet, whatever it does with its seed.
     expect(handView(table.state, table.dealerSeed)).toEqual({
@@ -330,8 +370,21 @@ describe('no card exists before both sides opened its links', () => {
     table.playerActs('stand')
     table.dealerActs()
     for (const { item } of table.log) {
-      const allowed = ['type', 'gameId', 'action', 'seq', 'prev', 'role', 'maxBetWei', 'commitment', 'link', 'ref']
-      expect(Object.keys(item).filter(key => !allowed.includes(key))).toEqual([])
+      const allowed = [
+        'type',
+        'gameId',
+        'action',
+        'seq',
+        'prev',
+        'role',
+        'maxBetWei',
+        'commitment',
+        'link',
+        'ref',
+      ]
+      expect(Object.keys(item).filter(key => !allowed.includes(key))).toEqual(
+        [],
+      )
     }
     // A link once opened is one of the chain, never the seed itself.
     const text = JSON.stringify(table.log.map(e => e.item))
@@ -346,7 +399,10 @@ describe('no card exists before both sides opened its links', () => {
     table.dealerActs()
     expect(table.state?.phase).toBe('dealer_turn')
     table.dealerActs()
-    expect(table.state).toMatchObject({ phase: 'resolved', outcome: 'dealer_win' })
+    expect(table.state).toMatchObject({
+      phase: 'resolved',
+      outcome: 'dealer_win',
+    })
     expect(table.state?.dealerCards).toEqual([table.state?.dealerUpCard])
   })
 })
@@ -360,7 +416,8 @@ describe('neither side can choose or predict a card when it commits', () => {
 
   it('a dealer that fixes its seed gets cards that depend on the player seed', () => {
     const seen = new Set<number>()
-    for (let n = 1; n <= 200; n++) seen.add(firstCards(DEALER_SEED, seedOf(n))[0])
+    for (let n = 1; n <= 200; n++)
+      seen.add(firstCards(DEALER_SEED, seedOf(n))[0])
     expect(seen.size).toBeGreaterThan(45)
   })
 
@@ -374,8 +431,14 @@ describe('neither side can choose or predict a card when it commits', () => {
     const table = open('player', seeds.win)
     const [challenge, accept, bet] = table.log.map(e => e.item)
     expect(challenge).not.toHaveProperty('commitment')
-    expect(accept).toMatchObject({ action: 'accept', commitment: commitmentOf(table.dealerSeed) })
-    expect(bet).toMatchObject({ action: 'bet', commitment: commitmentOf(table.playerSeed) })
+    expect(accept).toMatchObject({
+      action: 'accept',
+      commitment: commitmentOf(table.dealerSeed),
+    })
+    expect(bet).toMatchObject({
+      action: 'bet',
+      commitment: commitmentOf(table.playerSeed),
+    })
     expect(table.state).toMatchObject({
       dealerLink: { index: 0, link: commitmentOf(table.dealerSeed) },
       playerLink: { index: 0, link: commitmentOf(table.playerSeed) },
@@ -386,9 +449,18 @@ describe('neither side can choose or predict a card when it commits', () => {
     const table = new Table(ALICE, BOB, DEALER_SEED, seeds.win)
     table.send(
       ALICE,
-      table.next({ action: 'challenge', role: 'dealer', maxBetWei: '1000', commitment: commitmentOf(DEALER_SEED) }),
+      table.next({
+        action: 'challenge',
+        role: 'dealer',
+        maxBetWei: '1000',
+        commitment: commitmentOf(DEALER_SEED),
+      }),
     )
-    const result = table.send(BOB, table.next({ action: 'bet', commitment: 'xyz' }), WAGER)
+    const result = table.send(
+      BOB,
+      table.next({ action: 'bet', commitment: 'xyz' }),
+      WAGER,
+    )
     expect(result.error).toBe('bad-commitment')
     expect(table.state).toMatchObject({
       phase: 'open',
@@ -401,20 +473,32 @@ describe('neither side can choose or predict a card when it commits', () => {
     const before = table.state
     const other = entropyChain(seedOf(0xbad))
     const own = entropyChain(table.dealerSeed)
-    for (const link of [other[3], own[2], own[4], own[CHAIN_LENGTH], own[0], 'f'.repeat(64)]) {
-      expect(table.send(table.dealer, table.next({ action: 'deal', link })).error).toBe('bad-link')
+    for (const link of [
+      other[3],
+      own[2],
+      own[4],
+      own[CHAIN_LENGTH],
+      own[0],
+      'f'.repeat(64),
+    ]) {
+      expect(
+        table.send(table.dealer, table.next({ action: 'deal', link })).error,
+      ).toBe('bad-link')
       expect(table.state).toBe(before)
     }
     table.dealerActs()
     table.playerActs('hit')
     for (const link of [other[4], own[3], own[5]])
-      expect(table.send(table.dealer, table.next({ action: 'card', link })).error).toBe('bad-link')
+      expect(
+        table.send(table.dealer, table.next({ action: 'card', link })).error,
+      ).toBe('bad-link')
     table.dealerActs()
     table.playerActs('stand')
     for (const link of [other[CHAIN_LENGTH], own[5], own[CHAIN_LENGTH - 1]])
-      expect(table.send(table.dealer, table.next({ action: 'reveal', link }), 5_000n).error).toBe(
-        'bad-link',
-      )
+      expect(
+        table.send(table.dealer, table.next({ action: 'reveal', link }), 5_000n)
+          .error,
+      ).toBe('bad-link')
     expect(table.state?.phase).toBe('dealer_turn')
   })
 
@@ -426,14 +510,24 @@ describe('neither side can choose or predict a card when it commits', () => {
     const before = table.state
     // A hit opens exactly the link of the card it asks for; a stand or double the last link.
     for (const link of [other[4], own[3], own[5], own[CHAIN_LENGTH]])
-      expect(table.send(table.player, table.next({ action: 'hit', link })).error).toBe('bad-link')
+      expect(
+        table.send(table.player, table.next({ action: 'hit', link })).error,
+      ).toBe('bad-link')
     for (const link of [other[CHAIN_LENGTH], own[4], own[CHAIN_LENGTH - 1]])
-      expect(table.send(table.player, table.next({ action: 'stand', link })).error).toBe('bad-link')
+      expect(
+        table.send(table.player, table.next({ action: 'stand', link })).error,
+      ).toBe('bad-link')
     expect(table.state).toBe(before)
     // A double with a wrong link is refused and its money owed back.
-    const wrong = table.send(table.player, table.next({ action: 'double', link: own[4] }), WAGER)
+    const wrong = table.send(
+      table.player,
+      table.next({ action: 'double', link: own[4] }),
+      WAGER,
+    )
     expect(wrong.error).toBe('bad-link')
-    expect(table.state?.rejected).toEqual([{ digest: wrong.event.digest, stampWei: WAGER }])
+    expect(table.state?.rejected).toEqual([
+      { digest: wrong.event.digest, stampWei: WAGER },
+    ])
     expect(table.state?.phase).toBe('player_turn')
   })
 
@@ -444,9 +538,10 @@ describe('neither side can choose or predict a card when it commits', () => {
     table.playerActs('hit')
     table.dealerActs()
     const own = entropyChain(table.dealerSeed)
-    expect(table.send(table.dealer, table.next({ action: 'card', link: own[4] })).error).toBe(
-      'wrong-phase',
-    )
+    expect(
+      table.send(table.dealer, table.next({ action: 'card', link: own[4] }))
+        .error,
+    ).toBe('wrong-phase')
   })
 })
 
@@ -455,9 +550,19 @@ describe('a withheld or wrong link is detected and attributable', () => {
     const table = new Table(BOB, ALICE, DEALER_SEED, seeds.twoHits)
     const waits: (string | undefined)[] = []
     const note = () => waits.push(awaitedRole(table.state))
-    table.send(ALICE, table.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }))
+    table.send(
+      ALICE,
+      table.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }),
+    )
     note()
-    table.send(BOB, table.next({ action: 'accept', maxBetWei: '1000', commitment: commitmentOf(DEALER_SEED) }))
+    table.send(
+      BOB,
+      table.next({
+        action: 'accept',
+        maxBetWei: '1000',
+        commitment: commitmentOf(DEALER_SEED),
+      }),
+    )
     note()
     table.bet()
     note()
@@ -488,7 +593,10 @@ describe('a withheld or wrong link is detected and attributable', () => {
     table.dealerActs()
     table.playerActs('stand')
     const bad: HandEvent = {
-      item: table.next({ action: 'reveal', link: entropyChain(seedOf(0xbad))[CHAIN_LENGTH] }),
+      item: table.next({
+        action: 'reveal',
+        link: entropyChain(seedOf(0xbad))[CHAIN_LENGTH],
+      }),
       from: table.dealer,
       to: table.player,
       stampWei: 2_000n,
@@ -524,7 +632,9 @@ describe('replayed and reordered messages', () => {
     }
     expect(table.state).toBe(before)
     // The challenge again is a second hand under the same id.
-    expect(table.send(table.dealer, table.log[0].item).error).toBe('hand-exists')
+    expect(table.send(table.dealer, table.log[0].item).error).toBe(
+      'hand-exists',
+    )
   })
 
   it('rejects a move whose seq or prev does not continue the chain', () => {
@@ -546,7 +656,10 @@ describe('replayed and reordered messages', () => {
     const table = played()
     const before = table.state
     const last = table.log[table.log.length - 1]
-    expect(applyHandEvent(table.state, last)).toEqual({ state: before, error: 'duplicate' })
+    expect(applyHandEvent(table.state, last)).toEqual({
+      state: before,
+      error: 'duplicate',
+    })
   })
 
   it('folds a log that was stored or delivered in any order to the same state', () => {
@@ -568,14 +681,26 @@ describe('replayed and reordered messages', () => {
     const hit = playerStep(table.state, 'hit', table.playerSeed) as HandItem
     const hitDigest = digest()
     const early: HandEvent = {
-      item: { ...hit, action: 'card', seq: hit.seq + 1, prev: hitDigest, link: entropyChain(table.dealerSeed)[4] } as HandItem,
+      item: {
+        ...hit,
+        action: 'card',
+        seq: hit.seq + 1,
+        prev: hitDigest,
+        link: entropyChain(table.dealerSeed)[4],
+      } as HandItem,
       from: table.dealer,
       to: table.player,
       stampWei: STAMP,
       digest: digest(),
     }
     expect(applyHandEvent(table.state, early).error).toBe('out-of-order')
-    const hitEvent: HandEvent = { item: hit, from: table.player, to: table.dealer, stampWei: STAMP, digest: hitDigest }
+    const hitEvent: HandEvent = {
+      item: hit,
+      from: table.player,
+      to: table.dealer,
+      stampWei: STAMP,
+      digest: hitDigest,
+    }
     const folded = foldHand([...table.log, early, hitEvent])
     expect(folded.rejected).toEqual([])
     expect(folded.state?.phase).toBe('player_turn')
@@ -588,7 +713,12 @@ describe('replayed and reordered messages', () => {
     const table = new Table(ALICE, BOB, DEALER_SEED, seeds.win)
     table.send(
       ALICE,
-      table.next({ action: 'challenge', role: 'dealer', maxBetWei: '1000', commitment: commitmentOf(DEALER_SEED) }),
+      table.next({
+        action: 'challenge',
+        role: 'dealer',
+        maxBetWei: '1000',
+        commitment: commitmentOf(DEALER_SEED),
+      }),
     )
     const bet = (seed: string, stampWei: bigint): HandEvent => ({
       item: buildBet(table.state, seed) as HandItem,
@@ -606,7 +736,9 @@ describe('replayed and reordered messages', () => {
       betDigest: first.digest,
       rejected: [{ digest: second.digest, stampWei: 900n }],
     })
-    expect(folded.rejected).toEqual([{ digest: second.digest, error: 'out-of-order', from: BOB }])
+    expect(folded.rejected).toEqual([
+      { digest: second.digest, error: 'out-of-order', from: BOB },
+    ])
     // Once the dealer has dealt on one of them, that one is the bet in whatever order they come.
     const dealt = foldHand([...table.log, second]).state
     const deal: HandEvent = {
@@ -616,7 +748,11 @@ describe('replayed and reordered messages', () => {
       stampWei: STAMP,
       digest: digest(),
     }
-    for (const order of [[first, second, deal], [deal, first, second], [second, first, deal]]) {
+    for (const order of [
+      [first, second, deal],
+      [deal, first, second],
+      [second, first, deal],
+    ]) {
       const state = foldHand([...table.log, ...order]).state
       expect(state).toMatchObject({
         phase: 'player_turn',
@@ -628,12 +764,28 @@ describe('replayed and reordered messages', () => {
   })
 
   it('rejects a move for a hand that does not exist and a message of another hand', () => {
-    const hit = { type: 'blackjack-hand', gameId: GAME, action: 'hit', seq: 4, prev: 'a'.repeat(64), link: 'b'.repeat(64) } as HandItem
+    const hit = {
+      type: 'blackjack-hand',
+      gameId: GAME,
+      action: 'hit',
+      seq: 4,
+      prev: 'a'.repeat(64),
+      link: 'b'.repeat(64),
+    } as HandItem
     expect(
-      applyHandEvent(undefined, { item: hit, from: ALICE, to: BOB, stampWei: STAMP, digest: digest() }),
+      applyHandEvent(undefined, {
+        item: hit,
+        from: ALICE,
+        to: BOB,
+        stampWei: STAMP,
+        digest: digest(),
+      }),
     ).toEqual({ state: undefined, error: 'no-hand' })
     const table = played()
-    const other = { ...table.next({ action: 'hit', link: entropyChain(table.playerSeed)[5] }), gameId: 'f'.repeat(32) } as HandItem
+    const other = {
+      ...table.next({ action: 'hit', link: entropyChain(table.playerSeed)[5] }),
+      gameId: 'f'.repeat(32),
+    } as HandItem
     expect(table.send(table.player, other).error).toBe('no-hand')
   })
 })
@@ -641,30 +793,59 @@ describe('replayed and reordered messages', () => {
 describe('roles and limits', () => {
   it('gives the challenger the role it picked and the other user the opposite', () => {
     const asDealer = open('dealer', seeds.win)
-    expect(asDealer.state).toMatchObject({ dealer: ALICE, player: BOB, challenger: 'dealer' })
-    expect(roleOf(asDealer.state as HandState, ALICE.toLowerCase())).toBe('dealer')
+    expect(asDealer.state).toMatchObject({
+      dealer: ALICE,
+      player: BOB,
+      challenger: 'dealer',
+    })
+    expect(roleOf(asDealer.state as HandState, ALICE.toLowerCase())).toBe(
+      'dealer',
+    )
     expect(roleOf(asDealer.state as HandState, BOB)).toBe('player')
     expect(roleOf(asDealer.state as HandState, EVE)).toBeUndefined()
     const asPlayer = open('player', seeds.win)
-    expect(asPlayer.state).toMatchObject({ dealer: BOB, player: ALICE, challenger: 'player' })
+    expect(asPlayer.state).toMatchObject({
+      dealer: BOB,
+      player: ALICE,
+      challenger: 'player',
+    })
   })
 
   it('lets the accepting dealer lower the max bet but never raise it', () => {
     const table = new Table(BOB, ALICE, DEALER_SEED, seeds.win)
-    table.send(ALICE, table.next({ action: 'challenge', role: 'player', maxBetWei: '500' }))
+    table.send(
+      ALICE,
+      table.next({ action: 'challenge', role: 'player', maxBetWei: '500' }),
+    )
     const accept = (maxBetWei: string) =>
-      table.next({ action: 'accept', maxBetWei, commitment: commitmentOf(DEALER_SEED) })
+      table.next({
+        action: 'accept',
+        maxBetWei,
+        commitment: commitmentOf(DEALER_SEED),
+      })
     expect(table.send(BOB, accept('501')).error).toBe('bad-amount')
     expect(table.send(BOB, accept('0')).error).toBe('bad-amount')
-    expect(table.send(BOB, { ...accept('5'), commitment: 'nope' } as HandItem).error).toBe('bad-commitment')
+    expect(
+      table.send(BOB, { ...accept('5'), commitment: 'nope' } as HandItem).error,
+    ).toBe('bad-commitment')
     expect(table.send(BOB, accept('300')).error).toBeUndefined()
     expect(table.state).toMatchObject({ phase: 'open', maxBetWei: 300n })
   })
 
   it('rejects a malformed challenge', () => {
-    const challenge = (fields: Record<string, unknown>, from = ALICE, to = BOB) =>
+    const challenge = (
+      fields: Record<string, unknown>,
+      from = ALICE,
+      to = BOB,
+    ) =>
       applyHandEvent(undefined, {
-        item: { type: 'blackjack-hand', gameId: GAME, action: 'challenge', seq: 0, ...fields } as HandItem,
+        item: {
+          type: 'blackjack-hand',
+          gameId: GAME,
+          action: 'challenge',
+          seq: 0,
+          ...fields,
+        } as HandItem,
         from,
         to,
         stampWei: STAMP,
@@ -672,9 +853,15 @@ describe('roles and limits', () => {
       }).error
     expect(challenge({ role: 'player', maxBetWei: '0' })).toBe('bad-amount')
     expect(challenge({ role: 'player', maxBetWei: '1.5' })).toBe('bad-amount')
-    expect(challenge({ role: 'dealer', maxBetWei: '5', commitment: 'zz' })).toBe('bad-commitment')
-    expect(challenge({ role: 'player', maxBetWei: '5' }, ALICE, ALICE)).toBe('wrong-sender')
-    expect(challenge({ role: 'player', maxBetWei: '5', seq: 1 })).toBe('out-of-order')
+    expect(
+      challenge({ role: 'dealer', maxBetWei: '5', commitment: 'zz' }),
+    ).toBe('bad-commitment')
+    expect(challenge({ role: 'player', maxBetWei: '5' }, ALICE, ALICE)).toBe(
+      'wrong-sender',
+    )
+    expect(challenge({ role: 'player', maxBetWei: '5', seq: 1 })).toBe(
+      'out-of-order',
+    )
     expect(challenge({ role: 'player', maxBetWei: '5' })).toBeUndefined()
   })
 
@@ -709,7 +896,10 @@ describe('roles and limits', () => {
 
 describe('messages from the wrong side or in the wrong state', () => {
   const link = 'a'.repeat(64)
-  const shapes: Record<Exclude<HandAction, 'challenge'>, Record<string, unknown>> = {
+  const shapes: Record<
+    Exclude<HandAction, 'challenge'>,
+    Record<string, unknown>
+  > = {
     accept: { maxBetWei: '5', commitment: link },
     bet: { commitment: link },
     deal: { link },
@@ -720,7 +910,13 @@ describe('messages from the wrong side or in the wrong state', () => {
     reveal: { link },
     refund: { ref: link },
   }
-  const dealerOnly: HandAction[] = ['accept', 'deal', 'card', 'reveal', 'refund']
+  const dealerOnly: HandAction[] = [
+    'accept',
+    'deal',
+    'card',
+    'reveal',
+    'refund',
+  ]
   const at: Record<string, () => Table> = {
     awaiting_deal: () => open('dealer', seeds.twoHits),
     player_turn: () => {
@@ -759,18 +955,29 @@ describe('messages from the wrong side or in the wrong state', () => {
         const table = at[phase]()
         const before = table.state
         const wrong = dealerOnly.includes(action) ? table.player : table.dealer
-        const result = table.send(wrong, table.next({ action, ...shapes[action] }), 0n)
+        const result = table.send(
+          wrong,
+          table.next({ action, ...shapes[action] }),
+          0n,
+        )
         expect(result.error).toBeDefined()
         expect(table.state).toBe(before)
       },
     )
 
     it('only the moves of this state advance the hand', () => {
-      for (const action of Object.keys(shapes) as Exclude<HandAction, 'challenge'>[]) {
+      for (const action of Object.keys(shapes) as Exclude<
+        HandAction,
+        'challenge'
+      >[]) {
         if (allowed[phase].includes(action)) continue
         const table = at[phase]()
         const sender = dealerOnly.includes(action) ? table.dealer : table.player
-        const result = table.send(sender, table.next({ action, ...shapes[action] }), 0n)
+        const result = table.send(
+          sender,
+          table.next({ action, ...shapes[action] }),
+          0n,
+        )
         expect(result.error).toBeDefined()
         expect(table.state?.phase).toBe(phase as HandPhase)
       }
@@ -779,7 +986,10 @@ describe('messages from the wrong side or in the wrong state', () => {
     it('ignores a third address', () => {
       const table = at[phase]()
       const before = table.state
-      for (const action of Object.keys(shapes) as Exclude<HandAction, 'challenge'>[]) {
+      for (const action of Object.keys(shapes) as Exclude<
+        HandAction,
+        'challenge'
+      >[]) {
         const event: HandEvent = {
           item: table.next({ action, ...shapes[action] }),
           from: EVE,
@@ -787,7 +997,10 @@ describe('messages from the wrong side or in the wrong state', () => {
           stampWei: WAGER,
           digest: digest(),
         }
-        expect(applyHandEvent(table.state, event)).toEqual({ state: before, error: 'wrong-sender' })
+        expect(applyHandEvent(table.state, event)).toEqual({
+          state: before,
+          error: 'wrong-sender',
+        })
       }
     })
   })
@@ -798,7 +1011,12 @@ describe('amounts', () => {
     const table = new Table(ALICE, BOB, DEALER_SEED, seeds.win)
     table.send(
       ALICE,
-      table.next({ action: 'challenge', role: 'dealer', maxBetWei: '1000', commitment: commitmentOf(DEALER_SEED) }),
+      table.next({
+        action: 'challenge',
+        role: 'dealer',
+        maxBetWei: '1000',
+        commitment: commitmentOf(DEALER_SEED),
+      }),
     )
     return table
   }
@@ -830,7 +1048,11 @@ describe('amounts', () => {
 
   it('rejects a second bet and a double of the wrong amount, each owed back', () => {
     const table = open('dealer', seeds.twoHits)
-    const again = table.send(table.player, table.next({ action: 'bet', commitment: commitmentOf(seeds.win) }), 400n)
+    const again = table.send(
+      table.player,
+      table.next({ action: 'bet', commitment: commitmentOf(seeds.win) }),
+      400n,
+    )
     expect(again.error).toBe('wrong-phase')
     // Money owed back goes first, then the deal.
     expect(table.dealerActs().item.action).toBe('refund')
@@ -842,16 +1064,28 @@ describe('amounts', () => {
       WAGER - 1n,
     )
     expect(double.error).toBe('bad-amount')
-    expect(table.state).toMatchObject({ phase: 'player_turn', doubled: false, wagerWei: WAGER })
-    expect(table.state?.rejected.map(r => r.stampWei)).toEqual([400n, WAGER - 1n])
+    expect(table.state).toMatchObject({
+      phase: 'player_turn',
+      doubled: false,
+      wagerWei: WAGER,
+    })
+    expect(table.state?.rejected.map(r => r.stampWei)).toEqual([
+      400n,
+      WAGER - 1n,
+    ])
     expect(refundShortfallWei(table.state as HandState)).toBe(WAGER - 1n)
   })
 
   it('lets the dealer return the accepted bet instead of dealing', () => {
     const table = open('dealer', seeds.win)
     const step = refundBetStep(table.state)
-    expect(step).toMatchObject({ item: { action: 'refund', ref: table.state?.betDigest }, payWei: WAGER })
-    expect(table.send(table.dealer, (step as { item: HandItem }).item, WAGER).error).toBeUndefined()
+    expect(step).toMatchObject({
+      item: { action: 'refund', ref: table.state?.betDigest },
+      payWei: WAGER,
+    })
+    expect(
+      table.send(table.dealer, (step as { item: HandItem }).item, WAGER).error,
+    ).toBeUndefined()
     expect(table.state).toMatchObject({ phase: 'refunded', refundedWei: WAGER })
     expect(refundBetStep(table.state)).toBeUndefined()
     expect(dealerStep(table.state, table.dealerSeed)).toBeUndefined()
@@ -863,20 +1097,43 @@ describe('amounts', () => {
     const state = { ...table.state!, paymentNetwork: 'lotus-testnet' }
     const item = refundBetStep(state)!.item
     const event: HandEvent = {
-      item, from: table.dealer, to: table.player, stampWei: WAGER, digest: digest(),
+      item,
+      from: table.dealer,
+      to: table.player,
+      stampWei: WAGER,
+      digest: digest(),
     }
-    const foreign = applyHandEvent(state, { ...event, stampNetwork: 'lotus-regtest' })
+    const foreign = applyHandEvent(state, {
+      ...event,
+      stampNetwork: 'lotus-regtest',
+    })
     expect(foreign.error).toBe('bad-amount')
     expect(foreign.state).toBe(state)
-    const matching = applyHandEvent(state, { ...event, stampNetwork: 'lotus-testnet' })
-    expect(matching.state).toMatchObject({ phase: 'refunded', refundedWei: WAGER })
+    const matching = applyHandEvent(state, {
+      ...event,
+      stampNetwork: 'lotus-testnet',
+    })
+    expect(matching.state).toMatchObject({
+      phase: 'refunded',
+      refundedWei: WAGER,
+    })
   })
 
   it('rejects a refund that names nothing owed, and one from the player', () => {
     const table = open('dealer', seeds.win)
-    expect(table.send(table.dealer, table.next({ action: 'refund', ref: 'c'.repeat(64) }), WAGER).error).toBe('bad-ref')
     expect(
-      table.send(table.player, table.next({ action: 'refund', ref: table.state?.betDigest }), WAGER).error,
+      table.send(
+        table.dealer,
+        table.next({ action: 'refund', ref: 'c'.repeat(64) }),
+        WAGER,
+      ).error,
+    ).toBe('bad-ref')
+    expect(
+      table.send(
+        table.player,
+        table.next({ action: 'refund', ref: table.state?.betDigest }),
+        WAGER,
+      ).error,
     ).toBe('wrong-sender')
     expect(table.state?.phase).toBe('awaiting_deal')
   })
@@ -888,7 +1145,11 @@ describe('amounts', () => {
     table.send(table.dealer, step.item, 1_000n)
     expect(refundShortfallWei(table.state as HandState)).toBe(500n)
     const returned = open('dealer', seeds.win)
-    returned.send(returned.dealer, (refundBetStep(returned.state) as { item: HandItem }).item, 400n)
+    returned.send(
+      returned.dealer,
+      (refundBetStep(returned.state) as { item: HandItem }).item,
+      400n,
+    )
     expect(refundShortfallWei(returned.state as HandState)).toBe(WAGER - 400n)
   })
 
@@ -896,10 +1157,17 @@ describe('amounts', () => {
     const table = open('dealer', seeds.win)
     table.dealerActs()
     table.playerActs('stand')
-    const step = dealerStep(table.state, table.dealerSeed) as { item: HandItem; payWei: bigint }
+    const step = dealerStep(table.state, table.dealerSeed) as {
+      item: HandItem
+      payWei: bigint
+    }
     expect(step.payWei).toBe(WAGER * 2n)
     table.send(table.dealer, step.item, 1n)
-    expect(table.state).toMatchObject({ phase: 'resolved', owedWei: WAGER * 2n, paidWei: 1n })
+    expect(table.state).toMatchObject({
+      phase: 'resolved',
+      owedWei: WAGER * 2n,
+      paidWei: 1n,
+    })
   })
 
   it('keeps the smallest bet a dealer offer names, and returns a smaller bet like one above the max', () => {
@@ -914,7 +1182,11 @@ describe('amounts', () => {
         commitment: commitmentOf(DEALER_SEED),
       }),
     )
-    expect(table.state).toMatchObject({ phase: 'open', minBetWei: 100n, maxBetWei: 1_000n })
+    expect(table.state).toMatchObject({
+      phase: 'open',
+      minBetWei: 100n,
+      maxBetWei: 1_000n,
+    })
     const under = table.bet(99n)
     expect(under.error).toBe('bad-amount')
     expect(table.state).toMatchObject({
@@ -928,21 +1200,36 @@ describe('amounts', () => {
     table.dealerActs()
     // At the minimum, the bet is taken.
     expect(table.bet(100n).error).toBeUndefined()
-    expect(table.state).toMatchObject({ phase: 'awaiting_deal', wagerWei: 100n })
+    expect(table.state).toMatchObject({
+      phase: 'awaiting_deal',
+      wagerWei: 100n,
+    })
     expect(foldHand(table.log).state).toEqual(table.state)
   })
 
   it('takes the smallest bet from the dealer accept of a player challenge', () => {
     const table = new Table(BOB, ALICE, DEALER_SEED, seeds.win)
-    table.send(ALICE, table.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }))
+    table.send(
+      ALICE,
+      table.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }),
+    )
     // A player challenge names no minimum.
     expect(table.state?.minBetWei).toBeUndefined()
     const accepted = table.send(
       BOB,
-      table.next({ action: 'accept', maxBetWei: '1000', minBetWei: '500', commitment: commitmentOf(DEALER_SEED) }),
+      table.next({
+        action: 'accept',
+        maxBetWei: '1000',
+        minBetWei: '500',
+        commitment: commitmentOf(DEALER_SEED),
+      }),
     )
     expect(accepted.error).toBeUndefined()
-    expect(table.state).toMatchObject({ phase: 'open', minBetWei: 500n, maxBetWei: 1_000n })
+    expect(table.state).toMatchObject({
+      phase: 'open',
+      minBetWei: 500n,
+      maxBetWei: 1_000n,
+    })
     expect(table.bet(499n).error).toBe('bad-amount')
   })
 
@@ -969,10 +1256,22 @@ describe('amounts', () => {
     expect(challenge.error).toBe('bad-amount')
     expect(table.state).toBeUndefined()
     const accepting = new Table(BOB, ALICE, DEALER_SEED, seeds.win)
-    accepting.send(ALICE, accepting.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }))
+    accepting.send(
+      ALICE,
+      accepting.next({
+        action: 'challenge',
+        role: 'player',
+        maxBetWei: '2000',
+      }),
+    )
     const accept = accepting.send(
       BOB,
-      accepting.next({ action: 'accept', maxBetWei: '1000', minBetWei: '1500', commitment: commitmentOf(DEALER_SEED) }),
+      accepting.next({
+        action: 'accept',
+        maxBetWei: '1000',
+        minBetWei: '1500',
+        commitment: commitmentOf(DEALER_SEED),
+      }),
     )
     expect(accept.error).toBe('bad-amount')
     expect(accepting.state?.phase).toBe('challenged')
@@ -1009,7 +1308,11 @@ describe('seeds', () => {
     expect(playerMoves(table.state)).toEqual([])
     expect(playerMoves(table.state, seedOf(0xbad))).toEqual([])
     expect(playerStep(table.state, 'hit', seedOf(0xbad))).toBeUndefined()
-    expect(playerMoves(table.state, table.playerSeed)).toEqual(['hit', 'stand', 'double'])
+    expect(playerMoves(table.state, table.playerSeed)).toEqual([
+      'hit',
+      'stand',
+      'double',
+    ])
     // Betting needs no earlier seed; moving out of turn gives nothing.
     expect(playerMoves(undefined)).toEqual([])
     expect(buildBet(table.state, table.playerSeed)).toBeUndefined()
@@ -1027,7 +1330,9 @@ describe('seeds', () => {
       )
       table.playerActs(move)
     }
-    expect(dealerStep(table.state, table.dealerSeed)?.item.action).toBe('reveal')
+    expect(dealerStep(table.state, table.dealerSeed)?.item.action).toBe(
+      'reveal',
+    )
   })
 
   it('chains every built message to the one before it', () => {
@@ -1038,9 +1343,9 @@ describe('seeds', () => {
     table.playerActs('stand')
     table.dealerActs()
     expect(table.log.map(e => e.item.seq)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
-    expect(table.log.slice(1).map(e => (e.item as { prev: string }).prev)).toEqual(
-      table.log.slice(0, -1).map(e => e.digest),
-    )
+    expect(
+      table.log.slice(1).map(e => (e.item as { prev: string }).prev),
+    ).toEqual(table.log.slice(0, -1).map(e => e.digest))
     expect(table.state).toMatchObject({ count: 8, head: table.log[7].digest })
   })
 })
@@ -1049,13 +1354,36 @@ describe('what a wallet may send', () => {
   const base = { gameId: GAME, reserveWei: 100n }
 
   it('refuses a challenge above what the challenger can cover in its role', () => {
-    expect(buildChallenge({ ...base, role: 'dealer', maxBetWei: 1_001n, spendableWei: 4_100n, seed: DEALER_SEED })).toEqual({
+    expect(
+      buildChallenge({
+        ...base,
+        role: 'dealer',
+        maxBetWei: 1_001n,
+        spendableWei: 4_100n,
+        seed: DEALER_SEED,
+      }),
+    ).toEqual({
       error: 'above-own-limit',
     })
-    expect(buildChallenge({ ...base, role: 'player', maxBetWei: 0n, spendableWei: 4_100n })).toEqual({
+    expect(
+      buildChallenge({
+        ...base,
+        role: 'player',
+        maxBetWei: 0n,
+        spendableWei: 4_100n,
+      }),
+    ).toEqual({
       error: 'not-positive',
     })
-    expect(buildChallenge({ ...base, role: 'dealer', maxBetWei: 1_000n, spendableWei: 4_100n, seed: DEALER_SEED })).toEqual({
+    expect(
+      buildChallenge({
+        ...base,
+        role: 'dealer',
+        maxBetWei: 1_000n,
+        spendableWei: 4_100n,
+        seed: DEALER_SEED,
+      }),
+    ).toEqual({
       item: {
         type: 'blackjack-hand',
         gameId: GAME,
@@ -1066,38 +1394,97 @@ describe('what a wallet may send', () => {
         commitment: commitmentOf(DEALER_SEED),
       },
     })
-    expect(buildChallenge({ ...base, role: 'player', maxBetWei: 4_000n, spendableWei: 4_100n })).toEqual({
-      item: { type: 'blackjack-hand', gameId: GAME, action: 'challenge', seq: 0, role: 'player', maxBetWei: '4000' },
+    expect(
+      buildChallenge({
+        ...base,
+        role: 'player',
+        maxBetWei: 4_000n,
+        spendableWei: 4_100n,
+      }),
+    ).toEqual({
+      item: {
+        type: 'blackjack-hand',
+        gameId: GAME,
+        action: 'challenge',
+        seq: 0,
+        role: 'player',
+        maxBetWei: '4000',
+      },
     })
     expect(() =>
-      buildChallenge({ ...base, role: 'dealer', maxBetWei: 1n, spendableWei: 4_100n }),
+      buildChallenge({
+        ...base,
+        role: 'dealer',
+        maxBetWei: 1n,
+        spendableWei: 4_100n,
+      }),
     ).toThrow('needs a seed')
   })
 
   it('a dealer challenge names its smallest bet, which is positive and at most its max bet', () => {
-    const dealer = { ...base, role: 'dealer' as const, spendableWei: 4_100n, seed: DEALER_SEED }
-    expect(buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 10n })).toMatchObject({
-      item: { action: 'challenge', role: 'dealer', maxBetWei: '1000', minBetWei: '10' },
+    const dealer = {
+      ...base,
+      role: 'dealer' as const,
+      spendableWei: 4_100n,
+      seed: DEALER_SEED,
+    }
+    expect(
+      buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 10n }),
+    ).toMatchObject({
+      item: {
+        action: 'challenge',
+        role: 'dealer',
+        maxBetWei: '1000',
+        minBetWei: '10',
+      },
     })
-    expect(buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 1_000n })).toMatchObject({
+    expect(
+      buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 1_000n }),
+    ).toMatchObject({
       item: { minBetWei: '1000' },
     })
-    expect(buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 1_001n })).toEqual({ error: 'below-min-bet' })
-    expect(buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 0n })).toEqual({ error: 'not-positive' })
+    expect(
+      buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 1_001n }),
+    ).toEqual({ error: 'below-min-bet' })
+    expect(
+      buildChallenge({ ...dealer, maxBetWei: 1_000n, minBetWei: 0n }),
+    ).toEqual({ error: 'not-positive' })
     // A player names no minimum.
     expect(
-      buildChallenge({ ...base, role: 'player', maxBetWei: 1_000n, minBetWei: 10n, spendableWei: 4_100n }),
+      buildChallenge({
+        ...base,
+        role: 'player',
+        maxBetWei: 1_000n,
+        minBetWei: 10n,
+        spendableWei: 4_100n,
+      }),
     ).toEqual({
-      item: { type: 'blackjack-hand', gameId: GAME, action: 'challenge', seq: 0, role: 'player', maxBetWei: '1000' },
+      item: {
+        type: 'blackjack-hand',
+        gameId: GAME,
+        action: 'challenge',
+        seq: 0,
+        role: 'player',
+        maxBetWei: '1000',
+      },
     })
   })
 
   it('accepts at the lower of the challenge and what the dealer can cover', () => {
     const table = new Table(BOB, ALICE, DEALER_SEED, seeds.win)
-    table.send(ALICE, table.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }))
+    table.send(
+      ALICE,
+      table.next({ action: 'challenge', role: 'player', maxBetWei: '2000' }),
+    )
     const state = table.state as HandState
     const accept = (spendableWei: bigint, wantedMaxBetWei?: bigint) =>
-      buildAccept({ state, spendableWei, reserveWei: 100n, seed: DEALER_SEED, wantedMaxBetWei })
+      buildAccept({
+        state,
+        spendableWei,
+        reserveWei: 100n,
+        seed: DEALER_SEED,
+        wantedMaxBetWei,
+      })
     expect(accept(4_100n)).toEqual({
       item: {
         type: 'blackjack-hand',
@@ -1115,8 +1502,16 @@ describe('what a wallet may send', () => {
     expect(accept(4_100n, 0n)).toEqual({ error: 'not-positive' })
     expect(accept(50n)).toEqual({ error: 'above-own-limit' })
     const withMin = (minBetWei: bigint) =>
-      buildAccept({ state, spendableWei: 4_100n, reserveWei: 100n, seed: DEALER_SEED, minBetWei })
-    expect(withMin(10n)).toMatchObject({ item: { maxBetWei: '1000', minBetWei: '10' } })
+      buildAccept({
+        state,
+        spendableWei: 4_100n,
+        reserveWei: 100n,
+        seed: DEALER_SEED,
+        minBetWei,
+      })
+    expect(withMin(10n)).toMatchObject({
+      item: { maxBetWei: '1000', minBetWei: '10' },
+    })
     // A smallest bet above what the dealer covers leaves no bet to take.
     expect(withMin(1_001n)).toEqual({ error: 'below-min-bet' })
     expect(withMin(0n)).toEqual({ error: 'not-positive' })
@@ -1138,7 +1533,10 @@ describe('what a wallet may send', () => {
 
   it('credits nothing when one message carries more than one hand item', () => {
     const table = new Table(ALICE, BOB, DEALER_SEED, seeds.win)
-    const bet = table.next({ action: 'bet', commitment: commitmentOf(seeds.win) })
+    const bet = table.next({
+      action: 'bet',
+      commitment: commitmentOf(seeds.win),
+    })
     expect(soleHandItem([bet])).toBe(bet)
     expect(soleHandItem([bet, bet])).toBeUndefined()
     expect(soleHandItem([{ type: 'text' }, bet])).toBe(bet)
@@ -1156,7 +1554,10 @@ describe('what a wallet may send', () => {
 
   it('reads hand events from a message and nothing from other items', () => {
     const table = new Table(ALICE, BOB, DEALER_SEED, seeds.win)
-    const bet = table.next({ action: 'bet', commitment: commitmentOf(seeds.win) })
+    const bet = table.next({
+      action: 'bet',
+      commitment: commitmentOf(seeds.win),
+    })
     const d = digest()
     expect(
       handEventsOf({
@@ -1168,7 +1569,12 @@ describe('what a wallet may send', () => {
       }),
     ).toEqual([{ item: bet, from: BOB, to: ALICE, stampWei: 7n, digest: d }])
     expect(
-      handEventsOf({ items: [{ type: 'text' }], senderAddress: BOB, recipientAddress: ALICE, payloadDigest: d }),
+      handEventsOf({
+        items: [{ type: 'text' }],
+        senderAddress: BOB,
+        recipientAddress: ALICE,
+        payloadDigest: d,
+      }),
     ).toEqual([])
     expect(handPreviewText(bet)).toBe('Placed a blackjack bet')
   })
@@ -1176,11 +1582,19 @@ describe('what a wallet may send', () => {
   it('keeps headless blackjack modules free of Vue, Pinia, and wallet implementation imports', () => {
     const fs = require('fs') as typeof import('fs')
     const path = require('path') as typeof import('path')
-    const files = ['deck.ts', 'entropy.ts', 'escrow.ts', 'evm.ts', 'game.ts', 'hand.ts']
+    const files = [
+      'deck.ts',
+      'entropy.ts',
+      'escrow.ts',
+      'evm.ts',
+      'game.ts',
+      'hand.ts',
+    ]
     for (const file of files) {
       const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
-      expect(source).not.toMatch(/from\s+['"](?:vue|pinia|quasar|@frank\/cashweb)/)
+      expect(source).not.toMatch(
+        /from\s+['"](?:vue|pinia|quasar|@frank\/cashweb)/,
+      )
     }
   })
 })
-

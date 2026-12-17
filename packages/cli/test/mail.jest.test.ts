@@ -16,7 +16,11 @@ describe('mail send', () => {
     dataDir = mkdtempSync(join(tmpdir(), 'cli-mail-'))
     saveConfig(dataDir, { gatewayUrl: 'https://gateway.example' })
     post = (axios.post as jest.Mock).mockResolvedValue({
-      data: { ok: true, rfc822MessageId: '<id@example>', grantedReplyAllowance: 1 },
+      data: {
+        ok: true,
+        rfc822MessageId: '<id@example>',
+        grantedReplyAllowance: 1,
+      },
     })
     jest.spyOn(console, 'log').mockImplementation(() => undefined)
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -33,7 +37,10 @@ describe('mail send', () => {
     writeFileSync(join(dataDir, 'account', 'account-root.hex'), '11'.repeat(32))
     const open = jest.spyOn(accountModule, 'openCliAccount')
 
-    await mailSendCommand('someone@example.com', 'hello', { dataDir, json: true })
+    await mailSendCommand('someone@example.com', 'hello', {
+      dataDir,
+      json: true,
+    })
 
     expect(post).toHaveBeenCalledTimes(1)
     expect(post.mock.calls[0][1].senderFrankAddress).toBe(
@@ -53,10 +60,15 @@ describe('mail send', () => {
       close,
     })
 
-    await mailSendCommand('someone@example.com', 'hello', { dataDir, json: true })
+    await mailSendCommand('someone@example.com', 'hello', {
+      dataDir,
+      json: true,
+    })
 
     expect(open).toHaveBeenCalledTimes(1)
     expect(close).toHaveBeenCalledTimes(1)
-    expect(post.mock.calls[0][1].senderFrankAddress).toBe('0x' + '34'.repeat(20))
+    expect(post.mock.calls[0][1].senderFrankAddress).toBe(
+      '0x' + '34'.repeat(20),
+    )
   })
 })

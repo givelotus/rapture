@@ -91,7 +91,12 @@ const rpsPeerKey = (peer: string, matchId: string) =>
 
 function walletPrivateKeyHex(): string | undefined {
   try {
-    const wallet = messagingWallet() as any
+    const wallet = messagingWallet() as
+      | {
+          identity?: { toPrivateKeyHex?: () => string | undefined }
+          toPrivateKeyHex?: () => string | undefined
+        }
+      | undefined
     return wallet?.identity?.toPrivateKeyHex?.() ?? wallet?.toPrivateKeyHex?.()
   } catch {
     return undefined

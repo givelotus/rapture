@@ -272,7 +272,7 @@ const sources = (html: string) => {
       .filter(value => !(el.tagName === 'IMG' && /^data:image\//.test(value))),
     ...[
       el.getAttribute('style') ?? '',
-      el.tagName === 'STYLE' ? el.textContent ?? '' : '',
+      el.tagName === 'STYLE' ? (el.textContent ?? '') : '',
     ].filter(css => /url\s*\(|image-set|@import|\\/i.test(css)),
   ])
 }

@@ -24,22 +24,33 @@ import { join } from 'path'
 
 import { formatEther, parseEther, Wallet } from 'ethers'
 
-import { fundFromFaucet, startMonadRegtest, SWEEP_TIP_MARGIN_WEI, sweepToFaucet } from './monad-regtest'
+import {
+  fundFromFaucet,
+  startMonadRegtest,
+  SWEEP_TIP_MARGIN_WEI,
+  sweepToFaucet,
+} from './monad-regtest'
 
 const FUNDERS = Number(process.env.FRANK_FAUCET_FUNDERS ?? 4)
 const ROUNDS = Number(process.env.FRANK_FAUCET_ROUNDS ?? 3)
 const AMOUNT = parseEther('0.05')
-const KEY_FILE = process.env.FRANK_LIVECHECK_KEY_FILE ?? join(tmpdir(), `frank-faucet-concurrency-${process.pid}.keys`)
+const KEY_FILE =
+  process.env.FRANK_LIVECHECK_KEY_FILE ??
+  join(tmpdir(), `frank-faucet-concurrency-${process.pid}.keys`)
 
 async function main(): Promise<void> {
   writeFileSync(KEY_FILE, '', { mode: 0o600 })
   const keys: string[] = []
-  const handles = await Promise.all(Array.from({ length: Math.ceil(FUNDERS / 2) }, () => startMonadRegtest()))
+  const handles = await Promise.all(
+    Array.from({ length: Math.ceil(FUNDERS / 2) }, () => startMonadRegtest()),
+  )
   const provider = handles[0].provider
   const failures: string[] = []
   try {
     for (let round = 1; round <= ROUNDS; round++) {
-      const wallets = Array.from({ length: FUNDERS }, () => Wallet.createRandom())
+      const wallets = Array.from({ length: FUNDERS }, () =>
+        Wallet.createRandom(),
+      )
       // Written down before any of them is paid.
       for (const wallet of wallets) {
         appendFileSync(KEY_FILE, `${wallet.privateKey}\n`)
@@ -47,19 +58,27 @@ async function main(): Promise<void> {
       }
       const results = await Promise.allSettled(
         wallets.map((wallet, i) =>
-          i % 2 === 0 ? handles[i / 2].fund(wallet.address, AMOUNT) : fundFromFaucet(wallet.address, AMOUNT),
+          i % 2 === 0
+            ? handles[i / 2].fund(wallet.address, AMOUNT)
+            : fundFromFaucet(wallet.address, AMOUNT),
         ),
       )
       for (const [i, result] of results.entries()) {
         const address = wallets[i].address
         const balance = await provider.getBalance(address)
         if (result.status === 'rejected') {
-          failures.push(`round ${round} funder ${i}: ${result.reason instanceof Error ? result.reason.message : result.reason}`)
+          failures.push(
+            `round ${round} funder ${i}: ${result.reason instanceof Error ? result.reason.message : result.reason}`,
+          )
         } else if (balance !== AMOUNT) {
-          failures.push(`round ${round} funder ${i}: ${address} holds ${formatEther(balance)} MON, not ${formatEther(AMOUNT)}`)
+          failures.push(
+            `round ${round} funder ${i}: ${address} holds ${formatEther(balance)} MON, not ${formatEther(AMOUNT)}`,
+          )
         }
       }
-      console.log(`round ${round}: ${results.filter(r => r.status === 'fulfilled').length} of ${FUNDERS} funders paid`)
+      console.log(
+        `round ${round}: ${results.filter(r => r.status === 'fulfilled').length} of ${FUNDERS} funders paid`,
+      )
     }
   } finally {
     let unswept = 0
@@ -69,18 +88,28 @@ async function main(): Promise<void> {
         // A sweep holds back only what it pays: what is left is at most the tip-bump margin.
         const left = await provider.getBalance(new Wallet(key).address)
         if (left > 21_000n * SWEEP_TIP_MARGIN_WEI)
-          failures.push(`${new Wallet(key).address} keeps ${formatEther(left)} MON after its sweep`)
+          failures.push(
+            `${new Wallet(key).address} keeps ${formatEther(left)} MON after its sweep`,
+          )
       } catch (error) {
         unswept += 1
-        console.error(`sweep of ${new Wallet(key).address} failed:`, error instanceof Error ? error.message : error)
+        console.error(
+          `sweep of ${new Wallet(key).address} failed:`,
+          error instanceof Error ? error.message : error,
+        )
       }
     }
     for (const handle of handles) await handle.stop()
     if (unswept === 0) rmSync(KEY_FILE, { force: true })
     else failures.push(`${unswept} keys not swept; they are in ${KEY_FILE}`)
   }
-  if (failures.length) throw new Error(`concurrent faucet funding failed:\n  ${failures.join('\n  ')}`)
-  console.log(`PASS: ${FUNDERS} funders at once, ${ROUNDS} rounds, every payment landed once; all swept back`)
+  if (failures.length)
+    throw new Error(
+      `concurrent faucet funding failed:\n  ${failures.join('\n  ')}`,
+    )
+  console.log(
+    `PASS: ${FUNDERS} funders at once, ${ROUNDS} rounds, every payment landed once; all swept back`,
+  )
 }
 
 if (require.main === module) {

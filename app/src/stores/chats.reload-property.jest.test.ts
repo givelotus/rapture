@@ -22,7 +22,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { createApp } from 'vue'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import {
@@ -239,9 +238,9 @@ function sequence(seed: number): Step[] {
         idKind < 8
           ? undefined
           : idKind < 16
-          ? named
-          : // The ID another message of this sequence would be re-filed under.
-            collidedMessageId(named, digest(random.int(count)))
+            ? named
+            : // The ID another message of this sequence would be re-filed under.
+              collidedMessageId(named, digest(random.int(count)))
       const time = 1 + random.int(100)
       // Some received messages brought money: a stamp, a payment to a one-time account.
       const paid = !outbound && random.chance(0.3)
@@ -625,19 +624,19 @@ const describeSteps = (steps: readonly Step[]) =>
       step.kind === 'delete'
         ? `delete ${step.conversationId} at ${step.deletedAt}`
         : step.kind === 'delete-message'
-        ? `delete message ${step.index}`
-        : step.kind === 'clear'
-        ? `clear ${step.conversationId}`
-        : `receive ${step.batch
-            .map(
-              w =>
-                `[${w.index} from ${w.senderAddress.slice(0, 6)}${
-                  w.outbound ? ` to ${w.copartyAddress.slice(0, 6)}` : ''
-                } into ${String(w.conversationId).slice(0, 4)} id ${
-                  w.message.logicalMessageId ?? '-'
-                } t=${w.message.serverTime}]`,
-            )
-            .join(' ')}`,
+          ? `delete message ${step.index}`
+          : step.kind === 'clear'
+            ? `clear ${step.conversationId}`
+            : `receive ${step.batch
+                .map(
+                  w =>
+                    `[${w.index} from ${w.senderAddress.slice(0, 6)}${
+                      w.outbound ? ` to ${w.copartyAddress.slice(0, 6)}` : ''
+                    } into ${String(w.conversationId).slice(0, 4)} id ${
+                      w.message.logicalMessageId ?? '-'
+                    } t=${w.message.serverTime}]`,
+                )
+                .join(' ')}`,
     )
     .join('\n')
 

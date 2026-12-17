@@ -34,7 +34,6 @@ import { getBase58Encoder } from '@solana/codecs-strings'
 import { MonadAccountTxSigner, type MonadTxSubmitter } from './evm-account-tx'
 import {
   computeGeometricRadixChangeSplits,
-  orderOfMagnitude2,
   calculateDecoyJitterDelayMs,
 } from './evm-change-distribution'
 import { durableBatch } from './storage/level-durability'
@@ -48,11 +47,7 @@ export const UTXO_ARCHIVE_KEY_PREFIX = 'utxo:archive:'
 export type ChainFamily = 'evm' | 'solana' | 'utxo'
 
 export type ChainUtxoOrigin =
-  | 'subaccount'
-  | 'change'
-  | 'stealth'
-  | 'main'
-  | 'utxo'
+  'subaccount' | 'change' | 'stealth' | 'main' | 'utxo'
 
 export type ChainUtxoStatus = 'clean' | 'pending' | 'spent'
 
@@ -500,7 +495,9 @@ export function makeUtxoId(
 /**
  * Resolves an Ed25519 Keypair from an attached private key (hex seed, hex secret key, or base58).
  */
-export async function resolveSolanaKeypair(privateKey: string): Promise<Keypair> {
+export async function resolveSolanaKeypair(
+  privateKey: string,
+): Promise<Keypair> {
   const clean = privateKey.trim().replace(/^0x/, '')
   const base58Encoder = getBase58Encoder()
 
@@ -525,9 +522,13 @@ export async function resolveSolanaKeypair(privateKey: string): Promise<Keypair>
     if (bytes.length === 64) {
       return Keypair.fromSecretKey(bytes)
     }
-  } catch {}
+  } catch {
+    // Not a valid base58-encoded Solana key; fall through to error below.
+  }
 
-  throw new Error(`Unable to resolve Solana Ed25519 keypair from provided private key`)
+  throw new Error(
+    `Unable to resolve Solana Ed25519 keypair from provided private key`,
+  )
 }
 
 /**
@@ -833,17 +834,19 @@ export class UtxoChainFamilyAdapter {
    */
   registerOutpointDependency(
     outpointOrParams:
-      | { txid: string; vout: number }
-      | OutpointDependencyParams
-      | string,
+      { txid: string; vout: number } | OutpointDependencyParams | string,
     parentTxHash?: string | string[],
     chain?: string,
   ): void {
     if (typeof outpointOrParams === 'string') {
       if (!parentTxHash) {
-        throw new Error('parentTxHash is required when registering transaction dependency')
+        throw new Error(
+          'parentTxHash is required when registering transaction dependency',
+        )
       }
-      const parents = Array.isArray(parentTxHash) ? parentTxHash : [parentTxHash]
+      const parents = Array.isArray(parentTxHash)
+        ? parentTxHash
+        : [parentTxHash]
       for (const p of parents) {
         this.pool.registerTxDependency(outpointOrParams, p)
       }
@@ -851,7 +854,9 @@ export class UtxoChainFamilyAdapter {
       this.pool.registerOutpointDependency(outpointOrParams)
     } else {
       if (!parentTxHash) {
-        throw new Error('parentTxHash is required when passing outpoint directly')
+        throw new Error(
+          'parentTxHash is required when passing outpoint directly',
+        )
       }
       this.pool.registerOutpointDependency({
         outpoint: outpointOrParams,
@@ -866,9 +871,7 @@ export class UtxoChainFamilyAdapter {
    */
   registerDependency(
     outpointOrParams:
-      | { txid: string; vout: number }
-      | OutpointDependencyParams
-      | string,
+      { txid: string; vout: number } | OutpointDependencyParams | string,
     parentTxHash?: string | string[],
     chain?: string,
   ): void {
@@ -890,7 +893,8 @@ export class UtxoChainFamilyAdapter {
    * Traverses the mempool DAG to return the full set of transitive unconfirmed ancestor tx hashes.
    */
   getMempoolAncestors(
-    coinOrOutpointOrTxid: ChainUtxoCoin | { txid: string; vout: number } | string,
+    coinOrOutpointOrTxid:
+      ChainUtxoCoin | { txid: string; vout: number } | string,
     chain?: string,
     vout?: number,
   ): Set<string> {
@@ -901,7 +905,8 @@ export class UtxoChainFamilyAdapter {
    * Returns the count of unconfirmed ancestors in the mempool DAG.
    */
   getAncestorCount(
-    coinOrOutpointOrTxid: ChainUtxoCoin | { txid: string; vout: number } | string,
+    coinOrOutpointOrTxid:
+      ChainUtxoCoin | { txid: string; vout: number } | string,
     chain?: string,
     vout?: number,
   ): number {
@@ -1166,7 +1171,9 @@ export class ChainUtxoPool {
   }
 
   hasMempoolDependencies(): boolean {
-    return this.unconfirmedTxHashes.size > 0 || this.outpointDependencies.size > 0
+    return (
+      this.unconfirmedTxHashes.size > 0 || this.outpointDependencies.size > 0
+    )
   }
 
   /**
@@ -1209,14 +1216,21 @@ export class ChainUtxoPool {
 
     if (targetTxid !== undefined) {
       if (targetVout !== undefined) {
-        const outDeps = this.getOutpointDependencies(targetTxid, targetVout, coinChain)
+        const outDeps = this.getOutpointDependencies(
+          targetTxid,
+          targetVout,
+          coinChain,
+        )
         for (const p of outDeps) queue.push(p.toLowerCase())
       }
       const txDeps = this.txDependencies.get(targetTxid)
       if (txDeps) {
         for (const p of txDeps) queue.push(p.toLowerCase())
       }
-      if (this.unconfirmedTxHashes.has(targetTxid) && !this.confirmedTxHashes.has(targetTxid)) {
+      if (
+        this.unconfirmedTxHashes.has(targetTxid) &&
+        !this.confirmedTxHashes.has(targetTxid)
+      ) {
         ancestors.add(targetTxid)
       }
     }
@@ -1240,7 +1254,10 @@ export class ChainUtxoPool {
       }
 
       const matchedCoin = this.getUtxoByOutpoint(currentLower, 0, coinChain)
-      if (matchedCoin?.parentTxHash && !visited.has(matchedCoin.parentTxHash.toLowerCase())) {
+      if (
+        matchedCoin?.parentTxHash &&
+        !visited.has(matchedCoin.parentTxHash.toLowerCase())
+      ) {
         queue.push(matchedCoin.parentTxHash.toLowerCase())
       }
     }
@@ -1272,15 +1289,24 @@ export class ChainUtxoPool {
     const family = coin.family ?? inferChainFamily(coin.chain)
     const canonicalAddress = formatUtxoAddress(coin.address, coin.chain, family)
     const nonceOrOutpoint = coin.outpoint ?? coin.nonce ?? 0
-    const id = coin.id ?? makeUtxoId(coin.chain, canonicalAddress, nonceOrOutpoint, family)
+    const id =
+      coin.id ??
+      makeUtxoId(coin.chain, canonicalAddress, nonceOrOutpoint, family)
 
     // Check if this outpoint was already recorded as spent
     let status = coin.status ?? 'clean'
     let isSpentOutpoint = false
     if (coin.outpoint) {
-      const opScoped = this.outpointKey(coin.outpoint.txid, coin.outpoint.vout, coin.chain)
+      const opScoped = this.outpointKey(
+        coin.outpoint.txid,
+        coin.outpoint.vout,
+        coin.chain,
+      )
       const opGlobal = this.outpointKey(coin.outpoint.txid, coin.outpoint.vout)
-      if (this.spentOutpointKeys.has(opScoped) || this.spentOutpointKeys.has(opGlobal)) {
+      if (
+        this.spentOutpointKeys.has(opScoped) ||
+        this.spentOutpointKeys.has(opGlobal)
+      ) {
         status = 'spent'
         isSpentOutpoint = true
       }
@@ -1377,8 +1403,15 @@ export class ChainUtxoPool {
 
     // Index outpoint if present
     if (record.outpoint) {
-      const opScoped = this.outpointKey(record.outpoint.txid, record.outpoint.vout, record.chain)
-      const opGlobal = this.outpointKey(record.outpoint.txid, record.outpoint.vout)
+      const opScoped = this.outpointKey(
+        record.outpoint.txid,
+        record.outpoint.vout,
+        record.chain,
+      )
+      const opGlobal = this.outpointKey(
+        record.outpoint.txid,
+        record.outpoint.vout,
+      )
       this.coinsByOutpoint.set(opScoped, id)
       this.coinsByOutpoint.set(opGlobal, id)
     }
@@ -1406,7 +1439,11 @@ export class ChainUtxoPool {
   }
 
   private removeFromIndices(record: ChainUtxoCoin): void {
-    const addrKey = normalizeUtxoAddress(record.address, record.chain, record.family)
+    const addrKey = normalizeUtxoAddress(
+      record.address,
+      record.chain,
+      record.family,
+    )
     const addrSet = this.coinsByAddress.get(addrKey)
     if (addrSet) {
       addrSet.delete(record.id)
@@ -1418,8 +1455,15 @@ export class ChainUtxoPool {
     this.removeFromStatusIndices(record)
 
     if (record.outpoint) {
-      const opScoped = this.outpointKey(record.outpoint.txid, record.outpoint.vout, record.chain)
-      const opGlobal = this.outpointKey(record.outpoint.txid, record.outpoint.vout)
+      const opScoped = this.outpointKey(
+        record.outpoint.txid,
+        record.outpoint.vout,
+        record.chain,
+      )
+      const opGlobal = this.outpointKey(
+        record.outpoint.txid,
+        record.outpoint.vout,
+      )
       this.coinsByOutpoint.delete(opScoped)
       this.coinsByOutpoint.delete(opGlobal)
     }
@@ -1431,7 +1475,11 @@ export class ChainUtxoPool {
   registerUtxoOutpoint(params: RegisterUtxoOutpointParams): ChainUtxoCoin {
     const family = params.family ?? 'utxo'
     const outpoint = { txid: params.txid, vout: params.vout }
-    const canonicalAddress = formatUtxoAddress(params.address, params.chain, family)
+    const canonicalAddress = formatUtxoAddress(
+      params.address,
+      params.chain,
+      family,
+    )
     const id = makeUtxoId(params.chain, canonicalAddress, outpoint, family)
 
     return this.registerCoin({
@@ -1457,7 +1505,11 @@ export class ChainUtxoPool {
    */
   registerStealthAccount(params: RegisterStealthParams): ChainUtxoCoin {
     const family = params.family ?? inferChainFamily(params.chain)
-    const formattedAddress = formatUtxoAddress(params.address, params.chain, family)
+    const formattedAddress = formatUtxoAddress(
+      params.address,
+      params.chain,
+      family,
+    )
     const id = makeUtxoId(params.chain, formattedAddress, 0, family)
 
     return this.registerCoin({
@@ -1483,7 +1535,11 @@ export class ChainUtxoPool {
    */
   registerSubAccount(params: RegisterSubAccountParams): ChainUtxoCoin {
     const family = params.family ?? inferChainFamily(params.chain)
-    const formattedAddress = formatUtxoAddress(params.address, params.chain, family)
+    const formattedAddress = formatUtxoAddress(
+      params.address,
+      params.chain,
+      family,
+    )
     const id = makeUtxoId(params.chain, formattedAddress, 0, family)
 
     return this.registerCoin({
@@ -1509,7 +1565,11 @@ export class ChainUtxoPool {
    */
   registerChangeAccount(params: RegisterChangeAccountParams): ChainUtxoCoin {
     const family = params.family ?? inferChainFamily(params.chain)
-    const formattedAddress = formatUtxoAddress(params.address, params.chain, family)
+    const formattedAddress = formatUtxoAddress(
+      params.address,
+      params.chain,
+      family,
+    )
     const id = makeUtxoId(params.chain, formattedAddress, 0, family)
 
     return this.registerCoin({
@@ -1535,7 +1595,11 @@ export class ChainUtxoPool {
    */
   registerChangeOutput(params: RegisterChangeParams): ChainUtxoCoin {
     const family = params.family ?? inferChainFamily(params.chain)
-    const formattedAddress = formatUtxoAddress(params.address, params.chain, family)
+    const formattedAddress = formatUtxoAddress(
+      params.address,
+      params.chain,
+      family,
+    )
     const id = makeUtxoId(params.chain, formattedAddress, 0, family)
 
     return this.registerCoin({
@@ -1560,7 +1624,11 @@ export class ChainUtxoPool {
    */
   importPrivateKey(params: ImportKeyParams): ChainUtxoCoin {
     const family = params.family ?? inferChainFamily(params.chain)
-    const formattedAddress = formatUtxoAddress(params.address, params.chain, family)
+    const formattedAddress = formatUtxoAddress(
+      params.address,
+      params.chain,
+      family,
+    )
     const nonce = params.nonce ?? 0
     const id = makeUtxoId(params.chain, formattedAddress, nonce, family)
 
@@ -1583,7 +1651,10 @@ export class ChainUtxoPool {
   /**
    * Retrieves a coin by its unique composite id.
    */
-  getCoin(id: string, options?: { includeArchived?: boolean }): ChainUtxoCoin | undefined {
+  getCoin(
+    id: string,
+    options?: { includeArchived?: boolean },
+  ): ChainUtxoCoin | undefined {
     const coin = this.coinsById.get(id)
     if (coin || !options?.includeArchived) return coin
     return this.archivedCoinsById.get(id)
@@ -1592,7 +1663,10 @@ export class ChainUtxoPool {
   /**
    * Backwards-compatible alias for getCoin.
    */
-  getUtxo(id: string, options?: { includeArchived?: boolean }): ChainUtxoCoin | undefined {
+  getUtxo(
+    id: string,
+    options?: { includeArchived?: boolean },
+  ): ChainUtxoCoin | undefined {
     return this.getCoin(id, options)
   }
 
@@ -1675,7 +1749,10 @@ export class ChainUtxoPool {
     const coins = Array.from(this.coinsById.values())
 
     for (const coin of coins) {
-      if (params?.chain && this.chainKey(coin.chain) !== this.chainKey(params.chain)) {
+      if (
+        params?.chain &&
+        this.chainKey(coin.chain) !== this.chainKey(params.chain)
+      ) {
         continue
       }
       if (
@@ -2147,7 +2224,10 @@ export class ChainUtxoPool {
   isOutpointSpent(txid: string, vout: number, chain?: string): boolean {
     const keyScoped = this.outpointKey(txid, vout, chain)
     const keyGlobal = this.outpointKey(txid, vout)
-    return this.spentOutpointKeys.has(keyScoped) || this.spentOutpointKeys.has(keyGlobal)
+    return (
+      this.spentOutpointKeys.has(keyScoped) ||
+      this.spentOutpointKeys.has(keyGlobal)
+    )
   }
 
   /**
@@ -2263,7 +2343,10 @@ export class ChainUtxoPool {
   /**
    * Computes total spendable balance for a chain.
    */
-  getTotalBalance(chain: string, statusFilter: ChainUtxoStatus = 'clean'): bigint {
+  getTotalBalance(
+    chain: string,
+    statusFilter: ChainUtxoStatus = 'clean',
+  ): bigint {
     let total = 0n
     for (const coin of this.getAllCoins(chain)) {
       if (coin.status === statusFilter) {
@@ -2341,7 +2424,11 @@ export class ChainUtxoPool {
     coin.lastUpdatedMs = Date.now()
 
     if (coin.outpoint) {
-      const opScoped = this.outpointKey(coin.outpoint.txid, coin.outpoint.vout, coin.chain)
+      const opScoped = this.outpointKey(
+        coin.outpoint.txid,
+        coin.outpoint.vout,
+        coin.chain,
+      )
       const opGlobal = this.outpointKey(coin.outpoint.txid, coin.outpoint.vout)
       this.spentOutpointKeys.add(opScoped)
       this.spentOutpointKeys.add(opGlobal)
@@ -2529,7 +2616,8 @@ export class ChainUtxoPool {
     }
 
     // Enforce mempool ancestor limit (e.g. 25 transactions, standard across Bitcoin Core / Chronik / Lotus)
-    const maxAncestors = params.maxAncestors ?? MAX_UNCONFIRMED_MEMPOOL_ANCESTORS
+    const maxAncestors =
+      params.maxAncestors ?? MAX_UNCONFIRMED_MEMPOOL_ANCESTORS
     if (family === 'utxo' && this.hasMempoolDependencies()) {
       let exceededAncestorCount = 0
       let maxFoundAncestors = 0
@@ -2656,7 +2744,7 @@ export class ChainUtxoPool {
 
     return new MonadAccountTxSigner({
       privateKey: coin.privateKey,
-      provider: (provider ?? ({} as any)) as Provider,
+      provider: provider ?? ({} as unknown as Provider),
       httpClient: httpClient ?? defaultSubmitter,
     })
   }
@@ -2791,7 +2879,9 @@ export class ChainUtxoPool {
     const totalNetWei = totalGrossWei - totalFeesWei
     // Enforce that change outputs are substantial enough (at least 2 * minFeePerTxWei) so they never become unspendable dust
     const minHealthyOutput =
-      minFeePerTxWei * 2n > dustThresholdWei ? minFeePerTxWei * 2n : dustThresholdWei
+      minFeePerTxWei * 2n > dustThresholdWei
+        ? minFeePerTxWei * 2n
+        : dustThresholdWei
 
     const splits = computeGeometricRadixChangeSplits({
       totalAvailableWei: totalNetWei,
@@ -2800,7 +2890,8 @@ export class ChainUtxoPool {
       maxOutputs: Math.min(destinationAddresses.length, maxChangeOutputs),
     })
 
-    const consolidationOutputs: Array<{ address: string; amountWei: bigint }> = []
+    const consolidationOutputs: Array<{ address: string; amountWei: bigint }> =
+      []
     for (let i = 0; i < splits.length; i++) {
       const addr = destinationAddresses[i % destinationAddresses.length]
       consolidationOutputs.push({
@@ -2881,8 +2972,7 @@ export class ChainUtxoPool {
           vout: ('vout' in candidate ? candidate.vout : undefined) ?? 0,
         }
         const balanceWei = candidate.balanceWei ?? candidate.value ?? 0n
-        const id =
-          candidate.id ?? makeUtxoId(chain, address, outpoint, 'utxo')
+        const id = candidate.id ?? makeUtxoId(chain, address, outpoint, 'utxo')
         resolvedCoin = {
           id,
           chain,
@@ -2952,11 +3042,9 @@ export class ChainUtxoPool {
       )
     }
 
-    const maxAncestors = params.maxAncestors ?? MAX_UNCONFIRMED_MEMPOOL_ANCESTORS
-    const ancestors = this.getMempoolAncestors(
-      resolvedCoin,
-      resolvedCoin.chain,
-    )
+    const maxAncestors =
+      params.maxAncestors ?? MAX_UNCONFIRMED_MEMPOOL_ANCESTORS
+    const ancestors = this.getMempoolAncestors(resolvedCoin, resolvedCoin.chain)
     if (!this.isTransactionConfirmed(parentTxId)) {
       ancestors.add(parentTxId.toLowerCase())
     }

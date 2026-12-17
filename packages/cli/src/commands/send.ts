@@ -100,6 +100,8 @@ export async function sendCommand(
   } finally {
     try {
       await account?.close()
-    } catch {}
+    } catch {
+      // ignore close errors during cleanup
+    }
   }
 }

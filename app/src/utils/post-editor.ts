@@ -6,14 +6,7 @@
 import { downscaleImage, getImageByteSize } from './image-resize'
 
 export type MarkdownFormatAction =
-  | 'bold'
-  | 'italic'
-  | 'heading'
-  | 'quote'
-  | 'code'
-  | 'bullet'
-  | 'link'
-  | 'image'
+  'bold' | 'italic' | 'heading' | 'quote' | 'code' | 'bullet' | 'link' | 'image'
 
 export interface FormatResult {
   text: string

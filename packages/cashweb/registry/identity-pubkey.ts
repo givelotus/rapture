@@ -1,7 +1,4 @@
-import {
-  privateKeyFromSecretBytes,
-  publicFromPrivate,
-} from '@frank/nakamoto'
+import { privateKeyFromSecretBytes, publicFromPrivate } from '@frank/nakamoto'
 
 /** Public key bytes on a registry identity SignedPayload (decision #578).
  * The secret must be 32 bytes in (0, n). Compressed is 33 bytes and

@@ -854,7 +854,6 @@ describe('Multi-target WebExtension manifests & runtime adapter (#1707, #1709, #
   })
 
   it('splits large vendor dependencies into parallel-parseable chunks via resolveManualChunk', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { resolveManualChunk } = require('../config/manual-chunks.cjs')
     expect(
       resolveManualChunk(

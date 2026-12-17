@@ -24,8 +24,10 @@ import { utf8ToBytes } from '@noble/hashes/utils'
  */
 export const DAPP_PERSONA_BIP32_PURPOSE = 1785 as const
 export const DAPP_PERSONA_ROOT_PATH = "m/1785'/60'" as const
-export const DAPP_PERSONA_SHARED_BRANCH = `${DAPP_PERSONA_ROOT_PATH}/0'` as const
-export const DAPP_PERSONA_SITE_INDEX_KEY_PATH = `${DAPP_PERSONA_ROOT_PATH}/1'` as const
+export const DAPP_PERSONA_SHARED_BRANCH =
+  `${DAPP_PERSONA_ROOT_PATH}/0'` as const
+export const DAPP_PERSONA_SITE_INDEX_KEY_PATH =
+  `${DAPP_PERSONA_ROOT_PATH}/1'` as const
 export const DAPP_PERSONA_SITE_BRANCH = `${DAPP_PERSONA_ROOT_PATH}/2'` as const
 
 const SITE_INDEX_LABEL = 'frank/dapp-persona/site/v1'
@@ -42,7 +44,8 @@ export type DappPersonaRef =
  * other value is rejected rather than silently mapped to some persona.
  */
 export function canonicalDappPersonaOrigin(rawOrigin: string): string {
-  if (typeof rawOrigin !== 'string') throw new Error('dApp origin must be a string')
+  if (typeof rawOrigin !== 'string')
+    throw new Error('dApp origin must be a string')
   let parsed: URL
   try {
     parsed = new URL(rawOrigin.trim())

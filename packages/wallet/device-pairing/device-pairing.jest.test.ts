@@ -95,9 +95,13 @@ describe('device-pairing (#1704)', () => {
         ttlMs: 60_000,
       })
 
-      expect(parseDevicePairingUri(qrUri, { nowMs: nowMs + 59_999 })).not.toBeNull()
+      expect(
+        parseDevicePairingUri(qrUri, { nowMs: nowMs + 59_999 }),
+      ).not.toBeNull()
       expect(parseDevicePairingUri(qrUri, { nowMs: nowMs + 60_000 })).toBeNull()
-      expect(parseDevicePairingUri(qrUri, { nowMs: nowMs + 120_000 })).toBeNull()
+      expect(
+        parseDevicePairingUri(qrUri, { nowMs: nowMs + 120_000 }),
+      ).toBeNull()
     })
 
     it('rejects malformed URIs, weak/invalid DTLS fingerprints, and invalid curve points', () => {
@@ -296,7 +300,9 @@ describe('device-pairing (#1704)', () => {
         nowMs: 1_760_000_000_000,
       })
       const responderPriv = secp256k1.utils.randomPrivateKey()
-      const responderPub = bytesToHex(secp256k1.getPublicKey(responderPriv, true))
+      const responderPub = bytesToHex(
+        secp256k1.getPublicKey(responderPriv, true),
+      )
 
       const keys = deriveDevicePairingKeys({
         localEphemeralPrivKey: session.ephemeralPrivKey,
@@ -331,7 +337,9 @@ describe('device-pairing (#1704)', () => {
         nowMs: 1_760_000_000_000,
       })
       const responderPriv = secp256k1.utils.randomPrivateKey()
-      const responderPub = bytesToHex(secp256k1.getPublicKey(responderPriv, true))
+      const responderPub = bytesToHex(
+        secp256k1.getPublicKey(responderPriv, true),
+      )
       const keys = deriveDevicePairingKeys({
         localEphemeralPrivKey: session.ephemeralPrivKey,
         remoteEphemeralPubKeyHex: responderPub,
@@ -368,7 +376,7 @@ describe('device-pairing (#1704)', () => {
 
       // Zeroized key rejection
       zeroizePairingKeys(keys)
-      expect(keys.encryptionKey.every((b) => b === 0)).toBe(true)
+      expect(keys.encryptionKey.every(b => b === 0)).toBe(true)
       expect(() =>
         encryptDeviceSyncBundle(
           SAMPLE_SYNC_BUNDLE,
@@ -388,7 +396,8 @@ describe('device-pairing (#1704)', () => {
         nowMs,
       })
 
-      const initiatorMachine = DevicePairingHandshakeMachine.createInitiator(session)
+      const initiatorMachine =
+        DevicePairingHandshakeMachine.createInitiator(session)
       expect(initiatorMachine.phase).toBe('awaiting_responder_hello')
 
       const qrPayload = parseDevicePairingUri(qrUri, { nowMs: nowMs + 1_000 })!
@@ -433,8 +442,8 @@ describe('device-pairing (#1704)', () => {
       // Initiator processes sync_ack, completes, and zeroizes keys
       initiatorMachine.handleSyncAck(ackMessage, nowMs + 4_500)
       expect(initiatorMachine.phase).toBe('completed')
-      expect(session.ephemeralPrivKey.every((b) => b === 0)).toBe(true)
-      expect(initiatorDerived.encryptionKey.every((b) => b === 0)).toBe(true)
+      expect(session.ephemeralPrivKey.every(b => b === 0)).toBe(true)
+      expect(initiatorDerived.encryptionKey.every(b => b === 0)).toBe(true)
     })
 
     it('fails closed and zeroizes keys on DTLS SDP fingerprint mismatch or timeout', () => {
@@ -458,7 +467,8 @@ describe('device-pairing (#1704)', () => {
       ).toThrow(/DTLS fingerprint mismatch/i)
 
       // Initiator sees wrong DTLS fingerprint in responder SDP
-      const initiatorMachine = DevicePairingHandshakeMachine.createInitiator(session)
+      const initiatorMachine =
+        DevicePairingHandshakeMachine.createInitiator(session)
       const responderMachine = DevicePairingHandshakeMachine.createResponder({
         qrPayload,
         responderDeviceId: 'mobile-ios-02',
@@ -475,11 +485,13 @@ describe('device-pairing (#1704)', () => {
         ),
       ).toThrow(/DTLS fingerprint mismatch/i)
       expect(initiatorMachine.phase).toBe('failed')
-      expect(session.ephemeralPrivKey.every((b) => b === 0)).toBe(true)
+      expect(session.ephemeralPrivKey.every(b => b === 0)).toBe(true)
 
       // Responder timeout enforcement
       expect(() =>
-        responderMachine.confirmSasOnResponder(nowMs + DEFAULT_PAIRING_TTL_MS + 1),
+        responderMachine.confirmSasOnResponder(
+          nowMs + DEFAULT_PAIRING_TTL_MS + 1,
+        ),
       ).toThrow(/expired/i)
       expect(responderMachine.phase).toBe('expired')
     })

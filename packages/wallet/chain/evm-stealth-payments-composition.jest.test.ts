@@ -29,10 +29,13 @@ import { InMemoryNativeTransactionAttemptStore } from './chain-wallet'
 import { deriveEvmStealthAddress } from '../evm-stealth'
 import { getEvmDexDeployment } from './dex-deployments'
 import { LevelRecordStore } from '../storage/evm-coin-store'
-import { EvmLegacyConsolidator } from './evm-legacy-consolidator'
 import { EvmNativeOperationJournal } from '../storage/evm-native-operation-journal'
 import { applyWalletSyncItem } from '../sync-dispatcher'
-import { evmStealthTransactionSetOperationId, EVM_STEALTH_PREPARATION_NAMESPACE, type EvmStealthPreparation } from './evm-stealth-payments'
+import {
+  evmStealthTransactionSetOperationId,
+  EVM_STEALTH_PREPARATION_NAMESPACE,
+  type EvmStealthPreparation,
+} from './evm-stealth-payments'
 import {
   EVM_TRANSACTION_SET_SOURCE_ORDER,
   type EvmTransactionSetPolicy,
@@ -161,8 +164,6 @@ const config: EvmChainConfig = {
 }
 /** The main account the frozen domain-root vector 0 derives (see monad-domain-wallet tests). */
 const MAIN = '0x4669EFf913A3c595CeA5FA92a600201e8e9E75d8'
-const ROUTER = '0x1b7bFCd2870329B987191910D85c22C7287f3c22'
-const CALLDATA = '0x3593564c' + '00'.repeat(32)
 
 function roots(): MonadRootBundle {
   const root = <P extends DomainPurpose>(purpose: P): DomainRoot<P> => ({
@@ -785,7 +786,8 @@ test('a crash after signing before the manifest journal link recovers the origin
     const signed = wallet.getNativeOperations!().find(
       row =>
         row.kind === 'transaction-set' &&
-        row.preparationId === `evm-transaction-set:${evmStealthTransactionSetOperationId('interrupted-native')}`,
+        row.preparationId ===
+          `evm-transaction-set:${evmStealthTransactionSetOperationId('interrupted-native')}`,
     )!
     expect(signed.preparationId).toBe(
       `evm-transaction-set:${evmStealthTransactionSetOperationId('interrupted-native')}`,
@@ -798,8 +800,11 @@ test('a crash after signing before the manifest journal link recovers the origin
     )) as EvmChainWalletHandle
     state = stubNode(wallet, 1_000_000n)
     await wallet.refreshTransactionSetInventory?.()
-    expect(wallet.getNativeOperations!().find(row => row.operationId === signed.operationId))
-      .toEqual(signed)
+    expect(
+      wallet.getNativeOperations!().find(
+        row => row.operationId === signed.operationId,
+      ),
+    ).toEqual(signed)
     const again = await wallet.stealthPayments!.prepare(intent)
     const expectedPayments = signed.members
       .filter(member => member.transactionSet?.role === 'payment')
@@ -808,7 +813,9 @@ test('a crash after signing before the manifest journal link recovers the origin
       expectedPayments,
     )
     expect(
-      wallet.getNativeOperations!().filter(row => row.kind === 'transaction-set'),
+      wallet.getNativeOperations!().filter(
+        row => row.kind === 'transaction-set',
+      ),
     ).toHaveLength(1)
     jest
       .spyOn(EvmNativeOperationJournal.prototype, 'discardUnexposed')
@@ -832,7 +839,11 @@ test('a crash after signing before the manifest journal link recovers the origin
       preparationId: signed.preparationId,
       cancelled: true,
     })
-    expect(wallet.getNativeOperations!().some(row => row.operationId === signed.operationId)).toBe(false)
+    expect(
+      wallet.getNativeOperations!().some(
+        row => row.operationId === signed.operationId,
+      ),
+    ).toBe(false)
     expect(await wallet.stealthPayments!.list()).toEqual([])
     expect(await wallet.stealthPayments!.release(intent.operationId)).toBe(true)
     expect(state.broadcast).not.toHaveBeenCalled()
@@ -894,84 +905,82 @@ test('native quote reads the authoritative inventory without selecting a single 
   }
 })
 
-
-
-test("reopens a wallet with retained deployed v2 unsigned native quotes without rewriting or signing them", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "frank-legacy-quote-open-"));
-  const location = join(dir, "wallet");
+test('reopens a wallet with retained deployed v2 unsigned native quotes without rewriting or signing them', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'frank-legacy-quote-open-'))
+  const location = join(dir, 'wallet')
   const cfg = {
     ...config,
     walletStorageLocation: location,
     nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),
-  };
-  let wallet: EvmChainWalletHandle | undefined;
-  const destination = new Wallet("0x" + "61".repeat(32));
+  }
+  let wallet: EvmChainWalletHandle | undefined
+  const destination = new Wallet('0x' + '61'.repeat(32))
   try {
     wallet = (await createEvmChain(cfg).createWallet(
-      roots()
-    )) as EvmChainWalletHandle;
-    await wallet.close();
-    wallet = undefined;
+      roots(),
+    )) as EvmChainWalletHandle
+    await wallet.close()
+    wallet = undefined
     const persistedLocation = join(
       dir,
-      (await readdir(dir)).find((name) => name.startsWith("wallet-"))!
-    );
+      (await readdir(dir)).find(name => name.startsWith('wallet-'))!,
+    )
     const store = await LevelRecordStore.open<EvmStealthPreparation>(
       persistedLocation,
-      EVM_STEALTH_PREPARATION_NAMESPACE
-    );
+      EVM_STEALTH_PREPARATION_NAMESPACE,
+    )
     const retained: EvmStealthPreparation[] = [false, true].map(
       (approved, index) => ({
         version: 2,
         operationId: `deployed-quote-${index}`,
         chainIdentifier: config.networkId,
-        asset: { kind: "native" },
-        amountAtomic: "1000",
+        asset: { kind: 'native' },
+        amountAtomic: '1000',
         recipientSpendPublicKey: destination.signingKey.compressedPublicKey,
         recipientAddress: destination.address.toLowerCase(),
         ephemeralPublicKey: destination.signingKey.compressedPublicKey,
         feeAuthorization: approved
-          ? { status: "approved", maxNativeFeeAtomic: "21000" }
-          : { status: "unapproved" },
+          ? { status: 'approved', maxNativeFeeAtomic: '21000' }
+          : { status: 'unapproved' },
         allocation: {
           sources: [
             {
               sourceAddress: MAIN.toLowerCase(),
-              recipientAmountAtomic: "1000",
-              nativeBalanceAtomic: "22000",
-              assetBalanceAtomic: "22000",
-              estimatedNativeFeeAtomic: "21000",
+              recipientAmountAtomic: '1000',
+              nativeBalanceAtomic: '22000',
+              assetBalanceAtomic: '22000',
+              estimatedNativeFeeAtomic: '21000',
             },
           ],
         },
-      })
-    );
-    for (const row of retained) await store.put(row.operationId, row);
-    await store.close();
-    const signing = jest.spyOn(SigningKey.prototype, "sign");
+      }),
+    )
+    for (const row of retained) await store.put(row.operationId, row)
+    await store.close()
+    const signing = jest.spyOn(SigningKey.prototype, 'sign')
     wallet = (await createEvmChain(cfg).createWallet(
-      roots()
-    )) as EvmChainWalletHandle;
-    expect(signing).not.toHaveBeenCalled();
+      roots(),
+    )) as EvmChainWalletHandle
+    expect(signing).not.toHaveBeenCalled()
     expect(await wallet.stealthPayments!.list()).toEqual(
-      retained.map((row) => ({ operationId: row.operationId }))
-    );
-    await wallet.close();
-    wallet = undefined;
+      retained.map(row => ({ operationId: row.operationId })),
+    )
+    await wallet.close()
+    wallet = undefined
     const reopened = await LevelRecordStore.open<EvmStealthPreparation>(
       persistedLocation,
-      EVM_STEALTH_PREPARATION_NAMESPACE
-    );
+      EVM_STEALTH_PREPARATION_NAMESPACE,
+    )
     try {
-      expect(reopened.all()).toEqual(retained);
+      expect(reopened.all()).toEqual(retained)
     } finally {
-      await reopened.close();
+      await reopened.close()
     }
     wallet = (await createEvmChain(cfg).createWallet(
-      roots()
-    )) as EvmChainWalletHandle;
-    const node = stubNode(wallet, 1_000_000n);
-    const original = retained[0]!;
+      roots(),
+    )) as EvmChainWalletHandle
+    const node = stubNode(wallet, 1_000_000n)
+    const original = retained[0]!
     const prepared = await wallet.stealthPayments!.prepare({
       operationId: original.operationId,
       chainIdentifier: original.chainIdentifier,
@@ -979,88 +988,140 @@ test("reopens a wallet with retained deployed v2 unsigned native quotes without 
       recipientSpendPublicKey: getBytes(original.recipientSpendPublicKey),
       amountAtomic: 1000n,
       maxNativeFeeAtomic: 21000n,
-    });
+    })
     const operation = wallet.getNativeOperations!().find(
-      (row) => row.preparationId === `stealth-payment:${original.operationId}`
-    )!;
-    expect(operation.kind).toBe("native");
-    expect(prepared.members.map((member) => member.rawTransaction)).toEqual(
-      operation.members.map((member) => member.signed!.rawTransaction)
-    );
-    expect(node.broadcast).not.toHaveBeenCalled();
-    const signatures = signing.mock.calls.length;
-    await wallet.close();
+      row => row.preparationId === `stealth-payment:${original.operationId}`,
+    )!
+    expect(operation.kind).toBe('native')
+    expect(prepared.members.map(member => member.rawTransaction)).toEqual(
+      operation.members.map(member => member.signed!.rawTransaction),
+    )
+    expect(node.broadcast).not.toHaveBeenCalled()
+    const signatures = signing.mock.calls.length
+    await wallet.close()
     wallet = (await createEvmChain(cfg).createWallet(
-      roots()
-    )) as EvmChainWalletHandle;
+      roots(),
+    )) as EvmChainWalletHandle
     expect(
-      (await wallet.stealthPayments!.get(original.operationId))!.members
-    ).toEqual(prepared.members);
-    expect(signing).toHaveBeenCalledTimes(signatures);
+      (await wallet.stealthPayments!.get(original.operationId))!.members,
+    ).toEqual(prepared.members)
+    expect(signing).toHaveBeenCalledTimes(signatures)
   } finally {
-    await wallet?.close();
-    await rm(dir, { recursive: true, force: true });
+    await wallet?.close()
+    await rm(dir, { recursive: true, force: true })
   }
-});
+})
 
 test('retained v2 multi-source retry after a persisted first signature signs only the remaining original member', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frank-legacy-partial-sign-'))
-  const cfg = { ...config, walletStorageLocation: join(dir, 'wallet'), nativeAttemptStore: new InMemoryNativeTransactionAttemptStore() }
+  const cfg = {
+    ...config,
+    walletStorageLocation: join(dir, 'wallet'),
+    nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),
+  }
   const destination = new Wallet('0x' + '62'.repeat(32))
   let wallet: EvmChainWalletHandle | undefined
   try {
-    wallet = await createEvmChain(cfg).createWallet(roots()) as EvmChainWalletHandle
+    wallet = (await createEvmChain(cfg).createWallet(
+      roots(),
+    )) as EvmChainWalletHandle
     const identityAddress = wallet.identity!.address.raw.toLowerCase()
     expect(identityAddress).not.toBe(MAIN.toLowerCase())
     await wallet.close()
     wallet = undefined
-    const location = join(dir, (await readdir(dir)).find(name => name.startsWith('wallet-'))!)
-    const store = await LevelRecordStore.open<EvmStealthPreparation>(location, EVM_STEALTH_PREPARATION_NAMESPACE)
+    const location = join(
+      dir,
+      (await readdir(dir)).find(name => name.startsWith('wallet-'))!,
+    )
+    const store = await LevelRecordStore.open<EvmStealthPreparation>(
+      location,
+      EVM_STEALTH_PREPARATION_NAMESPACE,
+    )
     // Persist the allocation/authorization shape of the deployed 735176a3 writer.
     const row: EvmStealthPreparation = {
-      version: 2, operationId: 'legacy-partial-sign', chainIdentifier: config.networkId,
-      asset: { kind: 'native' }, amountAtomic: '2000',
+      version: 2,
+      operationId: 'legacy-partial-sign',
+      chainIdentifier: config.networkId,
+      asset: { kind: 'native' },
+      amountAtomic: '2000',
       recipientSpendPublicKey: destination.signingKey.compressedPublicKey,
-      recipientAddress: destination.address.toLowerCase(), ephemeralPublicKey: destination.signingKey.compressedPublicKey,
+      recipientAddress: destination.address.toLowerCase(),
+      ephemeralPublicKey: destination.signingKey.compressedPublicKey,
       feeAuthorization: { status: 'approved', maxNativeFeeAtomic: '42000' },
-      allocation: { sources: [MAIN.toLowerCase(), identityAddress].map(sourceAddress => ({ sourceAddress, recipientAmountAtomic: '1000', nativeBalanceAtomic: '22000', assetBalanceAtomic: '22000', estimatedNativeFeeAtomic: '21000' })) },
+      allocation: {
+        sources: [MAIN.toLowerCase(), identityAddress].map(sourceAddress => ({
+          sourceAddress,
+          recipientAmountAtomic: '1000',
+          nativeBalanceAtomic: '22000',
+          assetBalanceAtomic: '22000',
+          estimatedNativeFeeAtomic: '21000',
+        })),
+      },
     }
     await store.put(row.operationId, row)
     await store.close()
-    wallet = await createEvmChain(cfg).createWallet(roots()) as EvmChainWalletHandle
+    wallet = (await createEvmChain(cfg).createWallet(
+      roots(),
+    )) as EvmChainWalletHandle
     const firstNode = stubNode(wallet, 22000n, { [identityAddress]: 22000n })
     const signing = jest.spyOn(SigningKey.prototype, 'sign')
     const checkpoint = EvmNativeOperationJournal.prototype.checkpointSigned
-    const interruption = jest.spyOn(EvmNativeOperationJournal.prototype, 'checkpointSigned').mockImplementationOnce(async function (...args) {
-      await checkpoint.apply(this, args)
-      throw new Error('synthetic interruption after first durable signature')
-    })
-    const request = { operationId: row.operationId, chainIdentifier: row.chainIdentifier, asset: row.asset, recipientSpendPublicKey: getBytes(row.recipientSpendPublicKey), amountAtomic: 2000n, maxNativeFeeAtomic: 42000n }
-    await expect(wallet.stealthPayments!.prepare(request)).rejects.toThrow('synthetic interruption')
+    const interruption = jest
+      .spyOn(EvmNativeOperationJournal.prototype, 'checkpointSigned')
+      .mockImplementationOnce(async function (...args) {
+        await checkpoint.apply(this, args)
+        throw new Error('synthetic interruption after first durable signature')
+      })
+    const request = {
+      operationId: row.operationId,
+      chainIdentifier: row.chainIdentifier,
+      asset: row.asset,
+      recipientSpendPublicKey: getBytes(row.recipientSpendPublicKey),
+      amountAtomic: 2000n,
+      maxNativeFeeAtomic: 42000n,
+    }
+    await expect(wallet.stealthPayments!.prepare(request)).rejects.toThrow(
+      'synthetic interruption',
+    )
     interruption.mockRestore()
-    const partial = wallet.getNativeOperations!().find(operation => operation.preparationId === `stealth-payment:${row.operationId}`)!
+    const partial = wallet.getNativeOperations!().find(
+      operation =>
+        operation.preparationId === `stealth-payment:${row.operationId}`,
+    )!
     expect(partial.members).toHaveLength(2)
     expect(partial.members[0]!.signed).not.toBeNull()
     expect(partial.members[1]!.signed).toBeNull()
     const firstSignature = partial.members[0]!.signed!
-    const originalUnsigned = partial.members.map(member => member.unsignedTransaction)
+    const originalUnsigned = partial.members.map(
+      member => member.unsignedTransaction,
+    )
     expect(signing).toHaveBeenCalledTimes(1)
     expect(firstNode.broadcast).not.toHaveBeenCalled()
     await wallet.close()
-    wallet = await createEvmChain(cfg).createWallet(roots()) as EvmChainWalletHandle
+    wallet = (await createEvmChain(cfg).createWallet(
+      roots(),
+    )) as EvmChainWalletHandle
     expect(signing).toHaveBeenCalledTimes(1)
     const retryNode = stubNode(wallet, 22000n, { [identityAddress]: 22000n })
     const completed = await wallet.stealthPayments!.prepare(request)
-    const original = wallet.getNativeOperations!().find(operation => operation.operationId === partial.operationId)!
+    const original = wallet.getNativeOperations!().find(
+      operation => operation.operationId === partial.operationId,
+    )!
     expect(original.preparationId).toBe(partial.preparationId)
-    expect(original.members.map(member => member.unsignedTransaction)).toEqual(originalUnsigned)
+    expect(original.members.map(member => member.unsignedTransaction)).toEqual(
+      originalUnsigned,
+    )
     expect(original.members[0]!.signed).toEqual(firstSignature)
     expect(original.members[1]!.signed).not.toBeNull()
-    expect(completed.members.map(member => member.rawTransaction)).toEqual(original.members.map(member => member.signed!.rawTransaction))
+    expect(completed.members.map(member => member.rawTransaction)).toEqual(
+      original.members.map(member => member.signed!.rawTransaction),
+    )
     expect(signing).toHaveBeenCalledTimes(2)
     expect(wallet.getNativeOperations!()).toHaveLength(1)
     expect(retryNode.broadcast).not.toHaveBeenCalled()
-    expect((await wallet.stealthPayments!.prepare(request)).members).toEqual(completed.members)
+    expect((await wallet.stealthPayments!.prepare(request)).members).toEqual(
+      completed.members,
+    )
     expect(signing).toHaveBeenCalledTimes(2)
   } finally {
     await wallet?.close()

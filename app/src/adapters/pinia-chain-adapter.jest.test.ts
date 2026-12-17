@@ -13,7 +13,6 @@ import { useMailboxStatusStore } from '../stores/mailbox-status'
  */
 import { createPinia, setActivePinia } from 'pinia'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import {
@@ -968,9 +967,7 @@ describe('adapters/pinia-chain-adapter.ts (ticket #42)', () => {
     it('a retryable profile failure still holds the whole timestamp group in replay', async () => {
       const chats = useChatStore()
       const receiveMessagesSpy = jest.spyOn(chats, 'receiveMessages')
-      const consoleErrorSpy = jest
-        .spyOn(console, 'error')
-        .mockImplementation(() => undefined)
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)
       jest.spyOn(activeChain, 'fetchProfile').mockResolvedValue({
         address: { raw: SENDER_ADDRESS },
         pubKey: PUB_KEY_BYTES,

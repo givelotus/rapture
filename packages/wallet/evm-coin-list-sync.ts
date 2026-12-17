@@ -74,8 +74,7 @@ export class EvmCoinListSync {
    * failure (owner ruling, 2026-11-17). The listed coins were read on their own; accounts the
    * walk did not reach can only add funds, so what is known stays a safe lower bound. */
   private rewalkFailure:
-    | { error: unknown; retryAtMs: number; backoffMs: number }
-    | undefined
+    { error: unknown; retryAtMs: number; backoffMs: number } | undefined
   /** The last failure logged for each account's read, so a failure repeated on every pass is
    * logged once (a new failure, or the same one after a successful read, is logged again). */
   private readonly readWarnings = new Map<string, string>()
@@ -349,7 +348,10 @@ export class EvmCoinListSync {
   /** Reads the accounts a walk found into the list, then records the walk, so a reopened store
    * finds them as coins without walking again. A read that fails leaves the walk unrecorded:
    * the next session walks again. */
-  private async recordWalk(found: readonly string[], atMs: number): Promise<void> {
+  private async recordWalk(
+    found: readonly string[],
+    atMs: number,
+  ): Promise<void> {
     if (!this.config.recordDiscovered) return
     const accounts = new Set(found.map(account => account.toLowerCase()))
     if (accounts.size > 0)
@@ -524,7 +526,8 @@ export class EvmCoinListSync {
   ): Promise<void> {
     // The first full pass of a store never walked waits for the walk; later ones only start the
     // periodic change-branch walk in the background. The seed is not walked again per pass.
-    const walk = all && accounts === undefined ? this.seedDiscovered() : undefined
+    const walk =
+      all && accounts === undefined ? this.seedDiscovered() : undefined
     if (walk) {
       try {
         await walk
@@ -659,7 +662,11 @@ export class EvmCoinListSync {
     // consumed it, so it leaves the list (what the account holds now is listed below). A coin an
     // operation holds is left to that operation's settlement.
     for (const coin of list.all())
-      if (coin.account === account && coin.state === 'unspent' && coin.nonce < latest)
+      if (
+        coin.account === account &&
+        coin.state === 'unspent' &&
+        coin.nonce < latest
+      )
         await this.mutate(() => list.recordGone(coin))
     // Something of this account is in the mempool: no coin until it is mined.
     if (pending > latest) {
@@ -729,25 +736,36 @@ export class EvmCoinListSync {
       // block. The node sees it two blocks after its block is finalized; `lag` keeps two more.
       const atHead =
         head > 0
-          ? await provider.getBalance(account, head).catch(optionalHistoricalRead)
+          ? await provider
+              .getBalance(account, head)
+              .catch(optionalHistoricalRead)
           : undefined
       spendableFromBlock =
-        (atHead !== undefined && atHead >= balance ? head : await newestBlock()) + lag
+        (atHead !== undefined && atHead >= balance
+          ? head
+          : await newestBlock()) + lag
       fundsVisibleFromBlock = spendableFromBlock
     } else if (settledUnknown) {
       // What the list already knows of this coin stands: the same nonce and no more money than it
       // listed is no new money. Anything else may have arrived as late as the newest block.
-      if (live?.state === 'unspent' && live.nonce === latest && balance <= live.valueWei) {
+      if (
+        live?.state === 'unspent' &&
+        live.nonce === latest &&
+        balance <= live.valueWei
+      ) {
         spendableFromBlock = live.spendableFromBlock
-        fundsVisibleFromBlock = live.fundsVisibleFromBlock ?? live.spendableFromBlock
-      } else fundsVisibleFromBlock = spendableFromBlock = (await newestBlock()) + lag
+        fundsVisibleFromBlock =
+          live.fundsVisibleFromBlock ?? live.spendableFromBlock
+      } else
+        fundsVisibleFromBlock = spendableFromBlock = (await newestBlock()) + lag
     }
     // The account sent after `head - spacing`: by the newest block at the latest, and the coin
     // waits out the quiet window from there. When that nonce could not be read, the last spend
     // is dated by the newest block too (it may have been mined after `head`), and the
     // transaction set keeps the quiet window from `lastSpentInBlock`. Otherwise it was by
     // `head`. A spend the list already dated at this nonce keeps its date.
-    const spendDated = live?.nonce === latest && live.lastSpentInBlock !== undefined
+    const spendDated =
+      live?.nonce === latest && live.lastSpentInBlock !== undefined
     let spentBy = head
     if (before !== undefined && before !== latest) {
       spentBy = await newestBlock()
@@ -812,7 +830,9 @@ export class EvmCoinListSync {
               lastSpentInBlock: lastSpentInBlock!,
             }),
         ...(spendableFromBlock === undefined ? {} : { spendableFromBlock }),
-        ...(fundsVisibleFromBlock === undefined ? {} : { fundsVisibleFromBlock }),
+        ...(fundsVisibleFromBlock === undefined
+          ? {}
+          : { fundsVisibleFromBlock }),
         listedInBlock: head,
       }),
     )

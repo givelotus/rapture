@@ -39,7 +39,10 @@ describe('table-join authorization (frank/table-join/v1)', () => {
     expect(verifyTableJoin(auth, account.address, signature)).toBe(true)
     // The lock id's letter case does not change what is signed.
     expect(
-      tableJoinDigest({ ...auth, lockId: auth.lockId.toUpperCase().replace('0X', '0x') }),
+      tableJoinDigest({
+        ...auth,
+        lockId: auth.lockId.toUpperCase().replace('0X', '0x'),
+      }),
     ).toBe(GOLDEN.digest)
   })
 
@@ -52,14 +55,18 @@ describe('table-join authorization (frank/table-join/v1)', () => {
     ['another network', { chainIdentifier: 'monad-regtest' }],
   ])('the signature does not authorize %s', (_, change) => {
     const signature = signTableJoinWith(account, auth)
-    expect(verifyTableJoin({ ...auth, ...change }, account.address, signature)).toBe(false)
+    expect(
+      verifyTableJoin({ ...auth, ...change }, account.address, signature),
+    ).toBe(false)
   })
 
   it('is refused for another account, and for malformed signatures', () => {
     const signature = signTableJoinWith(account, auth)
     expect(verifyTableJoin(auth, '0x' + '22'.repeat(20), signature)).toBe(false)
     expect(verifyTableJoin(auth, account.address, '0x1234')).toBe(false)
-    expect(verifyTableJoin(auth, account.address, signature.slice(0, -2))).toBe(false)
+    expect(verifyTableJoin(auth, account.address, signature.slice(0, -2))).toBe(
+      false,
+    )
     expect(() => tableJoinDigest({ ...auth, tableId: 'zz' })).toThrow()
   })
 })

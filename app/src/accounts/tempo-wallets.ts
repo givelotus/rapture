@@ -55,9 +55,8 @@ async function openVerifiedTempoRpc(
     sessionWallet.networkId !== home.id
   )
     throw new Error('Tempo relay identity does not match the active account')
-  const signer = await accountSession.createTempoMainAccountSigner(
-    chainIdentifier,
-  )
+  const signer =
+    await accountSession.createTempoMainAccountSigner(chainIdentifier)
   if (accountSession.peekWallet() !== sessionWallet)
     throw new Error('Account changed while opening Tempo')
   const base = host.relayBaseUrl.trim().replace(/\/+$/, '')
@@ -109,9 +108,8 @@ async function openVerifiedTempoRpc(
 export async function readTempoPathUsdBalance(
   chainIdentifier: 'tempo-testnet' | 'tempo-mainnet',
 ): Promise<bigint> {
-  const { sessionWallet, signer, provider, rpc } = await openVerifiedTempoRpc(
-    chainIdentifier,
-  )
+  const { sessionWallet, signer, provider, rpc } =
+    await openVerifiedTempoRpc(chainIdentifier)
   try {
     const balance = await rpc.getPathUsdBalance(signer.source.address)
     if (accountSession.peekWallet() !== sessionWallet)
@@ -129,9 +127,8 @@ export async function openTempoPathUsdWallet(
   const host = loadMonadChainConfigFromEnv()
   if (host.walletStorageLocation === false)
     throw new Error('Tempo requires durable wallet storage')
-  const { sessionWallet, signer, provider, rpc } = await openVerifiedTempoRpc(
-    chainIdentifier,
-  )
+  const { sessionWallet, signer, provider, rpc } =
+    await openVerifiedTempoRpc(chainIdentifier)
   // The canonical network and owned address partition durable facts. Source locks span tabs;
   // store-level CAS protects transitions even when a second tab opened before the first wrote.
   const location = walletStateLocation({

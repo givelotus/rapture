@@ -101,9 +101,9 @@ describe('Join-Semilattice Algebraic Laws', () => {
         for (const b of samples) {
           expect(joinSubjectRegister(a, b)).toEqual(joinSubjectRegister(b, a))
           for (const c of samples) {
-            expect(
-              joinSubjectRegister(joinSubjectRegister(a, b), c),
-            ).toEqual(joinSubjectRegister(a, joinSubjectRegister(b, c)))
+            expect(joinSubjectRegister(joinSubjectRegister(a, b), c)).toEqual(
+              joinSubjectRegister(a, joinSubjectRegister(b, c)),
+            )
           }
         }
       }
@@ -148,9 +148,9 @@ describe('Join-Semilattice Algebraic Laws', () => {
         for (const b of samples) {
           expect(joinMessageTimestamp(a, b)).toEqual(joinMessageTimestamp(b, a))
           for (const c of samples) {
-            expect(
-              joinMessageTimestamp(joinMessageTimestamp(a, b), c),
-            ).toEqual(joinMessageTimestamp(a, joinMessageTimestamp(b, c)))
+            expect(joinMessageTimestamp(joinMessageTimestamp(a, b), c)).toEqual(
+              joinMessageTimestamp(a, joinMessageTimestamp(b, c)),
+            )
           }
         }
       }
@@ -426,9 +426,9 @@ describe('Exhaustive Permutation Invariance (All n! Event Orderings)', () => {
     expect(referenceProjected.subject).toBe('Renamed Subject')
     expect(referenceProjected.clearedBefore).toBe(1_500)
     expect(referenceProjected.readUpTo).toBe(2_000)
-    expect(referenceProjected.visibleMessages.map(m => m.payloadDigest)).toEqual([
-      DIGEST_3,
-    ])
+    expect(
+      referenceProjected.visibleMessages.map(m => m.payloadDigest),
+    ).toEqual([DIGEST_3])
     expect(referenceProjected.totalUnreadMessages).toBe(0)
     expect(referenceProjected.totalUnreadValue).toBe(0)
     expect(referenceState.lastReceived).toBe(2_500)
@@ -500,7 +500,10 @@ describe('Exhaustive Permutation Invariance (All n! Event Orderings)', () => {
     expect(perms).toHaveLength(24)
 
     const refState = foldJournalEvents(perms[0]!)
-    const refProj = projectConversationView(refState.conversations[CONV_A]!, null)
+    const refProj = projectConversationView(
+      refState.conversations[CONV_A]!,
+      null,
+    )
 
     for (const perm of perms) {
       const st = foldJournalEvents(perm)

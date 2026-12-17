@@ -149,7 +149,10 @@ export function confirmedSender(signer: ethers.Signer) {
   ): Promise<ethers.TransactionReceipt> => {
     const from = await signer.getAddress()
     for (let attempt = 1; ; attempt++) {
-      const pending = await signer.provider!.getTransactionCount(from, 'pending')
+      const pending = await signer.provider!.getTransactionCount(
+        from,
+        'pending',
+      )
       const nonce = Math.max(pending, floor)
       try {
         const tx = await signer.sendTransaction({ ...request, nonce })
@@ -163,7 +166,8 @@ export function confirmedSender(signer: ethers.Signer) {
       } catch (err) {
         const code = (err as { code?: string }).code
         const repriced = (err as { reason?: string }).reason === 'repriced'
-        if (!code || !NONCE_TAKEN.has(code) || repriced || attempt >= 6) throw err
+        if (!code || !NONCE_TAKEN.has(code) || repriced || attempt >= 6)
+          throw err
         await new Promise(resolve => setTimeout(resolve, 1000))
       }
     }
@@ -174,7 +178,8 @@ type ContractEntries = Partial<Record<DeployedContractName, ContractDeployment>>
 
 function readEntries(file: string): ContractEntries {
   if (!fs.existsSync(file)) return {}
-  return (JSON.parse(fs.readFileSync(file, 'utf8')) as DeploymentRecord).contracts
+  return (JSON.parse(fs.readFileSync(file, 'utf8')) as DeploymentRecord)
+    .contracts
 }
 
 function writeJson(file: string, value: unknown) {
@@ -222,7 +227,10 @@ export async function deployContracts(options: {
     }
     // Recorded by an earlier run (through the proxy or by a plain create): keep it if the
     // code is still there, instead of deploying a second copy.
-    if (previous && (await provider.getCode(previous.address)) === artifact.deployedBytecode) {
+    if (
+      previous &&
+      (await provider.getCode(previous.address)) === artifact.deployedBytecode
+    ) {
       contracts[item.contract] = previous
       log(`${item.contract}: already deployed at ${previous.address}`)
       continue
@@ -236,7 +244,12 @@ export async function deployContracts(options: {
     if (!address) {
       throw new Error(`${item.contract}: ${tx.hash} created no contract`)
     }
-    await requireRuntimeCode(provider, address, item.contract, receipt.blockNumber)
+    await requireRuntimeCode(
+      provider,
+      address,
+      item.contract,
+      receipt.blockNumber,
+    )
     contracts[item.contract] = {
       address: ethers.getAddress(address),
       deployer,
@@ -247,7 +260,9 @@ export async function deployContracts(options: {
       runtimeCodeHash: ethers.keccak256(artifact.deployedBytecode),
       compiler: artifact.compiler,
     }
-    log(`${item.contract}: deployed at ${address} in block ${receipt.blockNumber}`)
+    log(
+      `${item.contract}: deployed at ${address} in block ${receipt.blockNumber}`,
+    )
     writeJson(partialFile, { ...base, contracts })
   }
 
@@ -305,7 +320,9 @@ export function loadWalletJson(file: string): ethers.Wallet {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch (err) {
     const missing = (err as NodeJS.ErrnoException).code === 'ENOENT'
-    throw new Error(`${file} ${missing ? 'does not exist' : 'is not valid JSON'}`)
+    throw new Error(
+      `${file} ${missing ? 'does not exist' : 'is not valid JSON'}`,
+    )
   }
   if (typeof parsed?.privateKey !== 'string') {
     throw new Error(`${file} has no privateKey`)
@@ -347,7 +364,10 @@ export function registryChainId(chainIdentifier: string): bigint {
 
 /** Whether the registry marks the network as one created locally (new on every start). */
 export function isRegtest(chainIdentifier: string): boolean {
-  return protocolChains.chains.find(c => c.id === chainIdentifier)?.network === 'regtest'
+  return (
+    protocolChains.chains.find(c => c.id === chainIdentifier)?.network ===
+    'regtest'
+  )
 }
 
 /**
@@ -386,7 +406,9 @@ export async function resolveCliTarget(
   const outDirFlag = flag(argv, '--out-dir')
   if (local && !outDirFlag) throw new Error('--local needs --out-dir <dir>')
   if (chain && isRegtest(chain) && !outDirFlag) {
-    throw new Error(`${chain} is a regtest network: its record is per run, give --out-dir <dir>`)
+    throw new Error(
+      `${chain} is a regtest network: its record is per run, give --out-dir <dir>`,
+    )
   }
 
   const provider = createProvider(rpc)
@@ -425,7 +447,9 @@ async function main(argv: readonly string[]) {
   console.log(`Balance: ${ethers.formatEther(balance)}`)
   for (const item of plan) {
     if (!item.transaction) {
-      console.log(`${item.contract}: already deployed at ${item.predictedAddress}`)
+      console.log(
+        `${item.contract}: already deployed at ${item.predictedAddress}`,
+      )
       continue
     }
     const cost = item.transaction.gasLimit * price

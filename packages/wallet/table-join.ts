@@ -49,7 +49,15 @@ export function tableJoinDigest(a: TableJoinAuthorization): string {
     throw new Error('A table join names its network and game')
   return keccak256(
     AbiCoder.defaultAbiCoder().encode(
-      ['string', 'string', 'address', 'string', 'bytes16', 'bytes32', 'address'],
+      [
+        'string',
+        'string',
+        'address',
+        'string',
+        'bytes16',
+        'bytes32',
+        'address',
+      ],
       [
         TABLE_JOIN_DOMAIN,
         a.chainIdentifier,
@@ -93,7 +101,5 @@ export interface TableJoinSigner {
   readonly chainIdentifier: string
   /** The main account: the lock's sender and refund address. */
   account(): string
-  signTableJoin(
-    a: Omit<TableJoinAuthorization, 'chainIdentifier'>,
-  ): string
+  signTableJoin(a: Omit<TableJoinAuthorization, 'chainIdentifier'>): string
 }

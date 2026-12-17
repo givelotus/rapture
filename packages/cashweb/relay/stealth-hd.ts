@@ -1,7 +1,4 @@
-import {
-  privateKeyFromSecretBytes,
-  type HdPrivateNode,
-} from '@frank/nakamoto'
+import { privateKeyFromSecretBytes, type HdPrivateNode } from '@frank/nakamoto'
 
 import { stealthParentSecret } from './stealth-parent'
 

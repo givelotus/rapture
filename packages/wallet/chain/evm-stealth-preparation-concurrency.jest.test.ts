@@ -50,7 +50,7 @@ const intent = (operationId: string) => ({
 })
 function deferred() {
   let resolve!: () => void
-  const promise = new Promise<void>((done) => {
+  const promise = new Promise<void>(done => {
     resolve = done
   })
   return { promise, resolve }
@@ -70,7 +70,7 @@ const policy = {
 }
 async function inventory(valueWei: bigint) {
   const coins = await EvmCoinList.open(
-    new MemoryRecordStore<StoredEvmListCoin>()
+    new MemoryRecordStore<StoredEvmListCoin>(),
   )
   for (const wallet of [a, b])
     await coins.put({
@@ -86,15 +86,15 @@ async function inventory(valueWei: bigint) {
 function runtime(
   journal: EvmNativeOperationJournal,
   coins: EvmCoinList,
-  provider: Provider
+  provider: Provider,
 ) {
   const preparer = new EvmTransactionSetPreparer({
     journal,
     coins,
     policy: () => policy,
-    deriveChange: (index) => {
+    deriveChange: index => {
       const wallet = new Wallet(
-        '0x' + (100 + index).toString(16).padStart(64, '0')
+        '0x' + (100 + index).toString(16).padStart(64, '0'),
       )
       return {
         account: wallet.address,
@@ -114,7 +114,7 @@ function runtime(
     preparer,
     paymentFloorWei: async () => preparer.transactionSetPolicy().dustWei,
     constructNativePayment: async (
-      request: Parameters<typeof preparer.constructTransactionSet>[0]
+      request: Parameters<typeof preparer.constructTransactionSet>[0],
     ) => {
       await preparer.constructTransactionSet(request)
       return preparer.getOperation(request.operationId)!
@@ -132,7 +132,7 @@ function runtime(
     quoteNative: async () => {
       const balance = coins
         .all()
-        .filter((c) => c.state === 'unspent')
+        .filter(c => c.state === 'unspent')
         .reduce((n, c) => n + c.valueWei, 0n)
       return {
         nativeBalanceAtomic: balance,
@@ -147,7 +147,7 @@ test('two stale Level capabilities share one business preparation while another 
   const root = await mkdtemp(join(tmpdir(), 'wallet-stable-preparation-'))
   const actual: typeof level = jest.requireActual<typeof level>('level')
   const databases = new Map<string, ReturnType<typeof level>>()
-  jest.mocked(level).mockImplementation((location) => {
+  jest.mocked(level).mockImplementation(location => {
     let database = databases.get(String(location))
     if (!database) {
       database = actual(location)
@@ -184,7 +184,7 @@ test('two stale Level capabilities share one business preparation while another 
     for (const journal of journals) await journal.Open()
     for (let i = 0; i < 2; i++)
       stores.push(
-        await LevelRecordStore.open(root, EVM_STEALTH_PREPARATION_NAMESPACE)
+        await LevelRecordStore.open(root, EVM_STEALTH_PREPARATION_NAMESPACE),
       )
     const capabilities = journals.map((journal, i) => {
       if (i === 0) {
@@ -203,7 +203,7 @@ test('two stale Level capabilities share one business preparation while another 
         coordinationKey: JSON.stringify(binding),
         store: stores[i]!,
         assertActive: () => undefined,
-        refreshJournal: async (id) => {
+        refreshJournal: async id => {
           await journal.refreshPreparation(id)
         },
         derive: () => ({
@@ -211,7 +211,7 @@ test('two stale Level capabilities share one business preparation while another 
           ephemeralPubKey: getBytes(destination.signingKey.compressedPublicKey),
         }),
         operations: () => journal.list(),
-      readPreparation: id => journal.refreshPreparation(id),
+        readPreparation: id => journal.refreshPreparation(id),
         ...runtime(journal, coins, provider),
         tokenBalance: async () => 0n,
         tokenReceipt: async () => undefined,
@@ -222,7 +222,9 @@ test('two stale Level capabilities share one business preparation while another 
     const duplicate = capabilities[1]!.prepare(intent('same-payment'))
     const unrelated = await capabilities[1]!.prepare(intent('other-payment'))
     expect(
-      Transaction.from(unrelated.members[0]!.rawTransaction).from?.toLowerCase()
+      Transaction.from(
+        unrelated.members[0]!.rawTransaction,
+      ).from?.toLowerCase(),
     ).toBe(b.address.toLowerCase())
     expect(signing).toHaveBeenCalledTimes(2)
     resume.resolve()
@@ -231,31 +233,31 @@ test('two stale Level capabilities share one business preparation while another 
     expect(signing).toHaveBeenCalledTimes(2)
     await journals[1]!.refreshPreparation(
       `evm-transaction-set:${evmStealthTransactionSetOperationId(
-        'same-payment'
-      )}`
+        'same-payment',
+      )}`,
     )
     expect(journals[1]!.list()).toHaveLength(2)
     expect(
       journals[1]!
         .list()
         .filter(
-          (row) =>
+          row =>
             row.preparationId ===
             `evm-transaction-set:${evmStealthTransactionSetOperationId(
-              'same-payment'
-            )}`
-        )
+              'same-payment',
+            )}`,
+        ),
     ).toHaveLength(1)
     await expect(
       capabilities[1]!.prepare({
         ...intent('same-payment'),
         maxNativeFeeAtomic: 99999n,
-      })
+      }),
     ).rejects.toThrow(/conflict/i)
     expect(provider.broadcastTransaction).not.toHaveBeenCalled()
     await capabilities[0]!.release('same-payment')
     await expect(
-      capabilities[1]!.prepare(intent('same-payment'))
+      capabilities[1]!.prepare(intent('same-payment')),
     ).rejects.toThrow(/released/i)
     expect(signing).toHaveBeenCalledTimes(2)
 
@@ -292,17 +294,17 @@ test('two stale Level capabilities share one business preparation while another 
       journals[0]!.prepare(base),
       journals[1]!.prepare(conflicting),
     ])
-    expect(results.map((result) => result.status).sort()).toEqual([
+    expect(results.map(result => result.status).sort()).toEqual([
       'fulfilled',
       'rejected',
     ])
-    const winner = results.find((result) => result.status === 'fulfilled')!
+    const winner = results.find(result => result.status === 'fulfilled')!
     if (winner.status !== 'fulfilled') throw new Error('missing winner')
     await journals[0]!.refreshPreparation(base.preparationId!)
     expect(
       journals[0]!
         .list()
-        .filter((row) => row.preparationId === base.preparationId)
+        .filter(row => row.preparationId === base.preparationId),
     ).toHaveLength(1)
     expect(await journals[0]!.prepare(base)).toEqual(winner.value)
     await journals[0]!.cancelUnsigned(winner.value.operationId)
@@ -310,8 +312,8 @@ test('two stale Level capabilities share one business preparation while another 
   } finally {
     resume.resolve()
     signing.mockRestore()
-    await Promise.all(journals.map((journal) => journal.Close()))
-    await Promise.all(stores.map((store) => store.close()))
+    await Promise.all(journals.map(journal => journal.Close()))
+    await Promise.all(stores.map(store => store.close()))
     jest
       .mocked(level)
       .mockImplementation(jest.requireActual<typeof level>('level'))
@@ -321,18 +323,18 @@ test('two stale Level capabilities share one business preparation while another 
 
 test('a shared multi-source preparation recovers its original signed set through failed linking, exposure and ambiguous restart', async () => {
   const root = await mkdtemp(
-    join(tmpdir(), 'wallet-multi-preparation-recovery-')
+    join(tmpdir(), 'wallet-multi-preparation-recovery-'),
   )
   let journal = new EvmNativeOperationJournal({ location: root, binding })
   let store = await LevelRecordStore.open<EvmStealthPreparation>(
     root,
-    EVM_STEALTH_PREPARATION_NAMESPACE
+    EVM_STEALTH_PREPARATION_NAMESPACE,
   )
   await journal.Open()
   const signing = jest.spyOn(SigningKey.prototype, 'sign')
   let coinStore = await LevelRecordStore.open<StoredEvmListCoin>(
     root,
-    'test-native-inventory'
+    'test-native-inventory',
   )
   let coins = await EvmCoinList.open(coinStore)
   for (const wallet of [a, b])
@@ -374,7 +376,7 @@ test('a shared multi-source preparation recovers its original signed set through
       coordinationKey: root,
       store,
       assertActive: () => undefined,
-      refreshJournal: async (id) => {
+      refreshJournal: async id => {
         await journal.refreshPreparation(id)
       },
       derive: () => ({
@@ -399,7 +401,7 @@ test('a shared multi-source preparation recovers its original signed set through
     expect(journal.list()).toEqual([])
     expect(signing).not.toHaveBeenCalled()
     await expect(
-      payment.prepare({ ...request, maxNativeFeeAtomic: 41999n })
+      payment.prepare({ ...request, maxNativeFeeAtomic: 41999n }),
     ).rejects.toThrow(/fee/i)
     expect(journal.list()).toEqual([])
     expect(broadcasts).toEqual([])
@@ -417,22 +419,21 @@ test('a shared multi-source preparation recovers its original signed set through
         return compare(key, expected, row)
       })
     await expect(payment.prepare(request)).rejects.toThrow(
-      'link persistence interrupted'
+      'link persistence interrupted',
     )
-    const originalOperationId = journal
-      .list()
-      .filter((row) => !row.cancelled)[0]!.operationId
+    const originalOperationId = journal.list().filter(row => !row.cancelled)[0]!
+      .operationId
     const originals = journal
       .list()
-      .filter((row) => !row.cancelled)[0]!
-      .members.map((member) => member.signed!.rawTransaction)
+      .filter(row => !row.cancelled)[0]!
+      .members.map(member => member.signed!.rawTransaction)
     expect(signing).toHaveBeenCalledTimes(2)
-    expect(originals.map((raw) => Transaction.from(raw).value)).toEqual([
+    expect(originals.map(raw => Transaction.from(raw).value)).toEqual([
       500n,
       500n,
     ])
     expect(
-      new Set(originals.map((raw) => Transaction.from(raw).from?.toLowerCase()))
+      new Set(originals.map(raw => Transaction.from(raw).from?.toLowerCase())),
     ).toEqual(new Set([a.address.toLowerCase(), b.address.toLowerCase()]))
     interrupted.mockRestore()
     await store.close()
@@ -445,12 +446,12 @@ test('a shared multi-source preparation recovers its original signed set through
     await journal.Open()
     payment = capability()
     const prepared = await payment.prepare(request)
-    expect(prepared.members.map((member) => member.rawTransaction)).toEqual(
-      originals
+    expect(prepared.members.map(member => member.rawTransaction)).toEqual(
+      originals,
     )
     expect(signing).toHaveBeenCalledTimes(2)
     await expect(payment.submit(request.operationId)).rejects.toThrow(
-      'exposure'
+      'exposure',
     )
     expect(broadcasts).toEqual([])
     await payment.expose({
@@ -459,10 +460,10 @@ test('a shared multi-source preparation recovers its original signed set through
     })
     expect(await payment.release(request.operationId)).toBe(false)
     await expect(payment.submit(request.operationId)).rejects.toThrow(
-      'ambiguous transport'
+      'ambiguous transport',
     )
     expect((await payment.reconcile(request.operationId)).status).toBe(
-      'pending'
+      'pending',
     )
     expect(broadcasts).toEqual(originals)
     await store.close()
@@ -479,19 +480,19 @@ test('a shared multi-source preparation recovers its original signed set through
       payloadDigest: 'ab'.repeat(32),
     })
     expect((await payment.reconcile(request.operationId)).status).toBe(
-      'pending'
+      'pending',
     )
     expect(broadcasts).toEqual(originals)
     await expect(payment.submit(request.operationId)).rejects.toThrow(
-      'ambiguous transport'
+      'ambiguous transport',
     )
     expect(broadcasts).toEqual([...originals, ...originals])
     expect(signing).toHaveBeenCalledTimes(2)
     expect(
       journal
         .list()
-        .filter((row) => !row.cancelled)
-        .map((row) => row.operationId)
+        .filter(row => !row.cancelled)
+        .map(row => row.operationId),
     ).toEqual([originalOperationId])
     expect(coins.isAccountReserved(a.address)).toBe(true)
     expect(coins.isAccountReserved(b.address)).toBe(true)
@@ -499,28 +500,57 @@ test('a shared multi-source preparation recovers its original signed set through
     expect(journal.canSelect(b.address.toLowerCase(), 0)).toBe(false)
     expect(quote).toHaveBeenCalledTimes(2)
     const settlement = runtime(journal, coins, provider).preparer
-    const logicalId = originals.length && journal.get(originalOperationId).preparationId!.slice('evm-transaction-set:'.length)
+    const logicalId =
+      originals.length &&
+      journal
+        .get(originalOperationId)
+        .preparationId!.slice('evm-transaction-set:'.length)
     if (!logicalId) throw new Error('Missing logical operation')
     const blockHash = '0x' + 'cd'.repeat(32)
-    for (const [index, member] of journal.get(originalOperationId).members.entries())
-      await settlement.recordObservation(logicalId, index, {
-        state: 'included-success', transactionHash: member.signed!.transactionHash,
-        blockHash, blockNumber: 2, transactionIndex: index, feeWei: '21000',
-      }, { blockHash, blockNumber: 2, nonce: 1, balanceWei: '0' })
+    for (const [index, member] of journal
+      .get(originalOperationId)
+      .members.entries())
+      await settlement.recordObservation(
+        logicalId,
+        index,
+        {
+          state: 'included-success',
+          transactionHash: member.signed!.transactionHash,
+          blockHash,
+          blockNumber: 2,
+          transactionIndex: index,
+          feeWei: '21000',
+        },
+        { blockHash, blockNumber: 2, nonce: 1, balanceWei: '0' },
+      )
     const completed = journal.get(originalOperationId)
     await journal.archiveCompleted(originalOperationId, {
-      expectedOperationHash: evmNativeOperationDigest(completed), ownerReference: 'test:stealth-history',
-      sync: 'not-required', delivery: 'complete', dependencies: 'complete',
+      expectedOperationHash: evmNativeOperationDigest(completed),
+      ownerReference: 'test:stealth-history',
+      sync: 'not-required',
+      delivery: 'complete',
+      dependencies: 'complete',
     })
-    await store.close(); await journal.Close(); await coinStore.close()
+    await store.close()
+    await journal.Close()
+    await coinStore.close()
     coinStore = await LevelRecordStore.open(root, 'test-native-inventory')
     coins = await EvmCoinList.open(coinStore)
     store = await LevelRecordStore.open(root, EVM_STEALTH_PREPARATION_NAMESPACE)
-    journal = new EvmNativeOperationJournal({ location: root, binding }); await journal.Open()
+    journal = new EvmNativeOperationJournal({ location: root, binding })
+    await journal.Open()
     payment = capability()
     await payment.recoverReleases()
-    expect((await payment.get(request.operationId))!.members.map(member => member.rawTransaction)).toEqual(originals)
-    expect((await payment.prepare(request)).members.map(member => member.rawTransaction)).toEqual(originals)
+    expect(
+      (await payment.get(request.operationId))!.members.map(
+        member => member.rawTransaction,
+      ),
+    ).toEqual(originals)
+    expect(
+      (await payment.prepare(request)).members.map(
+        member => member.rawTransaction,
+      ),
+    ).toEqual(originals)
     expect(payment.heldSources()).toEqual(new Set())
     expect(signing).toHaveBeenCalledTimes(2)
     expect(journal.list()).toEqual([])

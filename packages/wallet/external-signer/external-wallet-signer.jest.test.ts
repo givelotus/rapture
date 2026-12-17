@@ -35,7 +35,9 @@ describe('External Wallet Signer (EIP-1193 / EIP-712 & Solana Wallet-Standard) (
   const evmChecksumAddress = '0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B'
   const evmLowerAddress = evmChecksumAddress.toLowerCase()
   const solanaAddress = new PublicKey(
-    ed25519.getPublicKey(sha256(utf8ToBytes('frank-test-solana-external-signer'))),
+    ed25519.getPublicKey(
+      sha256(utf8ToBytes('frank-test-solana-external-signer')),
+    ),
   ).toBase58()
 
   describe('Canonical domain-separated challenges', () => {

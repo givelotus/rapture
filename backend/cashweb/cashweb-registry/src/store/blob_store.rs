@@ -2430,6 +2430,7 @@ pub fn amz_date(time: std::time::SystemTime) -> String {
 }
 
 /// Compute deterministic AWS Signature Version 4 headers for an S3 HTTP request.
+#[allow(clippy::too_many_arguments)]
 pub fn sign_s3_v4_request(
     method: &str,
     host: &str,
@@ -3215,7 +3216,7 @@ mod tests {
             prefix: &[u8],
             after: Option<&[u8]>,
             limit: usize,
-        ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError>;
+        ) -> Result<Vec<crate::store::kv_store::KvRow>, KvError>;
     }
 
     impl<S: RelayKvStore + ?Sized> Direct for S {
@@ -3233,7 +3234,7 @@ mod tests {
             prefix: &[u8],
             after: Option<&[u8]>,
             limit: usize,
-        ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError> {
+        ) -> Result<Vec<crate::store::kv_store::KvRow>, KvError> {
             self.transact(|tx| tx.scan_prefix(prefix, after, limit))
         }
     }
@@ -3242,10 +3243,12 @@ mod tests {
     // In-Process Axum S3-Compatible HTTP Test Server (validates SigV4 + x-amz-content-sha256)
     // -----------------------------------------------------------------------------------------
 
+    type RecordedS3Request = (axum::http::Method, AxumHeaderMap, Vec<u8>);
+
     #[derive(Clone, Default)]
     struct MockS3ServerState {
         objects: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-        requests: Arc<Mutex<Vec<(axum::http::Method, AxumHeaderMap, Vec<u8>)>>>,
+        requests: Arc<Mutex<Vec<RecordedS3Request>>>,
         response_status: Arc<Mutex<Option<AxumStatusCode>>>,
     }
 

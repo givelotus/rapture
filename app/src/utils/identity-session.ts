@@ -156,8 +156,8 @@ const networkOf = (tag: 'MONT' | 'MON1' | 'MONR') =>
   tag === 'MONT'
     ? 'monad-testnet'
     : tag === 'MONR'
-    ? 'monad-regtest'
-    : 'monad-mainnet'
+      ? 'monad-regtest'
+      : 'monad-mainnet'
 
 function productionDeps(): MessagingDeps {
   const config = loadMonadChainConfigFromEnv()

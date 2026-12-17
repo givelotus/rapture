@@ -20,11 +20,13 @@ function resolveCommitHash() {
       const hash =
         parsed.public_source_sha || parsed.commitSha || parsed.resolvedOrigin
       if (hash) return hash
-    } catch (err) {}
+    } catch {
+      // Optional private build metadata may not exist locally.
+    }
   }
   try {
     return execSync('git rev-parse HEAD', { cwd: appDir }).toString().trim()
-  } catch (err) {
+  } catch {
     return 'unknown'
   }
 }

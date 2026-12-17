@@ -133,7 +133,8 @@ export function formatTradePreview(
       badges.push({
         label: preview.verifiedTokenLabel ?? 'Verified Token',
         tone: 'verified',
-        tooltip: 'StandardTransferRules branch-root match · No freeze · No transfer tax',
+        tooltip:
+          'StandardTransferRules branch-root match · No freeze · No transfer tax',
       })
     }
     if (preview.route) {
@@ -204,13 +205,20 @@ export function formatTradePreview(
     details.push({ label: 'Market', value: preview.marketTitle })
   }
   details.push(
-    { label: 'Position', value: `${sideLabel} ${preview.outcome} @ ${priceText}` },
+    {
+      label: 'Position',
+      value: `${sideLabel} ${preview.outcome} @ ${priceText}`,
+    },
     { label: 'Pay', value: `${preview.payAmount} ${preview.paySymbol}` },
     {
-      label: preview.side === 'SELL' ? 'Proceeds' : `Payout if ${preview.outcome}`,
+      label:
+        preview.side === 'SELL' ? 'Proceeds' : `Payout if ${preview.outcome}`,
       value: `${preview.payoutAmount} ${preview.payoutSymbol}`,
     },
-    { label: 'Resolves', value: `${preview.resolvesAt} via ${preview.oracleName}` },
+    {
+      label: 'Resolves',
+      value: `${preview.resolvesAt} via ${preview.oracleName}`,
+    },
   )
   if (preview.networkFeeAmount) {
     details.push({

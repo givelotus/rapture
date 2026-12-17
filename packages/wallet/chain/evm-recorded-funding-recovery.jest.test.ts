@@ -87,7 +87,10 @@ test('wallet open and repeated idle recovery do not construct, sign, or broadcas
   const f = await setup()
   try {
     expect('fundAhead' in f.chain.directMessages).toBe(false)
-    const construct = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+    const construct = jest.spyOn(
+      f.alice.transactionSetPreparer!,
+      'constructTransactionSet',
+    )
     const sign = jest.spyOn(SigningKey.prototype, 'sign')
     const before = f.alice.getNativeOperations!()
     await f.alice.reobserveNativeOperations!()
@@ -112,44 +115,73 @@ test.each(['before broadcast', 'ambiguous broadcast'] as const)(
       const operationId = `stamp-fund-ahead-${target.index}`
       // Seed the exact durable artifact produced by the removed workflow. No public
       // prefunding API exists; recovery may only finish this already-authorized set.
-      const prepared = await active.transactionSetPreparer!.constructTransactionSet({
-        operationId,
-        amountWei: 300000n,
-        kdf: () => target.address,
-      })
+      const prepared =
+        await active.transactionSetPreparer!.constructTransactionSet({
+          operationId,
+          amountWei: 300000n,
+          kdf: () => target.address,
+        })
       const original = active.transactionSetPreparer!.getOperation(operationId)!
-      const bytes = original.members.map(member => member.signed!.rawTransaction)
+      const bytes = original.members.map(
+        member => member.signed!.rawTransaction,
+      )
       if (interruption === 'ambiguous broadcast') {
         offlineChain.broadcastDown = true
-        await expect(active.transactionSetLifecycle!.replay(operationId, { payments: true }))
-          .rejects.toThrow()
-        expect(active.transactionSetPreparer!.getOperation(operationId)!.members.some(member => member.exposed))
-          .toBe(true)
+        await expect(
+          active.transactionSetLifecycle!.replay(operationId, {
+            payments: true,
+          }),
+        ).rejects.toThrow()
+        expect(
+          active
+            .transactionSetPreparer!.getOperation(operationId)!
+            .members.some(member => member.exposed),
+        ).toBe(true)
       }
       await active.close()
       offlineChain.broadcastDown = false
       providerRequests.length = 0
       chainHttpRequests.length = 0
       const sign = jest.spyOn(SigningKey.prototype, 'sign')
-      active = await f.chain.createWallet(roots()) as EvmChainWalletHandle
+      active = (await f.chain.createWallet(roots())) as EvmChainWalletHandle
       installCanonicalDirectory(active, f.directory)
       expect(providerRequests).toEqual([])
       expect(chainHttpRequests).toEqual([])
       expect(sign).not.toHaveBeenCalled()
-      expect(active.transactionSetPreparer!.getOperation(operationId)!.members.map(member => member.signed!.rawTransaction))
-        .toEqual(bytes)
-      expect(evmWalletInternals(active).coinList!.heldBy(operationId)).toHaveLength(bytes.length)
-      const construct = jest.spyOn(active.transactionSetPreparer!, 'constructTransactionSet')
+      expect(
+        active
+          .transactionSetPreparer!.getOperation(operationId)!
+          .members.map(member => member.signed!.rawTransaction),
+      ).toEqual(bytes)
+      expect(
+        evmWalletInternals(active).coinList!.heldBy(operationId),
+      ).toHaveLength(bytes.length)
+      const construct = jest.spyOn(
+        active.transactionSetPreparer!,
+        'constructTransactionSet',
+      )
       await active.reobserveNativeOperations!()
       await active.reobserveNativeOperations!()
       expect(construct).not.toHaveBeenCalled()
       expect(sign).not.toHaveBeenCalled()
       expect(offlineChain.walletBroadcasts.length).toBeGreaterThan(0)
-      expect(offlineChain.walletBroadcasts.every(raw => bytes.includes(raw))).toBe(true)
-      expect(active.getNativeOperations!().filter(row => row.kind === 'transaction-set')).toHaveLength(1)
+      expect(
+        offlineChain.walletBroadcasts.every(raw => bytes.includes(raw)),
+      ).toBe(true)
+      expect(
+        active.getNativeOperations!().filter(
+          row => row.kind === 'transaction-set',
+        ),
+      ).toHaveLength(1)
       const after = active.transactionSetPreparer!.getOperation(operationId)!
-      expect(after.members.map(member => member.signed!.rawTransaction)).toEqual(bytes)
-      expect(after.members.every(member => member.observation.state === 'included-success')).toBe(true)
+      expect(
+        after.members.map(member => member.signed!.rawTransaction),
+      ).toEqual(bytes)
+      expect(
+        after.members.every(
+          member => member.observation.state === 'included-success',
+        ),
+      ).toBe(true)
       expect(prepared.bundle).toHaveLength(1)
     } finally {
       await active.close()

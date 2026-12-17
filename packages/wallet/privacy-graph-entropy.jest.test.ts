@@ -13,7 +13,7 @@ import {
   formatComparativeMarkdownReport,
 } from './privacy-simulation-engine'
 import { deriveEvmStealthPrivateKey } from './evm-stealth'
-import { getBytes, SigningKey } from 'ethers'
+import { getBytes } from 'ethers'
 
 describe('Privacy Graph Analysis & Entropy Simulation (Ticket #928)', () => {
   jest.setTimeout(45000)
@@ -159,9 +159,7 @@ describe('Privacy Graph Analysis & Entropy Simulation (Ticket #928)', () => {
       expect(stealthTxs.length).toBe(5)
 
       const recipientSpendSecret =
-        frankSimulation.targetSpendKeyring!.deriveSubAccount(
-          0,
-        ).privateKey
+        frankSimulation.targetSpendKeyring!.deriveSubAccount(0).privateKey
 
       for (const tx of stealthTxs) {
         const ephemeralPubKey = getBytes(tx.data)

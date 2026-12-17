@@ -38,11 +38,13 @@ export async function bootstrapApp(
     router,
   }
 
-  const baseWallet = loadRelayBaseWallet().then(changed => {
-    if (changed) refreshWalletConfigs()
-  }).catch(error => {
-    console.warn('The relay wallet preference could not be read', error)
-  })
+  const baseWallet = loadRelayBaseWallet()
+    .then(changed => {
+      if (changed) refreshWalletConfigs()
+    })
+    .catch(error => {
+      console.warn('The relay wallet preference could not be read', error)
+    })
 
   const bootFiles: BootFunction[] = [
     bootPinia,

@@ -11,31 +11,30 @@ import type {
   LevelEntryCallback,
 } from 'level'
 
-type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B
-  ? 1
-  : 2
-  ? true
-  : false
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+    ? true
+    : false
 type Expect<T extends true> = T
 
 declare const db: LevelDB
 
 // iterator() returns the iterator itself, synchronously, with or without options.
 const entries = db.iterator()
-const ranged = db.iterator({ gte: 'a', lt: 'b', limit: 1 })
+const _ranged = db.iterator({ gte: 'a', lt: 'b', limit: 1 })
 const keysOnly = db.iterator({ values: false })
 export type IteratorIsSynchronous = [
   Expect<Equal<typeof entries, LevelDBIterator>>,
-  Expect<Equal<typeof ranged, LevelDBIterator>>,
+  Expect<Equal<typeof _ranged, LevelDBIterator>>,
   Expect<Equal<typeof keysOnly, LevelDBKeyIterator>>,
 ]
 // @ts-expect-error iterator() is not a Promise.
 export const notAPromise: Promise<unknown> = db.iterator()
 
 // Promise-mode next() resolves an entry tuple or undefined, never a bare string.
-const pending = entries.next()
+const _pending = entries.next()
 export type NextResolvesAnEntry = Expect<
-  Equal<Awaited<typeof pending>, [key: string, value: string] | undefined>
+  Equal<Awaited<typeof _pending>, [key: string, value: string] | undefined>
 >
 // @ts-expect-error next() does not resolve a string.
 export const notAString: Promise<string> = entries.next()

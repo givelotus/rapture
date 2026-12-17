@@ -52,7 +52,11 @@ import {
   type XecHtlcTerms,
 } from '@frank/wallet/ecash-htlc'
 
-import { ECASH_REGTEST_CHAIN, startEcashRegtest, type EcashRegtest } from './ecash-regtest'
+import {
+  ECASH_REGTEST_CHAIN,
+  startEcashRegtest,
+  type EcashRegtest,
+} from './ecash-regtest'
 import { sleep } from './regtest-chain'
 
 const CHAIN = ECASH_REGTEST_CHAIN
@@ -97,23 +101,43 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
     })
   /** The transaction as mined in the current tip block (the node keeps no txindex). */
   const minedTx = async (txid: string): Promise<VerboseTx> => {
-    const block = await xec.rpc<{ tx: Array<VerboseTx & { txid: string }> }>('getblock', [
-      await xec.rpc<string>('getbestblockhash'),
-      2,
-    ])
+    const block = await xec.rpc<{ tx: Array<VerboseTx & { txid: string }> }>(
+      'getblock',
+      [await xec.rpc<string>('getbestblockhash'), 2],
+    )
     const tx = block.tx.find(item => item.txid === txid)
     assert.ok(tx, `${txid} is mined in the tip block`)
     return tx
   }
-  const tip = async () => xec.rpc<Header>('getblockheader', [await xec.rpc<string>('getbestblockhash')])
+  const tip = async () =>
+    xec.rpc<Header>('getblockheader', [
+      await xec.rpc<string>('getbestblockhash'),
+    ])
   const mempoolAccept = async (raw: string) =>
-    (await xec.rpc<Array<{ allowed: boolean; 'reject-reason'?: string }>>('testmempoolaccept', [[raw]]))[0]
-  const rejected = async (label: string, raw: string, reason: RegExp, outpoint: { txid: string; vout: number }) => {
+    (
+      await xec.rpc<Array<{ 'allowed': boolean; 'reject-reason'?: string }>>(
+        'testmempoolaccept',
+        [[raw]],
+      )
+    )[0]
+  const rejected = async (
+    label: string,
+    raw: string,
+    reason: RegExp,
+    outpoint: { txid: string; vout: number },
+  ) => {
     const policy = await mempoolAccept(raw)
     assert.equal(policy.allowed, false, `${label}: the node must refuse it`)
-    assert.match(policy['reject-reason'] ?? '', reason, `${label}: ${policy['reject-reason']}`)
+    assert.match(
+      policy['reject-reason'] ?? '',
+      reason,
+      `${label}: ${policy['reject-reason']}`,
+    )
     await assert.rejects(xec.rpc('sendrawtransaction', [raw]), reason)
-    assert.ok(await xec.rpc('gettxout', [outpoint.txid, outpoint.vout, true]), `${label}: output still unspent`)
+    assert.ok(
+      await xec.rpc('gettxout', [outpoint.txid, outpoint.vout, true]),
+      `${label}: output still unspent`,
+    )
     step(`${label}: rejected by the node (${policy['reject-reason']})`)
   }
   /** Mines until a block's MTP is at least `target` under node mocktime `target`. */
@@ -124,7 +148,10 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
       await xec.mine(1)
     }
   }
-  const waitFor = async <T>(label: string, read: () => Promise<T | undefined>): Promise<T> => {
+  const waitFor = async <T>(
+    label: string,
+    read: () => Promise<T | undefined>,
+  ): Promise<T> => {
     for (let i = 0; i < 100; i++) {
       const value = await read().catch(() => undefined)
       if (value !== undefined) return value
@@ -144,7 +171,9 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
 
   const aliceFunding = (await alice.getReceiveAddress()).raw
   await xec.fund(aliceFunding, 1_000_000n)
-  await waitFor('alice balance', async () => ((await alice.getBalance()) >= 1_000_000n ? true : undefined))
+  await waitFor('alice balance', async () =>
+    (await alice.getBalance()) >= 1_000_000n ? true : undefined,
+  )
   step(`alice funded at ${aliceFunding}`)
 
   const preimage = new Uint8Array(randomBytes(32))
@@ -161,8 +190,14 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
   const refundTerms = termsOf(refundSwap, now + 3_000)
 
   // 6 (keys): two instances of one seed agree; the two parties' keys differ.
-  assert.equal(hex(alice2.htlcPublicKey(refundSwap, 'refund')), hex(refundTerms.refundPublicKey))
-  assert.notEqual(hex(alice.htlcPublicKey(refundSwap, 'claim')), hex(refundTerms.claimPublicKey))
+  assert.equal(
+    hex(alice2.htlcPublicKey(refundSwap, 'refund')),
+    hex(refundTerms.refundPublicKey),
+  )
+  assert.notEqual(
+    hex(alice.htlcPublicKey(refundSwap, 'claim')),
+    hex(refundTerms.claimPublicKey),
+  )
   step('a second wallet instance of the same seed derives the same HTLC keys')
 
   /** Funds one HTLC through the native-operation path; returns the funding outpoint. */
@@ -180,10 +215,17 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
     await xec.mine(1)
     const tx = await minedTx(sent.txHash)
     // minedTx asserts it is in the tip block: confirmed.
-    const outputs = tx.vout.filter(o => o.scriptPubKey.hex === hex(xecHtlcOutputScript(terms)))
+    const outputs = tx.vout.filter(
+      o => o.scriptPubKey.hex === hex(xecHtlcOutputScript(terms)),
+    )
     assert.equal(outputs.length, 1)
-    assert.equal(BigInt(Math.round(outputs[0].value * 100)), PRINCIPAL + XEC_HTLC_SPEND_FEE_SATS)
-    step(`funded ${address} with ${PRINCIPAL + XEC_HTLC_SPEND_FEE_SATS} sats via native operation ${operationId}`)
+    assert.equal(
+      BigInt(Math.round(outputs[0].value * 100)),
+      PRINCIPAL + XEC_HTLC_SPEND_FEE_SATS,
+    )
+    step(
+      `funded ${address} with ${PRINCIPAL + XEC_HTLC_SPEND_FEE_SATS} sats via native operation ${operationId}`,
+    )
     return { txid: sent.txHash, vout: outputs[0].n }
   }
   const claimFunding = await fund(claimSwap, claimTerms)
@@ -202,7 +244,10 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
   const parsed = parseTransaction(bytes(claim.rawTx), XEC_REGTEST)
   assert.ok(parsed.ok)
   const withScriptSig = (tx: Transaction, scriptSig: Uint8Array) => {
-    const out = serializeTransaction({ ...tx, inputs: [{ ...tx.inputs[0], scriptSig }] }, XEC_REGTEST)
+    const out = serializeTransaction(
+      { ...tx, inputs: [{ ...tx.inputs[0], scriptSig }] },
+      XEC_REGTEST,
+    )
     assert.ok(out.ok)
     return hex(out.value)
   }
@@ -220,7 +265,10 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
   const wrong = new Uint8Array(randomBytes(32))
   await rejected(
     'claim with a wrong 32-byte preimage',
-    withScriptSig(parsed.value, Uint8Array.from([sig.length, ...sig, 32, ...wrong, ...rest])),
+    withScriptSig(
+      parsed.value,
+      Uint8Array.from([sig.length, ...sig, 32, ...wrong, ...rest]),
+    ),
     /mandatory-script-verify-flag-failed/,
     claimFunding,
   )
@@ -237,8 +285,13 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
       refundPublicKey: refundTerms.refundPublicKey,
       refundTime: now + 100_000,
     }
-    const txid = await xec.fund(xecHtlcAddress(CHAIN, terms), xecHtlcFundingValue(PRINCIPAL))
-    const vout = (await minedTx(txid)).vout.find(o => o.scriptPubKey.hex === hex(xecHtlcOutputScript(terms)))!.n
+    const txid = await xec.fund(
+      xecHtlcAddress(CHAIN, terms),
+      xecHtlcFundingValue(PRINCIPAL),
+    )
+    const vout = (await minedTx(txid)).vout.find(
+      o => o.scriptPubKey.hex === hex(xecHtlcOutputScript(terms)),
+    )!.n
     const redeem = xecHtlcRedeemScript(terms)
     const display = displayTxidFromBytes(bytes(txid))
     assert.ok(display.ok)
@@ -265,7 +318,9 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
       amount: xecHtlcFundingValue(PRINCIPAL),
     })
     assert.ok(digest.ok)
-    const der = secp256k1.sign(digest.value, testKey, { lowS: true }).toDERRawBytes()
+    const der = secp256k1
+      .sign(digest.value, testKey, { lowS: true })
+      .toDERRawBytes()
     const signature = Uint8Array.from([...der, 0x41])
     const scriptSig = Uint8Array.from([
       signature.length,
@@ -288,23 +343,39 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
   // 3. The right preimage: B's wallet claim is accepted and mined.
   const bobPrimary = bob.identity.address.raw
   assert.equal((await mempoolAccept(claim.rawTx)).allowed, true)
-  assert.equal(await chronik.broadcastTx(claim.rawTx).then(r => r.txid), claim.txid)
+  assert.equal(
+    await chronik.broadcastTx(claim.rawTx).then(r => r.txid),
+    claim.txid,
+  )
   await xec.mine(1)
   const mined = await minedTx(claim.txid)
   assert.equal(mined.vout.length, 1)
   assert.equal(BigInt(Math.round(mined.vout[0].value * 100)), PRINCIPAL)
   const bobScript = (await chronik.tx(claim.txid)).outputs[0].outputScript
-  assert.equal(bobScript, Address.fromCashAddress(bobPrimary).toScript().toHex())
-  assert.equal(await xec.rpc('gettxout', [claimFunding.txid, claimFunding.vout, true]), null)
+  assert.equal(
+    bobScript,
+    Address.fromCashAddress(bobPrimary).toScript().toHex(),
+  )
+  assert.equal(
+    await xec.rpc('gettxout', [claimFunding.txid, claimFunding.vout, true]),
+    null,
+  )
   step(
     `claim ${claim.txid} with the right preimage mined: exactly ${PRINCIPAL} sats to ${bobPrimary}, fee ${XEC_HTLC_SPEND_FEE_SATS}`,
   )
 
   // 4. Reveal through Chronik.
-  const revealed = await waitFor('chronik spentBy', () => findXecHtlcPreimage(chronik, claimFunding, claimTerms))
+  const revealed = await waitFor('chronik spentBy', () =>
+    findXecHtlcPreimage(chronik, claimFunding, claimTerms),
+  )
   assert.equal(hex(revealed), hex(preimage))
-  assert.equal(await findXecHtlcPreimage(chronik, refundFunding, refundTerms), undefined)
-  step('preimage read back through Chronik (spentBy → push #2); unspent HTLC reveals nothing')
+  assert.equal(
+    await findXecHtlcPreimage(chronik, refundFunding, refundTerms),
+    undefined,
+  )
+  step(
+    'preimage read back through Chronik (spentBy → push #2); unspent HTLC reveals nothing',
+  )
 
   // 5. Refund timing, and 6. the same txid from a second instance.
   const refundParams = {
@@ -316,17 +387,35 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
   }
   const refund = alice.signHtlcSpend(refundParams)
   assert.deepEqual(alice2.signHtlcSpend(refundParams), refund)
-  step(`a second wallet instance of the same seed signs the identical refund ${refund.txid}`)
-  assert.throws(() => bob.signHtlcSpend(refundParams), /does not hold the refund key/)
+  step(
+    `a second wallet instance of the same seed signs the identical refund ${refund.txid}`,
+  )
+  assert.throws(
+    () => bob.signHtlcSpend(refundParams),
+    /does not hold the refund key/,
+  )
 
   assert.ok((await tip()).mediantime < refundTerms.refundTime)
-  await rejected('refund while MTP < T_A', refund.rawTx, /bad-txns-nonfinal/, refundFunding)
+  await rejected(
+    'refund while MTP < T_A',
+    refund.rawTx,
+    /bad-txns-nonfinal/,
+    refundFunding,
+  )
   await moveMtp(refundTerms.refundTime)
   assert.equal((await tip()).mediantime, refundTerms.refundTime)
-  await rejected('refund at MTP = T_A', refund.rawTx, /bad-txns-nonfinal/, refundFunding)
+  await rejected(
+    'refund at MTP = T_A',
+    refund.rawTx,
+    /bad-txns-nonfinal/,
+    refundFunding,
+  )
   await moveMtp(refundTerms.refundTime + 1)
   assert.equal((await mempoolAccept(refund.rawTx)).allowed, true)
-  assert.equal(await chronik.broadcastTx(refund.rawTx).then(r => r.txid), refund.txid)
+  assert.equal(
+    await chronik.broadcastTx(refund.rawTx).then(r => r.txid),
+    refund.txid,
+  )
   await xec.mine(1)
   const refunded = await minedTx(refund.txid)
   assert.equal(BigInt(Math.round(refunded.vout[0].value * 100)), PRINCIPAL)
@@ -337,11 +426,18 @@ export async function ecashHtlcCheck(xec: EcashRegtest): Promise<string[]> {
   )
   const spentBy = await waitFor(
     'refund spentBy',
-    async () => (await chronik.tx(refundFunding.txid)).outputs[refundFunding.vout].spentBy,
+    async () =>
+      (await chronik.tx(refundFunding.txid)).outputs[refundFunding.vout]
+        .spentBy,
   )
   assert.equal(spentBy.txid, refund.txid)
-  assert.equal(await findXecHtlcPreimage(chronik, refundFunding, refundTerms), undefined)
-  step(`refund ${refund.txid} accepted once MTP > T_A and mined: exactly ${PRINCIPAL} sats to alice`)
+  assert.equal(
+    await findXecHtlcPreimage(chronik, refundFunding, refundTerms),
+    undefined,
+  )
+  step(
+    `refund ${refund.txid} accepted once MTP > T_A and mined: exactly ${PRINCIPAL} sats to alice`,
+  )
   await xec.rpc('setmocktime', [0])
   return steps
 }

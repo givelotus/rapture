@@ -893,7 +893,7 @@ export default defineComponent({
             rosterEntry?.role === 'admin' ||
             Boolean(
               founderAddress.value &&
-                sameCanonicalAddress(address, founderAddress.value),
+              sameCanonicalAddress(address, founderAddress.value),
             ),
           isSelf,
         }
@@ -922,9 +922,9 @@ export default defineComponent({
       const trimmed = inviteeAddress.value.trim()
       return Boolean(
         conversation.value?.membershipStatus === 'joined' &&
-          isSelfAdmin.value &&
-          trimmed &&
-          isChainAddress(trimmed),
+        isSelfAdmin.value &&
+        trimmed &&
+        isChainAddress(trimmed),
       )
     })
 
@@ -938,7 +938,7 @@ export default defineComponent({
     )
     const priceUnit = computed(() =>
       writePrice.value
-        ? registryAmountAdapter(writePrice.value.network)?.unit ?? ''
+        ? (registryAmountAdapter(writePrice.value.network)?.unit ?? '')
         : '',
     )
     // Only the group's founding administrator signs its write price (`C1`).
@@ -1331,7 +1331,7 @@ export default defineComponent({
     const isMuted = computed(() =>
       Boolean(
         conversation.value?.mutedUntil &&
-          conversation.value.mutedUntil > Date.now(),
+        conversation.value.mutedUntil > Date.now(),
       ),
     )
     function setMute(duration: ConversationMuteDuration) {

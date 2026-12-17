@@ -266,8 +266,8 @@ export function canReleaseXecClaim(
     state.observedChallengeExpiry === null
       ? earliestEvmRefund(terms)
       : state.observedChallengeExpiry < earliestEvmRefund(terms)
-      ? state.observedChallengeExpiry
-      : earliestEvmRefund(terms)
+        ? state.observedChallengeExpiry
+        : earliestEvmRefund(terms)
   return (
     now + terms.bClaimInclusionMargin < terms.xecRefundTimestamp &&
     now + terms.evmClaimResponseMargin + terms.crossClockMargin < expiry

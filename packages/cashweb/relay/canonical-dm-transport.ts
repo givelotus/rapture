@@ -177,16 +177,26 @@ export function canonicalNetworkDescriptor(
     | number,
 ): CanonicalNetworkDescriptor {
   if (typeof tag === 'object' && tag !== null) {
+    const tagObj = tag as Record<string, unknown>
     const candidate =
-      (tag as any).networkTag ??
-      (tag as any).tag ??
-      (tag as any).chainIdentifier ??
-      (tag as any).networkId ??
-      (tag as any).network ??
-      (tag as any).rpcChain ??
-      (tag as any).chainId
-    if (candidate !== undefined && candidate !== tag) {
-      return canonicalNetworkDescriptor(candidate)
+      tagObj.networkTag ??
+      tagObj.tag ??
+      tagObj.chainIdentifier ??
+      tagObj.networkId ??
+      tagObj.network ??
+      tagObj.rpcChain ??
+      tagObj.chainId
+    if (
+      candidate !== undefined &&
+      candidate !== tag &&
+      (typeof candidate === 'string' ||
+        typeof candidate === 'number' ||
+        typeof candidate === 'bigint' ||
+        (typeof candidate === 'object' && candidate !== null))
+    ) {
+      return canonicalNetworkDescriptor(
+        candidate as string | number | bigint | Record<string, unknown>,
+      )
     }
   }
   const raw = String(tag ?? '')
@@ -522,7 +532,9 @@ function account(map: ReadonlyMap<bigint, unknown>, key: number): AccountRef {
   }
 }
 export function isLotusStampNetwork(network: string): boolean {
-  return network === LOTUS_TESTNET.protocolId || network === LOTUS_REGTEST.protocolId
+  return (
+    network === LOTUS_TESTNET.protocolId || network === LOTUS_REGTEST.protocolId
+  )
 }
 
 /** A paid Lotus frame may use the identity directory of the same environment. */
@@ -532,21 +544,33 @@ export function mailboxAcceptsDelivery(
   paymentCount: number,
 ): boolean {
   if (paymentNetwork === identityNetwork) return true
-  return paymentCount > 0 && (
-    (identityNetwork === 'monad-testnet' && paymentNetwork === LOTUS_TESTNET.protocolId) ||
-    (identityNetwork === 'monad-regtest' && paymentNetwork === LOTUS_REGTEST.protocolId)
+  return (
+    paymentCount > 0 &&
+    ((identityNetwork === 'monad-testnet' &&
+      paymentNetwork === LOTUS_TESTNET.protocolId) ||
+      (identityNetwork === 'monad-regtest' &&
+        paymentNetwork === LOTUS_REGTEST.protocolId))
   )
 }
 
 function paymentHash(network: string, raw: Uint8Array): string {
   if (!isLotusStampNetwork(network)) return '0x' + toHex(keccak_256(raw))
-  const signingId = protocolChains.chains.find(chain => chain.id === network)?.lotus_signing_chain_id
-  const chain = network === LOTUS_REGTEST.protocolId
-    ? LOTUS_REGTEST
-    : typeof signingId === 'string'
-    ? lotusTestnetDescriptor(network, signingId)
-    : invalid('Lotus signing network is unavailable')
-  return '0x' + toHex(lotusTransactionIdentities(chain, decodeLotusTransaction(chain, raw)).txid)
+  const signingId = protocolChains.chains.find(
+    chain => chain.id === network,
+  )?.lotus_signing_chain_id
+  const chain =
+    network === LOTUS_REGTEST.protocolId
+      ? LOTUS_REGTEST
+      : typeof signingId === 'string'
+        ? lotusTestnetDescriptor(network, signingId)
+        : invalid('Lotus signing network is unavailable')
+  return (
+    '0x' +
+    toHex(
+      lotusTransactionIdentities(chain, decodeLotusTransaction(chain, raw))
+        .txid,
+    )
+  )
 }
 
 /** Exact structural descriptor only: no fresh admission, secret derivation, receipt or finality claim. */
@@ -660,7 +684,6 @@ export function inspectCanonicalPair(
   if (
     recipient.keyType !== KEY_TYPE.secp256k1 ||
     payload.recipient.keyType !== KEY_TYPE.secp256k1 ||
-
     !same(
       recipientPayloadDigest(delivery.network, delivery.payloadFrame.frame),
       delivery.payloadDigest,
@@ -820,7 +843,8 @@ export function decodeCanonicalTransactions(
     return value
   }
   const count = length(4)
-  if (count > CANONICAL_DM_MAX_TRANSACTIONS) invalid('Canonical transaction count')
+  if (count > CANONICAL_DM_MAX_TRANSACTIONS)
+    invalid('Canonical transaction count')
   const raws: Uint8Array[] = []
   for (let i = 0; i < count; i++) {
     const size = length(2)
@@ -971,10 +995,10 @@ export function decodeCanonicalAcceptedStatus(
       phase === 'retained'
         ? ['version', 'phase', 'identity']
         : phase === 'delivered'
-        ? ['version', 'phase', 'identity', 'mailbox_committed_at_ms']
-        : phase === 'dead'
-        ? ['version', 'phase', 'identity', 'reason']
-        : []
+          ? ['version', 'phase', 'identity', 'mailbox_committed_at_ms']
+          : phase === 'dead'
+            ? ['version', 'phase', 'identity', 'reason']
+            : []
     const body = canonicalObject(raw, fields)
     if (
       body.version !== 1 ||
@@ -1214,11 +1238,7 @@ export async function submitCanonicalRequest(input: {
   installedRelayOrigin: string
   /** From the installed relay binding, never inferred from a response. */
   expectedNetworkTag:
-    | 'MONT'
-    | 'MON1'
-    | 'monad-testnet'
-    | 'monad-mainnet'
-    | string
+    'MONT' | 'MON1' | 'monad-testnet' | 'monad-mainnet' | string
   request: CanonicalExactRequest
   /** Optional contact wakeup token preimage (`X-Cashweb-Wakeup-Token`) to bypass recipient fee threshold. */
   wakeupToken?: string
@@ -1237,7 +1257,8 @@ export async function submitCanonicalRequest(input: {
         ? 'Frozen request differs from the installed Lotus network'
         : 'Frozen request differs from the installed Monad network',
     )
-  const url = installedCanonicalOrigin(input.installedRelayOrigin) + '/api/v1/message'
+  const url =
+    installedCanonicalOrigin(input.installedRelayOrigin) + '/api/v1/message'
   const resolvedWakeupToken =
     input.wakeupToken?.trim() ||
     getOutboundWakeupTokenForRecipient(request.identity.recipient)
@@ -1311,4 +1332,3 @@ export async function submitCanonicalRequest(input: {
     controller.abort()
   }
 }
-

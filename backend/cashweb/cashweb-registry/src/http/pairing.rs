@@ -57,19 +57,25 @@ const SESSION_ID_HEX_LEN: usize = SESSION_ID_BYTES * 2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PairingRole {
+    /// Existing device initiating the transfer.
     Sender,
+    /// New device receiving the encrypted bundle.
     Receiver,
 }
 
 /// Allowed CPace + encrypted bundle handshake frame kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingFrameKind {
+    /// Initial handshake message from the receiver.
     #[serde(rename = "pair-hello")]
     PairHello,
+    /// Handshake reply from the sender.
     #[serde(rename = "hello-reply")]
     HelloReply,
+    /// Confirmation message from the receiver.
     #[serde(rename = "pair-confirm")]
     PairConfirm,
+    /// Confirmation reply carrying the encrypted bundle from the sender.
     #[serde(rename = "confirm-reply")]
     ConfirmReply,
 }
@@ -611,10 +617,15 @@ impl RateLimiter {
 /// Configuration for [`PairingRendezvous`].
 #[derive(Debug, Clone, Copy)]
 pub struct PairingConfig {
+    /// Maximum lifetime of an ephemeral pairing session.
     pub ttl: Duration,
+    /// Maximum number of concurrent active pairing sessions.
     pub max_sessions: usize,
+    /// Maximum payload size in bytes for a single handshake message.
     pub max_message_bytes: usize,
+    /// Maximum session creations allowed per rate-limit window.
     pub max_creates_per_window: usize,
+    /// Maximum pairing operations allowed per rate-limit window.
     pub max_ops_per_window: usize,
 }
 
@@ -643,6 +654,14 @@ pub struct PairingRendezvous {
     store: Arc<dyn PairingSessionStore>,
 }
 
+impl std::fmt::Debug for PairingRendezvous {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PairingRendezvous")
+            .field("config", &self.config)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for PairingRendezvous {
     fn default() -> Self {
         Self::new(PairingConfig::default())
@@ -650,6 +669,7 @@ impl Default for PairingRendezvous {
 }
 
 impl PairingRendezvous {
+    /// Create a new in-memory pairing rendezvous store with the given configuration.
     pub fn new(config: PairingConfig) -> Self {
         Self::with_store(config, Arc::new(MemoryPairingStore::new()))
     }

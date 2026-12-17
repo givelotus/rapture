@@ -1,6 +1,6 @@
 // Pure encoder and validator for Type 13 relay forwarding delivery envelope (docs/protocol/cbor).
 
-import { cborMap } from './cbor'
+import { cborMap, type Encodable } from './cbor'
 import {
   ACCOUNT_REF,
   FORWARDING_DELIVERY_ENVELOPE,
@@ -44,7 +44,7 @@ export interface CanonicalForwardingEnvelope {
   unknownFields?: UnknownFields
 }
 
-function encodeAccount(acc: AccountRef): Map<number | bigint, any> {
+function encodeAccount(acc: AccountRef): Map<number | bigint, Encodable> {
   if (acc.keyType !== KEY_TYPE.secp256k1) {
     throw bad('destination account must be key type 1')
   }
@@ -98,7 +98,7 @@ export function encodeForwardingEnvelope(
     throw bad('payloadDigest must be 32 bytes')
   }
 
-  const entries: Array<[number, any]> = [
+  const entries: Array<[number, Encodable]> = [
     [
       FORWARDING_DELIVERY_ENVELOPE.destination,
       encodeAccount(envelope.destination),

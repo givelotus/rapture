@@ -112,6 +112,7 @@ fn seckey(byte: u8) -> SecKey {
         .unwrap()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_cbor_attestation(
     seckey: &SecKey,
     network: &str,

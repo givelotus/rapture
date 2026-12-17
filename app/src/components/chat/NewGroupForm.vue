@@ -119,8 +119,8 @@
           relayTerms
             ? $t('groupChat.writePriceHint', { minimum: minimumLabel })
             : termsFailed
-            ? $t('groupChat.writePriceTermsFailed')
-            : ''
+              ? $t('groupChat.writePriceTermsFailed')
+              : ''
         "
         :error="priceInvalid"
         :error-message="
@@ -476,7 +476,7 @@ export default defineComponent({
     onMounted(() => void loadTerms())
     const priceUnit = computed(() =>
       relayTerms.value
-        ? registryAmountAdapter(relayTerms.value.network)?.unit ?? ''
+        ? (registryAmountAdapter(relayTerms.value.network)?.unit ?? '')
         : '',
     )
     const minimumLabel = computed(() =>
@@ -502,10 +502,10 @@ export default defineComponent({
     const canSubmit = computed(() => {
       return Boolean(
         groupName.value.trim().length > 0 &&
-          installedHome &&
-          sameSession() &&
-          relayTerms.value?.relay === chosenRelay() &&
-          !priceInvalid.value,
+        installedHome &&
+        sameSession() &&
+        relayTerms.value?.relay === chosenRelay() &&
+        !priceInvalid.value,
       )
     })
 

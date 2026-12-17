@@ -55,7 +55,7 @@ function fetchable(html: string): string[] {
       .filter(found => !/^IMG src=data:image\//.test(found)),
     ...[
       el.getAttribute('style') ?? '',
-      el.tagName === 'STYLE' ? el.textContent ?? '' : '',
+      el.tagName === 'STYLE' ? (el.textContent ?? '') : '',
     ].filter(css => /url\s*\(|@import|image-set/i.test(css)),
   ])
 }

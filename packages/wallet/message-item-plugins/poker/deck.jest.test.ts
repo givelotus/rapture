@@ -39,8 +39,10 @@ describe('Mental Poker Deck', () => {
   })
 
   it('deterministically shuffles a full 52-card deck without duplicate cards', () => {
-    const sSeed = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
-    const cSeed = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
+    const sSeed =
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    const cSeed =
+      'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
 
     const deck1 = derivePokerDeck(sSeed, cSeed)
     const deck2 = derivePokerDeck(sSeed, cSeed)
@@ -69,12 +71,24 @@ describe('Mental Poker Deck', () => {
       '0xBob': 'bob-seed-2',
     }
 
-    const joint1 = deriveJointPokerSeed(serverSeed, playerSeeds1, ['0xAlice', '0xBob'])
-    const joint2 = deriveJointPokerSeed(serverSeed, playerSeeds2, ['0xAlice', '0xBob'])
+    const joint1 = deriveJointPokerSeed(serverSeed, playerSeeds1, [
+      '0xAlice',
+      '0xBob',
+    ])
+    const joint2 = deriveJointPokerSeed(serverSeed, playerSeeds2, [
+      '0xAlice',
+      '0xBob',
+    ])
     expect(joint1).not.toBe(joint2)
 
-    const deck1 = derivePokerDeck(serverSeed, playerSeeds1, ['0xAlice', '0xBob'])
-    const deck2 = derivePokerDeck(serverSeed, playerSeeds2, ['0xAlice', '0xBob'])
+    const deck1 = derivePokerDeck(serverSeed, playerSeeds1, [
+      '0xAlice',
+      '0xBob',
+    ])
+    const deck2 = derivePokerDeck(serverSeed, playerSeeds2, [
+      '0xAlice',
+      '0xBob',
+    ])
     expect(deck1).not.toEqual(deck2)
     expect(new Set(deck1).size).toBe(52)
   })

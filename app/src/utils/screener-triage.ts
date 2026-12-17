@@ -201,8 +201,7 @@ export function getScreenerSenderAddress(
   if (conversation.kind === 'email' && conversation.verifiedGateway) {
     if (inbound?.items) {
       const emailItem = inbound.items.find(it => it.type === 'email') as
-        | EmailItem
-        | undefined
+        EmailItem | undefined
       if (emailItem?.from?.address) {
         return emailItem.from.address
       }
@@ -244,8 +243,7 @@ export function getScreenerSenderLabel(
   const inbound = messages.find(m => m && !m.outbound)
   if (inbound?.items) {
     const emailItem = inbound.items.find(it => it.type === 'email') as
-      | EmailItem
-      | undefined
+      EmailItem | undefined
     if (emailItem?.from?.name && emailItem.from.address) {
       return `${emailItem.from.name} <${emailItem.from.address}>`
     }
@@ -286,8 +284,7 @@ function checkIsContact(
 }
 
 export type ScreenerContactOption =
-  | ScreenerTriageOptions
-  | ((address: string) => boolean)
+  ScreenerTriageOptions | ((address: string) => boolean)
 
 function normalizeTriageOptions(
   optionsOrFn?: ScreenerContactOption,
@@ -405,13 +402,13 @@ export function rankScreenerConversations<T extends Partial<Conversation>>(
       return valB > valA ? 1 : -1
     }
     const timeA =
-      (a as any).lastActivityAt ||
+      (a as Conversation & { lastActivityAt?: number }).lastActivityAt ||
       a.lastReceived ||
       a.updatedAt ||
       a.createdAt ||
       0
     const timeB =
-      (b as any).lastActivityAt ||
+      (b as Conversation & { lastActivityAt?: number }).lastActivityAt ||
       b.lastReceived ||
       b.updatedAt ||
       b.createdAt ||
@@ -436,7 +433,7 @@ export function formatScreenerStampValue(
   } =
     typeof optionsOrRate === 'number'
       ? { avuRate: optionsOrRate }
-      : optionsOrRate ?? {}
+      : (optionsOrRate ?? {})
   const valueWei = safeBigInt(rawValue)
   const chain: ChainDisplayAdapter = options.chain ?? activeChain
 
@@ -520,7 +517,9 @@ export function summarizeScreenerQueue(
   for (const conv of ranked) {
     totalValueWei += getPendingScreenerStampValueWei(conv)
     const convUnread =
-      (conv as any).unreadCount ?? conv.totalUnreadMessages ?? 0
+      (conv as Conversation & { unreadCount?: number }).unreadCount ??
+      conv.totalUnreadMessages ??
+      0
     if (convUnread > 0) {
       unreadCount += 1
     }
@@ -537,21 +536,31 @@ export function summarizeScreenerQueue(
   }
 }
 
+interface ScreenerChatStoreLike {
+  setScreenerStatus?:
+    | ((conversationId: string, status: ScreenerStatus) => unknown)
+    | ((args: { conversationId: string; status: ScreenerStatus }) => unknown)
+  readAll?: (conversationId: string) => Promise<unknown> | unknown
+  deleteConversation?: (conversationId: string) => Promise<unknown> | unknown
+  clearConversation?: (conversationId: string) => Promise<unknown> | unknown
+}
+
 function invokeSetScreenerStatus(
-  chatStore: any,
+  chatStore: ScreenerChatStoreLike | null | undefined,
   conversationId: string,
   status: ScreenerStatus,
 ) {
   if (!chatStore || typeof chatStore.setScreenerStatus !== 'function') return
+  const fn = chatStore.setScreenerStatus as (...args: unknown[]) => unknown
   try {
-    if (chatStore.setScreenerStatus.length >= 2) {
-      chatStore.setScreenerStatus(conversationId, status)
+    if (fn.length >= 2) {
+      fn.call(chatStore, conversationId, status)
     } else {
-      chatStore.setScreenerStatus({ conversationId, status })
+      fn.call(chatStore, { conversationId, status })
     }
   } catch {
     try {
-      chatStore.setScreenerStatus(conversationId, status)
+      fn.call(chatStore, conversationId, status)
     } catch {
       // ignore
     }
@@ -622,7 +631,11 @@ export function approveScreenerConversation(
  */
 export async function dismissScreenerConversation(
   conversation: Conversation,
-  storesOrChatStore: any = {},
+  storesOrChatStore:
+    | ScreenerChatStoreLike
+    | { chatStore?: ScreenerChatStoreLike }
+    | null
+    | undefined = {},
 ): Promise<void> {
   const isWrapperObject =
     storesOrChatStore &&
@@ -630,11 +643,11 @@ export async function dismissScreenerConversation(
     'chatStore' in storesOrChatStore
   const chatStore = isWrapperObject
     ? storesOrChatStore.chatStore
-    : storesOrChatStore
+    : (storesOrChatStore as ScreenerChatStoreLike | null | undefined)
 
   conversation.screenerStatus = 'dismissed'
   if ('unreadCount' in conversation) {
-    ;(conversation as any).unreadCount = 0
+    ;(conversation as Conversation & { unreadCount?: number }).unreadCount = 0
   }
   if ('totalUnreadMessages' in conversation) {
     conversation.totalUnreadMessages = 0

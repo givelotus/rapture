@@ -174,11 +174,13 @@ export class NegotiationRecovery {
           this.cancelTimer = this.options.schedule(
             () => this.launch(),
             this.failures
-              ? this.options.retryDelayMs?.(this.failures) ??
-                  Math.min(3000 * 2 ** (this.failures - 1), 60000)
+              ? (this.options.retryDelayMs?.(this.failures) ??
+                  Math.min(3000 * 2 ** (this.failures - 1), 60000))
               : this.hasOpenJournal()
-              ? this.options.activeDelayMs ?? 3000
-              : this.options.idleDelayMs ?? this.options.activeDelayMs ?? 3000,
+                ? (this.options.activeDelayMs ?? 3000)
+                : (this.options.idleDelayMs ??
+                  this.options.activeDelayMs ??
+                  3000),
           )
       })
       .catch(() => {
@@ -282,9 +284,9 @@ export class NegotiationRecovery {
         error instanceof ScanUnavailable
           ? 'incomplete'
           : error instanceof NegotiationJournalError &&
-            error.code === 'capacity'
-          ? 'capacity'
-          : 'storage-error',
+              error.code === 'capacity'
+            ? 'capacity'
+            : 'storage-error',
         error instanceof Error ? error.message : String(error),
       )
       const store = this.store

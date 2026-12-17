@@ -84,7 +84,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
         pubKey: PUB_KEY_BYTES,
         name: 'Qwen',
         username,
-      } as Awaited<ReturnType<typeof activeChain.fetchProfile>>)
+      }) as Awaited<ReturnType<typeof activeChain.fetchProfile>>
 
     it('a profile that claims a username it does not hold never gives the contact that handle', async () => {
       const contacts = useContactStore()
@@ -541,7 +541,10 @@ describe('stores/contacts.ts (ticket #42)', () => {
     it('a saved recommendation whose name only sounds like a bot still takes calls until its profile declares one', async () => {
       const contacts = useContactStore()
       contacts.setUpdateInterval(0)
-      await contacts.saveCuratedContact({ address: ADDRESS, name: 'Dice Night' })
+      await contacts.saveCuratedContact({
+        address: ADDRESS,
+        name: 'Dice Night',
+      })
       // The name gives it a badge, but a guess is not a declaration.
       expect(contacts.getContactProfile(ADDRESS).isBot).toBe(true)
       expect(isAutomatedAccount(contacts.getContactProfile(ADDRESS))).toBe(
@@ -990,7 +993,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
                 pubKey: PUB_KEY_BYTES,
                 name: `Recovered ${address.raw}`,
                 avatar: 'sender.png',
-              } as Awaited<ReturnType<typeof activeChain.fetchProfile>>),
+              }) as Awaited<ReturnType<typeof activeChain.fetchProfile>>,
           )
         await contacts.refreshPeerProfiles(peers)
         expect(display).toHaveBeenCalledTimes(2)

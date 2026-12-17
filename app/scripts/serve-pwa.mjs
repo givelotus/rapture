@@ -45,12 +45,12 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
       const candidates = isConnectEntry
         ? ['/connect-assets/connect.html']
         : pathname === '/'
-        ? ['/index.html']
-        : pathname.endsWith('/')
-        ? [`${pathname}index.html`]
-        : pathname === '/docs' || pathname.startsWith('/docs/')
-        ? [pathname, `${pathname}.html`, `${pathname}/index.html`]
-        : [pathname, `${pathname}/index.html`]
+          ? ['/index.html']
+          : pathname.endsWith('/')
+            ? [`${pathname}index.html`]
+            : pathname === '/docs' || pathname.startsWith('/docs/')
+              ? [pathname, `${pathname}.html`, `${pathname}/index.html`]
+              : [pathname, `${pathname}/index.html`]
 
       let resolvedFilename = null
       let body = null
@@ -82,8 +82,8 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
           isConnectEntry || isConnectAsset
             ? 'no-store'
             : /^\/assets\/[^/]+-[\w-]{8,}\.[\w]+$/.test(pathname)
-            ? 'public, max-age=31536000, immutable'
-            : 'no-cache',
+              ? 'public, max-age=31536000, immutable'
+              : 'no-cache',
       }
       if (isConnectEntry) {
         headers['Referrer-Policy'] = 'no-referrer'

@@ -1,4 +1,11 @@
-import { getBytes, randomBytes, SigningKey, Transaction, verifyMessage, Wallet } from 'ethers'
+import {
+  getBytes,
+  randomBytes,
+  SigningKey,
+  Transaction,
+  verifyMessage,
+  Wallet,
+} from 'ethers'
 import { toHex } from '@frank/codec'
 import {
   deriveEvmStealthAddress,
@@ -96,7 +103,9 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
   describe('the item a payment carries and the coin it becomes', () => {
     const CHAIN_ID = 10143n
     const recipient = new Wallet('0x' + '0b'.repeat(32))
-    const recipientSpendPubKey = getBytes(recipient.signingKey.compressedPublicKey)
+    const recipientSpendPubKey = getBytes(
+      recipient.signingKey.compressedPublicKey,
+    )
     const payer = new Wallet('0x' + '0a'.repeat(32))
     const signedTransferTo = (to: string, value: bigint, chainId = CHAIN_ID) =>
       payer.signTransaction({
@@ -151,7 +160,9 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
         discoveredAtMs: 7,
       })
       // The stored key is the one-time account's own.
-      expect(new Wallet(coin.privateKey).address.toLowerCase()).toBe(coin.address)
+      expect(new Wallet(coin.privateKey).address.toLowerCase()).toBe(
+        coin.address,
+      )
       // The carried transfer is one the holder may broadcast: it pays this coin on this chain.
       expect(
         stealthItemTransfer(coin.transactions, coin.address, CHAIN_ID),
@@ -186,7 +197,10 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
       const item = evmStealthItem({
         networkTag: 'MONT',
         ephemeralPubKey: destination.ephemeralPubKey,
-        rawTransaction: await signedTransferTo(destination.stealthAddress, exact),
+        rawTransaction: await signedTransferTo(
+          destination.stealthAddress,
+          exact,
+        ),
         amountWei: exact,
       })
       expect(BigInt(item.amount)).not.toBe(exact)
@@ -199,7 +213,9 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
     })
 
     it('only a plain transfer of money is a carried transfer: no call data, no zero value', async () => {
-      const address = deriveEvmStealthAddress({ recipientSpendPubKey }).stealthAddress
+      const address = deriveEvmStealthAddress({
+        recipientSpendPubKey,
+      }).stealthAddress
       const zero = await signedTransferTo(address, 0n)
       const call = await payer.signTransaction({
         type: 2,
@@ -212,8 +228,12 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
         maxFeePerGas: 2n,
         maxPriorityFeePerGas: 1n,
       })
-      expect(stealthItemTransfer([zero.slice(2)], address, CHAIN_ID)).toBeUndefined()
-      expect(stealthItemTransfer([call.slice(2)], address, CHAIN_ID)).toBeUndefined()
+      expect(
+        stealthItemTransfer([zero.slice(2)], address, CHAIN_ID),
+      ).toBeUndefined()
+      expect(
+        stealthItemTransfer([call.slice(2)], address, CHAIN_ID),
+      ).toBeUndefined()
     })
 
     it('a carried transaction that pays someone else, or another chain, is not broadcast', async () => {
@@ -221,13 +241,21 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
       const address = destination.stealthAddress
       const elsewhere = await signedTransferTo(payer.address, 1n)
       const otherChain = await signedTransferTo(address, 1n, 1n)
-      expect(stealthItemTransfer([elsewhere.slice(2)], address, CHAIN_ID)).toBeUndefined()
-      expect(stealthItemTransfer([otherChain.slice(2)], address, CHAIN_ID)).toBeUndefined()
-      expect(stealthItemTransfer(['zz', '1234'], address, CHAIN_ID)).toBeUndefined()
+      expect(
+        stealthItemTransfer([elsewhere.slice(2)], address, CHAIN_ID),
+      ).toBeUndefined()
+      expect(
+        stealthItemTransfer([otherChain.slice(2)], address, CHAIN_ID),
+      ).toBeUndefined()
+      expect(
+        stealthItemTransfer(['zz', '1234'], address, CHAIN_ID),
+      ).toBeUndefined()
       // A bare hash names a transfer and gives nothing to broadcast.
-      expect(stealthItemTransfer(['99'.repeat(32)], address, CHAIN_ID)).toEqual({
-        txHash: '0x' + '99'.repeat(32),
-      })
+      expect(stealthItemTransfer(['99'.repeat(32)], address, CHAIN_ID)).toEqual(
+        {
+          txHash: '0x' + '99'.repeat(32),
+        },
+      )
     })
 
     it('an item for another curve or with a malformed key is no coin', () => {
@@ -241,7 +269,11 @@ describe('Monad / EVM Stealth Direct Payment Engine (#897)', () => {
       ).toBeUndefined()
       expect(
         stealthCoinFromItem({
-          item: { ...base, keyType: 1, ephemeralPubKey: '02' + '00'.repeat(32) },
+          item: {
+            ...base,
+            keyType: 1,
+            ephemeralPubKey: '02' + '00'.repeat(32),
+          },
           recipientSpendSecret: recipient.privateKey,
           discoveredAtMs: 1,
         }),

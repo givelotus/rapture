@@ -10,9 +10,9 @@ export class UtxoResult implements IteratorYieldResult<Utxo> {
   }
 }
 
-export class UtxoReturnResult
-  implements IteratorReturnResult<Utxo | undefined>
-{
+export class UtxoReturnResult implements IteratorReturnResult<
+  Utxo | undefined
+> {
   done: true
   value: Utxo | undefined
 

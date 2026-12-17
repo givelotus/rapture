@@ -80,7 +80,7 @@ const prepared: PairPreparedPackage = {
 const now = 500000100n
 type WithoutHash<T> = T extends unknown ? Omit<T, 'termsHash'> : never
 const event = (e: WithoutHash<PairEvent>): PairEvent =>
-  ({ ...e, termsHash: terms.termsHash } as PairEvent)
+  ({ ...e, termsHash: terms.termsHash }) as PairEvent
 const apply = (
   s: ReturnType<typeof initialPairState>,
   e: PairEvent,

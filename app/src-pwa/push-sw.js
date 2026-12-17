@@ -17,23 +17,24 @@
  *    - If no client window is open (or backgrounded tabs are frozen by the mobile OS), displays
  *      the privacy-preserving notification using the configured product name.
  */
+/* global appProductName */
 ;(function (sw, productName) {
   if (!sw || typeof sw.addEventListener !== 'function') {
     return
   }
 
-  var BLIND_WAKEUP_MESSAGE_TYPE = 'FRANK_BLIND_WAKEUP_SYNC'
-  var BLIND_WAKEUP_HANDLED_TYPE = 'FRANK_BLIND_WAKEUP_HANDLED'
-  var BLIND_WAKEUP_NOTIFICATION_TITLE = productName
-  var BLIND_WAKEUP_NOTIFICATION_BODY =
+  const BLIND_WAKEUP_MESSAGE_TYPE = 'FRANK_BLIND_WAKEUP_SYNC'
+  const BLIND_WAKEUP_HANDLED_TYPE = 'FRANK_BLIND_WAKEUP_HANDLED'
+  const BLIND_WAKEUP_NOTIFICATION_TITLE = productName
+  const BLIND_WAKEUP_NOTIFICATION_BODY =
     'New encrypted activity — open ' + productName + ' to sync your inbox.'
-  var BLIND_WAKEUP_NOTIFICATION_TAG = 'frank-blind-wakeup-sync'
-  var BACKGROUND_DEDUP_GRACE_MS = 650
+  const BLIND_WAKEUP_NOTIFICATION_TAG = 'frank-blind-wakeup-sync'
+  const BACKGROUND_DEDUP_GRACE_MS = 650
 
-  var lastClientHandledAtMs = 0
+  let lastClientHandledAtMs = 0
 
   sw.addEventListener('message', function (event) {
-    var data = event && event.data
+    const data = event && event.data
     if (data && data.type === BLIND_WAKEUP_HANDLED_TYPE) {
       lastClientHandledAtMs = Date.now()
     }
@@ -44,7 +45,7 @@
       return { type: 'sync' }
     }
     try {
-      var parsed = JSON.parse(String(rawText))
+      const parsed = JSON.parse(String(rawText))
       if (parsed && parsed.type === 'sync') {
         return { type: 'sync' }
       }
@@ -61,9 +62,9 @@
   }
 
   async function handlePushWakeup(rawPayloadText) {
-    var payload = parseBlindPushPayload(rawPayloadText)
-    var nowMs = Date.now()
-    var clients =
+    const payload = parseBlindPushPayload(rawPayloadText)
+    const nowMs = Date.now()
+    const clients =
       sw.clients && typeof sw.clients.matchAll === 'function'
         ? await sw.clients.matchAll({
             type: 'window',
@@ -71,10 +72,10 @@
           })
         : []
 
-    var anyVisible = false
+    let anyVisible = false
     if (payload) {
-      for (var i = 0; i < clients.length; i++) {
-        var client = clients[i]
+      for (let i = 0; i < clients.length; i++) {
+        const client = clients[i]
         if (client.focused || client.visibilityState === 'visible') {
           anyVisible = true
         }
@@ -94,7 +95,7 @@
       }
     }
 
-    var handledByClient =
+    const handledByClient =
       !payload ||
       anyVisible ||
       (clients.length > 0 && lastClientHandledAtMs >= nowMs)
@@ -119,13 +120,13 @@
   }
 
   sw.addEventListener('push', function (event) {
-    var rawText = null
+    let rawText = null
     try {
       rawText = event && event.data ? event.data.text() : null
     } catch (_err) {
       rawText = null
     }
-    var task = handlePushWakeup(rawText)
+    const task = handlePushWakeup(rawText)
     if (event && typeof event.waitUntil === 'function') {
       event.waitUntil(task)
     }
@@ -139,14 +140,14 @@
     ) {
       event.notification.close()
     }
-    var tag =
+    const tag =
       event &&
       event.notification &&
       typeof event.notification.tag === 'string' &&
       event.notification.tag
         ? event.notification.tag
         : undefined
-    var dataConversationId =
+    const dataConversationId =
       event &&
       event.notification &&
       event.notification.data &&
@@ -154,16 +155,16 @@
       event.notification.data.conversationId
         ? event.notification.data.conversationId
         : undefined
-    var focusOrOpen = (async function () {
-      var clients =
+    const focusOrOpen = (async function () {
+      const clients =
         sw.clients && typeof sw.clients.matchAll === 'function'
           ? await sw.clients.matchAll({
               type: 'window',
               includeUncontrolled: true,
             })
           : []
-      for (var i = 0; i < clients.length; i++) {
-        var client = clients[i]
+      for (let i = 0; i < clients.length; i++) {
+        const client = clients[i]
         try {
           client.postMessage({
             type: BLIND_WAKEUP_MESSAGE_TYPE,
@@ -186,7 +187,7 @@
         }
       }
       if (sw.clients && typeof sw.clients.openWindow === 'function') {
-        var targetUrl = dataConversationId
+        const targetUrl = dataConversationId
           ? '/#/chat/' + encodeURIComponent(dataConversationId)
           : '/?notificationClick=1'
         await sw.clients.openWindow(targetUrl)

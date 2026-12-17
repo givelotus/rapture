@@ -18,8 +18,7 @@ export interface ExperimentalSolanaStealthContext {
   derivationContext: Uint8Array
 }
 
-export interface ExperimentalSolanaStealthDescriptor
-  extends ExperimentalSolanaStealthContext {
+export interface ExperimentalSolanaStealthDescriptor extends ExperimentalSolanaStealthContext {
   chainIdentifier: string
   asset:
     | { kind: 'native' }

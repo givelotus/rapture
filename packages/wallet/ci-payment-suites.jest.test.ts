@@ -15,7 +15,9 @@ const workflow = readFileSync(
 const named = workflow
   .split('\n')
   .filter(line => line.includes('yarn workspace @frank/wallet test'))
-  .flatMap(line => line.match(/[\w./-]+\.(jest\.test|anvil\.integration)\.ts/g) ?? [])
+  .flatMap(
+    line => line.match(/[\w./-]+\.(jest\.test|anvil\.integration)\.ts/g) ?? [],
+  )
   .map(name => name.replace(/^\//, ''))
 
 describe('the wallet suites hosted CI names', () => {

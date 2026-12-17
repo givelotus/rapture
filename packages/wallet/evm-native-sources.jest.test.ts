@@ -16,7 +16,9 @@ import {
   EvmTransactionSetInsufficientFundsError,
 } from './evm-transaction-set-types'
 
-async function fixture(origin: 'root' | 'change' | 'identity' | 'deterministic') {
+async function fixture(
+  origin: 'root' | 'change' | 'identity' | 'deterministic',
+) {
   const mainAccount = new Wallet('0x' + '01'.repeat(32))
   const identity = MonadIdentity.fromPrivateKeyHex('0x' + '02'.repeat(32))
   const master = HDNodeWallet.fromSeed('0x' + '03'.repeat(32))
@@ -44,11 +46,19 @@ async function fixture(origin: 'root' | 'change' | 'identity' | 'deterministic')
   const coins = await EvmCoinList.open(new MemoryRecordStore())
   pool.ensureSize(1)
   pool.setStatus(0, 'available')
-  pool.attachSpendReservation(index => coins.isAccountReserved(pool.getRecord(index)!.address) || journal.referencesSpendIndex(index))
-  const source = origin === 'root' ? mainAccount
-    : origin === 'identity' ? new Wallet(identity.toPrivateKeyHex())
-    : origin === 'deterministic' ? new Wallet(keyring.deriveSubAccount(0).privateKey)
-    : new Wallet(changeKeyring.deriveChangeAccount(8).privateKey)
+  pool.attachSpendReservation(
+    index =>
+      coins.isAccountReserved(pool.getRecord(index)!.address) ||
+      journal.referencesSpendIndex(index),
+  )
+  const source =
+    origin === 'root'
+      ? mainAccount
+      : origin === 'identity'
+        ? new Wallet(identity.toPrivateKeyHex())
+        : origin === 'deterministic'
+          ? new Wallet(keyring.deriveSubAccount(0).privateKey)
+          : new Wallet(changeKeyring.deriveChangeAccount(8).privateKey)
   await coins.put({
     account: source.address,
     privateKey: source.privateKey,
@@ -62,7 +72,11 @@ async function fixture(origin: 'root' | 'change' | 'identity' | 'deterministic')
     reserveChange: (_operation, index) => {
       hooks.beforeChange?.()
       const key = changeKeyring.deriveChangeAccount(index)
-      return { account: key.address, privateKey: key.privateKey, changeIndex: index }
+      return {
+        account: key.address,
+        privateKey: key.privateKey,
+        changeIndex: index,
+      }
     },
     coins,
     journal,
@@ -101,7 +115,17 @@ async function fixture(origin: 'root' | 'change' | 'identity' | 'deterministic')
       amountWei: 100000n,
       kdf: () => new Wallet('0x' + '04'.repeat(32)).address,
     })
-  return { journal, nativeSources, preparer, source, identity, coins, provider, prepare, hooks }
+  return {
+    journal,
+    nativeSources,
+    preparer,
+    source,
+    identity,
+    coins,
+    provider,
+    prepare,
+    hooks,
+  }
 }
 
 it.each(['root', 'change'] as const)(
@@ -129,7 +153,10 @@ it.each(['root', 'change'] as const)(
       const recipient = new Wallet('0x' + '05'.repeat(32)).address
       // Only the held coin exists: nothing is left to quote.
       await expect(
-        f.preparer.quoteLegacyTransactionSet({ destination: recipient, amountWei: 100000n }),
+        f.preparer.quoteLegacyTransactionSet({
+          destination: recipient,
+          amountWei: 100000n,
+        }),
       ).rejects.toBeInstanceOf(EvmTransactionSetInsufficientFundsError)
       const identityWallet = new Wallet(f.identity.toPrivateKeyHex())
       await f.coins.put({
@@ -170,7 +197,8 @@ it('resolves an indexed change source to its own key and refuses a source of ano
   try {
     const address = f.source.address.toLowerCase()
     expect(
-      f.nativeSources.resolveSource({ kind: 'change', index: 8, address }).address,
+      f.nativeSources.resolveSource({ kind: 'change', index: 8, address })
+        .address,
     ).toBe(f.source.address)
     expect(() =>
       f.nativeSources.resolveSource({ kind: 'change', index: 9, address }),
@@ -187,32 +215,66 @@ it('resolves an indexed change source to its own key and refuses a source of ano
   }
 })
 
-it.each(['root', 'change', 'identity', 'deterministic'] as const)('a legacy claim cannot take a %s account during shared signing', async origin => {
-  const f = await fixture(origin)
-  const source: EvmNativeSource = origin === 'root'
-    ? { kind: 'main', address: f.source.address.toLowerCase() }
-    : origin === 'identity' ? { kind: 'identity', address: f.source.address.toLowerCase(), identityPublicKey: f.nativeSources.identityPublicKey }
-    : origin === 'deterministic' ? { kind: 'spend', address: f.source.address.toLowerCase(), index: 0 }
-    : { kind: 'change', address: f.source.address.toLowerCase(), index: 8 }
-  const other: EvmNativeSource = { kind: 'change', address: f.nativeSources.changeKeyring.deriveChangeAccount(9).address.toLowerCase(), index: 9 }
-  let checked = false
-  f.hooks.beforeChange = () => {
-    if (!checked) {
-      checked = true
-      // Real construction has reserved the input but has not journaled its signed set.
-      expect(f.coins.isAccountReserved(source.address)).toBe(true)
-      expect(f.journal.list()).toHaveLength(0)
-      expect(f.nativeSources.sourceHeld(source, 'native-other')).toBe(true)
-      expect(() => f.nativeSources.claimSources([source], 'native-other')).toThrow('reserved')
-      expect(f.coins.heldBy('shared').some(coin => coin.account === source.address)).toBe(true)
-      if (origin === 'deterministic')
-        expect(() => new SubAccountLeaseManager(f.nativeSources.pool).acquireForIndex(0)).toThrow('held')
-      const release = f.nativeSources.claimSources([other], 'native-other')
-      release()
+it.each(['root', 'change', 'identity', 'deterministic'] as const)(
+  'a legacy claim cannot take a %s account during shared signing',
+  async origin => {
+    const f = await fixture(origin)
+    const source: EvmNativeSource =
+      origin === 'root'
+        ? { kind: 'main', address: f.source.address.toLowerCase() }
+        : origin === 'identity'
+          ? {
+              kind: 'identity',
+              address: f.source.address.toLowerCase(),
+              identityPublicKey: f.nativeSources.identityPublicKey,
+            }
+          : origin === 'deterministic'
+            ? {
+                kind: 'spend',
+                address: f.source.address.toLowerCase(),
+                index: 0,
+              }
+            : {
+                kind: 'change',
+                address: f.source.address.toLowerCase(),
+                index: 8,
+              }
+    const other: EvmNativeSource = {
+      kind: 'change',
+      address: f.nativeSources.changeKeyring
+        .deriveChangeAccount(9)
+        .address.toLowerCase(),
+      index: 9,
     }
-  }
-  try {
-    await f.prepare()
-    expect(checked).toBe(true)
-  } finally { await f.journal.Close() }
-})
+    let checked = false
+    f.hooks.beforeChange = () => {
+      if (!checked) {
+        checked = true
+        // Real construction has reserved the input but has not journaled its signed set.
+        expect(f.coins.isAccountReserved(source.address)).toBe(true)
+        expect(f.journal.list()).toHaveLength(0)
+        expect(f.nativeSources.sourceHeld(source, 'native-other')).toBe(true)
+        expect(() =>
+          f.nativeSources.claimSources([source], 'native-other'),
+        ).toThrow('reserved')
+        expect(
+          f.coins
+            .heldBy('shared')
+            .some(coin => coin.account === source.address),
+        ).toBe(true)
+        if (origin === 'deterministic')
+          expect(() =>
+            new SubAccountLeaseManager(f.nativeSources.pool).acquireForIndex(0),
+          ).toThrow('held')
+        const release = f.nativeSources.claimSources([other], 'native-other')
+        release()
+      }
+    }
+    try {
+      await f.prepare()
+      expect(checked).toBe(true)
+    } finally {
+      await f.journal.Close()
+    }
+  },
+)

@@ -45,11 +45,7 @@ function barrier() {
 function nativeExecutor(
   f: Awaited<ReturnType<typeof fixture>>,
   outcomes: readonly (
-    | 'success'
-    | 'missing'
-    | 'pending'
-    | 'revert'
-    | 'mismatched'
+    'success' | 'missing' | 'pending' | 'revert' | 'mismatched'
   )[],
 ) {
   const blockHash = '0x' + 'ab'.repeat(32)
@@ -269,8 +265,9 @@ describe('derived EVM input admission', () => {
     try {
       const plan = f.plan()
       const row = await f.journal.prepare(plan)
-      const raw = await new Wallet(f.keyring.deriveSubAccount(0).privateKey)
-        .signTransaction(Transaction.from(plan.members[0]!.unsignedTransaction))
+      const raw = await new Wallet(
+        f.keyring.deriveSubAccount(0).privateKey,
+      ).signTransaction(Transaction.from(plan.members[0]!.unsignedTransaction))
       await f.journal.checkpointSigned(row.operationId, 0, raw)
       expect(f.admission.inspect(f.lifetime).status).toBe('ready')
       recovery.mockClear()
@@ -278,7 +275,9 @@ describe('derived EVM input admission', () => {
         expect(f.admission.inspect(f.lifetime).status).toBe('ready')
       expect(recovery).not.toHaveBeenCalled()
       // Reusing transaction facts must not reuse the owner's validation result.
-      f.faults.validate = () => { throw new Error('changed durable owner') }
+      f.faults.validate = () => {
+        throw new Error('changed durable owner')
+      }
       expect(f.admission.inspect(f.lifetime).status).toBe('unavailable')
     } finally {
       recovery.mockRestore()
@@ -286,32 +285,40 @@ describe('derived EVM input admission', () => {
     }
   })
 
-  it.each(['sender', 'chain', 'bytes'] as const)('refuses changed %s after warming transaction facts', async field => {
-    const f = await fixture(location)
-    let read: jest.SpyInstance | undefined
-    try {
-      const plan = f.plan()
-      const row = await f.journal.prepare(plan)
-      const signer = new Wallet(f.keyring.deriveSubAccount(0).privateKey)
-      const raw = await signer.signTransaction(Transaction.from(plan.members[0]!.unsignedTransaction))
-      await f.journal.checkpointSigned(row.operationId, 0, raw)
-      expect(f.admission.inspect(f.lifetime).status).toBe('ready')
-      const changed = f.journal.list()
-      const member = changed[0]!.members[0]!
-      if (field === 'sender') member.source.address = '0x' + 'ab'.repeat(20)
-      if (field === 'bytes') member.signed!.rawTransaction = '0x00'
-      if (field === 'chain') {
-        const tx = Transaction.from(member.unsignedTransaction)
-        tx.chainId += 1n
-        member.signed!.rawTransaction = await signer.signTransaction(tx)
+  it.each(['sender', 'chain', 'bytes'] as const)(
+    'refuses changed %s after warming transaction facts',
+    async field => {
+      const f = await fixture(location)
+      let read: jest.SpyInstance | undefined
+      try {
+        const plan = f.plan()
+        const row = await f.journal.prepare(plan)
+        const signer = new Wallet(f.keyring.deriveSubAccount(0).privateKey)
+        const raw = await signer.signTransaction(
+          Transaction.from(plan.members[0]!.unsignedTransaction),
+        )
+        await f.journal.checkpointSigned(row.operationId, 0, raw)
+        expect(f.admission.inspect(f.lifetime).status).toBe('ready')
+        const changed = f.journal.list()
+        const member = changed[0]!.members[0]!
+        if (field === 'sender') member.source.address = '0x' + 'ab'.repeat(20)
+        if (field === 'bytes') member.signed!.rawTransaction = '0x00'
+        if (field === 'chain') {
+          const tx = Transaction.from(member.unsignedTransaction)
+          tx.chainId += 1n
+          member.signed!.rawTransaction = await signer.signTransaction(tx)
+        }
+        read = jest.spyOn(f.journal, 'list').mockReturnValue(changed)
+        expect(f.admission.inspect(f.lifetime)).toMatchObject({
+          status: 'unavailable',
+          reason: 'invalid-provenance',
+        })
+      } finally {
+        read?.mockRestore()
+        await f.close()
       }
-      read = jest.spyOn(f.journal, 'list').mockReturnValue(changed)
-      expect(f.admission.inspect(f.lifetime)).toMatchObject({ status: 'unavailable', reason: 'invalid-provenance' })
-    } finally {
-      read?.mockRestore()
-      await f.close()
-    }
-  })
+    },
+  )
 
   it('refreshes the original preparation and rejects completion after its admission lifetime expires', async () => {
     const f = await fixture(location)
@@ -624,19 +631,25 @@ describe('derived EVM input admission', () => {
       const held = f.plan().members[0]!.source.address
       const free = f.plan(1).members[0]!.source.address
       // Chain balance alone does not permit borrowing another operation's input.
-      expect(captureNativeInputSelection(f.admission, f.lifetime)(held, 0)).toBe(false)
+      expect(
+        captureNativeInputSelection(f.admission, f.lifetime)(held, 0),
+      ).toBe(false)
       const selection = captureNativeInputSelection(f.admission, f.lifetime)
       expect(selection(free, 0)).toBe(true)
       f.pool.setStatus(1, 'available')
       const laterLease = f.leases.acquireForIndex(1)
       // A snapshot is advisory: a claim made after selection still wins at admission.
-      await expect(writer.prepare(f.plan(1))).rejects.toThrow('conflicting-authorization')
+      await expect(writer.prepare(f.plan(1))).rejects.toThrow(
+        'conflicting-authorization',
+      )
       expect(f.leases.isCurrentLease(laterLease)).toBe(true)
       f.leases.releaseLease(laterLease, 'unused')
       await writer.prepare(f.plan(1))
       expect(f.leases.isCurrentLease(lease)).toBe(true)
       f.leases.releaseLease(lease, 'unused')
-      expect(captureNativeInputSelection(f.admission, f.lifetime)(held, 0)).toBe(true)
+      expect(
+        captureNativeInputSelection(f.admission, f.lifetime)(held, 0),
+      ).toBe(true)
     } finally {
       await f.close()
     }
@@ -1048,7 +1061,7 @@ describe('pool spend admission (#1235 Stage 1)', () => {
 
   // Contract test 11. Unlike the Stage A test above ("a native journal-derived pool checkpoint
   // remains one authorization"), nothing here hand-writes the row.
-  it('an included member\'s own bytes are written as the row checkpoint and spent by the real writer; after a real reopen it is one authorization and the next payment signs once at the next nonce', async () => {
+  it("an included member's own bytes are written as the row checkpoint and spent by the real writer; after a real reopen it is one authorization and the next payment signs once at the next nonce", async () => {
     const f = await start(location)
     const { id, raw } = await member(f)
     const putMany = writes()
@@ -1096,9 +1109,7 @@ describe('pool spend admission (#1235 Stage 1)', () => {
     const committed = putMany.mock.calls.length
     const reopened = await reopen(f)
     putMany.mockClear()
-    expect((await applyOwn(reopened, id)).kind).toBe(
-      'already-applied',
-    )
+    expect((await applyOwn(reopened, id)).kind).toBe('already-applied')
     expect(obligations(reopened)).toEqual(first)
     expect(committed).toBe(1)
     expect(putMany).not.toHaveBeenCalled()
@@ -1121,7 +1132,6 @@ describe('pool spend admission (#1235 Stage 1)', () => {
     await f.admission.prepareNative(f.lifetime, f.epoch(), f.plan(2))
     expect(f.journal.list()).toHaveLength(3)
   })
-
 
   it('a stale or foreign lifetime cannot apply, and an uncertain admission applies nothing', async () => {
     const f = await start(location)
@@ -1152,45 +1162,49 @@ describe('pool spend admission (#1235 Stage 1)', () => {
     expect(f.pool.getRecord(0)?.status).not.toBe('spent')
   })
 
-
-
   // Contract test 13, with the item's canonical identifier.
   it.each([
     ['a transaction signed for another chain ID', { chainId: 1n }, undefined],
-    ['a legacy transaction with chain ID 0', { type: 0, chainId: 0n }, undefined],
+    [
+      'a legacy transaction with chain ID 0',
+      { type: 0, chainId: 0n },
+      undefined,
+    ],
     ['another canonical chain', {}, 'ethereum-sepolia'],
     ['a family name instead of a chain', {}, 'evm'],
     ['a prefix of the chain identifier', {}, 'monad'],
     ['the identifier in another case', {}, 'Monad-Testnet'],
     ['an empty identifier', {}, ''],
     ['no identifier', {}, undefined as unknown as string],
-  ])('applySpend refuses %s: nothing written, admission still ready', async (label, fields, chainIdentifier) => {
-    const f = await start(location)
-    const raw = signFrom(f, 0, fields)
-    expect(Transaction.from(raw).from!.toLowerCase()).toBe(addressOf(f, 0))
-    const putMany = writes()
-    const before = f.pool.records()
-    for (const expected of [
-      undefined,
-      { index: 0, address: addressOf(f, 0) },
-    ]) {
-      const error = await refusal(
-        spend(f).applySpend(
-          raw,
-          label === 'no identifier'
-            ? (undefined as unknown as string)
-            : chainIdentifier ?? 'monad-testnet',
-          expected,
-        ),
-      )
-      expect(error).toBeInstanceOf(EvmInputAdmissionError)
-      expect(error).toMatchObject({ reason: 'invalid-provenance' })
-    }
-    expect(putMany).not.toHaveBeenCalled()
-    expect(f.pool.records()).toEqual(before)
-    expect(f.admission.inspect(f.lifetime).status).toBe('ready')
-  })
-
+  ])(
+    'applySpend refuses %s: nothing written, admission still ready',
+    async (label, fields, chainIdentifier) => {
+      const f = await start(location)
+      const raw = signFrom(f, 0, fields)
+      expect(Transaction.from(raw).from!.toLowerCase()).toBe(addressOf(f, 0))
+      const putMany = writes()
+      const before = f.pool.records()
+      for (const expected of [
+        undefined,
+        { index: 0, address: addressOf(f, 0) },
+      ]) {
+        const error = await refusal(
+          spend(f).applySpend(
+            raw,
+            label === 'no identifier'
+              ? (undefined as unknown as string)
+              : (chainIdentifier ?? 'monad-testnet'),
+            expected,
+          ),
+        )
+        expect(error).toBeInstanceOf(EvmInputAdmissionError)
+        expect(error).toMatchObject({ reason: 'invalid-provenance' })
+      }
+      expect(putMany).not.toHaveBeenCalled()
+      expect(f.pool.records()).toEqual(before)
+      expect(f.admission.inspect(f.lifetime).status).toBe('ready')
+    },
+  )
 
   // Contract test 14.
   it.each([
@@ -1218,36 +1232,42 @@ describe('pool spend admission (#1235 Stage 1)', () => {
         ],
       },
     ],
-  ])('applySpend refuses %s bytes with the writer typed refusal, nothing written', async (_label, fields) => {
-    const f = await start(location)
-    const raw = signFrom(f, 0, fields)
-    expect(Transaction.from(raw).type).toBe(fields.type)
-    expect(Transaction.from(raw).from!.toLowerCase()).toBe(addressOf(f, 0))
-    const putMany = writes()
-    const error = await refusal(spend(f).applySpend(raw, 'monad-testnet'))
-    expect(error).toBeInstanceOf(SubAccountSpendRefusedError)
-    expect(error).toMatchObject({ code: 'invalid-transaction', index: 0 })
-    expect(putMany).not.toHaveBeenCalled()
-    expect(f.admission.inspect(f.lifetime).status).toBe('ready')
-  })
+  ])(
+    'applySpend refuses %s bytes with the writer typed refusal, nothing written',
+    async (_label, fields) => {
+      const f = await start(location)
+      const raw = signFrom(f, 0, fields)
+      expect(Transaction.from(raw).type).toBe(fields.type)
+      expect(Transaction.from(raw).from!.toLowerCase()).toBe(addressOf(f, 0))
+      const putMany = writes()
+      const error = await refusal(spend(f).applySpend(raw, 'monad-testnet'))
+      expect(error).toBeInstanceOf(SubAccountSpendRefusedError)
+      expect(error).toMatchObject({ code: 'invalid-transaction', index: 0 })
+      expect(putMany).not.toHaveBeenCalled()
+      expect(f.admission.inspect(f.lifetime).status).toBe('ready')
+    },
+  )
 
   it.each([
     ['bytes that do not parse', '0x1234'],
     ['unsigned bytes', 'UNSIGNED'],
     ['a value that is not a string', { toString: () => '0x00' }],
-  ])('applySpend refuses %s as invalid provenance, never an untyped throw', async (_label, bytes) => {
-    const f = await start(location)
-    const raw =
-      bytes === 'UNSIGNED'
-        ? Transaction.from(signFrom(f, 0)).unsignedSerialized
-        : bytes
-    const putMany = writes()
-    const error = await refusal(
-      spend(f).applySpend(raw as string, 'monad-testnet'),
-    )
-    expect(error).toMatchObject({ reason: 'invalid-provenance' })
-    expect(putMany).not.toHaveBeenCalled()
-  })
+  ])(
+    'applySpend refuses %s as invalid provenance, never an untyped throw',
+    async (_label, bytes) => {
+      const f = await start(location)
+      const raw =
+        bytes === 'UNSIGNED'
+          ? Transaction.from(signFrom(f, 0)).unsignedSerialized
+          : bytes
+      const putMany = writes()
+      const error = await refusal(
+        spend(f).applySpend(raw as string, 'monad-testnet'),
+      )
+      expect(error).toMatchObject({ reason: 'invalid-provenance' })
+      expect(putMany).not.toHaveBeenCalled()
+    },
+  )
 
   // Caller B with no journal member (contract test 26, at the admission).
   it('applySpend with no journal member commits a transaction a pool key signed as pool:<index>:spend; another key is no-pool-row; a wrong expected row is refused', async () => {
@@ -1311,9 +1331,7 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       const { raw } = await member(f, 0, 0, state)
       const putMany = writes()
       for (const bytes of [raw, signFrom(f, 0, { value: 33n })]) {
-        const error = await refusal(
-          spend(f).applySpend(bytes, 'monad-testnet'),
-        )
+        const error = await refusal(spend(f).applySpend(bytes, 'monad-testnet'))
         expect(error).toMatchObject({ reason: 'conflicting-authorization' })
       }
       expect(putMany).not.toHaveBeenCalled()
@@ -1321,7 +1339,6 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       expect(kinds(f)).toEqual(['native'])
     },
   )
-
 
   // Contract test 12. HAND-BUILT, every case: the canonical owners are test doubles handed to the
   // admission, and for `live-lease` and `pool-funding` the writer's classification is forced,
@@ -1442,8 +1459,8 @@ describe('pool spend admission (#1235 Stage 1)', () => {
             (owner === 'canonical pre-sign intent'
               ? 'canonical-intent'
               : owner === 'cleaned-up canonical attempt'
-              ? 'canonical-attempt'
-              : owner),
+                ? 'canonical-attempt'
+                : owner),
         ),
       ).toBe(true)
       const rows = f.pool.records()
@@ -1465,7 +1482,10 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       // A row no owner claims still commits beside it.
       jest.restoreAllMocks()
       expect(
-        await spend(f).applySpend(signFrom(f, 2, { nonce: 5 }), 'monad-testnet'),
+        await spend(f).applySpend(
+          signFrom(f, 2, { nonce: 5 }),
+          'monad-testnet',
+        ),
       ).toEqual({ kind: 'committed', poolIndex: 2 })
     },
   )
@@ -1496,7 +1516,11 @@ describe('pool spend admission (#1235 Stage 1)', () => {
     expect(putMany).toHaveBeenCalledTimes(1)
     expect(f.pool.getRecord(0)?.lifecycle?.spend?.rawTx).toBe(first.raw)
     expect(kinds(f)).toEqual(['native', 'native', 'pool-retained'])
-    expect(kinds(await reopen(f))).toEqual(['native', 'native', 'pool-retained'])
+    expect(kinds(await reopen(f))).toEqual([
+      'native',
+      'native',
+      'pool-retained',
+    ])
   })
 
   // Contract test 18: the residual variant.
@@ -1547,22 +1571,28 @@ describe('pool spend admission (#1235 Stage 1)', () => {
   it('a healthy close retries a lost write exactly, and reopen recognizes the original member as applied', async () => {
     const f = await start(location)
     const { id, raw } = await member(f)
-    const batch = jest.spyOn(database(f), 'batch')
+    const batch = jest
+      .spyOn(database(f), 'batch')
       .mockRejectedValueOnce(new Error('pool write lost'))
     await expect(applyOwn(f, id)).rejects.toThrow('pool write lost')
     expect(f.admission.inspect(f.lifetime)).toMatchObject({
-      status: 'unavailable', reason: 'uncertain-owner',
+      status: 'unavailable',
+      reason: 'uncertain-owner',
     })
     const reopened = await reopen(f)
     expect(batch).toHaveBeenCalledTimes(2)
     expect(batch.mock.calls[1]).toEqual(batch.mock.calls[0])
     expect(reopened.pool.getRecord(0)).toMatchObject({
-      status: 'spent', lifecycle: { spend: { rawTx: raw } },
+      status: 'spent',
+      lifecycle: { spend: { rawTx: raw } },
     })
-    expect(reopened.journal.get(id).members[0]!.signed?.rawTransaction).toBe(raw)
+    expect(reopened.journal.get(id).members[0]!.signed?.rawTransaction).toBe(
+      raw,
+    )
     const putMany = writes()
     expect(await applyOwn(reopened, id)).toEqual({
-      kind: 'already-applied', poolIndex: 0,
+      kind: 'already-applied',
+      poolIndex: 0,
     })
     expect(putMany).not.toHaveBeenCalled()
   })
@@ -1573,13 +1603,13 @@ describe('pool spend admission (#1235 Stage 1)', () => {
     const { id, raw } = await member(f)
     const db = database(f)
     const original = db.batch.bind(db)
-    const batch = jest.spyOn(db, 'batch').mockImplementationOnce(async (...args) => {
-      await original(...args)
-      throw new Error('lost local commit response')
-    })
-    await expect(applyOwn(f, id)).rejects.toThrow(
-      'lost local commit response',
-    )
+    const batch = jest
+      .spyOn(db, 'batch')
+      .mockImplementationOnce(async (...args) => {
+        await original(...args)
+        throw new Error('lost local commit response')
+      })
+    await expect(applyOwn(f, id)).rejects.toThrow('lost local commit response')
     expect(f.admission.inspect(f.lifetime)).toMatchObject({
       reason: 'uncertain-owner',
     })
@@ -1607,9 +1637,7 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       if (f.pool.getRecord(0)?.status === 'spent')
         throw new Error('hand-built projection fault')
     }
-    await expect(applyOwn(f, id)).rejects.toThrow(
-      'hand-built projection fault',
-    )
+    await expect(applyOwn(f, id)).rejects.toThrow('hand-built projection fault')
     f.faults.validate = undefined
     expect(f.admission.inspect(f.lifetime)).toMatchObject({
       status: 'unavailable',
@@ -1627,9 +1655,7 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       status: 'spent',
       lifecycle: { spend: { rawTx: raw } },
     })
-    expect((await applyOwn(reopened, id)).kind).toBe(
-      'already-applied',
-    )
+    expect((await applyOwn(reopened, id)).kind).toBe('already-applied')
   })
 
   // Contract test 23: pins the rule that nothing is awaited between the put and the flush call.
@@ -1646,14 +1672,15 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       return original(...args)
     })
     let settled = false
-    const applying = applyOwn(f, id)
-      .finally(() => {
-        settled = true
-      })
+    const applying = applyOwn(f, id).finally(() => {
+      settled = true
+    })
     await entered.promise
     // Both callers owe the same in-flight write a durable acknowledgment.
     let otherSettled = false
-    const otherFlush = f.pool.flush().finally(() => { otherSettled = true })
+    const otherFlush = f.pool.flush().finally(() => {
+      otherSettled = true
+    })
     try {
       await new Promise(resolve => setImmediate(resolve))
       expect(settled).toBe(false)
@@ -1671,16 +1698,15 @@ describe('pool spend admission (#1235 Stage 1)', () => {
     const f = await start(location)
     const { id } = await member(f)
     const putMany = writes()
-    const both = await Promise.all([
-      applyOwn(f, id),
-      applyOwn(f, id),
-    ])
+    const both = await Promise.all([applyOwn(f, id), applyOwn(f, id)])
     expect(both.map(result => result.kind)).toEqual([
       'committed',
       'already-applied',
     ])
     expect(putMany).toHaveBeenCalledTimes(1)
-    for (const [offset, order] of (['apply first', 'lease first'] as const).entries()) {
+    for (const [offset, order] of (
+      ['apply first', 'lease first'] as const
+    ).entries()) {
       const index = offset + 1
       const other = await member(f, index)
       f.pool.setStatus(index, 'available')
@@ -1728,7 +1754,11 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       ...unfunded,
       status: 'spent',
       lifecycle: {
-        spend: { rawTx: raw, txHash: Transaction.from(raw).hash, valueWei: '32' },
+        spend: {
+          rawTx: raw,
+          txHash: Transaction.from(raw).hash,
+          valueWei: '32',
+        },
       },
     }
     expect(putMany.mock.calls[0]![0]).toEqual([spent])
@@ -1740,7 +1770,6 @@ describe('pool spend admission (#1235 Stage 1)', () => {
       poolIndex: 3,
     })
   })
-
 
   // On main e8d87c2d the throw skips the flush and the fault: the call rejects, the admission
   // stays `ready`, and the session goes on signing over a put nobody flushed.
@@ -1765,7 +1794,11 @@ describe('pool spend admission (#1235 Stage 1)', () => {
         address: f.keyring.deriveSubAccount(0).address,
         status: 'spent',
         lifecycle: {
-          spend: { rawTx: raw, txHash: Transaction.from(raw).hash, valueWei: '32' },
+          spend: {
+            rawTx: raw,
+            txHash: Transaction.from(raw).hash,
+            valueWei: '32',
+          },
         },
       },
     ])

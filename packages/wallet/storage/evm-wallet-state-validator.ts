@@ -117,7 +117,10 @@ function assertTransactionCheckpoint(params: {
  * keyring's root and path, which never change, and of the index; deriving one is an elliptic-curve
  * operation, and every pool row is checked against its address on every validation. Only the
  * public address is kept. A derivation that throws is not kept and throws again. */
-const derivedSubAccountAddresses = new WeakMap<MonadHdKeyring, Map<number, string>>()
+const derivedSubAccountAddresses = new WeakMap<
+  MonadHdKeyring,
+  Map<number, string>
+>()
 function subAccountAddress(keyring: MonadHdKeyring, index: number): string {
   let known = derivedSubAccountAddresses.get(keyring)
   if (known === undefined) {

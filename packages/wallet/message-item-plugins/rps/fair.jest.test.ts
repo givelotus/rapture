@@ -1,6 +1,11 @@
 import type { RpsItem } from '@frank/cashweb/types/messages'
 
-import { evaluateRps, rpsCommitment, rpsPayoutWei, verifyRpsResult } from './fair'
+import {
+  evaluateRps,
+  rpsCommitment,
+  rpsPayoutWei,
+  verifyRpsResult,
+} from './fair'
 
 const salt = '5a'.repeat(16)
 const mine: RpsItem = {

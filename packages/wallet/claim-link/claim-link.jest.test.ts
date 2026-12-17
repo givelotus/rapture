@@ -15,7 +15,12 @@ import { SigningKey, Transaction, computeAddress } from 'ethers'
 import { getChainRegistryEntry } from '../chain/chains-registry'
 import { LotusBroadcastRefused } from '../lotus/chronik'
 import { keyhashPaymentFee, LotusFeeUnavailableError } from '../lotus/fees'
-import { fromHex, keyhashPaymentSize, lotusChain, toHex } from '../lotus/network'
+import {
+  fromHex,
+  keyhashPaymentSize,
+  lotusChain,
+  toHex,
+} from '../lotus/network'
 import {
   CLAIM_HASH_PARAM,
   CLAIM_LINK_VERSION,
@@ -43,7 +48,12 @@ import {
 
 const BRAND_ORIGIN = 'https://app.rapture.im'
 /** The Lotus fee rate the fake node reports: atoms per 1,000 cost units (a quiet chain). */
-const LOTUS_TEST_FEE_RATE = { atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 546n, height: 200 }
+const LOTUS_TEST_FEE_RATE = {
+  atomsPerKcu: 8000n,
+  floorAtomsPerKcu: 2000n,
+  dustLimitAtoms: 546n,
+  height: 200,
+}
 
 describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
   const fixedSeed16 = Uint8Array.from([
@@ -351,7 +361,11 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       const doubled = calculateFamilyClaimFundingBreakdown({
         chainIdentifier: 'lotus-testnet',
         giftAmountAtomic: 5_000_000n,
-        lotusFeeRate: { ...LOTUS_TEST_FEE_RATE, atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n },
+        lotusFeeRate: {
+          ...LOTUS_TEST_FEE_RATE,
+          atomsPerKcu: 16_000n,
+          floorAtomsPerKcu: 4_000n,
+        },
       })
       expect(doubled.sweepFeeReserveAtomic).toBe(2n * expectedSweepFee)
       expect(() =>
@@ -478,7 +492,9 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
   describe('Lotus Chronik UTXO sweep executor (sweepLotusClaimBearer)', () => {
     /** The node of the registry's chain: every block the registry pins, at its height. */
     const pinnedBlockHash = async (height: number): Promise<string> => {
-      const pinned = getChainRegistryEntry('lotus-testnet')!.identityProbes.find(
+      const pinned = getChainRegistryEntry(
+        'lotus-testnet',
+      )!.identityProbes.find(
         p => p.kind === 'block-hash' && p.height === height,
       )
       if (pinned?.kind !== 'block-hash')
@@ -488,7 +504,8 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
 
     it('refuses a Kelvin-sign claim recipient before reading the index', async () => {
       // Testnet public-scalar-1 vector from the shared xpiaddr_type1_vectors.json oracle.
-      const address = 'txpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlms9cnlnqw2'
+      const address =
+        'txpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlms9cnlnqw2'
       const uppercase = address.toUpperCase()
       const unicode = uppercase.replace('K', '\u212a')
       const indexer = {
@@ -496,27 +513,54 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         listUnspent: jest.fn(async () => []),
         broadcast: jest.fn(),
       }
-      const params = { seedBytes: fixedSeed16, chainIdentifier: 'lotus-testnet', indexer }
+      const params = {
+        seedBytes: fixedSeed16,
+        chainIdentifier: 'lotus-testnet',
+        indexer,
+      }
 
       expect(unicode).not.toBe(uppercase)
-      await expect(sweepLotusClaimBearer({ ...params, recipientAddress: ` \t${unicode}\n` }))
-        .rejects.toThrow(/Invalid character/)
+      await expect(
+        sweepLotusClaimBearer({
+          ...params,
+          recipientAddress: ` \t${unicode}\n`,
+        }),
+      ).rejects.toThrow(/Invalid character/)
       expect(indexer.blockHash).not.toHaveBeenCalled()
       expect(indexer.listUnspent).not.toHaveBeenCalled()
       expect(indexer.broadcast).not.toHaveBeenCalled()
 
-      await expect(sweepLotusClaimBearer({ ...params, recipientAddress: ` \t${uppercase}\n` }))
-        .resolves.toMatchObject({ status: 'empty_or_swept', toAddress: address })
+      await expect(
+        sweepLotusClaimBearer({
+          ...params,
+          recipientAddress: ` \t${uppercase}\n`,
+        }),
+      ).resolves.toMatchObject({ status: 'empty_or_swept', toAddress: address })
       expect(indexer.listUnspent).toHaveBeenCalledTimes(1)
     })
 
     it('quotes and sweeps an input total at the inclusive cap and refuses one atom more', async () => {
-      const recipient = deriveClaimBearerDestination(recipientSeed16, 'lotus-testnet')
+      const recipient = deriveClaimBearerDestination(
+        recipientSeed16,
+        'lotus-testnet',
+      )
       const oneSweepFee = lotusClaimSweepFeeAtoms(2, LOTUS_TEST_FEE_RATE)
       const nearCap = LOTUS_MAX_MONEY - 5n
       const coins = [
-        { txid: '11'.repeat(32), outIdx: 0, value: nearCap, height: 100, coinbase: false },
-        { txid: '22'.repeat(32), outIdx: 0, value: 6n, height: 100, coinbase: false },
+        {
+          txid: '11'.repeat(32),
+          outIdx: 0,
+          value: nearCap,
+          height: 100,
+          coinbase: false,
+        },
+        {
+          txid: '22'.repeat(32),
+          outIdx: 0,
+          value: 6n,
+          height: 100,
+          coinbase: false,
+        },
       ]
       const indexer = {
         blockHash: jest.fn(pinnedBlockHash),
@@ -531,8 +575,12 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         indexer,
       }
 
-      expect(netSweepableLotusAtoms(LOTUS_MAX_MONEY, LOTUS_TEST_FEE_RATE, 2)).toBe(LOTUS_MAX_MONEY - oneSweepFee)
-      expect(() => netSweepableLotusAtoms(LOTUS_MAX_MONEY + 1n, LOTUS_TEST_FEE_RATE, 2)).toThrow(RangeError)
+      expect(
+        netSweepableLotusAtoms(LOTUS_MAX_MONEY, LOTUS_TEST_FEE_RATE, 2),
+      ).toBe(LOTUS_MAX_MONEY - oneSweepFee)
+      expect(() =>
+        netSweepableLotusAtoms(LOTUS_MAX_MONEY + 1n, LOTUS_TEST_FEE_RATE, 2),
+      ).toThrow(RangeError)
       await expect(sweepLotusClaimBearer(params)).rejects.toThrow(RangeError)
       expect(indexer.feeRate).not.toHaveBeenCalled()
       expect(indexer.broadcast).not.toHaveBeenCalled()
@@ -620,7 +668,10 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       expect(result.feeAtomic).toBe(expectedFee)
       expect(result.sweptAmountAtomic).toBe(5_000_000n - expectedFee)
       expect(mockIndexer.broadcast).toHaveBeenCalledTimes(1)
-      expect(mockIndexer.broadcast).toHaveBeenCalledWith(result.rawTxHex, result.txid)
+      expect(mockIndexer.broadcast).toHaveBeenCalledWith(
+        result.rawTxHex,
+        result.txid,
+      )
 
       // Decode the raw Lotus v7 transaction via @frank/nakamoto/lotus and verify txid & recipient branch root
       const rawBytes = fromHex(result.rawTxHex)
@@ -739,26 +790,40 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
 
       it('stops before pricing or sending when the confirmed coin view is on another chain', async () => {
         const chain = lotusChain('testnet')
-        const bearer = deriveClaimBearerDestination(fixedSeed16, 'lotus-testnet')
-        if (bearer.family !== 'bitcoin') throw new Error('expected a Lotus destination')
-        const wrongChain = new Error('Lotus Chronik confirmed index is on a different chain')
+        const bearer = deriveClaimBearerDestination(
+          fixedSeed16,
+          'lotus-testnet',
+        )
+        if (bearer.family !== 'bitcoin')
+          throw new Error('expected a Lotus destination')
+        const wrongChain = new Error(
+          'Lotus Chronik confirmed index is on a different chain',
+        )
         const indexer = {
           blockHash: pinnedBlockHash,
-          readCoinSnapshot: jest.fn(async () => { throw wrongChain }),
+          readCoinSnapshot: jest.fn(async () => {
+            throw wrongChain
+          }),
           listUnspent: jest.fn(async () => coins),
           feeRate: jest.fn(async () => LOTUS_TEST_FEE_RATE),
           broadcast: jest.fn(async () => undefined),
         }
 
-        await expect(sweepLotusClaimBearer({
-          seedBytes: fixedSeed16,
-          chainIdentifier: 'lotus-testnet',
-          recipientAddress: recipient.address,
-          indexer,
-        })).rejects.toBe(wrongChain)
-        expect(indexer.readCoinSnapshot).toHaveBeenCalledWith(bearer.branchRoot, {
-          chainId: chain.chainId, genesis: chain.genesisHash,
-        })
+        await expect(
+          sweepLotusClaimBearer({
+            seedBytes: fixedSeed16,
+            chainIdentifier: 'lotus-testnet',
+            recipientAddress: recipient.address,
+            indexer,
+          }),
+        ).rejects.toBe(wrongChain)
+        expect(indexer.readCoinSnapshot).toHaveBeenCalledWith(
+          bearer.branchRoot,
+          {
+            chainId: chain.chainId,
+            genesis: chain.genesisHash,
+          },
+        )
         expect(indexer.listUnspent).not.toHaveBeenCalled()
         expect(indexer.feeRate).not.toHaveBeenCalled()
         expect(indexer.broadcast).not.toHaveBeenCalled()
@@ -776,7 +841,11 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       })
 
       it('quotes again once when the node refuses the fee as too low, and pays the new fee', async () => {
-        const increasedRate = { ...LOTUS_TEST_FEE_RATE, atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n }
+        const increasedRate = {
+          ...LOTUS_TEST_FEE_RATE,
+          atomsPerKcu: 16_000n,
+          floorAtomsPerKcu: 4_000n,
+        }
         const rates = [LOTUS_TEST_FEE_RATE, increasedRate]
         const feeRate = jest.fn(async () => ({
           ...(rates.shift() ?? increasedRate),
@@ -820,7 +889,11 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         expect(broadcast).toHaveBeenCalledTimes(1)
 
         // Still refused after the one fresh quote: reported, never a third attempt.
-        const increasedRate = { ...LOTUS_TEST_FEE_RATE, atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n }
+        const increasedRate = {
+          ...LOTUS_TEST_FEE_RATE,
+          atomsPerKcu: 16_000n,
+          floorAtomsPerKcu: 4_000n,
+        }
         const rising = [LOTUS_TEST_FEE_RATE, increasedRate]
         const always = jest.fn(async () => {
           throw new LotusBroadcastRefused('indexed-fee-too-low')
@@ -897,7 +970,8 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       )
 
       const rpc = createJsonRpcEvmClaimSweepTransport({
-        rpcUrl: 'https://relay.rapture.im/api/v1/chain-rpc/monad-testnet/json-rpc',
+        rpcUrl:
+          'https://relay.rapture.im/api/v1/chain-rpc/monad-testnet/json-rpc',
         fetch: mockFetch as unknown as typeof fetch,
       })
 

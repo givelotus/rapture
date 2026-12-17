@@ -53,7 +53,6 @@ const TEST_RELAY = {
   expiry: { seconds: 2_000_000_000n, nanoseconds: 0 },
 }
 
-
 jest.mock('axios')
 const mockedAxios = axios as jest.Mocked<typeof axios>
 
@@ -218,7 +217,9 @@ describe('registerMonadIdentity', () => {
     expect(mockedAxios).toHaveBeenCalledTimes(1)
     const call = mockedAxios.mock.calls[0][0]
     expect(call.method).toBe('put')
-    expect(call.url).toBe(`${RELAY_BASE_URL}/api/v1/metadata/${identity.address.raw}`)
+    expect(call.url).toBe(
+      `${RELAY_BASE_URL}/api/v1/metadata/${identity.address.raw}`,
+    )
     expect(call.headers).toMatchObject({
       'Content-Type': 'application/x-protobuf',
     })
@@ -685,7 +686,7 @@ describe('fetchCuratedDefaultContacts', () => {
         method: 'get',
         url: `${RELAY_BASE_URL}/api/v1/profiles/curated-defaults`,
         params: { payment_network: 'lotus-testnet' },
-      })
+      }),
     )
   })
 
@@ -694,7 +695,7 @@ describe('fetchCuratedDefaultContacts', () => {
       Object.assign(new Error('not found'), {
         isAxiosError: true,
         response: { status: 404 },
-      })
+      }),
     )
 
     const contacts = await fetchCuratedDefaultContacts(input)
@@ -725,7 +726,7 @@ describe('fetchCuratedDefaultContacts', () => {
       fetchCuratedDefaultContacts({
         ...input,
         acceptedPaymentNetworks: ['lotus-testnet'],
-      })
+      }),
     ).resolves.toEqual(entries)
     mockedAxios.mockResolvedValueOnce({
       data: { payment_network: 'monad-testnet', entries },
@@ -734,11 +735,11 @@ describe('fetchCuratedDefaultContacts', () => {
       fetchCuratedDefaultContacts({
         ...input,
         acceptedPaymentNetworks: ['lotus-testnet'],
-      })
+      }),
     ).resolves.toEqual([])
     mockedAxios.mockClear()
     await expect(
-      fetchCuratedDefaultContacts({ ...input, acceptedPaymentNetworks: [] })
+      fetchCuratedDefaultContacts({ ...input, acceptedPaymentNetworks: [] }),
     ).resolves.toEqual([])
     expect(mockedAxios).not.toHaveBeenCalled()
   })
@@ -873,7 +874,10 @@ describe('registerMonadIdentityCbor & dual-format CBOR/protobuf handling', () =>
   })
 
   it('registerMonadIdentityCbor refuses a relay that does not describe itself', async () => {
-    mockedAxios.mockResolvedValueOnce({ status: 200, data: { network: 'monad-regtest' } })
+    mockedAxios.mockResolvedValueOnce({
+      status: 200,
+      data: { network: 'monad-regtest' },
+    })
     await expect(
       registerMonadIdentityCbor({
         relayBaseUrl: RELAY_BASE_URL,
@@ -907,7 +911,7 @@ describe('registerMonadIdentityCbor & dual-format CBOR/protobuf handling', () =>
         url: `${RELAY_BASE_URL}/api/v1/metadata/${identity.address.raw}`,
         headers: expect.objectContaining({
           'Content-Type': 'application/cbor',
-          Origin: 'http://frank.local',
+          'Origin': 'http://frank.local',
         }),
       }),
     )
@@ -980,7 +984,10 @@ describe('registerMonadIdentityCbor & dual-format CBOR/protobuf handling', () =>
     if (validated.kind === 'parsed' && validated.typed?.type === 2) {
       const stmtFrame = validated.typed.statementFrame
       expect(stmtFrame.kind).toBe('parsed')
-      if (stmtFrame.kind === 'parsed' && stmtFrame.typed?.type === TYPE_DIRECTORY_STATEMENT) {
+      if (
+        stmtFrame.kind === 'parsed' &&
+        stmtFrame.typed?.type === TYPE_DIRECTORY_STATEMENT
+      ) {
         expect(stmtFrame.typed.accountType).toBe(ACCOUNT_TYPE_SERVICE)
         expect(stmtFrame.typed.botRole).toBe(BOT_ROLE_FAUCET)
       }

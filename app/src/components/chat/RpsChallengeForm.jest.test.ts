@@ -95,7 +95,13 @@ describe('RpsChallengeForm', () => {
     expect(send(w).attributes('disabled')).toBeUndefined()
     await send(w).trigger('click')
     expect(w.emitted('submit')).toEqual([
-      [{ move: 'rock', wagerWei: 2n * LAB_FLOOR, stampNetwork: 'monad-testnet' }],
+      [
+        {
+          move: 'rock',
+          wagerWei: 2n * LAB_FLOOR,
+          stampNetwork: 'monad-testnet',
+        },
+      ],
     ])
   })
 
@@ -127,6 +133,8 @@ describe('RpsChallengeForm', () => {
     await w.get('[data-testid="rps-challenge-chip-free"]').trigger('click')
     expect(stakeError(w).exists()).toBe(false)
     await send(w).trigger('click')
-    expect(w.emitted('submit')).toEqual([[{ move: 'rock', wagerWei: 0n, stampNetwork: 'monad-testnet' }]])
+    expect(w.emitted('submit')).toEqual([
+      [{ move: 'rock', wagerWei: 0n, stampNetwork: 'monad-testnet' }],
+    ])
   })
 })

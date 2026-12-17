@@ -72,7 +72,7 @@ function errorFacts(error: unknown) {
 function plan(
   preparationId: string,
   index: number,
-  recipient: string
+  recipient: string,
 ): EvmNativePlan {
   return {
     kind: 'native',
@@ -114,7 +114,7 @@ const api = {
       chainIdentifier: input.chainIdentifier,
       nativeChainId: input.nativeChainId,
       publicTuple: keccak256(
-        toUtf8Bytes(keyring.deriveSubAccount(0).address.toLowerCase())
+        toUtf8Bytes(keyring.deriveSubAccount(0).address.toLowerCase()),
       ),
     }
     bundle = await openEvmWalletBundle({
@@ -166,11 +166,11 @@ const api = {
         const prepared = await owner.inputAdmission.prepareNative(
           lifetime,
           snapshot.epoch,
-          requested
+          requested,
         )
         const admitted = await owner.inputAdmission.authorizeNativeSigning(
           lifetime,
-          prepared.operationId
+          prepared.operationId,
         )
         const member = admitted.members[0]
         const expected = requested.members[0]
@@ -183,11 +183,11 @@ const api = {
           throw new Error('Signer intent/source differs from admitted member')
         signerCalls++
         const raw = await new Wallet(
-          keyring.deriveSubAccount(index).privateKey
+          keyring.deriveSubAccount(index).privateKey,
         ).signTransaction(Transaction.from(member.unsignedTransaction))
         const signed = await nativeAdmissionJournal(
           owner.inputAdmission,
-          lifetime
+          lifetime,
         ).checkpointSigned(admitted.operationId, 0, raw)
         originals.set(preparationId, JSON.stringify(signed))
         return { status: 'fulfilled', row: summary(signed), signerCalls }
@@ -220,8 +220,8 @@ const api = {
     const owner = requireBundle()
     const row = await owner.runLifetime(lifetime =>
       nativeAdmissionJournal(owner.inputAdmission, lifetime).refreshPreparation(
-        preparationId
-      )
+        preparationId,
+      ),
     )
     if (!row) throw new Error('Original operation disappeared')
     const original = originals.get(preparationId)

@@ -38,7 +38,11 @@ import {
   type MonadWalletMaterial,
 } from '../evm-wallet-material'
 import { fixedStampDefault } from '../oracle/stamp-policy.testutil'
-import { anvilBinary, findAnvil, nodeSuiteReady } from '../node-binaries.testutil'
+import {
+  anvilBinary,
+  findAnvil,
+  nodeSuiteReady,
+} from '../node-binaries.testutil'
 
 const mockNode = { url: '' }
 jest.mock('../evm-provider', () => {
@@ -71,7 +75,9 @@ const DEV_KEY =
 const ETHER = 10n ** 18n
 
 const anvilBin = findAnvil()
-const suite = nodeSuiteReady('evm-seed-restore.anvil', [anvilBinary(anvilBin)]) ? describe : describe.skip
+const suite = nodeSuiteReady('evm-seed-restore.anvil', [anvilBinary(anvilBin)])
+  ? describe
+  : describe.skip
 
 function bundle(roots: AccountDomainRoots): MonadRootBundle {
   return {
@@ -216,7 +222,10 @@ suite('restore from backup shares on a real EVM node (anvil)', () => {
     await a.sendLegacy!({ recipient: { raw: outside }, value: ETHER / 7n })
     await a.sendLegacy!({ recipient: { raw: outside }, value: ETHER / 3n })
 
-    const used = await fundedChange(material, a.changePool!.nextUnusedIndex() + 1)
+    const used = await fundedChange(
+      material,
+      a.changePool!.nextUnusedIndex() + 1,
+    )
     const beyondGap = [...used.keys()].filter(index => index > 25)
     expect(used.size).toBeGreaterThan(1)
     expect(beyondGap.length).toBeGreaterThan(0)

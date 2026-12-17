@@ -4,7 +4,10 @@
 import { paymentOutput } from '../pop'
 import { pondBurnScript } from './burn-script'
 
-export function registryBurnOutput(hash: Uint8Array, vote: number): {
+export function registryBurnOutput(
+  hash: Uint8Array,
+  vote: number,
+): {
   script: Buffer
   satoshis: number
 } {

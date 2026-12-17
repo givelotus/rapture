@@ -56,7 +56,7 @@ const bundle = await build({
       const host = document.getElementById('host'); host.style.width = width + 'px';
       const app = createApp(Row, {compact: false, chatAddress: '0x1111111111111111111111111111111111111111', numUnread: unread, valueUnread: value, timestamp: 1717171717000});
       app.config.globalProperties.$status = {setup: true}; app.config.globalProperties.$route = {params: {}};
-      app.config.globalProperties.$t = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], messages) ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
+      app.config.globalProperties.$t = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], messages) ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => String(params[name]));
       app.mount(host); globalThis.previousApp = app; await nextTick(); await new Promise(requestAnimationFrame);
     };`,
     resolveDir: root,
@@ -249,14 +249,14 @@ try {
         for (const unread of [12345, 0]) {
           const result = await evaluate(`(async () => {
         await mountRow(${width}, {name: 'A very long contact display name that must remain readable', ...${JSON.stringify(
-            profile,
-          )}}, ${unread}, ${unread ? "'123,456.789 AVU'" : "''"});
+          profile,
+        )}}, ${unread}, ${unread ? "'123,456.789 AVU'" : "''"});
         await document.fonts.ready;
         const rect = selector => {const element=document.querySelector(selector); if(!element) return null; const r=element.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
         const row=document.querySelector('.chat-list-row'), name=document.querySelector('.chat-list-name');
         return {viewport:${viewport},width:${width},profile:${JSON.stringify(
-            profile,
-          )},unread:${unread}, row:rect('.chat-list-row'),name:rect('.chat-list-name'),timestamp:rect('.chat-list-timestamp'),preview:rect('.chat-list-preview'),badge:rect('.account-badge'),metadata:rect('.chat-list-metadata'), value:rect('[data-testid="chat-unread-value"]'), overflow:row.scrollWidth>row.clientWidth, fullName:name.title, nameStyle:{overflow:getComputedStyle(name).overflow,textOverflow:getComputedStyle(name).textOverflow}, compactAvatar:rect('.q-avatar')};
+          profile,
+        )},unread:${unread}, row:rect('.chat-list-row'),name:rect('.chat-list-name'),timestamp:rect('.chat-list-timestamp'),preview:rect('.chat-list-preview'),badge:rect('.account-badge'),metadata:rect('.chat-list-metadata'), value:rect('[data-testid="chat-unread-value"]'), overflow:row.scrollWidth>row.clientWidth, fullName:name.title, nameStyle:{overflow:getComputedStyle(name).overflow,textOverflow:getComputedStyle(name).textOverflow}, compactAvatar:rect('.q-avatar')};
       })()`)
           console.log(JSON.stringify(result))
           assert.ok(

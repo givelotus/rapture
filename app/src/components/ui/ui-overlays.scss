@@ -347,7 +347,9 @@ body.body--dark .ui-menu__item--danger {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease,
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
     border-color 140ms ease;
 
   &:hover:not(:disabled) {
@@ -573,7 +575,9 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
   color: var(--ui-overlay-bg);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 
   &[data-state='checked'],
   &[data-state='indeterminate'] {

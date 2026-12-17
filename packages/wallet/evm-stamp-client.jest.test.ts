@@ -1,8 +1,6 @@
 import { deriveRoleLeaves } from '../role-keys/src'
 import { canonicalAdmissionPool } from './evm-input-admission'
-import * as canonicalMailboxModule from '@frank/cashweb/relay/mailbox-client'
-import { freezeCanonicalRequest, type CanonicalFetch } from '@frank/cashweb/relay/canonical-dm-transport'
-import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
+import type { CanonicalFetch } from '@frank/cashweb/relay/canonical-dm-transport'
 import { inspectCanonicalPreparedEnvelope } from './evm-stamp-stealth'
 /**
  * Unit tests for `monad-stamp-client.ts` (ticket #13).
@@ -19,7 +17,6 @@ import { inspectCanonicalPreparedEnvelope } from './evm-stamp-stealth'
  */
 import {
   JsonRpcProvider,
-  Wallet,
   SigningKey,
   Transaction,
   TransactionResponse,
@@ -34,9 +31,7 @@ import { MonadSubAccountPool } from './evm-account-pool'
 import { SubAccountLeaseManager } from './evm-account-lease'
 import { MonadAccountTxSigner, MonadTxSubmitter } from './evm-account-tx'
 import { MonadChangePool } from './evm-change-pool'
-import {
-  LevelCanonicalStampAttemptJournal,
-} from './storage/stamp-attempt-journal'
+import { LevelCanonicalStampAttemptJournal } from './storage/stamp-attempt-journal'
 import {
   MONAD_STAMP_CALLDATA_LENGTH,
   buildMonadStampCalldata,
@@ -77,7 +72,7 @@ function makeStubProvider(
     staticNetwork: true,
     cacheTimeout: -1,
   })
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   ;(provider as any)._perform = perform
   return provider
 }
@@ -100,7 +95,7 @@ function storedMessageBytes(message: MonadStampedMessageProto): Uint8Array {
   // Hand-encode a StoredMonadMessage the same way the relay's protobuf response would be encoded on
   // the wire, using the same primitives `encodeMonadStampedMessage` uses (see that function and its
   // module header for why there's no generated jspb class here).
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const jspb = require('google-protobuf')
   const writer = new jspb.BinaryWriter()
   writer.writeBytes(
@@ -315,8 +310,6 @@ import {
   directorySignatureDigest,
   encodeCanonical,
   encodeFrame,
-  paymentCommitment,
-  recipientPayloadDigest,
   toHex,
   validateFrame,
   TYPE_DIRECTORY_STATEMENT,
@@ -484,7 +477,11 @@ async function makeCanonicalConsumerFixture(
         ])
       const tuple = senderExport.configuration.relay
       const statement = encodeFrame(
-        { typeId: TYPE_DIRECTORY_STATEMENT, schemaVersion: 4, minReaderVersion: 4 },
+        {
+          typeId: TYPE_DIRECTORY_STATEMENT,
+          schemaVersion: 4,
+          minReaderVersion: 4,
+        },
         cborMap([
           [0, 'monad-testnet'],
           [1, account(leaves.auth.public.compressedPoint)],
@@ -510,7 +507,11 @@ async function makeCanonicalConsumerFixture(
         ]),
       )
       const attestation = encodeFrame(
-        { typeId: TYPE_DIRECTORY_ATTESTATION, schemaVersion: 1, minReaderVersion: 1 },
+        {
+          typeId: TYPE_DIRECTORY_ATTESTATION,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
         cborMap([
           [0, statement],
           [
@@ -1154,7 +1155,10 @@ describe('canonical durable consumer barriers', () => {
       const delivery = attempt.request.parts.delivery
       const parsed = validateFrame(delivery, defaultContext())
       expect(parsed.kind).toBe('parsed')
-      if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY) {
+      if (
+        parsed.kind !== 'parsed' ||
+        parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+      ) {
         throw new Error('Expected parsed delivery frame')
       }
       // Inspect the prepared envelope to get the expected recipient and DLEQ proof
@@ -1447,7 +1451,6 @@ describe('canonical durable consumer barriers', () => {
       sign.mockRestore()
     })
   }, 20000)
-
 })
 
 describe('canonical payment observation capture', () => {
@@ -1612,13 +1615,13 @@ describe('canonical payment observation capture', () => {
           mode === 'wrong-chain'
             ? { chainId: 1n }
             : mode === 'wrong-value'
-            ? { value: 999n }
-            : {},
+              ? { value: 999n }
+              : {},
           mode === 'wrong-receipt-hash'
             ? { hash: `0x${'ff'.repeat(32)}` }
             : mode === 'wrong-block'
-            ? { blockNumber: 100 }
-            : {},
+              ? { blockNumber: 100 }
+              : {},
         )
         jest
           .spyOn(f.provider, 'getTransaction')
@@ -1862,9 +1865,10 @@ describe('canonical submit outside the wallet queue (#1236 Stage 1)', () => {
     links: readonly CanonicalWorkflowLink[],
     p: Promoted,
   ) {
-    const fetch = jest.fn<ReturnType<CanonicalFetch>, Parameters<CanonicalFetch>>(
-      async url => answer(url, p.attempt, 'delivered'),
-    )
+    const fetch = jest.fn<
+      ReturnType<CanonicalFetch>,
+      Parameters<CanonicalFetch>
+    >(async url => answer(url, p.attempt, 'delivered'))
     const accepted = await soon(
       f.client.submit(permit(f, links, p.link), { fetch }),
       'a later submit of the same attempt',
@@ -1935,7 +1939,9 @@ describe('canonical submit outside the wallet queue (#1236 Stage 1)', () => {
         )
         expect(relay.calls).toHaveLength(1)
 
-        relay.calls[0].answer(answer(relay.calls[0].url, a.attempt, 'delivered'))
+        relay.calls[0].answer(
+          answer(relay.calls[0].url, a.attempt, 'delivered'),
+        )
         expect((await submitted).phase).toBe('delivered')
         expect(row(f, a.link.attemptRef)!.terminal).toMatchObject({
           phase: 'delivered',
@@ -2026,7 +2032,7 @@ describe('canonical submit outside the wallet queue (#1236 Stage 1)', () => {
 
   // Pin (main already refused this in the transport): an answer that echoes another attempt's
   // identity is not an answer for this request. Nothing is recorded on either record.
-  it('pin: an answer carrying another attempt\'s identity records nothing on either attempt', async () => {
+  it("pin: an answer carrying another attempt's identity records nothing on either attempt", async () => {
     await withCanonicalConsumer(async f => {
       const links: CanonicalWorkflowLink[] = []
       const a = await promote(f, links, 1)
@@ -2062,7 +2068,8 @@ describe('canonical submit outside the wallet queue (#1236 Stage 1)', () => {
         })
         const outcome = submitted.catch((error: Error) => error)
         await soon(relay.entered(), "A's request reaching the relay")
-        if (mode === 'thrown') relay.calls[0].answer(new Error('socket hang up'))
+        if (mode === 'thrown')
+          relay.calls[0].answer(new Error('socket hang up'))
         else abort.abort()
         expect(await outcome).toMatchObject({ disposition: 'uncertain' })
         expect(row(f, a.link.attemptRef)!.terminal).toBeNull()
@@ -2274,7 +2281,9 @@ describe('canonical submit outside the wallet queue (#1236 Stage 1)', () => {
       expect(marksAtClose).toEqual([[a.link.attemptRef]])
       // Cleared by `endReplay` itself while the journal was still open, not by the close.
       expect(marksAfterClear).toEqual([[]])
-      expect(cleared.mock.results).toEqual([{ type: 'return', value: undefined }])
+      expect(cleared.mock.results).toEqual([
+        { type: 'return', value: undefined },
+      ])
       await closing
       jest.restoreAllMocks()
       await f.reopenOwner()
@@ -2389,7 +2398,9 @@ describe('canonical submit outside the wallet queue (#1236 Stage 1)', () => {
         }
         const before = JSON.stringify(f.canonicalJournal.getAll())
         const record = jest.spyOn(f.canonicalJournal, 'recordTerminal')
-        relay.calls[0].answer(answer(relay.calls[0].url, a.attempt, 'delivered'))
+        relay.calls[0].answer(
+          answer(relay.calls[0].url, a.attempt, 'delivered'),
+        )
         // The relay's answer is handed back as it was given; the journal is the record.
         expect((await submitted).phase).toBe('delivered')
         expect(record).not.toHaveBeenCalled()

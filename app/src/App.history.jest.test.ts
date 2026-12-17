@@ -160,7 +160,6 @@ jest.mock('./components/dialogs/IdentityQrDialog.vue', () => ({
   template: '<i />',
 }))
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const App = require('./App.vue').default
 const ChatLayout = require('./layouts/ChatLayout.vue').default
 const AddContact = require('./pages/AddContact.vue').default
@@ -171,7 +170,6 @@ const createAppRouter = require('./router').default
 const { useChatStore } = require('./stores/chats')
 const { openChat, openContactProfile } = require('./utils/routes')
 const en = require('./i18n/en-us').default
-/* eslint-enable @typescript-eslint/no-var-requires */
 
 const PEER = '0x2b2B2B2b2B2b2B2b2B2b2b2b2B2B2b2b2B2b2B2B'
 const OTHER = '0x3333333333333333333333333333333333333333'

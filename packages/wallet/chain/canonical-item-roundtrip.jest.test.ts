@@ -101,14 +101,19 @@ describe('message items across the canonical path, two wallets', () => {
     return { message, frames, sent }
   }
 
-  function expectStampValue({ message, sent }: Awaited<ReturnType<typeof roundTrip>>) {
+  function expectStampValue({
+    message,
+    sent,
+  }: Awaited<ReturnType<typeof roundTrip>>) {
     const signedStampValue = message.stampPayments.reduce((sum, payment) => {
       expect(payment.rawTx).toBeDefined()
       const value = Transaction.from(payment.rawTx!).value
       expect(payment.valueWei).toBe(value)
       return sum + value
     }, 0n)
-    expect(message.stampPayments.map(payment => payment.txHash)).toEqual(sent.stampPayments.map(payment => payment.txHash))
+    expect(message.stampPayments.map(payment => payment.txHash)).toEqual(
+      sent.stampPayments.map(payment => payment.txHash),
+    )
     expect(signedStampValue).toBeGreaterThanOrEqual(STAMP)
     expect(message.stampValueWei).toBe(signedStampValue)
   }
@@ -261,9 +266,7 @@ describe('message items across the canonical path, two wallets', () => {
   })
 
   it('one picture as large as the composer allows, alone, arrives whole', async () => {
-    const items: MessageItem[] = [
-      testBlob('A'.repeat(512_000 - 64)),
-    ]
+    const items: MessageItem[] = [testBlob('A'.repeat(512_000 - 64))]
     const { message } = await roundTrip(items)
     expect(message.items).toEqual(items)
   })
@@ -279,7 +282,9 @@ describe('message items across the canonical path, two wallets', () => {
 
   it('as many small pictures as the composer bound allows arrive whole', async () => {
     // 200 pictures of 2,496 bytes: 200 * (2,496 + 64) = 512,000.
-    const items: MessageItem[] = Array.from({ length: 200 }, (_, i) => (testBlob(String.fromCharCode(65 + (i % 26)).repeat(2_496))))
+    const items: MessageItem[] = Array.from({ length: 200 }, (_, i) =>
+      testBlob(String.fromCharCode(65 + (i % 26)).repeat(2_496)),
+    )
     const { message } = await roundTrip(items)
     expect(message.items).toEqual(items)
   })
@@ -449,7 +454,7 @@ describe('message items across the canonical path, two wallets', () => {
         hydrate: raw => raw,
         previewText: () => 'A hologram',
         encode: () => Uint8Array.of(0xca, 0xfe),
-        decode: () => ({ type: 'hologram' } as never),
+        decode: () => ({ type: 'hologram' }) as never,
       })
       installMessageItemRegistry(alice.wallet, newer)
       try {
@@ -470,7 +475,7 @@ describe('message items across the canonical path, two wallets', () => {
           { type: 'text', text: 'after' },
         ])
         // The message's payment is still accounted for.
-        } finally {
+      } finally {
         removeAlice = installMessageItemRegistry(alice.wallet, registry)
       }
     })

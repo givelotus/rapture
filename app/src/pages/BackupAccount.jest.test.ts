@@ -117,7 +117,7 @@ async function device(options: { keepsAccountRoot?: boolean } = {}) {
   mockSession = createAccountSession({
     open: async () => custody,
     createWallet: async () =>
-      ({ close: async () => undefined } as unknown as RuntimeWallet),
+      ({ close: async () => undefined }) as unknown as RuntimeWallet,
   })
   await mockSession.initialize()
   mockRootReads = 0
@@ -246,7 +246,7 @@ describe('BackupAccount page', () => {
               ? MonadIdentity.fromBip39Seed(material.seed)
               : undefined,
           close: async () => undefined,
-        } as unknown as RuntimeWallet),
+        }) as unknown as RuntimeWallet,
     })
     await mockSession.initialize()
     const wrapper = mountPage()

@@ -114,12 +114,7 @@ export function stealthAssetCard(item: {
 
 /** What a sent `stealth-asset` card says, from the paying wallet's journal. */
 export type SentStealthState =
-  | 'unknown'
-  | 'unsent'
-  | 'pending'
-  | 'partial'
-  | 'paid'
-  | 'chainFailed'
+  'unknown' | 'unsent' | 'pending' | 'partial' | 'paid' | 'chainFailed'
 
 export interface SentStealthDetail {
   readonly state: SentStealthState
@@ -195,11 +190,11 @@ export function sentStealthAssetDetail(
     found.status === 'succeeded'
       ? 'paid'
       : found.status === 'failed'
-      ? 'chainFailed'
-      : found.status === 'partial'
-      ? 'partial'
-      : found.submitted
-      ? 'pending'
-      : 'unsent'
+        ? 'chainFailed'
+        : found.status === 'partial'
+          ? 'partial'
+          : found.submitted
+            ? 'pending'
+            : 'unsent'
   return { state, payment }
 }

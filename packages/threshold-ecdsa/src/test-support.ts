@@ -5,6 +5,7 @@
 import { sha256 } from '@noble/hashes/sha256.js'
 
 import { deterministicStream, type RandomBytes } from './rng.js'
+import recordedVectorsJson from '../test-vectors/threshold_ecdsa.json'
 
 export function hex(bytes: Uint8Array): string {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
@@ -164,6 +165,5 @@ interface RecordedShares {
 
 /** Parsed `test-vectors/threshold_ecdsa.json`. */
 export function recordedVectors(): RecordedShares {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  return require('../test-vectors/threshold_ecdsa.json') as RecordedShares
+  return recordedVectorsJson as RecordedShares
 }

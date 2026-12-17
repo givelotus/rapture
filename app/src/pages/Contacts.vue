@@ -93,11 +93,8 @@ export default defineComponent({
   setup() {
     const breakpoints = useBreakpoints()
     const contactStore = getActivePinia() ? useContactStore() : null
-    const hasContacts = computed(
-      () =>
-        contactStore
-          ? Object.keys(contactStore.contacts || {}).length > 0
-          : true,
+    const hasContacts = computed(() =>
+      contactStore ? Object.keys(contactStore.contacts || {}).length > 0 : true,
     )
     return {
       pageStyle: viewportPageStyle as UiPageStyleFn,

@@ -1,4 +1,3 @@
-/* eslint-env node */
 // Executes the browser bundle in a bare `vm` context: only ECMAScript built-ins, no `require`,
 // `process`, `Buffer`, `TextEncoder`, `crypto`, `window` or `document`. This proves the bundle has
 // no Node dependency; it does NOT exercise a real browser engine's DOM/WebCrypto (see

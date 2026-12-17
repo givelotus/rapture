@@ -4,7 +4,6 @@ import {
   decodeTokenTransfer,
   encodeEncryptedMessageContent,
   encodeTokenTransfer,
-  encodeTokenTransferMap,
   validateFrame,
   defaultContext,
   FrankCodecError,

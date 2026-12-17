@@ -51,7 +51,10 @@ export function verifyHoleCardsCommitment(
   commitment: string,
 ): boolean {
   if (holeCards.length !== 2 || !salt || !commitment) return false
-  return commitHoleCards(holeCards, salt) === commitment.replace(/^0x/, '').toLowerCase()
+  return (
+    commitHoleCards(holeCards, salt) ===
+    commitment.replace(/^0x/, '').toLowerCase()
+  )
 }
 
 /**
@@ -136,7 +139,9 @@ export function derivePokerDeck(
       : deriveJointPokerSeed(serverSeed, clientSeed, playerOrder)
   const deck = Array.from({ length: 52 }, (_, i) => i)
   let round = 0
-  let hmac = createHmac('sha256', serverSeed).update(effectiveClientSeed).digest()
+  let hmac = createHmac('sha256', serverSeed)
+    .update(effectiveClientSeed)
+    .digest()
   let byteIndex = 0
 
   for (let i = 51; i > 0; i--) {

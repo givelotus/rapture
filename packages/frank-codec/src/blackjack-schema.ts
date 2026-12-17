@@ -56,9 +56,7 @@ import type {
 } from './types'
 
 export type BlackjackWireItem =
-  | BlackjackMessageItem
-  | BlackjackHandMessageItem
-  | BlackjackHandV3MessageItem
+  BlackjackMessageItem | BlackjackHandMessageItem | BlackjackHandV3MessageItem
 
 const semantic = (message: string, location = 'root'): FrankCodecError =>
   new FrankCodecError('semantic', '9', message, location)
@@ -541,8 +539,8 @@ export function checkBlackjackSemantics(typed: BlackjackWireItem): void {
       'playerCards' in typed
         ? typed.playerCards
         : 'dealerCards' in typed
-        ? typed.dealerCards
-        : undefined
+          ? typed.dealerCards
+          : undefined
     if (hand && new Set(hand).size !== hand.length)
       throw semantic('blackjack hand contains duplicate cards')
     if (
@@ -563,8 +561,8 @@ export function checkBlackjackSemantics(typed: BlackjackWireItem): void {
     'playerCards' in typed
       ? typed.playerCards
       : 'dealerCards' in typed
-      ? typed.dealerCards
-      : undefined
+        ? typed.dealerCards
+        : undefined
   if (cards && new Set(cards).size !== cards.length)
     throw semantic('blackjack hand contains duplicate cards')
   if (typed.action === 'deal' && typed.playerCards.includes(typed.dealerUpCard))

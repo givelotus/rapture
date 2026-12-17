@@ -214,7 +214,11 @@ function swapLogs(amountIn: bigint, amountOut: bigint, to = account) {
     amountOut,
     to,
   ])
-  const transfer = erc20.encodeEventLog('Transfer', [pair.address, to, amountOut])
+  const transfer = erc20.encodeEventLog('Transfer', [
+    pair.address,
+    to,
+    amountOut,
+  ])
   return [
     { address: PURR.address!, ...transfer },
     { address: pair.address, ...swap },
@@ -309,7 +313,11 @@ describe('quote', () => {
   it('is the router’s answer for exactly this amount, with the pair’s fee and the price impact', async () => {
     const s = setup()
     const amountIn = 10n ** 16n
-    const quote = await s.dex.quote({ tokenIn: THYPE, tokenOut: PURR, amountIn })
+    const quote = await s.dex.quote({
+      tokenIn: THYPE,
+      tokenOut: PURR,
+      amountIn,
+    })
     expect(quote.amountIn).toBe(amountIn)
     expect(quote.amountOut).toBe(s.amountOut(amountIn))
     expect(quote.poolAmountOut).toBe(quote.amountOut)
@@ -329,7 +337,9 @@ describe('quote', () => {
     const s = setup()
     await s.dex.quote({ tokenIn: THYPE, tokenOut: PURR, amountIn: 1000n })
     await s.dex.quote({ tokenIn: THYPE, tokenOut: PURR, amountIn: 2000n })
-    const factoryCalls = s.calls.filter(c => c.startsWith(entry.factory.toLowerCase()))
+    const factoryCalls = s.calls.filter(c =>
+      c.startsWith(entry.factory.toLowerCase()),
+    )
     expect(factoryCalls).toHaveLength(1)
 
     for (const bad of [
@@ -364,7 +374,11 @@ describe('quote', () => {
 describe('plan and execute', () => {
   it('plans one SwapRouter02 swap through the pair paying the account, with the slippage floor and deadline', async () => {
     const s = setup()
-    const quote = await s.dex.quote({ tokenIn: THYPE, tokenOut: PURR, amountIn: 10n ** 16n })
+    const quote = await s.dex.quote({
+      tokenIn: THYPE,
+      tokenOut: PURR,
+      amountIn: 10n ** 16n,
+    })
     const plan = await s.dex.plan({ quote, slippageBps: 100, account })
     expect(plan.approvals).toEqual([])
     expect(plan.minimumAmountOut).toBe((quote.amountOut * 9900n) / 10000n)
@@ -384,13 +398,20 @@ describe('plan and execute', () => {
   it('moves the confirmed amount in first, sends the swap with its record and deadline, and reports the receipt', async () => {
     const s = setup({ funds: { mainBalance: 0n, otherBalance: 10n ** 18n } })
     const amountIn = 10n ** 16n
-    const quote = await s.dex.quote({ tokenIn: THYPE, tokenOut: PURR, amountIn })
+    const quote = await s.dex.quote({
+      tokenIn: THYPE,
+      tokenOut: PURR,
+      amountIn,
+    })
     const plan = await s.dex.plan({ quote, slippageBps: 50, account })
     const need = await s.dex.consolidation({ plan })
     expect(need.possible).toBe(true)
     expect(need.moveWei).toBeGreaterThan(amountIn)
     const cost = await s.dex.cost({ plan, account, moveWei: need.moveWei })
-    expect(cost.transactions.map(t => t.kind)).toEqual(['consolidation', 'swap'])
+    expect(cost.transactions.map(t => t.kind)).toEqual([
+      'consolidation',
+      'swap',
+    ])
     expect(cost.complete).toBe(true)
 
     const received = quote.amountOut - 5n
@@ -401,7 +422,9 @@ describe('plan and execute', () => {
       consolidateWei: need.moveWei,
       timing,
     })
-    expect(s.wallet.fundMainAccount).toHaveBeenCalledWith({ value: need.moveWei })
+    expect(s.wallet.fundMainAccount).toHaveBeenCalledWith({
+      value: need.moveWei,
+    })
     expect(result).toMatchObject({
       status: 'confirmed',
       txHash: '0xhash1',
@@ -438,14 +461,25 @@ describe('plan and execute', () => {
 
   it('refuses a plan whose call is not what its route encodes', async () => {
     const s = setup()
-    const quote = await s.dex.quote({ tokenIn: THYPE, tokenOut: PURR, amountIn: 1000n })
+    const quote = await s.dex.quote({
+      tokenIn: THYPE,
+      tokenOut: PURR,
+      amountIn: 1000n,
+    })
     const plan = await s.dex.plan({ quote, slippageBps: 50, account })
     await expect(
-      s.dex.execute({ plan: { ...plan, minimumAmountOut: 1n }, account, timing }),
+      s.dex.execute({
+        plan: { ...plan, minimumAmountOut: 1n },
+        account,
+        timing,
+      }),
     ).rejects.toThrow('Swap plan changed')
     await expect(
       s.dex.execute({
-        plan: { ...plan, quote: { ...quote, route: { ...quote.route, pair: stranger } } },
+        plan: {
+          ...plan,
+          quote: { ...quote, route: { ...quote.route, pair: stranger } },
+        },
         account,
         timing,
       }),
@@ -551,7 +585,10 @@ describe('observe and reconcile', () => {
     })
     expect(s.wallet.cancelContractCall).toHaveBeenCalledWith('op-8')
     expect(s.wallet.resumeNativeOperation).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ status: 'cancelled', cancelTxHash: '0xcancel' })
+    expect(result).toMatchObject({
+      status: 'cancelled',
+      cancelTxHash: '0xcancel',
+    })
   })
 
   it('refuses a recorded call that is not a swap on this router', async () => {

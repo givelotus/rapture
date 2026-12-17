@@ -123,7 +123,7 @@ function currentPosition(): number | null {
 function root(): Element | null {
   return typeof document === 'undefined'
     ? null
-    : document.getElementById(ROOT_ID) ?? document.body
+    : (document.getElementById(ROOT_ID) ?? document.body)
 }
 
 /**

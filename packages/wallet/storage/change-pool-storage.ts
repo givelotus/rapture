@@ -113,7 +113,9 @@ export interface ChangePoolStore {
 
 export function assertWalkTime(atMs: number): void {
   if (!Number.isSafeInteger(atMs) || atMs < 0)
-    throw new Error(`Seed walk time must be a non-negative integer, got ${atMs}`)
+    throw new Error(
+      `Seed walk time must be a non-negative integer, got ${atMs}`,
+    )
 }
 
 function assertValidIndex(index: number, label: string): void {
@@ -281,7 +283,9 @@ export function assertFinalizedIntent(
     // New allocations reserve the index before signing, and unrelated operations may
     // advance it again. An exact durable legacy intent may still occupy nextIndex itself.
     if (intent.index > store.getNextIndex()) {
-      throw new Error('Pending change index exceeds the allocated derivation range')
+      throw new Error(
+        'Pending change index exceeds the allocated derivation range',
+      )
     }
     if (existing !== undefined || bySource !== undefined) {
       throw new Error(

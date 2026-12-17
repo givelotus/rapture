@@ -41,20 +41,33 @@ export async function checkStampOnChain(
   }
   let total = 0n
   for (const payment of message.stampPayments) {
-    const receipt = await provider.waitForTransaction(payment.txHash, 1, 120_000)
-    if (!receipt || receipt.status !== 1) return `stamp payment ${payment.txHash} is not mined successfully`
+    const receipt = await provider.waitForTransaction(
+      payment.txHash,
+      1,
+      120_000,
+    )
+    if (!receipt || receipt.status !== 1)
+      return `stamp payment ${payment.txHash} is not mined successfully`
     const tx = await provider.getTransaction(payment.txHash)
     if (!tx) return `stamp payment ${payment.txHash} is not on chain`
-    if (tx.from.toLowerCase() === payment.destinationAddress.toLowerCase()) return `stamp payment ${payment.txHash} pays its own sender`
-    if ((tx.to ?? '').toLowerCase() !== payment.destinationAddress.toLowerCase() || tx.value !== payment.valueWei) {
+    if (tx.from.toLowerCase() === payment.destinationAddress.toLowerCase())
+      return `stamp payment ${payment.txHash} pays its own sender`
+    if (
+      (tx.to ?? '').toLowerCase() !==
+        payment.destinationAddress.toLowerCase() ||
+      tx.value !== payment.valueWei
+    ) {
       return `stamp payment ${payment.txHash} pays ${tx.value} wei to ${tx.to}, the wallet reported ${payment.valueWei} to ${payment.destinationAddress}`
     }
-    if ((await provider.getBalance(payment.destinationAddress)) < payment.valueWei) {
+    if (
+      (await provider.getBalance(payment.destinationAddress)) < payment.valueWei
+    ) {
       return `the stamp's destination ${payment.destinationAddress} does not hold the ${payment.valueWei} wei paid`
     }
     total += payment.valueWei
   }
-  if (total !== expectedStampWei) return `the stamp payments on chain add up to ${total} wei, not ${expectedStampWei}`
+  if (total !== expectedStampWei)
+    return `the stamp payments on chain add up to ${total} wei, not ${expectedStampWei}`
   return undefined
 }
 
@@ -66,14 +79,26 @@ async function exchange(
 ): Promise<Check> {
   const name = `${from.label} -> ${to.label}`
   try {
-    const digest = await from.send(to.address, [{ type: 'text', text }], STAMP_WEI)
+    const digest = await from.send(
+      to.address,
+      [{ type: 'text', text }],
+      STAMP_WEI,
+    )
     const got = await to.receive(m => m.payloadDigest === digest)
     const texts = got.items.flatMap(i => (i.type === 'text' ? [i.text] : []))
     if (texts.length !== 1 || texts[0] !== text) {
-      return { name, ok: false, detail: `received ${JSON.stringify(texts)}, sent ${JSON.stringify(text)}` }
+      return {
+        name,
+        ok: false,
+        detail: `received ${JSON.stringify(texts)}, sent ${JSON.stringify(text)}`,
+      }
     }
     if (got.senderAddress.raw.toLowerCase() !== from.address.toLowerCase()) {
-      return { name, ok: false, detail: `the message is attributed to ${got.senderAddress.raw}, not ${from.address}` }
+      return {
+        name,
+        ok: false,
+        detail: `the message is attributed to ${got.senderAddress.raw}, not ${from.address}`,
+      }
     }
     const problem = await checkStampOnChain(stack.provider, got, STAMP_WEI)
     if (problem) return { name, ok: false, detail: problem }
@@ -85,16 +110,24 @@ async function exchange(
         .join(', ')}`,
     }
   } catch (err) {
-    return { name, ok: false, detail: redact(err instanceof Error ? err.message : String(err), []) }
+    return {
+      name,
+      ok: false,
+      detail: redact(err instanceof Error ? err.message : String(err), []),
+    }
   }
 }
 
-export async function runTwoWallets(env: Record<string, string | undefined> = process.env): Promise<boolean> {
+export async function runTwoWallets(
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
   const checks: Check[] = []
   let stack: RealStack | undefined
   try {
     stack = await startRealStack({ relayUrl: env.FRANK_REAL_STACK_RELAY_URL })
-    console.log(`[two-wallets] relay ${stack.relayUrl}, state ${stack.stateDir}`)
+    console.log(
+      `[two-wallets] relay ${stack.relayUrl}, state ${stack.stateDir}`,
+    )
     const alice = await stack.openWallet('alice', { stampValueWei: STAMP_WEI })
     const bob = await stack.openWallet('bob', { stampValueWei: STAMP_WEI })
     for (const wallet of [alice, bob]) {
@@ -102,7 +135,11 @@ export async function runTwoWallets(env: Record<string, string | undefined> = pr
       // transfer is funded.
       const held = await stack.provider.getBalance(wallet.mainAccount)
       if (held >= REUSE_MIN_WEI) {
-        checks.push({ name: `fund ${wallet.label}`, ok: true, detail: `${wallet.mainAccount} already holds ${formatEther(held)} MON; not funded again` })
+        checks.push({
+          name: `fund ${wallet.label}`,
+          ok: true,
+          detail: `${wallet.mainAccount} already holds ${formatEther(held)} MON; not funded again`,
+        })
         continue
       }
       const txHash = await stack.fund(wallet.mainAccount, FUND_WEI)
@@ -117,15 +154,28 @@ export async function runTwoWallets(env: Record<string, string | undefined> = pr
     checks.push(await exchange(stack, alice, bob, `ping ${tag}`))
     checks.push(await exchange(stack, bob, alice, `pong ${tag}`))
   } catch (err) {
-    checks.push({ name: 'setup', ok: false, detail: redact(err instanceof Error ? err.message : String(err), []) })
+    checks.push({
+      name: 'setup',
+      ok: false,
+      detail: redact(err instanceof Error ? err.message : String(err), []),
+    })
   } finally {
     // Whatever happened above (Ctrl-C included, see the harness): what the two accounts hold
     // above their float goes back to the test wallet, and one line says funded, returned, left.
-    await stack?.finish().catch(err => checks.push({ name: 'teardown', ok: false, detail: String(err) }))
+    await stack
+      ?.finish()
+      .catch(err =>
+        checks.push({ name: 'teardown', ok: false, detail: String(err) }),
+      )
   }
-  for (const check of checks) console.log(`${check.ok ? 'PASS' : 'FAIL'}  ${check.name}: ${check.detail}`)
+  for (const check of checks)
+    console.log(`${check.ok ? 'PASS' : 'FAIL'}  ${check.name}: ${check.detail}`)
   const ok = checks.length > 0 && checks.every(c => c.ok)
-  console.log(ok ? '\nTWO WALLETS OK' : `\nTWO WALLETS FAILED${stack ? ` (state and logs kept in ${stack.stateDir})` : ''}`)
+  console.log(
+    ok
+      ? '\nTWO WALLETS OK'
+      : `\nTWO WALLETS FAILED${stack ? ` (state and logs kept in ${stack.stateDir})` : ''}`,
+  )
   return ok
 }
 
@@ -133,7 +183,10 @@ if (require.main === module) {
   runTwoWallets().then(
     ok => process.exit(ok ? 0 : 1),
     err => {
-      console.error('two-wallets error:', err instanceof Error ? err.message : err)
+      console.error(
+        'two-wallets error:',
+        err instanceof Error ? err.message : err,
+      )
       process.exit(1)
     },
   )

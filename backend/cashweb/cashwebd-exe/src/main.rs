@@ -1181,7 +1181,7 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Cursor, Error, ErrorKind, Read};
+    use std::io::{Cursor, Error, Read};
 
     use cashweb_config::EvmMailboxMode;
 
@@ -1199,7 +1199,7 @@ mod tests {
         struct FailingReader;
         impl Read for FailingReader {
             fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
-                Err(Error::new(ErrorKind::Other, "sentinel stdin failure"))
+                Err(Error::other("sentinel stdin failure"))
             }
         }
 

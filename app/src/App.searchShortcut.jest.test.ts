@@ -152,7 +152,6 @@ function translate(key: string, params: Record<string, unknown> = {}): string {
 }
 
 function ensureResizeObserver(): void {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
   g.ResizeObserver ??= class {
     observe = jest.fn()

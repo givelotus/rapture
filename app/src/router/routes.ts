@@ -11,7 +11,7 @@ export function createRoutes(): RouteRecordRaw[] {
       path: '/',
       redirect: () =>
         accountStatus.status === 'ready'
-          ? resolveSavedExtensionRoute() ?? '/forum'
+          ? (resolveSavedExtensionRoute() ?? '/forum')
           : '/welcome',
       component: () => import('layouts/MainLayout.vue'),
       children: [

@@ -261,8 +261,7 @@ export default defineComponent({
       touchRefreshing: false,
       refreshResult: '' as '' | 'success' | 'error',
       refreshResultTimer: undefined as
-        | ReturnType<typeof setTimeout>
-        | undefined,
+        ReturnType<typeof setTimeout> | undefined,
     }
   },
   setup() {
@@ -293,8 +292,14 @@ export default defineComponent({
 
     const forumStore = useForumStore()
     const topicStore = useTopicStore()
-    const { topics, selectedTopic, duration, outageStatus, isRefreshing, historicalForum } =
-      storeToRefs(forumStore)
+    const {
+      topics,
+      selectedTopic,
+      duration,
+      outageStatus,
+      isRefreshing,
+      historicalForum,
+    } = storeToRefs(forumStore)
     const breakpoints = useBreakpoints()
 
     return {
@@ -376,8 +381,7 @@ export default defineComponent({
       return (
         (
           this.$refs.chatScroll as
-            | { getScrollTarget(): HTMLElement | null }
-            | undefined
+            { getScrollTarget(): HTMLElement | null } | undefined
         )?.getScrollTarget() ?? null
       )
     },
@@ -597,7 +601,7 @@ export default defineComponent({
           topic: this.selectedTopic,
         })
         return applied ? true : undefined
-      } catch (error) {
+      } catch {
         // Handled: forumStore records outageStatus; no unhandled browser exception
         return false
       }
@@ -656,7 +660,7 @@ export default defineComponent({
         Boolean(this.$route?.params?.parentDigest) ||
         Boolean(
           this.$route?.path?.startsWith('/forum/') &&
-            this.$route?.path !== '/forum',
+          this.$route?.path !== '/forum',
         ) ||
         Boolean(this.$route?.path?.startsWith('/new-post'))
       )

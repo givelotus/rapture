@@ -228,7 +228,9 @@ function serializeVeventLines(
   orgParams.push(`X-FRANK-ADDRESS=${formatIcsParam(invite.organizer.address)}`)
   const orgMail =
     invite.organizer.email || `${invite.organizer.address}@frank.local`
-  lines.push(`ORGANIZER;${orgParams.join(';')}:mailto:${sanitizeSingleLine(orgMail)}`)
+  lines.push(
+    `ORGANIZER;${orgParams.join(';')}:mailto:${sanitizeSingleLine(orgMail)}`,
+  )
 
   // Normalize RSVP lookup map
   const rsvpValues = rsvps
@@ -290,7 +292,9 @@ function serializeVeventLines(
       att.email ||
       matchedRsvp?.attendee.email ||
       `${addr || 'attendee'}@frank.local`
-    lines.push(`ATTENDEE;${params.join(';')}:mailto:${sanitizeSingleLine(email)}`)
+    lines.push(
+      `ATTENDEE;${params.join(';')}:mailto:${sanitizeSingleLine(email)}`,
+    )
   }
 
   // Also include any RSVP respondents who were not listed in invite.attendees
@@ -306,7 +310,9 @@ function serializeVeventLines(
     }
     params.push(`X-FRANK-ADDRESS=${formatIcsParam(rsvp.attendee.address)}`)
     const email = rsvp.attendee.email || `${rsvp.attendee.address}@frank.local`
-    lines.push(`ATTENDEE;${params.join(';')}:mailto:${sanitizeSingleLine(email)}`)
+    lines.push(
+      `ATTENDEE;${params.join(';')}:mailto:${sanitizeSingleLine(email)}`,
+    )
   }
 
   lines.push('END:VEVENT')
@@ -561,7 +567,7 @@ export function parseIcsToCalendarInvite(
       case 'ORGANIZER': {
         const mail = extractMailto(parsed.value)
         let addr = parsed.params['X-FRANK-ADDRESS']?.trim()
-        let email = mail
+        const email = mail
         if (mail && mail.toLowerCase().endsWith('@frank.local')) {
           const localPart = mail.slice(0, -'@frank.local'.length)
           if (!addr && VALID_CHAIN_ADDRESS.test(localPart)) {
@@ -575,8 +581,8 @@ export function parseIcsToCalendarInvite(
           addr && VALID_CHAIN_ADDRESS.test(addr)
             ? addr
             : VALID_CHAIN_ADDRESS.test(defaultOrganizerAddress)
-            ? defaultOrganizerAddress
-            : '0x0000000000000000000000000000000000000000'
+              ? defaultOrganizerAddress
+              : '0x0000000000000000000000000000000000000000'
         const name = parsed.params.CN?.trim()
         organizer = {
           address: finalAddr,
@@ -584,8 +590,8 @@ export function parseIcsToCalendarInvite(
           ...(email && !email.toLowerCase().endsWith('@frank.local')
             ? { email }
             : email && email !== `${finalAddr}@frank.local`
-            ? { email }
-            : {}),
+              ? { email }
+              : {}),
         }
         break
       }
@@ -612,8 +618,7 @@ export function parseIcsToCalendarInvite(
         const rawRsvp = parsed.params.RSVP?.trim().toUpperCase()
         const rsvp =
           rawRsvp === 'TRUE' ? true : rawRsvp === 'FALSE' ? false : undefined
-        const email =
-          mail && mail !== `${addr}@frank.local` ? mail : undefined
+        const email = mail && mail !== `${addr}@frank.local` ? mail : undefined
         const att: CalendarAttendee = {
           ...(addr ? { address: addr } : {}),
           ...(email ? { email } : {}),
@@ -832,7 +837,9 @@ export function parseVcfToContactCard(vcfText: string): ContactCardItem {
         fullName = unescapeVcfValue(parsed.value.trim())
         break
       case 'N': {
-        const segments = parsed.value.split(';').map(s => unescapeVcfValue(s.trim()))
+        const segments = parsed.value
+          .split(';')
+          .map(s => unescapeVcfValue(s.trim()))
         const family = segments[0] || ''
         const given = segments[1] || ''
         fallbackN = [given, family].filter(Boolean).join(' ').trim()

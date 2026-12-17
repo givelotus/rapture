@@ -18,11 +18,20 @@ describe('parseEnvFile', () => {
           'E=',
         ].join('\n'),
       ),
-    ).toEqual({ A: '1', B: 'two words', C: 'quoted # not a comment', D: 'single', E: '' })
+    ).toEqual({
+      A: '1',
+      B: 'two words',
+      C: 'quoted # not a comment',
+      D: 'single',
+      E: '',
+    })
   })
 
   it('does no interpolation or command substitution', () => {
-    expect(parseEnvFile('A=$(echo hi)\nB=${A}')).toEqual({ A: '$(echo hi)', B: '${A}' })
+    expect(parseEnvFile('A=$(echo hi)\nB=${A}')).toEqual({
+      A: '$(echo hi)',
+      B: '${A}',
+    })
   })
 
   it('reports the line number, never the value, of a bad line', () => {
@@ -35,7 +44,9 @@ describe('parseEnvFile', () => {
     }
     expect(message).toBe('line 2 is not KEY=value')
     expect(message).not.toContain(secret)
-    expect(() => parseEnvFile(`A="${secret}`)).toThrow('line 1 has an unterminated quote')
+    expect(() => parseEnvFile(`A="${secret}`)).toThrow(
+      'line 1 has an unterminated quote',
+    )
   })
 })
 

@@ -22,7 +22,13 @@ import {
   type Fixture,
   type InboxRecord,
 } from './canonical-two-wallets.testutil'
-import { getBytes, SigningKey, Wallet, Transaction, type Provider } from 'ethers'
+import {
+  getBytes,
+  SigningKey,
+  Wallet,
+  Transaction,
+  type Provider,
+} from 'ethers'
 import { EvmNativeOperationJournal } from '../storage/evm-native-operation-journal'
 import { EvmLegacyConsolidator } from './evm-legacy-consolidator'
 import { NativeEvmTransactionBuilder } from './evm-transaction-builder'
@@ -68,7 +74,10 @@ import { lotusAddressRoot } from '../lotus/network'
 import { LotusStampPayer } from '../lotus/stamp-payer'
 import type { LotusIndexer } from '../lotus/chronik'
 import { LevelOutgoingMessageStore } from '../storage/outgoing-message-store'
-import { installCanonicalDirectory, prepareMonadNextRevisionExport } from './evm-chain'
+import {
+  installCanonicalDirectory,
+  prepareMonadNextRevisionExport,
+} from './evm-chain'
 
 jest.mock('../evm-provider', () =>
   require('./canonical-two-wallets.testutil').offlineProviderModule(),
@@ -81,8 +90,11 @@ jest.mock('@frank/cashweb/relay/mailbox-client', () =>
 )
 /** How the next durable write of a sent-message record behaves. The real write runs unless
  * dropped. */
-const mockMessageWrite: { mode: 'ok' | 'dropped' | 'written-then-reported-failed'; unpaid?: boolean; signedOnly?: boolean } =
-  { mode: 'ok' }
+const mockMessageWrite: {
+  mode: 'ok' | 'dropped' | 'written-then-reported-failed'
+  unpaid?: boolean
+  signedOnly?: boolean
+} = { mode: 'ok' }
 jest.mock('../storage/level-durability', () => {
   const actual = jest.requireActual<
     typeof import('../storage/level-durability')
@@ -94,10 +106,18 @@ jest.mock('../storage/level-durability', () => {
     ): Promise<void> => {
       const isMessage =
         (typeof args[2] === 'string' &&
-        args[2].includes('"consumerId":"frank-dm:')) ||
-        (mockMessageWrite.unpaid && String(args[1]).startsWith('unpaid-envelope:'))
-      const isSignedMessage = typeof args[2] === 'string' && args[2].includes('"request":')
-      if (!isMessage || (mockMessageWrite.signedOnly && !mockMessageWrite.unpaid && !isSignedMessage) || mockMessageWrite.mode === 'ok')
+          args[2].includes('"consumerId":"frank-dm:')) ||
+        (mockMessageWrite.unpaid &&
+          String(args[1]).startsWith('unpaid-envelope:'))
+      const isSignedMessage =
+        typeof args[2] === 'string' && args[2].includes('"request":')
+      if (
+        !isMessage ||
+        (mockMessageWrite.signedOnly &&
+          !mockMessageWrite.unpaid &&
+          !isSignedMessage) ||
+        mockMessageWrite.mode === 'ok'
+      )
         return actual.durablePut(...args)
       const mode = mockMessageWrite.mode
       mockMessageWrite.mode = 'ok'
@@ -146,7 +166,8 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
   let bobInbox: InboxRecord[]
   /** Every body the relay was handed, in any relay mode, in order. */
   let relayBodies: { body: Uint8Array; contentType: string }[]
-  let relayMode: 'fixture' | 'ended' | 'lost' | 'held' | 'busy' | 'lotus-delivered'
+  let relayMode:
+    'fixture' | 'ended' | 'lost' | 'held' | 'busy' | 'lotus-delivered'
   /** In `held` mode every request waits here before the fixture relay answers it. */
   let relayGate: Promise<void>
   /** One call signs one message's payment set: the count of payment attempts made. */
@@ -182,18 +203,24 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
         relayBodies.push(request)
         if (relayMode === 'lost') throw new Error('relay answer lost')
         if (relayMode === 'held') await relayGate
-        if (relayMode === 'fixture' || relayMode === 'held') return base.fetch!(url, init)
+        if (relayMode === 'fixture' || relayMode === 'held')
+          return base.fetch!(url, init)
         // `busy`: the relay is out of challenge capacity and refuses with 429.
         const answer = new TextEncoder().encode(
-          JSON.stringify(relayMode === 'busy'
-            ? { version: 1, error: 'mailbox_challenge_capacity' }
-            : {
-                version: 1,
-                identity: restoreCanonicalRequest(request).identity,
-                ...(relayMode === 'lotus-delivered'
-                  ? { phase: 'delivered', mailbox_committed_at_ms: Date.now() }
-                  : { phase: 'dead', reason: 'undeliverable' }),
-              }),
+          JSON.stringify(
+            relayMode === 'busy'
+              ? { version: 1, error: 'mailbox_challenge_capacity' }
+              : {
+                  version: 1,
+                  identity: restoreCanonicalRequest(request).identity,
+                  ...(relayMode === 'lotus-delivered'
+                    ? {
+                        phase: 'delivered',
+                        mailbox_committed_at_ms: Date.now(),
+                      }
+                    : { phase: 'dead', reason: 'undeliverable' }),
+                },
+          ),
         )
         let read = false
         return {
@@ -241,40 +268,63 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       uninstall = installCanonicalDirectory(alice, directory)
   }
   it('reuses the signed Lotus payment after a lost reply and reopening the wallets', async () => {
-    const checkpoint = getChainRegistryEntry('lotus-testnet')?.identityProbes.find(
+    const checkpoint = getChainRegistryEntry(
+      'lotus-testnet',
+    )?.identityProbes.find(
       probe => probe.kind === 'block-hash' && probe.capability === 'chronik',
     )
-    if (checkpoint?.kind !== 'block-hash') throw new Error('Missing testnet checkpoint')
+    if (checkpoint?.kind !== 'block-hash')
+      throw new Error('Missing testnet checkpoint')
     const store = memoryLotusWalletStore()
-    let fundedRoot: string | undefined
+    const fundedRootRef: { value?: string } = {}
     const broadcast = jest.fn(async () => undefined)
     const indexer: LotusIndexer = {
-      listUnspent: async root => root === fundedRoot
-        ? [{ txid: 'aa'.repeat(32), outIdx: 0, value: 1_000_000n, height: 50, coinbase: false }]
-        : [],
-      hasHistory: async root => root === fundedRoot,
+      listUnspent: async root =>
+        root === fundedRootRef.value
+          ? [
+              {
+                txid: 'aa'.repeat(32),
+                outIdx: 0,
+                value: 1_000_000n,
+                height: 50,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async root => root === fundedRootRef.value,
       listOutputs: async () => [],
       transactionState: async () => 'unknown',
       broadcast,
       blockHash: async () => checkpoint.expected,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: 8000n, floorAtomsPerKcu: 2000n, dustLimitAtoms: 1000n, height: 200,
+        atomsPerKcu: 8000n,
+        floorAtomsPerKcu: 2000n,
+        dustLimitAtoms: 1000n,
+        height: 200,
       }),
     }
-    const open = () => LotusWallet.create({
-      chainIdentifier: 'lotus-testnet',
-      seed: new Uint8Array(32).fill(0x81),
-      indexer,
-      checkpoint: { height: checkpoint.height, hash: checkpoint.expected },
-      storeFor: () => store,
-    })
+    const open = () =>
+      LotusWallet.create({
+        chainIdentifier: 'lotus-testnet',
+        seed: new Uint8Array(32).fill(0x81),
+        indexer,
+        checkpoint: { height: checkpoint.height, hash: checkpoint.expected },
+        storeFor: () => store,
+      })
     const first = await open()
-    fundedRoot = lotusAddressRoot('testnet', first.localReceiveAddress().raw)
+    fundedRootRef.value = lotusAddressRoot(
+      'testnet',
+      first.localReceiveAddress().raw,
+    )
     let linkStarted!: (digest: string) => void
     let finishLink!: () => void
-    const linkedDigest = new Promise<string>(resolve => { linkStarted = resolve })
-    const linking = new Promise<void>(resolve => { finishLink = resolve })
+    const linkedDigest = new Promise<string>(resolve => {
+      linkStarted = resolve
+    })
+    const linking = new Promise<void>(resolve => {
+      finishLink = resolve
+    })
     const linked = jest.fn(async (digest: string) => {
       linkStarted(digest)
       await linking
@@ -292,10 +342,14 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     const linkedId = await linkedDigest
     try {
       const authorizeDuringLink = jest.fn(async () => undefined)
-      expect(await f.chain.directMessages.reconcileAttempts({
-        wallet: alice, payloadDigests: [linkedId], lotusStampPayer: firstPayer,
-        onEnvelopeDurable: authorizeDuringLink,
-      })).toEqual({ [linkedId]: 'live' })
+      expect(
+        await f.chain.directMessages.reconcileAttempts({
+          wallet: alice,
+          payloadDigests: [linkedId],
+          lotusStampPayer: firstPayer,
+          onEnvelopeDurable: authorizeDuringLink,
+        }),
+      ).toEqual({ [linkedId]: 'live' })
       expect(authorizeDuringLink).not.toHaveBeenCalled()
       expect(relayBodies).toHaveLength(0)
     } finally {
@@ -312,18 +366,25 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     await reopen()
     const payer = new LotusStampPayer(await open())
     relayMode = 'lotus-delivered'
-    const settledOnWrongWallet = await attempt({ messageId: ID_A, stampValue: 50_000n })
-    expect(settledOnWrongWallet.error).toBeInstanceOf(DirectMessageAttemptUnlinkedError)
+    const settledOnWrongWallet = await attempt({
+      messageId: ID_A,
+      stampValue: 50_000n,
+    })
+    expect(settledOnWrongWallet.error).toBeInstanceOf(
+      DirectMessageAttemptUnlinkedError,
+    )
     const retriedForFree = await attempt({ messageId: ID_A, stampValue: 0n })
     expect(retriedForFree.error).toBeInstanceOf(DirectMessageArgumentError)
     expect(relayBodies).toHaveLength(1)
     const digest = original.identity.payload_hash
     const openOriginalPayer = jest.fn(async () => payer)
-    expect(await f.chain.directMessages.reconcileAttempts({
-      wallet: alice,
-      payloadDigests: [digest],
-      lotusStampPayerForNetwork: openOriginalPayer,
-    })).toEqual({ [digest]: 'delivered' })
+    expect(
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [digest],
+        lotusStampPayerForNetwork: openOriginalPayer,
+      }),
+    ).toEqual({ [digest]: 'delivered' })
     expect(openOriginalPayer).toHaveBeenCalledWith('lotus-testnet')
     expect(relayBodies).toHaveLength(2)
     expect(relayBodies[1]).toEqual(relayBodies[0])
@@ -337,15 +398,22 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       submissionIdentity: original.identity.submission_identity,
       timestampMs: Date.now(),
     })
-    const received = await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 0 })
-    expect(received).toEqual([expect.objectContaining({
-      payloadDigest: digest,
-      stampValueWei: 50_000n,
-      stampPayments: [expect.objectContaining({
-        network: 'lotus-testnet',
-        txHash: original.identity.transaction_hashes[0].slice(2),
-      })],
-    })])
+    const received = await f.chain.directMessages.fetchSince({
+      wallet: f.bob,
+      sinceMs: 0,
+    })
+    expect(received).toEqual([
+      expect.objectContaining({
+        payloadDigest: digest,
+        stampValueWei: 50_000n,
+        stampPayments: [
+          expect.objectContaining({
+            network: 'lotus-testnet',
+            txHash: original.identity.transaction_hashes[0].slice(2),
+          }),
+        ],
+      }),
+    ])
     expect(broadcast).not.toHaveBeenCalled()
   })
 
@@ -356,31 +424,52 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     const index = openMessages.mock.calls
       .map(call => String(call[0]).endsWith(`-evm-${address}`))
       .lastIndexOf(true)
-    const store: LevelOutgoingMessageStore = await openMessages.mock.results[
-      index
-    ].value
+    const store: LevelOutgoingMessageStore =
+      await openMessages.mock.results[index].value
     return store.all()
   }
   /** Authoritative exact account/nonce reservations, projected to readable source labels. */
   const claimed = () => {
     const internals = evmWalletInternals(alice)
-    const coins = internals.coinList!.all().filter(coin => coin.state === 'pending_receipt' && coin.holder !== undefined)
+    const coins = internals
+      .coinList!.all()
+      .filter(
+        coin => coin.state === 'pending_receipt' && coin.holder !== undefined,
+      )
     for (const coin of coins) {
       const operation = alice.transactionSetPreparer!.getOperation(coin.holder!)
       expect(operation).toBeDefined()
-      expect(operation!.members.some(member => member.source.address === coin.account &&
-        Transaction.from(member.signed!.rawTransaction).nonce === coin.nonce)).toBe(true)
+      expect(
+        operation!.members.some(
+          member =>
+            member.source.address === coin.account &&
+            Transaction.from(member.signed!.rawTransaction).nonce ===
+              coin.nonce,
+        ),
+      ).toBe(true)
     }
-    return [...new Set(coins.map(coin => coin.account === main ? 'main' :
-      coin.account === alice.identity.address.raw.toLowerCase() ? 'identity' : `coin:${coin.account}`))].sort()
+    return [
+      ...new Set(
+        coins.map(coin =>
+          coin.account === main
+            ? 'main'
+            : coin.account === alice.identity.address.raw.toLowerCase()
+              ? 'identity'
+              : `coin:${coin.account}`,
+        ),
+      ),
+    ].sort()
   }
-  const signedBytes = (id: string) => alice.transactionSetPreparer!.getOperation(`stamp-${id.replace(/-/g, '')}`)!
-    .members.map(member => member.signed!.rawTransaction)
+  const signedBytes = (id: string) =>
+    alice
+      .transactionSetPreparer!.getOperation(`stamp-${id.replace(/-/g, '')}`)!
+      .members.map(member => member.signed!.rawTransaction)
   /** Distinct payment sets the relay was handed (a re-send of the same set counts once). */
   const paymentSets = () =>
     new Set(
       relayBodies.map(
-        request => restoreCanonicalRequest(request).identity.submission_identity,
+        request =>
+          restoreCanonicalRequest(request).identity.submission_identity,
       ),
     ).size
   /** One `send` from Alice to Bob and what it did. */
@@ -415,27 +504,55 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 0 })
 
   describe('durable envelope exposure barrier', () => {
-    it.each([undefined, 10n ** 15n])('rejects changing a held free envelope to stamp mode %s after restart', async stampValue => {
-      const first = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async () => { throw new Error('host interrupted') } })
-      expect(first.requests).toBe(0)
-      await reopen()
-      const callback = jest.fn()
-      const replay = await attempt({ messageId: ID_A, stampValue, onEnvelopeDurable: callback })
-      expect(replay.error).toBeInstanceOf(DirectMessageArgumentError)
-      expect(replay.signed).toBe(0)
-      expect(replay.requests).toBe(0)
-      expect(callback).not.toHaveBeenCalled()
-    })
+    it.each([undefined, 10n ** 15n])(
+      'rejects changing a held free envelope to stamp mode %s after restart',
+      async stampValue => {
+        const first = await attempt({
+          messageId: ID_A,
+          stampValue: 0n,
+          onEnvelopeDurable: async () => {
+            throw new Error('host interrupted')
+          },
+        })
+        expect(first.requests).toBe(0)
+        await reopen()
+        const callback = jest.fn()
+        const replay = await attempt({
+          messageId: ID_A,
+          stampValue,
+          onEnvelopeDurable: callback,
+        })
+        expect(replay.error).toBeInstanceOf(DirectMessageArgumentError)
+        expect(replay.signed).toBe(0)
+        expect(replay.requests).toBe(0)
+        expect(callback).not.toHaveBeenCalled()
+      },
+    )
 
     it('rechecks the free terminal receipt after waiting for a concurrent creator', async () => {
       let entered!: () => void
-      const started = new Promise<void>(resolve => { entered = resolve })
+      const started = new Promise<void>(resolve => {
+        entered = resolve
+      })
       let release!: () => void
-      const blocked = new Promise<void>(resolve => { release = resolve })
-      const first = attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async () => { entered(); await blocked } })
+      const blocked = new Promise<void>(resolve => {
+        release = resolve
+      })
+      const first = attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async () => {
+          entered()
+          await blocked
+        },
+      })
       await started
       const callback = jest.fn()
-      const second = attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: callback })
+      const second = attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: callback,
+      })
       release()
       const [one, two] = await Promise.all([first, second])
       expect(one.error).toBeUndefined()
@@ -448,7 +565,11 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
 
     it('a free send refused for relay challenge capacity (429) is a transient transport failure', async () => {
       relayMode = 'busy'
-      const sent = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async () => undefined })
+      const sent = await attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async () => undefined,
+      })
       expect(sent.requests).toBe(1)
       expect(sent.error).toBeInstanceOf(CanonicalTransportError)
       expect((sent.error as CanonicalTransportError).status).toBe(429)
@@ -460,25 +581,46 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       // The first send's relay answer is lost: a host-bound free envelope with no outcome.
       relayMode = 'lost'
       let digest: string | undefined
-      const first = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async value => { digest = value } })
+      const first = await attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async value => {
+          digest = value
+        },
+      })
       expect(first.requests).toBe(1)
       expect(first.error).toBeDefined()
       const original = relayBodies[0]
       // Recovery resends that envelope; the relay holds its answer.
       let release!: () => void
-      relayGate = new Promise<void>(resolve => { release = resolve })
+      relayGate = new Promise<void>(resolve => {
+        release = resolve
+      })
       relayMode = 'held'
       const reconcile = f.chain.directMessages.reconcileAttempts({
-        wallet: alice, payloadDigests: [digest!], messageIds: [ID_A], onEnvelopeDurable: async () => undefined,
+        wallet: alice,
+        payloadDigests: [digest!],
+        messageIds: [ID_A],
+        onEnvelopeDurable: async () => undefined,
       })
-      while (relayBodies.length < 2) await new Promise(resolve => setTimeout(resolve, 5))
+      while (relayBodies.length < 2)
+        await new Promise(resolve => setTimeout(resolve, 5))
       // Meanwhile the host repeats the free send of the same message ID.
       const callback = jest.fn()
       let settled = false
-      const repeat = attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: callback })
-        .finally(() => { settled = true })
+      const repeat = attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: callback,
+      }).finally(() => {
+        settled = true
+      })
       // Give the repeat every chance to reach the relay while the resend is in flight.
-      for (let waited = 0; waited < 200 && !settled && relayBodies.length < 3; waited += 5)
+      for (
+        let waited = 0;
+        waited < 200 && !settled && relayBodies.length < 3;
+        waited += 5
+      )
         await new Promise(resolve => setTimeout(resolve, 5))
       release()
       const [statuses, two] = await Promise.all([reconcile, repeat])
@@ -492,36 +634,72 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       expect(sign).not.toHaveBeenCalled()
     })
 
-    it.each(['delivered', 'dead'] as const)('retains the free %s receipt after relay acceptance and caller interruption', async outcome => {
-      if (outcome === 'dead') relayMode = 'ended'
-      let digest: string | undefined
-      const first = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async value => { digest = value } })
-      expect(first.requests).toBe(1)
-      if (outcome === 'delivered') expect(first.result?.payloadDigest).toBe(digest)
-      else expect(first.error).toBeInstanceOf(CanonicalRecipientUndeliverableError)
-      // Model interruption before the caller records this answer, then lose directory access.
-      await reopen({ directory: false })
-      expect(await f.chain.directMessages.deliveryOf!({ wallet: alice, payloadDigest: digest! })).toBe(outcome)
-      const callback = jest.fn()
-      const replay = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: callback })
-      expect(replay.requests).toBe(0)
-      expect(replay.signed).toBe(0)
-      expect(callback).not.toHaveBeenCalled()
-      if (outcome === 'delivered') expect(replay.result?.payloadDigest).toBe(digest)
-      else expect(replay.error).toBeInstanceOf(CanonicalRecipientUndeliverableError)
-      expect(relayBodies).toHaveLength(1)
-    })
+    it.each(['delivered', 'dead'] as const)(
+      'retains the free %s receipt after relay acceptance and caller interruption',
+      async outcome => {
+        if (outcome === 'dead') relayMode = 'ended'
+        let digest: string | undefined
+        const first = await attempt({
+          messageId: ID_A,
+          stampValue: 0n,
+          onEnvelopeDurable: async value => {
+            digest = value
+          },
+        })
+        expect(first.requests).toBe(1)
+        if (outcome === 'delivered')
+          expect(first.result?.payloadDigest).toBe(digest)
+        else
+          expect(first.error).toBeInstanceOf(
+            CanonicalRecipientUndeliverableError,
+          )
+        // Model interruption before the caller records this answer, then lose directory access.
+        await reopen({ directory: false })
+        expect(
+          await f.chain.directMessages.deliveryOf!({
+            wallet: alice,
+            payloadDigest: digest!,
+          }),
+        ).toBe(outcome)
+        const callback = jest.fn()
+        const replay = await attempt({
+          messageId: ID_A,
+          stampValue: 0n,
+          onEnvelopeDurable: callback,
+        })
+        expect(replay.requests).toBe(0)
+        expect(replay.signed).toBe(0)
+        expect(callback).not.toHaveBeenCalled()
+        if (outcome === 'delivered')
+          expect(replay.result?.payloadDigest).toBe(digest)
+        else
+          expect(replay.error).toBeInstanceOf(
+            CanonicalRecipientUndeliverableError,
+          )
+        expect(relayBodies).toHaveLength(1)
+      },
+    )
     it('holds free exact bytes after a successful host hook and failed durable marker clear', async () => {
       let digest: string | undefined
-      const first = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async value => {
-        digest = value
-        mockMessageWrite.unpaid = true
-        mockMessageWrite.mode = 'dropped'
-      } })
+      const first = await attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async value => {
+          digest = value
+          mockMessageWrite.unpaid = true
+          mockMessageWrite.mode = 'dropped'
+        },
+      })
       expect(first.requests).toBe(0)
       await reopen()
-      expect((await attempt({ messageId: ID_A, stampValue: 0n })).requests).toBe(0)
-      const resumed = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async value => expect(value).toBe(digest) })
+      expect(
+        (await attempt({ messageId: ID_A, stampValue: 0n })).requests,
+      ).toBe(0)
+      const resumed = await attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async value => expect(value).toBe(digest),
+      })
       expect(resumed.result?.payloadDigest).toBe(digest)
       expect(resumed.requests).toBe(1)
       expect(resumed.signed).toBe(0)
@@ -529,13 +707,20 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
 
     it('keeps the barrier when the account closes during the host callback', async () => {
       let entered!: () => void
-      const started = new Promise<void>(resolve => { entered = resolve })
+      const started = new Promise<void>(resolve => {
+        entered = resolve
+      })
       let release!: () => void
-      const blocked = new Promise<void>(resolve => { release = resolve })
-      const sending = attempt({ messageId: ID_A, onEnvelopeDurable: async () => {
-        entered()
-        await blocked
-      } })
+      const blocked = new Promise<void>(resolve => {
+        release = resolve
+      })
+      const sending = attempt({
+        messageId: ID_A,
+        onEnvelopeDurable: async () => {
+          entered()
+          await blocked
+        },
+      })
       await started
       const closing = alice.close()
       // Allow close to mark the lifetime closing before the host effect finishes.
@@ -558,12 +743,26 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       await reopen()
       const [row] = await rows()
       expect(row.exposurePending).toBe(true)
-      expect(await f.chain.directMessages.deliveryOf!({ wallet: alice, payloadDigest: row.digest })).toBe('live')
+      expect(
+        await f.chain.directMessages.deliveryOf!({
+          wallet: alice,
+          payloadDigest: row.digest,
+        }),
+      ).toBe('live')
       expect(claimed()).toContain('main')
-      await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [row.digest], maxPutAttempts: 2 })
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [row.digest],
+        maxPutAttempts: 2,
+      })
       expect(relayBodies).toHaveLength(0)
       const signedBefore = sign.mock.calls.length
-      await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [row.digest], maxPutAttempts: 2, onEnvelopeDurable: hook })
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [row.digest],
+        maxPutAttempts: 2,
+        onEnvelopeDurable: hook,
+      })
       expect(hook).toHaveBeenCalledWith(row.digest, ID_A)
       expect(sign.mock.calls.length).toBe(signedBefore)
       expect(toHex(relayBodies[0].body)).toBe(row.request!.body)
@@ -577,45 +776,74 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
         captured = (await rows())[0]
         expect(captured.exposurePending).toBe(true)
         expect(captured.request?.body).toBeTruthy()
-        expect(captured.payments.every(payment => payment.rawTx.length > 0)).toBe(true)
+        expect(
+          captured.payments.every(payment => payment.rawTx.length > 0),
+        ).toBe(true)
         mockMessageWrite.mode = 'dropped'
       })
       const first = await attempt({ messageId: ID_A, onEnvelopeDurable: hook })
       expect(first.requests).toBe(0)
       expect((await rows())[0].exposurePending).toBe(true)
-      await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [captured!.digest], maxPutAttempts: 2 })
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [captured!.digest],
+        maxPutAttempts: 2,
+      })
       expect(relayBodies).toHaveLength(0)
       await reopen()
       expect((await rows())[0].exposurePending).toBe(true)
       const wrongRecipient = jest.fn()
-      const refused = await attempt({ messageId: ID_A, recipient: alice.identity.address, onEnvelopeDurable: wrongRecipient })
+      const refused = await attempt({
+        messageId: ID_A,
+        recipient: alice.identity.address,
+        onEnvelopeDurable: wrongRecipient,
+      })
       expect(refused.error).toBeInstanceOf(DirectMessageArgumentError)
       expect(wrongRecipient).not.toHaveBeenCalled()
       expect(relayBodies).toHaveLength(0)
-      const retried = await attempt({ messageId: ID_A, onEnvelopeDurable: async () => undefined })
+      const retried = await attempt({
+        messageId: ID_A,
+        onEnvelopeDurable: async () => undefined,
+      })
       expect(retried.error).toBeInstanceOf(DirectMessageAlreadyAttemptedError)
       expect(retried.signed).toBe(0)
       expect(toHex(relayBodies[0].body)).toBe(captured!.request!.body)
     })
 
     it('requires a stable ID before sealing and preserves a free envelope after a rejected hook', async () => {
-      const missing = await attempt({ stampValue: 0n, onEnvelopeDurable: async () => undefined })
+      const missing = await attempt({
+        stampValue: 0n,
+        onEnvelopeDurable: async () => undefined,
+      })
       expect(missing.error).toBeInstanceOf(DirectMessageArgumentError)
       expect(missing.requests).toBe(0)
       expect(missing.signed).toBe(0)
       let digest: string | undefined
-      const first = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async value => {
-        digest = value
-        throw new Error('host binding interrupted')
-      } })
+      const first = await attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async value => {
+          digest = value
+          throw new Error('host binding interrupted')
+        },
+      })
       expect(first.requests).toBe(0)
       await reopen()
-      const held = await f.chain.directMessages.attemptOf({ wallet: alice, messageId: ID_A })
+      const held = await f.chain.directMessages.attemptOf({
+        wallet: alice,
+        messageId: ID_A,
+      })
       expect(held).toEqual({ payloadDigest: digest, paid: false })
-      expect((await attempt({ messageId: ID_A, stampValue: 0n })).requests).toBe(0)
-      const resumed = await attempt({ messageId: ID_A, stampValue: 0n, onEnvelopeDurable: async value => {
-        expect(value).toBe(digest)
-      } })
+      expect(
+        (await attempt({ messageId: ID_A, stampValue: 0n })).requests,
+      ).toBe(0)
+      const resumed = await attempt({
+        messageId: ID_A,
+        stampValue: 0n,
+        onEnvelopeDurable: async value => {
+          expect(value).toBe(digest)
+        },
+      })
       expect(resumed.result?.payloadDigest).toBe(digest)
       expect(resumed.requests).toBe(1)
       expect(resumed.signed).toBe(0)
@@ -642,7 +870,10 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
 
   // On main: `send` has no `messageId` parameter, so the recipient sees two random message IDs.
   it('A1: seals exactly the supplied conversation and message IDs, in either accepted form', async () => {
-    const first = await attempt({ conversationId: CONVERSATION, messageId: ID_A })
+    const first = await attempt({
+      conversationId: CONVERSATION,
+      messageId: ID_A,
+    })
     const second = await attempt({
       conversationId: bytesOf(CONVERSATION),
       messageId: bytesOf(ID_B),
@@ -694,7 +925,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     expect(
       (await received()).map(m => [m.conversationId, m.messageId]),
     ).toEqual([[CONVERSATION, ID_A]])
-    expect((await rows()).map(row => row.consumerId)).toEqual([consumerOf(ID_A)])
+    expect((await rows()).map(row => row.consumerId)).toEqual([
+      consumerOf(ID_A),
+    ])
     expect(copies).toEqual([1, 1])
     expectAlreadyAttempted(
       await attempt({ messageId: ID_A }),
@@ -753,33 +986,42 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
   it.each([
     ['paid', undefined],
     ['free', 0n],
-  ] as const)('reports a %s message delivered as soon as the relay stores it', async (_kind, stampValue) => {
-    let resolved = false
-    const seen: Array<{ result: DirectMessageSendResult; resolved: boolean; outcome?: string }> = []
-    const onDelivered = jest.fn(async (result: DirectMessageSendResult) => {
-      const at = { result, resolved }
-      const row = (await rows()).find(stored => stored.digest === result.payloadDigest)
-      seen.push({ ...at, outcome: row?.outcome })
-    })
-    const sent = attempt({
-      messageId: ID_A,
-      sealedSender: true,
-      ...(stampValue === undefined ? {} : { stampValue }),
-      onDelivered,
-    }).then(outcome => {
-      resolved = true
-      return outcome
-    })
-    const { result, error } = await sent
-    expect(error).toBeUndefined()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(onDelivered).toHaveBeenCalledTimes(1)
-    expect(seen[0].resolved).toBe(false)
-    expect(seen[0].result).toEqual(result)
-    // A paid message's row already records the relay's delivery when the caller is told.
-    if (stampValue === undefined) expect(seen[0].outcome).toBe('delivered')
-    expect((await received()).map(m => m.messageId)).toEqual([ID_A])
-  })
+  ] as const)(
+    'reports a %s message delivered as soon as the relay stores it',
+    async (_kind, stampValue) => {
+      let resolved = false
+      const seen: Array<{
+        result: DirectMessageSendResult
+        resolved: boolean
+        outcome?: string
+      }> = []
+      const onDelivered = jest.fn(async (result: DirectMessageSendResult) => {
+        const at = { result, resolved }
+        const row = (await rows()).find(
+          stored => stored.digest === result.payloadDigest,
+        )
+        seen.push({ ...at, outcome: row?.outcome })
+      })
+      const sent = attempt({
+        messageId: ID_A,
+        sealedSender: true,
+        ...(stampValue === undefined ? {} : { stampValue }),
+        onDelivered,
+      }).then(outcome => {
+        resolved = true
+        return outcome
+      })
+      const { result, error } = await sent
+      expect(error).toBeUndefined()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(onDelivered).toHaveBeenCalledTimes(1)
+      expect(seen[0].resolved).toBe(false)
+      expect(seen[0].result).toEqual(result)
+      // A paid message's row already records the relay's delivery when the caller is told.
+      if (stampValue === undefined) expect(seen[0].outcome).toBe('delivered')
+      expect((await received()).map(m => m.messageId)).toEqual([ID_A])
+    },
+  )
 
   it('a caller still recording the delivery holds back neither the payments nor the send', async () => {
     const onDelivered = jest.fn(() => new Promise<void>(() => undefined))
@@ -791,7 +1033,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     expect(row.outcome).toBe('delivered')
     // The payments were settled past the callback that never finished.
     expect(row.payments.length).toBeGreaterThan(0)
-    expect(row.payments.every(payment => payment.state !== undefined)).toBe(true)
+    expect(row.payments.every(payment => payment.state !== undefined)).toBe(
+      true,
+    )
   })
 
   it('a caller that cannot record the delivery does not change the send', async () => {
@@ -880,7 +1124,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       new DirectMessageAttemptUnlinkedError(ID_A),
     ])
       expect(isDirectMessageNotAttempted(error)).toBe(false)
-    expect(chainIndex.DirectMessageArgumentError).toBe(DirectMessageArgumentError)
+    expect(chainIndex.DirectMessageArgumentError).toBe(
+      DirectMessageArgumentError,
+    )
     expect(chainIndex.DirectMessageAlreadyAttemptedError).toBe(
       DirectMessageAlreadyAttemptedError,
     )
@@ -899,7 +1145,10 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       ['one uppercase digit', ID_A.replace('a', 'A')],
       ['undashed', hex],
       ['undashed uppercase', hex.toUpperCase()],
-      ['dashes misplaced', `${hex.slice(0, 4)}-${hex.slice(4, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`],
+      [
+        'dashes misplaced',
+        `${hex.slice(0, 4)}-${hex.slice(4, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`,
+      ],
       ['stray dashes around 32 hex digits', `-${hex}-`],
       ['dashes between every byte', hex.match(/../g)!.join('-')],
       ['32 non-hex characters', 'z'.repeat(32)],
@@ -946,11 +1195,16 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     expect(first.labelled).toBe(false)
     // And the valid ID next to a malformed one is not consumed by the refusal.
     uninstall = installCanonicalDirectory(alice, directory)
-    const mixed = await attempt({ messageId: ID_A, conversationId: 'z'.repeat(32) })
+    const mixed = await attempt({
+      messageId: ID_A,
+      conversationId: 'z'.repeat(32),
+    })
     expect(mixed.error).toMatchObject({ argument: 'conversationId' })
     const sent = await attempt({ messageId: ID_A })
     expect(sent.error).toBeUndefined()
-    expect((await rows()).map(row => row.consumerId)).toEqual([consumerOf(ID_A)])
+    expect((await rows()).map(row => row.consumerId)).toEqual([
+      consumerOf(ID_A),
+    ])
     expect(sign).toHaveBeenCalledTimes(1)
   })
 
@@ -987,7 +1241,10 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
 
   // On main (A4): the second call draws a new random ID and pays for the message a second time.
   it('A4: answers a repeat of a delivered ID with the original attempt, before the directory is consulted', async () => {
-    const first = await attempt({ messageId: ID_A, conversationId: CONVERSATION })
+    const first = await attempt({
+      messageId: ID_A,
+      conversationId: CONVERSATION,
+    })
     expect(first.error).toBeUndefined()
     const digest = first.result!.payloadDigest
     expect(paymentSets()).toBe(1)
@@ -1032,7 +1289,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
 
     expect(sign).toHaveBeenCalledTimes(1)
     expect(paymentSets()).toBe(1)
-    expect((await rows()).map(row => row.consumerId)).toEqual([consumerOf(ID_A)])
+    expect((await rows()).map(row => row.consumerId)).toEqual([
+      consumerOf(ID_A),
+    ])
     expect((await received()).map(m => m.messageId)).toEqual([ID_A])
     // Another ID is a different message and is sent.
     uninstall = installCanonicalDirectory(alice, directory)
@@ -1070,15 +1329,21 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     const original = (await rows())[0]
     expect(original.outcome).toBeUndefined()
     expect(original.payments.length).toBeGreaterThan(0)
-    expect(original.payments.every(payment => bytes.includes(payment.rawTx))).toBe(true)
+    expect(
+      original.payments.every(payment => bytes.includes(payment.rawTx)),
+    ).toBe(true)
 
     expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, digest!)
     await reopen()
     expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, digest!)
     expect(signedBytes(ID_A)).toEqual(bytes)
     relayMode = 'fixture'
-    expect(await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [digest!] }))
-      .toEqual({ [digest!]: 'delivered' })
+    expect(
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [digest!],
+      }),
+    ).toEqual({ [digest!]: 'delivered' })
     expect(signedBytes(ID_A)).toEqual(bytes)
     expect(await rows()).toHaveLength(1)
     expect(sign).toHaveBeenCalledTimes(1)
@@ -1116,7 +1381,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     // message identity and sealed bytes without pretending a signed payment exists.
     it('row 2, signing failed after intent persistence: explicit reconciliation completes the same encrypted construction after reopen', async () => {
       const signing = jest.spyOn(SigningKey.prototype, 'sign')
-      signing.mockImplementationOnce(() => { throw new Error('signing failed') })
+      signing.mockImplementationOnce(() => {
+        throw new Error('signing failed')
+      })
       const first = await attempt({ messageId: ID_A })
       expect(first.error).toEqual(new Error('signing failed'))
       expect(first.labelled).toBe(false)
@@ -1128,7 +1395,11 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       expect(original.construction?.payload).toBeTruthy()
       expect(original.payments).toEqual([])
       expect(claimed()).toEqual([])
-      expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, original.digest)
+      expectAlreadyAttempted(
+        await attempt({ messageId: ID_A }),
+        ID_A,
+        original.digest,
+      )
       signing.mockRestore()
       await reopen()
       const [restored] = await rows()
@@ -1136,18 +1407,29 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       expect(restored.digest).toBe(original.digest)
       expect(restored.payments).toEqual([])
       expect(sign).not.toHaveBeenCalled()
-      expect(await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [original.digest] }))
-        .toEqual({ [original.digest]: 'delivered' })
+      expect(
+        await f.chain.directMessages.reconcileAttempts({
+          wallet: alice,
+          payloadDigests: [original.digest],
+        }),
+      ).toEqual({ [original.digest]: 'delivered' })
       const [completed] = await rows()
       expect(completed.construction).toEqual(original.construction)
       expect(completed.digest).toBe(original.digest)
       expect(completed.payments.length).toBeGreaterThan(0)
       const bytes = signedBytes(ID_A)
       expect(sign).toHaveBeenCalledTimes(1)
-      await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [original.digest] })
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [original.digest],
+      })
       expect(signedBytes(ID_A)).toEqual(bytes)
       expect(sign).toHaveBeenCalledTimes(1)
-      expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, original.digest)
+      expectAlreadyAttempted(
+        await attempt({ messageId: ID_A }),
+        ID_A,
+        original.digest,
+      )
       expect(paymentSets()).toBe(1)
       expect((await received()).map(m => m.messageId)).toEqual([ID_A])
     })
@@ -1169,10 +1451,22 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       const bytes = signedBytes(ID_A)
       const heldForA = claimed()
       expect(heldForA).toEqual(['main'])
-      expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, original.digest)
-      expectAlreadyAttempted(await attempt({ messageId: bytesOf(ID_A) }), ID_A, original.digest)
+      expectAlreadyAttempted(
+        await attempt({ messageId: ID_A }),
+        ID_A,
+        original.digest,
+      )
+      expectAlreadyAttempted(
+        await attempt({ messageId: bytesOf(ID_A) }),
+        ID_A,
+        original.digest,
+      )
       uninstall()
-      expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, original.digest)
+      expectAlreadyAttempted(
+        await attempt({ messageId: ID_A }),
+        ID_A,
+        original.digest,
+      )
       uninstall = installCanonicalDirectory(alice, directory)
       expect(claimed()).toEqual(heldForA)
       expect(sign).toHaveBeenCalledTimes(1)
@@ -1186,19 +1480,35 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       expect(other.signed).toBe(1)
       expect((await received()).map(m => m.messageId)).toEqual([ID_B])
       expect(paymentSets()).toBe(1)
-      expect((await rows()).find(row => row.consumerId === consumerOf(ID_B))!.payments
-        .every(payment => payment.address === alice.identity.address.raw.toLowerCase())).toBe(true)
+      expect(
+        (await rows())
+          .find(row => row.consumerId === consumerOf(ID_B))!
+          .payments.every(
+            payment =>
+              payment.address === alice.identity.address.raw.toLowerCase(),
+          ),
+      ).toBe(true)
       expect(claimed()).toContain('main')
 
       await reopen()
-      const restored = (await rows()).find(row => row.consumerId === consumerOf(ID_A))!
+      const restored = (await rows()).find(
+        row => row.consumerId === consumerOf(ID_A),
+      )!
       expect(restored.construction).toEqual(original.construction)
       expect(restored.digest).toBe(original.digest)
       expect(signedBytes(ID_A)).toEqual(bytes)
       expect(claimed()).toContain('main')
-      expectAlreadyAttempted(await attempt({ messageId: ID_A }), ID_A, original.digest)
-      expect(await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [original.digest] }))
-        .toEqual({ [original.digest]: 'delivered' })
+      expectAlreadyAttempted(
+        await attempt({ messageId: ID_A }),
+        ID_A,
+        original.digest,
+      )
+      expect(
+        await f.chain.directMessages.reconcileAttempts({
+          wallet: alice,
+          payloadDigests: [original.digest],
+        }),
+      ).toEqual({ [original.digest]: 'delivered' })
       expect(signedBytes(ID_A)).toEqual(bytes)
       expect(paymentSets()).toBe(2)
       expect((await received()).map(m => m.messageId)).toEqual([ID_B, ID_A])
@@ -1389,7 +1699,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     }
     expect(sign).toHaveBeenCalledTimes(1)
     expect(paymentSets()).toBe(1)
-    expect((await rows()).map(row => row.consumerId)).toEqual([consumerOf(ID_A)])
+    expect((await rows()).map(row => row.consumerId)).toEqual([
+      consumerOf(ID_A),
+    ])
     expect((await received()).map(m => m.messageId)).toEqual([ID_A])
   })
 
@@ -1405,18 +1717,15 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
   ] as const)(
     'recovers original stamp=%s after %s, UI deletion and actual Level restart',
     async (stampValue, interruption) => {
-      const { LevelMessageStore } = await import(
-        '@frank/cashweb/relay/storage/level-storage'
-      )
-      const { createFinancialEnvelopeRecovery } = await import(
-        '../../../app/src/stealth-payments/financial-envelope-recovery'
-      )
+      const { LevelMessageStore } =
+        await import('@frank/cashweb/relay/storage/level-storage')
+      const { createFinancialEnvelopeRecovery } =
+        await import('../../../app/src/stealth-payments/financial-envelope-recovery')
       const { mkdtemp, rm } = await import('node:fs/promises')
       const { tmpdir } = await import('node:os')
       const { join } = await import('node:path')
-      const { freezeCanonicalRequest } = await import(
-        '@frank/cashweb/relay/canonical-dm-transport'
-      )
+      const { freezeCanonicalRequest } =
+        await import('@frank/cashweb/relay/canonical-dm-transport')
       const path = await mkdtemp(
         join(tmpdir(), 'frank-host-original-recovery-'),
       )
@@ -1576,8 +1885,8 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
         const ownIndex = openMessages.mock.calls
           .map(call => String(call[0]).endsWith(`-evm-${ownAddress}`))
           .lastIndexOf(true)
-        const originalStore: LevelOutgoingMessageStore = await openMessages.mock
-          .results[ownIndex].value
+        const originalStore: LevelOutgoingMessageStore =
+          await openMessages.mock.results[ownIndex].value
         const unpaid = originalStore.unpaid(ID_A.replace(/-/g, ''))
         const original = unpaid
           ? freezeCanonicalRequest(
@@ -1630,7 +1939,9 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
           capture: async references => {
             for (const reference of references)
               expect(
-                nativeOwner.listOperations().find(row => row.operationId === reference.operationId),
+                nativeOwner
+                  .listOperations()
+                  .find(row => row.operationId === reference.operationId),
               ).toBeDefined()
             return {
               expose: async () => {
@@ -1788,10 +2099,12 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
           ).recipient.keyBytes,
         ) === aliceSubject
       const peerOrSelf: CanonicalDirectory['peerCurrent'] = async wanted =>
-        ('subject' in wanted
-          ? wanted.subject === aliceSubject
-          : wanted.address.toLowerCase() ===
-            alice.identity.address.raw.toLowerCase())
+        (
+          'subject' in wanted
+            ? wanted.subject === aliceSubject
+            : wanted.address.toLowerCase() ===
+              alice.identity.address.raw.toLowerCase()
+        )
           ? {
               subject: aliceSubject,
               endpoint: directory.homeEndpoint,
@@ -1807,7 +2120,10 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       // Alice opens each of her own notes and keeps those that copy this message: they carry
       // an `outbox-message` item (read back as the outbound message itself). A paid send's
       // consolidator also notes its settled payments to self; those carry no copy.
-      const copiesMessage = async (request: { body: Uint8Array; contentType: string }) => {
+      const copiesMessage = async (request: {
+        body: Uint8Array
+        contentType: string
+      }) => {
         const restored = restoreCanonicalRequest(request)
         mailboxes.set(aliceSubject, [
           {
@@ -1862,8 +2178,8 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
           const index = openMessages.mock.calls
             .map(call => String(call[0]).endsWith(`-evm-${address}`))
             .lastIndexOf(true)
-          const messages: LevelOutgoingMessageStore = await openMessages.mock
-            .results[index].value
+          const messages: LevelOutgoingMessageStore =
+            await openMessages.mock.results[index].value
           const retained = messages.unpaid(ID_A.replace(/-/g, ''))!
           exact = freezeCanonicalRequest(
             {
@@ -1976,9 +2292,8 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     const ownIndex = openMessages.mock.calls
       .map(call => String(call[0]).endsWith(`-evm-${ownAddress}`))
       .lastIndexOf(true)
-    const messages: LevelOutgoingMessageStore = await openMessages.mock.results[
-      ownIndex
-    ].value
+    const messages: LevelOutgoingMessageStore =
+      await openMessages.mock.results[ownIndex].value
     const envelope = messages.unpaid(ID_A.replace(/-/g, ''))!
     // Fault injection uses the owner's existing durable store. The encrypted content still
     // names A; a public-key/key-index alias B must never authorize it.
@@ -1996,5 +2311,4 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     expect(relayBodies).toHaveLength(0)
     expect(messages.unpaid(ID_A.replace(/-/g, ''))!.exposurePending).toBe(true)
   })
-
 })

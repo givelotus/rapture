@@ -7,7 +7,6 @@
  */
 
 import {
-  getBytes,
   keccak256,
   toUtf8Bytes,
   TypedDataEncoder,
@@ -125,7 +124,7 @@ export class PredictionEscrowDAppPlugin implements DAppPlugin {
       signTypedData(
         domain: EIP712Domain,
         types: Record<string, { name: string; type: string }[]>,
-        value: Record<string, any>,
+        value: Record<string, unknown>,
       ): Promise<string>
     },
     order: PredictionOrder,
@@ -135,7 +134,7 @@ export class PredictionEscrowDAppPlugin implements DAppPlugin {
     return await signer.signTypedData(
       domain,
       PREDICTION_ORDER_EIP712_TYPES,
-      norm as any,
+      norm as unknown as Record<string, unknown>,
     )
   }
 
@@ -151,7 +150,7 @@ export class PredictionEscrowDAppPlugin implements DAppPlugin {
     const payload = TypedDataEncoder.getPayload(
       domain,
       PREDICTION_ORDER_EIP712_TYPES,
-      norm as any,
+      norm as unknown as Record<string, unknown>,
     )
 
     return {
@@ -175,7 +174,7 @@ export class PredictionEscrowDAppPlugin implements DAppPlugin {
     return TypedDataEncoder.hash(
       domain,
       PREDICTION_ORDER_EIP712_TYPES,
-      norm as any,
+      norm as unknown as Record<string, unknown>,
     )
   }
 
@@ -194,7 +193,7 @@ export class PredictionEscrowDAppPlugin implements DAppPlugin {
       const recovered = verifyTypedData(
         domain,
         PREDICTION_ORDER_EIP712_TYPES,
-        norm as any,
+        norm as unknown as Record<string, unknown>,
         signature,
       )
       return recovered.toLowerCase() === expectedSigner.toLowerCase()
@@ -244,10 +243,7 @@ export class PredictionEscrowDAppPlugin implements DAppPlugin {
     )
     const priceDenominator = BigInt(
       (params.extra?.priceDenominator as
-        | number
-        | string
-        | bigint
-        | undefined) ?? 1_000_000,
+        number | string | bigint | undefined) ?? 1_000_000,
     )
 
     // Required collateral = (amount * price) / priceDenominator

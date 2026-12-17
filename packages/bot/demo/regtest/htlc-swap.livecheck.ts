@@ -45,8 +45,17 @@ import { sha256 } from '@noble/hashes/sha256'
 import { ChronikClient } from 'chronik-client'
 import { ContractFactory, JsonRpcProvider, Wallet } from 'ethers'
 import GenericHTLCArtifact from '@frank/contracts/artifacts/GenericHTLC.json'
-import { xecHtlcAddress, xecHtlcFundingValue, xecHtlcOutputScript, type XecHtlcTerms } from '@frank/wallet/ecash-htlc'
-import { evmHtlcInterface, htlcLockId, readHtlcLock } from '@frank/wallet/swap-escrow'
+import {
+  xecHtlcAddress,
+  xecHtlcFundingValue,
+  xecHtlcOutputScript,
+  type XecHtlcTerms,
+} from '@frank/wallet/ecash-htlc'
+import {
+  evmHtlcInterface,
+  htlcLockId,
+  readHtlcLock,
+} from '@frank/wallet/swap-escrow'
 import {
   REGTEST_PROOF_NEGOTIATION_POLICY as POLICY,
   buildNegotiationOffer,
@@ -69,7 +78,8 @@ const EVM_CHAIN_ID = 20143
 /** monad-regtest's registry minimum gas price (docs/protocol/chains/v1.json). */
 const GAS_PRICE = 100n * 10n ** 9n
 /** anvil's first well-known development key: holds the node's test ether. */
-const DEV_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
+const DEV_KEY =
+  '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
 /** Default ABC regtest activates BIP65 (CHECKLOCKTIMEVERIFY) at this height. */
 const CLTV_HEIGHT = 1351
 const XEC_PRINCIPAL = 20_000n
@@ -77,7 +87,8 @@ const EVM_PRINCIPAL = 10n ** 16n
 const ETHER = 10n ** 18n
 
 const hex = (value: Uint8Array) => Buffer.from(value).toString('hex')
-const fromHex = (value: string) => new Uint8Array(Buffer.from(value.replace(/^0x/, ''), 'hex'))
+const fromHex = (value: string) =>
+  new Uint8Array(Buffer.from(value.replace(/^0x/, ''), 'hex'))
 
 interface Device extends DeviceInfo {
   readonly name: string
@@ -85,35 +96,55 @@ interface Device extends DeviceInfo {
   readonly child: ChildProcess
 }
 function openDevice(config: DeviceConfig): Promise<Device> {
-  const child = fork(join(__dirname, 'htlc-swap.device.ts'), [JSON.stringify(config)], {
-    execArgv: ['--import', 'tsx'],
-    serialization: 'advanced',
-  })
+  const child = fork(
+    join(__dirname, 'htlc-swap.device.ts'),
+    [JSON.stringify(config)],
+    {
+      execArgv: ['--import', 'tsx'],
+      serialization: 'advanced',
+    },
+  )
   let next = 0
-  const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
+  const waiting = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >()
   return new Promise((resolve, reject) => {
     child.once('exit', code => {
       reject(new Error(`device ${config.name} exited (${code})`))
-      for (const call of waiting.values()) call.reject(new Error(`device ${config.name} exited (${code})`))
+      for (const call of waiting.values())
+        call.reject(new Error(`device ${config.name} exited (${code})`))
     })
-    child.on('message', (message: { ready?: DeviceInfo; id?: number; ok?: boolean; result?: unknown; error?: string }) => {
-      if (message.ready)
-        return resolve({
-          ...message.ready,
-          name: config.name,
-          child,
-          call: <T>(op: string, args: Record<string, unknown> = {}) =>
-            new Promise<T>((resolveCall, rejectCall) => {
-              const id = next++
-              waiting.set(id, { resolve: resolveCall as (value: unknown) => void, reject: rejectCall })
-              child.send({ ...args, op, id })
-            }),
-        })
-      const call = waiting.get(message.id!)
-      waiting.delete(message.id!)
-      if (message.ok) call?.resolve(message.result)
-      else call?.reject(new Error(`${config.name}: ${message.error}`))
-    })
+    child.on(
+      'message',
+      (message: {
+        ready?: DeviceInfo
+        id?: number
+        ok?: boolean
+        result?: unknown
+        error?: string
+      }) => {
+        if (message.ready)
+          return resolve({
+            ...message.ready,
+            name: config.name,
+            child,
+            call: <T>(op: string, args: Record<string, unknown> = {}) =>
+              new Promise<T>((resolveCall, rejectCall) => {
+                const id = next++
+                waiting.set(id, {
+                  resolve: resolveCall as (value: unknown) => void,
+                  reject: rejectCall,
+                })
+                child.send({ ...args, op, id })
+              }),
+          })
+        const call = waiting.get(message.id!)
+        waiting.delete(message.id!)
+        if (message.ok) call?.resolve(message.result)
+        else call?.reject(new Error(`${config.name}: ${message.error}`))
+      },
+    )
   })
 }
 
@@ -122,7 +153,10 @@ interface Party {
   active: Device
 }
 
-export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promise<string[]> {
+export async function htlcSwapCheck(
+  xec: EcashRegtest,
+  anvilBin: string,
+): Promise<string[]> {
   const steps: string[] = []
   const step = (line: string) => {
     steps.push(line)
@@ -134,10 +168,23 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
   const anvilUrl = `http://127.0.0.1:${port}`
   const node: ChildProcess = spawn(
     anvilBin,
-    ['--port', String(port), '--chain-id', String(EVM_CHAIN_ID), '--base-fee', '0', '--gas-price', String(GAS_PRICE), '--silent'],
+    [
+      '--port',
+      String(port),
+      '--chain-id',
+      String(EVM_CHAIN_ID),
+      '--base-fee',
+      '0',
+      '--gas-price',
+      String(GAS_PRICE),
+      '--silent',
+    ],
     { stdio: 'ignore' },
   )
-  const chain = new JsonRpcProvider(anvilUrl, EVM_CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  const chain = new JsonRpcProvider(anvilUrl, EVM_CHAIN_ID, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+  })
   const devices: Device[] = []
   try {
     for (let attempt = 0; ; attempt++) {
@@ -150,18 +197,29 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       }
     }
     const dev = new Wallet(DEV_KEY, chain)
-    const deployed = await new ContractFactory(GenericHTLCArtifact.abi, GenericHTLCArtifact.bytecode, dev).deploy()
+    const deployed = await new ContractFactory(
+      GenericHTLCArtifact.abi,
+      GenericHTLCArtifact.bytecode,
+      dev,
+    ).deploy()
     await deployed.waitForDeployment()
     const htlc = (await deployed.getAddress()).toLowerCase()
     step(`GenericHTLC v2 deployed on anvil (monad-regtest) at ${htlc}`)
 
     const tip = async () =>
-      xec.rpc<{ height: number; mediantime: number; time: number }>('getblockheader', [await xec.rpc<string>('getbestblockhash')])
+      xec.rpc<{ height: number; mediantime: number; time: number }>(
+        'getblockheader',
+        [await xec.rpc<string>('getbestblockhash')],
+      )
     const height = (await tip()).height
     if (height <= CLTV_HEIGHT) await xec.mine(CLTV_HEIGHT + 1 - height)
 
     // ---- clocks ---------------------------------------------------------------------------
-    let now = Math.max((await chain.getBlock('latest'))!.timestamp, (await tip()).time) + 5
+    let now =
+      Math.max(
+        (await chain.getBlock('latest'))!.timestamp,
+        (await tip()).time,
+      ) + 5
     /** Moves every clock to `t`: the runners', the EVM chain's next block, and eCash MTP. */
     const advanceTo = async (t: number, options: { xecMtp?: boolean } = {}) => {
       if (t > now) now = t
@@ -193,7 +251,10 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       devices.push(device)
       return device
     }
-    const aliceDevices = [await open('alice-1', 'alice', 0), await open('alice-2', 'alice', 0)]
+    const aliceDevices = [
+      await open('alice-1', 'alice', 0),
+      await open('alice-2', 'alice', 0),
+    ]
     const alice: Party = { devices: aliceDevices, active: aliceDevices[0]! }
     const bobDevice = await open('bob-1', 'bob', 1)
     const bob: Party = { devices: [bobDevice], active: bobDevice }
@@ -202,13 +263,21 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
     assert.equal(hex(two.publicKey), hex(one.publicKey))
     const aliceMain = one.mainAccount
     const bobMain = bobDevice.mainAccount
-    for (const main of [aliceMain, bobMain]) await (await dev.sendTransaction({ to: main, value: 10n * ETHER })).wait()
+    for (const main of [aliceMain, bobMain])
+      await (await dev.sendTransaction({ to: main, value: 10n * ETHER })).wait()
     await xec.fund(one.xecAddress, 2_000_000n)
-    step(`alice and bob funded: XEC at ${one.xecAddress}, MON at ${aliceMain} / ${bobMain}`)
+    step(
+      `alice and bob funded: XEC at ${one.xecAddress}, MON at ${aliceMain} / ${bobMain}`,
+    )
 
     // ---- negotiation ----------------------------------------------------------------------
     let messages = 0
-    const deliver = async (context: NegotiationContext, bytes: Uint8Array, from: Party, to: Party) => {
+    const deliver = async (
+      context: NegotiationContext,
+      bytes: Uint8Array,
+      from: Party,
+      to: Party,
+    ) => {
       messages++
       const messageId = new Uint8Array(randomBytes(16))
       const digest = sha256(Uint8Array.of(messages, ...messageId))
@@ -235,27 +304,59 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
         evmRecipient: fromHex(aliceMain),
         evmHtlcContract: fromHex(htlc),
       }
-      const transcript = offerSwapIdTranscript({ policy: POLICY, conversationId, parties, ...facts })
+      const transcript = offerSwapIdTranscript({
+        policy: POLICY,
+        conversationId,
+        parties,
+        ...facts,
+      })
       assert.ok(transcript.ok)
-      const swapId = await alice.active.call<Uint8Array>('offerSwapId', { transcript: transcript.value })
+      const swapId = await alice.active.call<Uint8Array>('offerSwapId', {
+        transcript: transcript.value,
+      })
       const swapIdHex = hex(swapId)
       const fields: OfferFields = {
         ...facts,
-        hashLock: await alice.active.call<Uint8Array>('hashLock', { policyName: POLICY.name, swapId }),
-        xecRefundPublicKey: await alice.active.call<Uint8Array>('htlcKey', { swapId: swapIdHex, role: 'refund' }),
+        hashLock: await alice.active.call<Uint8Array>('hashLock', {
+          policyName: POLICY.name,
+          swapId,
+        }),
+        xecRefundPublicKey: await alice.active.call<Uint8Array>('htlcKey', {
+          swapId: swapIdHex,
+          role: 'refund',
+        }),
       }
-      const context: NegotiationContext = { swapId, conversationId, parties, policy: POLICY }
-      const signer = (device: Device) => (digest: Uint8Array) => device.call<Uint8Array>('sign', { digest })
-      const offer = await buildNegotiationOffer(context, fields, signer(alice.active))
+      const context: NegotiationContext = {
+        swapId,
+        conversationId,
+        parties,
+        policy: POLICY,
+      }
+      const signer = (device: Device) => (digest: Uint8Array) =>
+        device.call<Uint8Array>('sign', { digest })
+      const offer = await buildNegotiationOffer(
+        context,
+        fields,
+        signer(alice.active),
+      )
       assert.ok(offer.ok, JSON.stringify(!offer.ok && offer.error))
       const offerBytes = encodeSignedSwapEvent(offer.value)
       assert.ok(offerBytes.ok)
       await deliver(context, offerBytes.value, alice, bob)
-      const claimPublicKey = await bobDevice.call<Uint8Array>('htlcKey', { swapId: swapIdHex, role: 'claim' })
+      const claimPublicKey = await bobDevice.call<Uint8Array>('htlcKey', {
+        swapId: swapIdHex,
+        role: 'claim',
+      })
       const accept = await buildNegotiationResponse(
         context,
         offerBytes.value,
-        { kind: 'accept', fields: { xecClaimPublicKey: claimPublicKey, evmSender: fromHex(bobMain) } },
+        {
+          kind: 'accept',
+          fields: {
+            xecClaimPublicKey: claimPublicKey,
+            evmSender: fromHex(bobMain),
+          },
+        },
         signer(bobDevice),
       )
       assert.ok(accept.ok, JSON.stringify(!accept.ok && accept.error))
@@ -273,7 +374,11 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       // The runner's lock id and the wallet's agree.
       assert.equal(
         lockId,
-        htlcLockId(bobMain, { ...evmTerms, token: '0x' + '00'.repeat(20), expiresAt: fields.evmExpiry }).toLowerCase(),
+        htlcLockId(bobMain, {
+          ...evmTerms,
+          token: '0x' + '00'.repeat(20),
+          expiresAt: fields.evmExpiry,
+        }).toLowerCase(),
       )
       const xecTerms: XecHtlcTerms = {
         hashLock: fields.hashLock,
@@ -281,7 +386,13 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
         refundPublicKey: fields.xecRefundPublicKey,
         refundTime: Number(fields.xecRefundTime),
       }
-      return { swapId: swapIdHex, T_B: Number(fields.evmExpiry), T_A: Number(fields.xecRefundTime), lockId, xecTerms }
+      return {
+        swapId: swapIdHex,
+        T_B: Number(fields.evmExpiry),
+        T_A: Number(fields.xecRefundTime),
+        lockId,
+        xecTerms,
+      }
     }
     type Swap = Awaited<ReturnType<typeof negotiate>>
 
@@ -292,9 +403,19 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       p: Party,
       s: Swap,
       device: Device = p.active,
-      options: { reopen?: boolean; failNext?: 'xec-fund' | 'xec-broadcast' } = {},
-    ) => device.call<HtlcSwapView>('tick', { swapId: s.swapId, now, active: p.active === device, ...options })
-    const show = (view: HtlcSwapView) => JSON.stringify(view, (_, v) => (typeof v === 'bigint' ? v.toString() : v))
+      options: {
+        reopen?: boolean
+        failNext?: 'xec-fund' | 'xec-broadcast'
+      } = {},
+    ) =>
+      device.call<HtlcSwapView>('tick', {
+        swapId: s.swapId,
+        now,
+        active: p.active === device,
+        ...options,
+      })
+    const show = (view: HtlcSwapView) =>
+      JSON.stringify(view, (_, v) => (typeof v === 'bigint' ? v.toString() : v))
     const expectPhase = (view: HtlcSwapView, phase: string, action: string) => {
       assert.equal(view.error, undefined, show(view))
       assert.equal(view.phase, phase, show(view))
@@ -302,12 +423,19 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
     }
     const scriptOutputs = async (s: Swap) => {
       const script = hex(xecHtlcOutputScript(s.xecTerms))
-      const history = await chronik.script('p2sh', script.slice(4, 44)).history(0, 200)
+      const history = await chronik
+        .script('p2sh', script.slice(4, 44))
+        .history(0, 200)
       return history.txs.flatMap(tx =>
-        tx.outputs.map((o, vout) => ({ txid: tx.txid, vout, ...o })).filter(o => o.outputScript === script),
+        tx.outputs
+          .map((o, vout) => ({ txid: tx.txid, vout, ...o }))
+          .filter(o => o.outputScript === script),
       )
     }
-    const evmEvents = async (name: 'Locked' | 'Withdrawn' | 'Refunded', lockId: string) =>
+    const evmEvents = async (
+      name: 'Locked' | 'Withdrawn' | 'Refunded',
+      lockId: string,
+    ) =>
       (
         await chain.getLogs({
           address: htlc,
@@ -317,7 +445,10 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
         })
       ).length
     const xecBalanceOf = async (address: string) =>
-      (await chronik.address(address).utxos()).utxos.reduce((sum, u) => sum + u.sats, 0n)
+      (await chronik.address(address).utxos()).utxos.reduce(
+        (sum, u) => sum + u.sats,
+        0n,
+      )
 
     // ======================= 1. happy path, a restart before every tick =======================
     {
@@ -328,48 +459,114 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       // stops after the authorization is durable and before the wallet funds anything.
       const a = await tick(alice, s, one, { failNext: 'xec-fund' })
       assert.match(a.error ?? '', /stopped before funding/)
-      const authorized = JSON.parse((await one.call<string>('record', { swapId: s.swapId }))!)
+      const authorized = JSON.parse(
+        (await one.call<string>('record', { swapId: s.swapId }))!,
+      )
       assert.equal(authorized.fundingAuthorizedAt, now)
       assert.equal(authorized.xecLockOperationId, `swap:${s.swapId}:xec-lock`)
       assert.equal((await scriptOutputs(s)).length, 0)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'xecLockPending', 'fund-xec')
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'xecLockPending', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'xecLockPending',
+        'fund-xec',
+      )
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'xecLockPending',
+        'none',
+      )
       assert.equal((await scriptOutputs(s)).length, 1)
-      step('A funds the XEC HTLC automatically once the accept arrives; a stop after the authorization resumes the same operation')
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'awaitXecLock', 'none')
+      step(
+        'A funds the XEC HTLC automatically once the accept arrives; a stop after the authorization resumes the same operation',
+      )
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'awaitXecLock',
+        'none',
+      )
       await xec.mine(1)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'xecLocked', 'none')
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'locking', 'lock-evm')
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'evmLocked', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'xecLocked',
+        'none',
+      )
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'locking',
+        'lock-evm',
+      )
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'evmLocked',
+        'none',
+      )
       assert.equal(await evmEvents('Locked', s.lockId), 1)
-      step('B locks MON once the XEC output is final; a restart does not lock again')
+      step(
+        'B locks MON once the XEC output is final; a restart does not lock again',
+      )
       // B's lock is not final yet (final depth 1): A waits.
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'xecLocked', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'xecLocked',
+        'none',
+      )
       await evmMine()
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claiming', 'withdraw-evm')
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claiming',
+        'withdraw-evm',
+      )
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'none',
+      )
       assert.equal(await evmEvents('Withdrawn', s.lockId), 1)
       assert.ok((await chain.getBalance(aliceMain)) > aliceMonBefore)
-      step('A withdraws MON with its derived preimage once B’s lock is final, once')
-      const b = await tick(bob, s, bobDevice, { reopen: true, failNext: 'xec-broadcast' })
+      step(
+        'A withdraws MON with its derived preimage once B’s lock is final, once',
+      )
+      const b = await tick(bob, s, bobDevice, {
+        reopen: true,
+        failNext: 'xec-broadcast',
+      })
       assert.match(b.error ?? '', /stopped before broadcasting/)
-      const claims = JSON.parse((await bobDevice.call<string>('record', { swapId: s.swapId }))!).xecSpends
+      const claims = JSON.parse(
+        (await bobDevice.call<string>('record', { swapId: s.swapId }))!,
+      ).xecSpends
       assert.equal(claims.length, 1)
       const [claim] = claims
       assert.equal(claim.branch, 'claim')
       assert.equal((await scriptOutputs(s))[0]!.spentBy, undefined)
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'claimingXec', 'broadcast-xec-spend')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'claimingXec',
+        'broadcast-xec-spend',
+      )
       await xec.mine(1)
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'complete', 'none')
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'none')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'complete',
+        'none',
+      )
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'none',
+      )
       const outputs = await scriptOutputs(s)
       assert.equal(outputs.length, 1)
       assert.equal(outputs[0]!.spentBy?.txid, claim.txid)
-      assert.equal((await xecBalanceOf(bobDevice.xecPrimary)) - bobXecBefore, XEC_PRINCIPAL)
+      assert.equal(
+        (await xecBalanceOf(bobDevice.xecPrimary)) - bobXecBefore,
+        XEC_PRINCIPAL,
+      )
       step(
         `B claims exactly ${XEC_PRINCIPAL} sats with the preimage read from the EVM lock; the claim written before a stop is re-broadcast as the same txid ${claim.txid}`,
       )
-      step('happy path: one funding, one lock, one withdraw, one claim, across a restart before every tick')
+      step(
+        'happy path: one funding, one lock, one withdraw, one claim, across a restart before every tick',
+      )
     }
 
     // ======================= 2. B never locks: A refunds =======================
@@ -386,12 +583,22 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(alice, s), 'awaitRefund', 'none')
       const before = await xecBalanceOf(one.xecPrimary)
       await advanceTo(s.T_A + 1, { xecMtp: true })
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'refunding', 'sign-xec-spend')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'refunding',
+        'sign-xec-spend',
+      )
       await xec.mine(1)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'refunded', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'refunded',
+        'none',
+      )
       assert.equal((await xecBalanceOf(one.xecPrimary)) - before, XEC_PRINCIPAL)
       assert.equal(await evmEvents('Locked', s.lockId), 0)
-      step('B never locks: B abandons at its cutoff, A refunds exactly the principal once MTP > T_A')
+      step(
+        'B never locks: B abandons at its cutoff, A refunds exactly the principal once MTP > T_A',
+      )
     }
 
     // ======================= 3. A never claims: both refund =======================
@@ -407,15 +614,24 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(bob, s), 'evmLocked', 'none')
       await advanceTo(s.T_B)
       expectPhase(await tick(bob, s), 'refunding', 'refund-evm')
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'refunded', 'none')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'refunded',
+        'none',
+      )
       assert.equal(await evmEvents('Refunded', s.lockId), 1)
-      assert.equal((await readHtlcLock(chain, htlc, s.lockId))?.state, 'refunded')
+      assert.equal(
+        (await readHtlcLock(chain, htlc, s.lockId))?.state,
+        'refunded',
+      )
       await advanceTo(s.T_A + 1, { xecMtp: true })
       expectPhase(await tick(alice, s), 'refunding', 'sign-xec-spend')
       await xec.mine(1)
       expectPhase(await tick(alice, s), 'refunded', 'none')
       assert.equal(await evmEvents('Withdrawn', s.lockId), 0)
-      step('A never claims: B refunds MON once block.timestamp ≥ T_B, A refunds XEC once MTP > T_A')
+      step(
+        'A never claims: B refunds MON once block.timestamp ≥ T_B, A refunds XEC once MTP > T_A',
+      )
     }
 
     // ======================= 4. B offline past T_A: lostToRefund =======================
@@ -429,10 +645,16 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(alice, s), 'claimed', 'none')
       // B goes offline; T_A passes. Honest A never refunds after its withdraw landed.
       await advanceTo(s.T_A + 1, { xecMtp: true })
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'none',
+      )
       const [funding] = await scriptOutputs(s)
       assert.ok(funding && funding.spentBy === undefined)
-      step('B offline past T_A: A’s runner never refunds after its MON withdraw landed')
+      step(
+        'B offline past T_A: A’s runner never refunds after its MON withdraw landed',
+      )
       await one.call('refundOutsideRunner', {
         swapId: s.swapId,
         terms: s.xecTerms,
@@ -440,8 +662,14 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
         principalSats: XEC_PRINCIPAL,
       })
       await xec.mine(1)
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'lostToRefund', 'none')
-      step('B back online after A refunded first (outside the runner): lostToRefund')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'lostToRefund',
+        'none',
+      )
+      step(
+        'B back online after A refunded first (outside the runner): lostToRefund',
+      )
     }
 
     // ======================= 5. two devices of A's account =======================
@@ -455,7 +683,9 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(alice, s, one), 'xecLocked', 'none')
       assert.equal((await scriptOutputs(s)).length, 1)
       assert.equal(await two.call('record', { swapId: s.swapId }), undefined)
-      step('two devices of A: only the active device funds; the other observes the same lock')
+      step(
+        'two devices of A: only the active device funds; the other observes the same lock',
+      )
       expectPhase(await tick(bob, s), 'locking', 'lock-evm')
       await evmMine()
       // The user moves to device two, which holds no record of the swap: it continues from its
@@ -469,12 +699,17 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(bob, s), 'claimingXec', 'sign-xec-spend')
       await xec.mine(1)
       expectPhase(await tick(bob, s), 'complete', 'none')
-      step('two devices of A: the device taking over withdraws from the chain state alone, once')
+      step(
+        'two devices of A: the device taking over withdraws from the chain state alone, once',
+      )
     }
     // A second exact-value output at the swap's script (paid by the node's wallet, as a mistaken
     // second funding would be): every exact output is a separate fund.
     const fundAgain = async (s: Swap) => {
-      await xec.fund(xecHtlcAddress('xec-regtest', s.xecTerms), xecHtlcFundingValue(XEC_PRINCIPAL))
+      await xec.fund(
+        xecHtlcAddress('xec-regtest', s.xecTerms),
+        xecHtlcFundingValue(XEC_PRINCIPAL),
+      )
       // Chronik indexes the node's block a moment later.
       for (let i = 0; (await scriptOutputs(s)).length < 2; i++) {
         assert.ok(i < 100, 'the second funding output did not show in Chronik')
@@ -493,26 +728,56 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(alice, s), 'claiming', 'withdraw-evm')
       expectPhase(await tick(alice, s), 'claimed', 'none')
       const bobBefore = await xecBalanceOf(bobDevice.xecPrimary)
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'claimingXec', 'sign-xec-spend')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'claimingXec',
+        'sign-xec-spend',
+      )
       // B is owed one principal: its claim in the mempool, it claims nothing more.
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'claimingXec', 'none')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'claimingXec',
+        'none',
+      )
       await xec.mine(1)
       expectPhase(await tick(bob, s), 'complete', 'none')
-      const record = JSON.parse((await bobDevice.call<string>('record', { swapId: s.swapId }))!)
+      const record = JSON.parse(
+        (await bobDevice.call<string>('record', { swapId: s.swapId }))!,
+      )
       assert.equal(record.xecSpends.length, 1)
-      assert.equal((await xecBalanceOf(bobDevice.xecPrimary)) - bobBefore, XEC_PRINCIPAL)
-      assert.equal((await scriptOutputs(s)).filter(o => o.spentBy === undefined).length, 1)
+      assert.equal(
+        (await xecBalanceOf(bobDevice.xecPrimary)) - bobBefore,
+        XEC_PRINCIPAL,
+      )
+      assert.equal(
+        (await scriptOutputs(s)).filter(o => o.spentBy === undefined).length,
+        1,
+      )
       step('a double-funded script: B claims exactly one output')
       // Before T_A the extra output stays; after it, A refunds it (B's claim is final).
       expectPhase(await tick(alice, s), 'claimed', 'none')
       await advanceTo(s.T_A + 1, { xecMtp: true })
       const aliceBefore = await xecBalanceOf(one.xecPrimary)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'sign-xec-spend')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'sign-xec-spend',
+      )
       await xec.mine(1)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'none',
+      )
       expectPhase(await tick(bob, s), 'complete', 'none')
-      assert.equal((await scriptOutputs(s)).filter(o => o.spentBy === undefined).length, 0)
-      assert.equal((await xecBalanceOf(one.xecPrimary)) - aliceBefore, XEC_PRINCIPAL)
+      assert.equal(
+        (await scriptOutputs(s)).filter(o => o.spentBy === undefined).length,
+        0,
+      )
+      assert.equal(
+        (await xecBalanceOf(one.xecPrimary)) - aliceBefore,
+        XEC_PRINCIPAL,
+      )
       step('the extra output: A refunds it after T_A')
     }
 
@@ -527,26 +792,51 @@ export async function htlcSwapCheck(xec: EcashRegtest, anvilBin: string): Promis
       expectPhase(await tick(alice, s), 'claimed', 'none')
       await advanceTo(s.T_A + 1, { xecMtp: true })
       const aliceBefore = await xecBalanceOf(one.xecPrimary)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'sign-xec-spend')
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'sign-xec-spend',
+      )
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'none',
+      )
       await xec.mine(1)
-      expectPhase(await tick(alice, s, one, { reopen: true }), 'claimed', 'none')
+      expectPhase(
+        await tick(alice, s, one, { reopen: true }),
+        'claimed',
+        'none',
+      )
       const outputs = await scriptOutputs(s)
       assert.equal(outputs.filter(o => o.spentBy === undefined).length, 1)
-      assert.equal((await xecBalanceOf(one.xecPrimary)) - aliceBefore, XEC_PRINCIPAL)
-      step('a double-funded script, B offline past T_A: withdrawn A refunds only the extra output')
+      assert.equal(
+        (await xecBalanceOf(one.xecPrimary)) - aliceBefore,
+        XEC_PRINCIPAL,
+      )
+      step(
+        'a double-funded script, B offline past T_A: withdrawn A refunds only the extra output',
+      )
       const bobBefore = await xecBalanceOf(bobDevice.xecPrimary)
-      expectPhase(await tick(bob, s, bobDevice, { reopen: true }), 'claimingXec', 'sign-xec-spend')
+      expectPhase(
+        await tick(bob, s, bobDevice, { reopen: true }),
+        'claimingXec',
+        'sign-xec-spend',
+      )
       await xec.mine(1)
       expectPhase(await tick(bob, s), 'complete', 'none')
       expectPhase(await tick(alice, s), 'claimed', 'none')
-      assert.equal((await xecBalanceOf(bobDevice.xecPrimary)) - bobBefore, XEC_PRINCIPAL)
+      assert.equal(
+        (await xecBalanceOf(bobDevice.xecPrimary)) - bobBefore,
+        XEC_PRINCIPAL,
+      )
       step('B back online: claims the output A left for it')
     }
     await xec.rpc('setmocktime', [0])
     return steps
   } finally {
-    for (const device of devices) await device.call('close').catch(() => undefined)
+    for (const device of devices)
+      await device.call('close').catch(() => undefined)
     for (const device of devices) device.child.kill()
     chain.destroy()
     node.kill()
@@ -559,7 +849,10 @@ async function main() {
   if (!anvil) throw new Error('htlc-swap needs an anvil binary (ANVIL_BIN)')
   const stateDir = mkdtempSync(join(tmpdir(), 'frank-htlc-swap-xec-'))
   // Blocks only when the check asks: MTP must follow setmocktime, not a timer.
-  const xec = await startEcashRegtest({ stateDir, blockIntervalMs: 24 * 3600_000 })
+  const xec = await startEcashRegtest({
+    stateDir,
+    blockIntervalMs: 24 * 3600_000,
+  })
   try {
     const steps = await htlcSwapCheck(xec, anvil)
     console.log(`HTLC swap runner regtest: OK (${steps.length} checks)`)

@@ -88,7 +88,11 @@ function fixture(
     ]),
   )
   const attestation = encodeFrame(
-    { typeId: TYPE_DIRECTORY_ATTESTATION, schemaVersion: 1, minReaderVersion: 1 },
+    {
+      typeId: TYPE_DIRECTORY_ATTESTATION,
+      schemaVersion: 1,
+      minReaderVersion: 1,
+    },
     cborMap([
       [0, statement],
       [

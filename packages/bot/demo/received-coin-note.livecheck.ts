@@ -181,7 +181,9 @@ async function main(): Promise<void> {
     relayBaseUrl = relay.url
   }
   const run = `run-${Date.now()}`
-  console.log(`relay ${relayBaseUrl} (${relay ? 'started here' : 'given'}), ${run}`)
+  console.log(
+    `relay ${relayBaseUrl} (${relay ? 'started here' : 'given'}), ${run}`,
+  )
   try {
     // 1. Device one: a coin, and its note.
     const first = await openWallet(relayBaseUrl, dir, `${run}-a`)
@@ -253,9 +255,9 @@ async function main(): Promise<void> {
       second.wallet.recordReceivedCoin = async note => {
         applied.push({
           note,
-          knownBefore: second.wallet
-            .getReceivedPayments!()
-            .some(c => c.address === note.address.toLowerCase()),
+          knownBefore: second.wallet.getReceivedPayments!().some(
+            c => c.address === note.address.toLowerCase(),
+          ),
         })
         return record(note)
       }
@@ -271,9 +273,9 @@ async function main(): Promise<void> {
         mine !== undefined && !mine.knownBefore,
         JSON.stringify(mine?.note),
       )
-      const coin = second.wallet
-        .getReceivedPayments!()
-        .find(c => c.address === address)
+      const coin = second.wallet.getReceivedPayments!().find(
+        c => c.address === address,
+      )
       check(
         'device two holds the coin, from the note alone, as a claim until the chain is read',
         coin !== undefined &&

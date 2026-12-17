@@ -78,7 +78,7 @@ export async function prepareChatImage(
       name,
       reasonKey:
         error instanceof ImageSourceError
-          ? IMAGE_REASON_KEYS[error.reason] ?? 'reasonNotAnImage'
+          ? (IMAGE_REASON_KEYS[error.reason] ?? 'reasonNotAnImage')
           : 'reasonNotAnImage',
     }
   }

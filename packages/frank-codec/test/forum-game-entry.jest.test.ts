@@ -7,7 +7,14 @@ import {
   encodeFrame,
   encodeCanonical,
 } from '../src'
-import { FORUM_CONTENT, FORUM_ENTRY_KIND, FORUM_GAME_ENTRY, TIMESTAMP, TOPIC_POST, TYPE_TOPIC_POST } from '../src/constants'
+import {
+  FORUM_CONTENT,
+  FORUM_ENTRY_KIND,
+  FORUM_GAME_ENTRY,
+  TIMESTAMP,
+  TOPIC_POST,
+  TYPE_TOPIC_POST,
+} from '../src/constants'
 
 describe('Kind 2: Forum Game Entry CBOR encoding and validation', () => {
   const authored = { seconds: 1700000000n, nanoseconds: 0 }
@@ -161,7 +168,9 @@ describe('Kind 2: Forum Game Entry CBOR encoding and validation', () => {
       payload,
     )
 
-    expect(() => validateFrame(frame, defaultContext())).toThrow(FrankCodecError)
+    expect(() => validateFrame(frame, defaultContext())).toThrow(
+      FrankCodecError,
+    )
   })
 
   it('rejects player counts outside allowed range 0..1000', () => {
@@ -194,6 +203,8 @@ describe('Kind 2: Forum Game Entry CBOR encoding and validation', () => {
       payload,
     )
 
-    expect(() => validateFrame(frame, defaultContext())).toThrow(FrankCodecError)
+    expect(() => validateFrame(frame, defaultContext())).toThrow(
+      FrankCodecError,
+    )
   })
 })

@@ -29,20 +29,37 @@
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { formatEther, JsonRpcProvider, parseEther, Transaction, Wallet } from 'ethers'
+import {
+  formatEther,
+  JsonRpcProvider,
+  parseEther,
+  Transaction,
+  Wallet,
+} from 'ethers'
 
-import { EvmCoinList, type StoredEvmListCoin } from '@frank/wallet/evm-coin-list'
+import {
+  EvmCoinList,
+  type StoredEvmListCoin,
+} from '@frank/wallet/evm-coin-list'
 import { LevelRecordStore } from '@frank/wallet/storage/evm-coin-store'
 import { EvmNativeOperationJournal } from '@frank/wallet/storage/evm-native-operation-journal'
-import { constructWhenSpendable, EvmTransactionSetPreparer } from '@frank/wallet/evm-transaction-set'
+import {
+  constructWhenSpendable,
+  EvmTransactionSetPreparer,
+} from '@frank/wallet/evm-transaction-set'
 import { EvmTransactionSetLifecycle } from '@frank/wallet/evm-transaction-set-lifecycle'
 import { createEvmTransactionSetSubmission } from '@frank/wallet/evm-transaction-set-submission'
 import { EVM_TRANSACTION_SET_SOURCE_ORDER } from '@frank/wallet/evm-transaction-set-types'
 import { fundsSettleBlocks } from '@frank/wallet/chain/evm-spend-rule'
-import { fundFromFaucet, MONAD_REGTEST_CHAIN_ID, sweepToFaucet } from './monad-regtest'
+import {
+  fundFromFaucet,
+  MONAD_REGTEST_CHAIN_ID,
+  sweepToFaucet,
+} from './monad-regtest'
 import { SolonetKeyRun, sweepLeftoverKeyRuns } from './solonet-keys'
 
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, ms))
 const RPC = process.env.FRANK_SOLONET_RPC_URL ?? 'http://127.0.0.1:48080'
 const FAUCET = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 
@@ -68,7 +85,10 @@ async function main(): Promise<boolean> {
     console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`)
     if (!ok) problems.push(what)
   }
-  const provider = new JsonRpcProvider(RPC, MONAD_REGTEST_CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  const provider = new JsonRpcProvider(RPC, MONAD_REGTEST_CHAIN_ID, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+  })
   provider.pollingInterval = 250
   const location = await mkdtemp(join(tmpdir(), 'monad-fresh-change-'))
   // Every key this check funds is saved durably first (solonet-keys.ts), so a crash cannot strand it.
@@ -82,7 +102,8 @@ async function main(): Promise<boolean> {
   console.log(`keys this check funds are kept in ${keys.dir}`)
   const change = new Map<number, Wallet>()
   const changeKey = (index: number) => {
-    if (!change.has(index)) change.set(index, remember(new Wallet(Wallet.createRandom().privateKey)))
+    if (!change.has(index))
+      change.set(index, remember(new Wallet(Wallet.createRandom().privateKey)))
     return change.get(index)!
   }
   // What the node answered to each broadcast, by bytes.
@@ -101,11 +122,18 @@ async function main(): Promise<boolean> {
   }
   let head = await provider.getBlockNumber()
   const gasPriceWei = BigInt(await provider.send('eth_gasPrice', []))
-  const store = await LevelRecordStore.open<StoredEvmListCoin>(location, 'inventory')
+  const store = await LevelRecordStore.open<StoredEvmListCoin>(
+    location,
+    'inventory',
+  )
   const coins = await EvmCoinList.open(store)
   const journal = new EvmNativeOperationJournal({
     location,
-    binding: { chainIdentifier: 'monad-regtest', nativeChainId: MONAD_REGTEST_CHAIN_ID.toString(), publicTuple: 'fresh-change-livecheck' },
+    binding: {
+      chainIdentifier: 'monad-regtest',
+      nativeChainId: MONAD_REGTEST_CHAIN_ID.toString(),
+      publicTuple: 'fresh-change-livecheck',
+    },
   })
   await journal.Open()
   try {
@@ -130,9 +158,17 @@ async function main(): Promise<boolean> {
         head,
         spendRule,
       }),
-      deriveChange: index => ({ account: changeKey(index).address, privateKey: changeKey(index).privateKey, changeIndex: index }),
+      deriveChange: index => ({
+        account: changeKey(index).address,
+        privateKey: changeKey(index).privateKey,
+        changeIndex: index,
+      }),
     })
-    const lifecycle = new EvmTransactionSetLifecycle({ authority: preparer, provider, head: () => head })
+    const lifecycle = new EvmTransactionSetLifecycle({
+      authority: preparer,
+      provider,
+      head: () => head,
+    })
     const refresh = async () => {
       head = await provider.getBlockNumber()
     }
@@ -151,63 +187,132 @@ async function main(): Promise<boolean> {
       const deadline = Date.now() + 120_000
       for (;;) {
         await refresh()
-        const statuses = (await submission.reconcileAuthorized()).map(result => result.status)
-        if (process.env.FRANK_LIVECHECK_DEBUG) console.log(`  head ${head}: ${statuses.join(',')}; offered ${handed.length}, refused ${handed.filter(item => item.error).length} ${handed.find(item => item.error)?.error ?? ''}`)
+        const statuses = (await submission.reconcileAuthorized()).map(
+          result => result.status,
+        )
+        if (process.env.FRANK_LIVECHECK_DEBUG)
+          console.log(
+            `  head ${head}: ${statuses.join(',')}; offered ${handed.length}, refused ${handed.filter(item => item.error).length} ${handed.find(item => item.error)?.error ?? ''}`,
+          )
         if (done(statuses) || Date.now() > deadline) return statuses
         await sleep(250)
       }
     }
     const listedChange = () =>
-      coins.all().find(coin => coin.origin === 'change' && coin.state === 'unspent' && coin.valueWei > 0n)
+      coins
+        .all()
+        .find(
+          coin =>
+            coin.origin === 'change' &&
+            coin.state === 'unspent' &&
+            coin.valueWei > 0n,
+        )
 
     await fund(source.address, fundWei)
     const fundedAt = await provider.getBlockNumber()
     // The deposit itself is fresh money too: list it as the coin-list sync would.
-    await coins.put({ account: source.address, privateKey: source.privateKey, nonce: 0, valueWei: fundWei, origin: 'stealth', spendableFromBlock: fundedAt + settle })
+    await coins.put({
+      account: source.address,
+      privateKey: source.privateKey,
+      nonce: 0,
+      valueWei: fundWei,
+      origin: 'stealth',
+      spendableFromBlock: fundedAt + settle,
+    })
     await refresh()
     const firstSet = await constructWhenSpendable(
-      () => preparer.constructTransactionSet({ operationId: 'fresh-change-first', amountWei: valueWei, kdf: () => FAUCET.toLowerCase() }),
+      () =>
+        preparer.constructTransactionSet({
+          operationId: 'fresh-change-first',
+          amountWei: valueWei,
+          kdf: () => FAUCET.toLowerCase(),
+        }),
       { untilBlock, refresh },
     )
-    console.log(`  first send: ${(await submission.sendTransaction(firstSet)).status}`)
+    console.log(
+      `  first send: ${(await submission.sendTransaction(firstSet)).status}`,
+    )
     // The next send starts the moment the wallet has recorded the change, as a user's would.
     await reconcileUntil(() => listedChange() !== undefined)
     const changeCoin = listedChange()
-    const changeMember = (await preparer.readOperation('fresh-change-first'))!.members.find(member => member.transactionSet?.role === 'change')!
-    const changeBlock = (await provider.getTransactionReceipt(changeMember.signed!.transactionHash))?.blockNumber
+    const changeMember = (await preparer.readOperation(
+      'fresh-change-first',
+    ))!.members.find(member => member.transactionSet?.role === 'change')!
+    const changeBlock = (
+      await provider.getTransactionReceipt(changeMember.signed!.transactionHash)
+    )?.blockNumber
     await refresh()
-    const others = coins.all().filter(coin => coin.state === 'unspent' && coin.valueWei > 0n && coin !== changeCoin)
-    check(changeCoin !== undefined && changeCoin.valueWei >= spendRule.belowWei && others.length === 0,
-      `the wallet's only coin is change of ${changeCoin ? formatEther(changeCoin.valueWei) : '?'} MON (10 MON or more)`)
-    console.log(`  change mined in block ${changeBlock}; listed spendable from ${changeCoin?.spendableFromBlock}; head when listed ${head}`)
+    const others = coins
+      .all()
+      .filter(
+        coin =>
+          coin.state === 'unspent' && coin.valueWei > 0n && coin !== changeCoin,
+      )
+    check(
+      changeCoin !== undefined &&
+        changeCoin.valueWei >= spendRule.belowWei &&
+        others.length === 0,
+      `the wallet's only coin is change of ${changeCoin ? formatEther(changeCoin.valueWei) : '?'} MON (10 MON or more)`,
+    )
+    console.log(
+      `  change mined in block ${changeBlock}; listed spendable from ${changeCoin?.spendableFromBlock}; head when listed ${head}`,
+    )
 
     let constructedAt: number | undefined
     const secondSet = await constructWhenSpendable(
       async () => {
-        const set = await preparer.constructTransactionSet({ operationId: 'fresh-change-second', amountWei: valueWei, kdf: () => FAUCET.toLowerCase() })
+        const set = await preparer.constructTransactionSet({
+          operationId: 'fresh-change-second',
+          amountWei: valueWei,
+          kdf: () => FAUCET.toLowerCase(),
+        })
         constructedAt = head
         return set
       },
       { untilBlock, refresh },
     )
-    check(secondSet.bundle.every(tx => tx.sourceAccount === changeCoin?.account),
-      'the second send is paid from the change')
-    check(changeBlock !== undefined && constructedAt !== undefined && constructedAt >= changeBlock + settle,
-      `the second send was constructed ${constructedAt !== undefined && changeBlock !== undefined ? constructedAt - changeBlock : '?'} block(s) after the change's block (at least ${settle})`)
-    const secondBytes = new Set([...secondSet.bundle, ...secondSet.otherTransactions].map(tx => tx.rawTransaction))
+    check(
+      secondSet.bundle.every(tx => tx.sourceAccount === changeCoin?.account),
+      'the second send is paid from the change',
+    )
+    check(
+      changeBlock !== undefined &&
+        constructedAt !== undefined &&
+        constructedAt >= changeBlock + settle,
+      `the second send was constructed ${constructedAt !== undefined && changeBlock !== undefined ? constructedAt - changeBlock : '?'} block(s) after the change's block (at least ${settle})`,
+    )
+    const secondBytes = new Set(
+      [...secondSet.bundle, ...secondSet.otherTransactions].map(
+        tx => tx.rawTransaction,
+      ),
+    )
     await submission.sendTransaction(secondSet)
-    const statuses = await reconcileUntil(all => all.every(status => status === 'confirmed'))
-    const status = statuses.every(each => each === 'confirmed') ? 'confirmed' : statuses.join(',')
+    const statuses = await reconcileUntil(all =>
+      all.every(status => status === 'confirmed'),
+    )
+    const status = statuses.every(each => each === 'confirmed')
+      ? 'confirmed'
+      : statuses.join(',')
     const answers = handed.filter(item => secondBytes.has(item.raw))
     const refusals = answers.filter(item => item.error !== undefined)
-    check(answers.length > 0 && refusals.length === 0,
-      `the node took the second send's bytes the first time (${answers.length} offered, ${refusals.length} refused${refusals[0] ? `: ${refusals[0].error}` : ''})`)
+    check(
+      answers.length > 0 && refusals.length === 0,
+      `the node took the second send's bytes the first time (${answers.length} offered, ${refusals.length} refused${refusals[0] ? `: ${refusals[0].error}` : ''})`,
+    )
     const row = (await preparer.readOperation('fresh-change-second'))!
-    check(row.members.every(member => (member.earlierSignings?.length ?? 0) === 0), 'nothing of the second send was signed again')
+    check(
+      row.members.every(member => (member.earlierSignings?.length ?? 0) === 0),
+      'nothing of the second send was signed again',
+    )
     check(status === 'confirmed', 'the second send landed')
     for (const [index, member] of row.members.entries()) {
-      const receipt = await provider.getTransactionReceipt(Transaction.from(member.signed!.rawTransaction).hash!)
-      check(receipt?.status === 1, `second send member ${index} (${member.transactionSet?.role}) landed and succeeded`)
+      const receipt = await provider.getTransactionReceipt(
+        Transaction.from(member.signed!.rawTransaction).hash!,
+      )
+      check(
+        receipt?.status === 1,
+        `second send member ${index} (${member.transactionSet?.role}) landed and succeeded`,
+      )
     }
   } finally {
     await journal.Close()
@@ -220,19 +325,39 @@ async function main(): Promise<boolean> {
     for (const key of [source, ...change.values()]) {
       const held = await provider.getBalance(key.address)
       const hash = await sweepToFaucet(key.privateKey, RPC).catch(error => {
-        console.log(`  could not sweep ${key.address}: ${error instanceof Error ? error.message : String(error)}`)
+        console.log(
+          `  could not sweep ${key.address}: ${error instanceof Error ? error.message : String(error)}`,
+        )
         return undefined
       })
       if (hash) returned += held
     }
-    const left = (await Promise.all([source, ...change.values()].map(key => provider.getBalance(key.address)))).reduce((a, b) => a + b, 0n)
-    console.log(`returned about ${formatEther(returned)} MON to the faucet; ${formatEther(left)} MON left as dust`)
+    const left = (
+      await Promise.all(
+        [source, ...change.values()].map(key =>
+          provider.getBalance(key.address),
+        ),
+      )
+    ).reduce((a, b) => a + b, 0n)
+    console.log(
+      `returned about ${formatEther(returned)} MON to the faucet; ${formatEther(left)} MON left as dust`,
+    )
     // The key files go once each account is empty; anything left stays for a later run.
-    await keys.sweep(RPC).catch(error => console.log(`  the key-file sweep failed: ${error instanceof Error ? error.message : String(error)}`))
+    await keys
+      .sweep(RPC)
+      .catch(error =>
+        console.log(
+          `  the key-file sweep failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      )
     keys.close()
     provider.destroy()
   }
-  console.log(problems.length === 0 ? 'Monad fresh-change check: OK' : `Monad fresh-change check: FAILED (${problems.length})`)
+  console.log(
+    problems.length === 0
+      ? 'Monad fresh-change check: OK'
+      : `Monad fresh-change check: FAILED (${problems.length})`,
+  )
   return problems.length === 0
 }
 

@@ -6,7 +6,10 @@ import {
   useProviderStandIns,
 } from './canonical-two-wallets.testutil'
 import { Transaction, getBytes, hexlify } from 'ethers'
-import { LevelOutgoingMessageStore, type StoredMessage } from '../storage/outgoing-message-store'
+import {
+  LevelOutgoingMessageStore,
+  type StoredMessage,
+} from '../storage/outgoing-message-store'
 import { evmWalletInternals } from '../evm-wallet'
 import { installCanonicalDirectory } from './evm-chain'
 import {
@@ -19,13 +22,13 @@ import vectors from '../../domain-roots/vectors/domain-roots-v1.json'
 import type { DomainPurpose, DomainRoot } from '../../domain-roots/src'
 
 jest.mock('../evm-provider', () =>
-  require('./canonical-two-wallets.testutil').offlineProviderModule()
+  require('./canonical-two-wallets.testutil').offlineProviderModule(),
 )
 jest.mock('../evm-http', () =>
-  require('./canonical-two-wallets.testutil').offlineHttpModule()
+  require('./canonical-two-wallets.testutil').offlineHttpModule(),
 )
 jest.mock('@frank/cashweb/relay/mailbox-client', () =>
-  require('./canonical-two-wallets.testutil').offlineMailboxModule()
+  require('./canonical-two-wallets.testutil').offlineMailboxModule(),
 )
 const policy: EvmTransactionSetPolicy = {
   sourceOrder: [
@@ -89,7 +92,7 @@ afterEach(() => {
 
 test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
   'a recovered shared message the relay refuses (%s) before anything was broadcast ends unpaid and frees its coins',
-  async (reason) => {
+  async reason => {
     // The payment takes the lower nonce: nothing of the set goes out before the relay is asked.
     jest.spyOn(Math, 'random').mockReturnValue(0.99)
     const f = await setup()
@@ -117,7 +120,7 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
           phase: 'dead',
           identity: restoreCanonicalRequest(request).identity,
           reason,
-        })
+        }),
       )
       let read = false
       return {
@@ -152,16 +155,15 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
           onAttemptCreated: async () => {
             throw new Error('interrupted before exposure')
           },
-        })
+        }),
       ).rejects.toThrow('interrupted before exposure')
       expect(requests).toBe(0)
       expect(offlineChain.walletBroadcasts).toHaveLength(0)
       expect(latest!.unexposed).toBe(true)
       const digest = latest!.digest
-      const originalRequest = structuredClone(latest!.request)
-      const originalPayments = latest!.payments.map((payment) => payment.rawTx)
+      const originalPayments = latest!.payments.map(payment => payment.rawTx)
       const originalChange = latest!.otherTransactions.map(
-        (payment) => payment.rawTx
+        payment => payment.rawTx,
       )
       await active.close()
       active = (await f.chain.createWallet(roots())) as EvmChainWalletHandle
@@ -184,12 +186,16 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
         Transaction.from(raw).from!.toLowerCase(),
       )
       for (const source of sources)
-        expect(active.transactionSetPreparer!.isSourceReserved(source)).toBe(false)
+        expect(active.transactionSetPreparer!.isSourceReserved(source)).toBe(
+          false,
+        )
       await active.close()
       active = (await f.chain.createWallet(roots())) as EvmChainWalletHandle
       installCanonicalDirectory(active, directory)
       for (const source of sources)
-        expect(active.transactionSetPreparer!.isSourceReserved(source)).toBe(false)
+        expect(active.transactionSetPreparer!.isSourceReserved(source)).toBe(
+          false,
+        )
       // Ended: the resend pass never submits it again, and nothing is broadcast for it.
       reject = false
       await f.chain.directMessages.reconcileAttempts({
@@ -204,13 +210,12 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
       await active.close()
       await f.close()
     }
-  }
+  },
 )
-
 
 test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
   'a recovered shared payment whose own change went to the node first keeps its original delivery after %s',
-  async (reason) => {
+  async reason => {
     // The change takes the lower nonce on the shared account, so it is broadcast before the
     // relay is asked (the payment stands behind it); it may land, so a refusal frees nothing.
     jest.spyOn(Math, 'random').mockReturnValue(0)
@@ -239,7 +244,7 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
           phase: 'dead',
           identity: restoreCanonicalRequest(request).identity,
           reason,
-        })
+        }),
       )
       let read = false
       return {
@@ -274,16 +279,16 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
           onAttemptCreated: async () => {
             throw new Error('interrupted before exposure')
           },
-        })
+        }),
       ).rejects.toThrow('interrupted before exposure')
       expect(requests).toBe(0)
       expect(offlineChain.walletBroadcasts).toHaveLength(0)
       expect(latest!.unexposed).toBe(true)
       const digest = latest!.digest
       const originalRequest = structuredClone(latest!.request)
-      const originalPayments = latest!.payments.map((payment) => payment.rawTx)
+      const originalPayments = latest!.payments.map(payment => payment.rawTx)
       const originalChange = latest!.otherTransactions.map(
-        (payment) => payment.rawTx
+        payment => payment.rawTx,
       )
       await active.close()
       active = (await f.chain.createWallet(roots())) as EvmChainWalletHandle
@@ -297,11 +302,13 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
       expect(latest!.outcome).toBeUndefined()
       expect(offlineChain.walletBroadcasts.length).toBeGreaterThan(0)
       const broadcastHashes = offlineChain.walletBroadcasts.map(
-        (raw) => Transaction.from(raw).hash
+        raw => Transaction.from(raw).hash,
       )
       // Only the set's own move went out; its payment waits for the relay to store the message.
       for (const payment of latest!.payments)
-        expect(broadcastHashes).not.toContain(Transaction.from(payment.rawTx).hash)
+        expect(broadcastHashes).not.toContain(
+          Transaction.from(payment.rawTx).hash,
+        )
       for (const change of latest!.otherTransactions)
         expect(broadcastHashes).toContain(Transaction.from(change.rawTx).hash)
       expect(latest!.request).toEqual(originalRequest)
@@ -320,26 +327,31 @@ test.each(['undeliverable', 'stale_nonce', 'insufficient_total'])(
         body: hexlify(f.requests[0]!.body).slice(2),
         contentType: f.requests[0]!.contentType,
       }).toEqual(originalRequest)
-      expect(latest!.payments.map((payment) => payment.rawTx)).toEqual(
-        originalPayments
+      expect(latest!.payments.map(payment => payment.rawTx)).toEqual(
+        originalPayments,
       )
-      expect(latest!.otherTransactions.map((payment) => payment.rawTx)).toEqual(
-        originalChange
+      expect(latest!.otherTransactions.map(payment => payment.rawTx)).toEqual(
+        originalChange,
       )
       // The relay that stored it broadcast the payment; the wallet had broadcast its change.
       // Every original byte is on the chain, and nothing else was signed or broadcast.
       for (const raw of [...originalPayments, ...originalChange])
         expect(offlineChain.mined.has(Transaction.from(raw).hash!)).toBe(true)
-      expect(new Set(offlineChain.walletBroadcasts)).toEqual(new Set(originalChange))
+      expect(new Set(offlineChain.walletBroadcasts)).toEqual(
+        new Set(originalChange),
+      )
       for (const payment of originalPayments)
-        expect(offlineChain.broadcastBeforeStore.has(Transaction.from(payment).hash!.toLowerCase())).toBe(false)
+        expect(
+          offlineChain.broadcastBeforeStore.has(
+            Transaction.from(payment).hash!.toLowerCase(),
+          ),
+        ).toBe(false)
     } finally {
       await active.close()
       await f.close()
     }
-  }
+  },
 )
-
 
 test('a delivered chat remains delivered when post-delivery RPC fails and restart recovers the original change', async () => {
   // Keep the recipient first so owned change is still owed when the node goes away.
@@ -350,10 +362,12 @@ test('a delivered chat remains delivered when post-delivery RPC fails and restar
   let latest: StoredMessage | undefined
   let requests = 0
   const put = LevelOutgoingMessageStore.prototype.put
-  jest.spyOn(LevelOutgoingMessageStore.prototype, 'put').mockImplementation(async function (row) {
-    latest = structuredClone(row)
-    return put.call(this, row)
-  })
+  jest
+    .spyOn(LevelOutgoingMessageStore.prototype, 'put')
+    .mockImplementation(async function (row) {
+      latest = structuredClone(row)
+      return put.call(this, row)
+    })
   const fetch: CanonicalFetch = async (url, init) => {
     requests++
     const delivered = await f.directory.fetch!(url, init)
@@ -364,30 +378,56 @@ test('a delivered chat remains delivered when post-delivery RPC fails and restar
   }
   try {
     installCanonicalDirectory(active, { ...f.directory, fetch })
-    const result = await f.chain.directMessages.send({ wallet: active,
-      recipient: f.bob.identity.address, messageId: id, stampValue: 300000n,
-      items: [{ type: 'text', text: 'delivered with RPC unavailable' }] })
+    const result = await f.chain.directMessages.send({
+      wallet: active,
+      recipient: f.bob.identity.address,
+      messageId: id,
+      stampValue: 300000n,
+      items: [{ type: 'text', text: 'delivered with RPC unavailable' }],
+    })
     expect(latest!.outcome).toBe('delivered')
     expect(result.payloadDigest).toBe(latest!.digest)
     expect(requests).toBe(1)
     const original = structuredClone(latest!)
     expect(original.otherTransactions.length).toBeGreaterThan(0)
-    expect(original.otherTransactions.some(tx => tx.state === 'pending')).toBe(true)
+    expect(original.otherTransactions.some(tx => tx.state === 'pending')).toBe(
+      true,
+    )
     await active.close()
     offlineChain.nodeDown = false
-    active = await f.chain.createWallet(roots()) as EvmChainWalletHandle
+    active = (await f.chain.createWallet(roots())) as EvmChainWalletHandle
     installCanonicalDirectory(active, { ...f.directory, fetch })
-    await f.chain.directMessages.reconcileAttempts({ wallet: active,
-      payloadDigests: [original.digest], maxPutAttempts: 1 })
+    await f.chain.directMessages.reconcileAttempts({
+      wallet: active,
+      payloadDigests: [original.digest],
+      maxPutAttempts: 1,
+    })
     expect(requests).toBe(1)
     expect(latest!.outcome).toBe('delivered')
-    expect(latest!.transactionSetOperationId).toBe(original.transactionSetOperationId)
+    expect(latest!.transactionSetOperationId).toBe(
+      original.transactionSetOperationId,
+    )
     expect(latest!.request).toEqual(original.request)
-    expect(latest!.payments.map(tx => tx.rawTx)).toEqual(original.payments.map(tx => tx.rawTx))
-    expect(latest!.otherTransactions.map(tx => tx.rawTx)).toEqual(original.otherTransactions.map(tx => tx.rawTx))
+    expect(latest!.payments.map(tx => tx.rawTx)).toEqual(
+      original.payments.map(tx => tx.rawTx),
+    )
+    expect(latest!.otherTransactions.map(tx => tx.rawTx)).toEqual(
+      original.otherTransactions.map(tx => tx.rawTx),
+    )
     expect(latest!.payments.every(tx => tx.state === 'spent')).toBe(true)
-    expect(latest!.otherTransactions.every(tx => tx.state === 'spent')).toBe(true)
-    const authorized = new Set([...original.payments, ...original.otherTransactions].map(tx => tx.rawTx))
-    expect(offlineChain.walletBroadcasts.every(raw => authorized.has(raw))).toBe(true)
-  } finally { offlineChain.broadcastDown = false; offlineChain.nodeDown = false; await active.close(); await f.close() }
+    expect(latest!.otherTransactions.every(tx => tx.state === 'spent')).toBe(
+      true,
+    )
+    const authorized = new Set(
+      [...original.payments, ...original.otherTransactions].map(tx => tx.rawTx),
+    )
+    expect(
+      offlineChain.walletBroadcasts.every(raw => authorized.has(raw)),
+    ).toBe(true)
+  } finally {
+    offlineChain.broadcastDown = false
+    offlineChain.nodeDown = false
+    await active.close()
+    await f.close()
+  }
 })

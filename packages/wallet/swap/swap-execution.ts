@@ -111,7 +111,10 @@ export type SwapFailure =
   | 'insufficient-token'
 
 export class SwapRefusedError extends Error {
-  constructor(readonly reason: SwapFailure, message: string) {
+  constructor(
+    readonly reason: SwapFailure,
+    message: string,
+  ) {
     super(message)
     this.name = 'SwapRefusedError'
   }
@@ -305,7 +308,9 @@ async function cancelExpired(
   timing: SwapTiming,
 ): Promise<SwapSettlement> {
   const own = async (): Promise<SwapSettlement> => {
-    const receipt = await reader.getTransactionReceipt(handle.txHash).catch(() => null)
+    const receipt = await reader
+      .getTransactionReceipt(handle.txHash)
+      .catch(() => null)
     return receipt ? { receipt } : undefined
   }
   let outcome: Awaited<ReturnType<typeof cancel>>
@@ -365,8 +370,13 @@ export async function settleSwap(
 /** The deadline (seconds) a Universal Router `execute` call carries; undefined for any other. */
 export function swapDeadlineOf(data: string): number | undefined {
   try {
-    const deadline = universalRouterInterface.decodeFunctionData('execute', data)[2] as bigint
-    return deadline <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(deadline) : undefined
+    const deadline = universalRouterInterface.decodeFunctionData(
+      'execute',
+      data,
+    )[2] as bigint
+    return deadline <= BigInt(Number.MAX_SAFE_INTEGER)
+      ? Number(deadline)
+      : undefined
   } catch {
     return undefined
   }
@@ -584,8 +594,8 @@ export function networkFeeShare(params: {
     quote.tokenIn.address === null
       ? quote.amountIn
       : quote.tokenOut.address === null
-      ? quote.amountOut
-      : undefined
+        ? quote.amountOut
+        : undefined
   if (amount === undefined || amount <= 0n) return undefined
   return Number((params.networkFeeWei * 10_000n) / amount) / 100
 }
@@ -684,16 +694,18 @@ function outcomeReaderOf(
 }
 
 /** What the chain says a submitted swap did. Never falls back to the quote. */
-export async function readSwapResult(params: SwapOutcomeSource & {
-  reader: SwapExecutionReader
-  account: string
-  /** The call that was sent, when known: a reverted swap is asked why with it. */
-  swap?: EncodedCall
-  handle: Handle
-  receipt: SwapReceipt
-  /** Fees already charged for this swap's earlier transactions. */
-  earlierFeesWei?: bigint
-}): Promise<SwapResult> {
+export async function readSwapResult(
+  params: SwapOutcomeSource & {
+    reader: SwapExecutionReader
+    account: string
+    /** The call that was sent, when known: a reverted swap is asked why with it. */
+    swap?: EncodedCall
+    handle: Handle
+    receipt: SwapReceipt
+    /** Fees already charged for this swap's earlier transactions. */
+    earlierFeesWei?: bigint
+  },
+): Promise<SwapResult> {
   const { receipt, handle } = params
   const feeWei = receipt.gasUsed * receipt.gasPrice
   const totalFeeWei = feeWei + (params.earlierFeesWei ?? 0n)
@@ -727,25 +739,26 @@ export async function readSwapResult(params: SwapOutcomeSource & {
  * signed and journaled and before it is broadcast: record them durably there. If `onSigned`
  * throws, nothing is broadcast.
  */
-export async function executeSwap(params: (
-  | { deployment: UniswapV4Deployment }
-  | { readOutcome: SwapOutcomeReader }
-) & {
-  reader: SwapExecutionReader
-  wallet: SwapWallet
-  plan: EvmDexPlan
-  account: string
-  /** The amount the user confirmed may be moved into the main account first; none by default. */
-  consolidateWei?: bigint
-  /** Passed to the wallet with the swap transaction (never with an approval). `networkFeeWei`
-   * is filled in here from the fee the transaction is sent with. */
-  record?: Omit<ContractCallRecord, 'networkFeeWei'>
-  /** The network's rule, from its registry row; decides the fee the record states. */
-  gasChargedOn?: GasChargedOn
-  onProgress?: (progress: SwapProgress) => void
-  onSigned?: (signed: Handle) => Promise<void>
-  timing?: SwapTiming
-}): Promise<SwapResult> {
+export async function executeSwap(
+  params: (
+    { deployment: UniswapV4Deployment } | { readOutcome: SwapOutcomeReader }
+  ) & {
+    reader: SwapExecutionReader
+    wallet: SwapWallet
+    plan: EvmDexPlan
+    account: string
+    /** The amount the user confirmed may be moved into the main account first; none by default. */
+    consolidateWei?: bigint
+    /** Passed to the wallet with the swap transaction (never with an approval). `networkFeeWei`
+     * is filled in here from the fee the transaction is sent with. */
+    record?: Omit<ContractCallRecord, 'networkFeeWei'>
+    /** The network's rule, from its registry row; decides the fee the record states. */
+    gasChargedOn?: GasChargedOn
+    onProgress?: (progress: SwapProgress) => void
+    onSigned?: (signed: Handle) => Promise<void>
+    timing?: SwapTiming
+  },
+): Promise<SwapResult> {
   const { reader, wallet, plan, account, onProgress } = params
   const timing = params.timing ?? DEFAULT_SWAP_TIMING
   // One read of the wallet's funds per swap. From here on the wallet's own check, made when
@@ -811,7 +824,13 @@ export async function executeSwap(params: (
     plan.deadline,
   )
   onProgress?.({ stage: 'submitted', txHash: handle.txHash })
-  const settled = await settleSwap(reader, wallet, handle, plan.deadline, timing)
+  const settled = await settleSwap(
+    reader,
+    wallet,
+    handle,
+    plan.deadline,
+    timing,
+  )
   if (settled && 'cancelled' in settled) {
     await wallet.reobserveNativeOperations?.()
     return cancelledResult(handle, settled.cancelled, earlierFeesWei)
@@ -850,19 +869,23 @@ export async function executeSwap(params: (
  * re-submits the same signed transaction through the wallet (never a new one) and watches again;
  * past the swap's deadline it is cancelled instead (`settleSwap`), and what lands is reported.
  */
-export async function reconcileSwap(params: SwapOutcomeSource & {
-  reader: SwapExecutionReader
-  wallet: Pick<
-    SwapWallet,
-    'resumeNativeOperation' | 'reobserveNativeOperations' | 'cancelContractCall'
-  >
-  account: string
-  swap: EncodedCall
-  handle: Handle
-  /** The deadline the swap call carries (seconds); read from a Universal Router call if absent. */
-  deadline?: number
-  timing?: SwapTiming
-}): Promise<SwapResult> {
+export async function reconcileSwap(
+  params: SwapOutcomeSource & {
+    reader: SwapExecutionReader
+    wallet: Pick<
+      SwapWallet,
+      | 'resumeNativeOperation'
+      | 'reobserveNativeOperations'
+      | 'cancelContractCall'
+    >
+    account: string
+    swap: EncodedCall
+    handle: Handle
+    /** The deadline the swap call carries (seconds); read from a Universal Router call if absent. */
+    deadline?: number
+    timing?: SwapTiming
+  },
+): Promise<SwapResult> {
   const timing = params.timing ?? DEFAULT_SWAP_TIMING
   const settled = await settleSwap(
     params.reader,

@@ -42,12 +42,12 @@ export function parseGameAnnouncement(
       entry.gameType === 'poker'
         ? "Texas Hold'em Poker"
         : entry.gameType === 'liars-dice'
-        ? "Liar's Dice"
-        : entry.gameType === 'blackjack'
-        ? 'Blackjack'
-        : entry.gameType === 'rps'
-        ? 'Rock Paper Scissors'
-        : entry.gameType || 'Game Table'
+          ? "Liar's Dice"
+          : entry.gameType === 'blackjack'
+            ? 'Blackjack'
+            : entry.gameType === 'rps'
+              ? 'Rock Paper Scissors'
+              : entry.gameType || 'Game Table'
 
     let gameName = defaultGameName
     if (entry.title) {
@@ -63,8 +63,8 @@ export function parseGameAnnouncement(
     const actionLink = botAddress
       ? `/chat/${botAddress}?join=${entry.tableId}`
       : entry.hostAddress
-      ? `/chat/${entry.hostAddress}`
-      : undefined
+        ? `/chat/${entry.hostAddress}`
+        : undefined
 
     return {
       gameName,

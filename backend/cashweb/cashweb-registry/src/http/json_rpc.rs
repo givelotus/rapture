@@ -1,10 +1,11 @@
+#[cfg(test)]
+use std::path::Path;
 use std::{
     collections::HashSet,
     fmt,
     fs::File,
     io::{BufRead, BufReader, Seek},
     ops::Range,
-    path::Path,
     pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -624,6 +625,7 @@ pub(crate) fn is_response_envelope(value: &Value, version: JsonRpcVersion) -> bo
 }
 
 /// Validate JSON-RPC 2.0 response shape and exact request-ID correlation.
+#[cfg(test)]
 pub(crate) fn response_matches_request(request: &[u8], response: &Value) -> bool {
     let Ok(request) = parse_without_duplicate_keys(request) else {
         return false;
@@ -741,6 +743,7 @@ fn sanitize_response_error(value: &mut Value) {
 /// The scanner validates UTF-8, JSON structure, bounded envelope fields, and
 /// exact request-ID correlation. It records only the byte ranges that must be
 /// replaced to prevent provider-controlled error details reaching clients.
+#[cfg(test)]
 pub(crate) fn inspect_spooled_response(
     path: &Path,
     version: JsonRpcVersion,
@@ -749,6 +752,7 @@ pub(crate) fn inspect_spooled_response(
     inspect_spooled_response_with_cancel(path, version, correlation, None)
 }
 
+#[cfg(test)]
 fn inspect_spooled_response_with_cancel(
     path: &Path,
     version: JsonRpcVersion,
@@ -1133,7 +1137,7 @@ impl<R: BufRead> Lexer<R> {
         let mut raw = capture.then(|| vec![b'"']);
         self.scan_string(|byte| {
             if let Some(raw) = &mut raw {
-                if raw.len() >= MAX_RPC_ID_BYTES.max(MAX_ENVELOPE_KEY_BYTES) + 1 {
+                if raw.len() > MAX_RPC_ID_BYTES.max(MAX_ENVELOPE_KEY_BYTES) {
                     return Err(StreamInspectError::TokenTooLarge);
                 }
                 raw.push(byte);

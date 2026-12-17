@@ -175,9 +175,12 @@ export function useTableBuyIn(table: {
     let lock: TableBuyInLockItem & { txHash?: string }
     try {
       const s = await sessionOf()
-      if (table.offerNetwork && (
-        !network || network !== s.chainIdentifier || network !== table.offerNetwork()
-      )) {
+      if (
+        table.offerNetwork &&
+        (!network ||
+          network !== s.chainIdentifier ||
+          network !== table.offerNetwork())
+      ) {
         state.phase = 'failed'
         state.error = 'unavailable'
         return

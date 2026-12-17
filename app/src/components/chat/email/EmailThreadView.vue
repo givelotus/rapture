@@ -727,70 +727,70 @@
               <span class="chat-stamp-trigger inline-flex">
                 <UiTooltip>
                   <UiButton
-                  flat
-                  rounded
-                  no-caps
-                  icon="local_post_office"
-                  class="chat-stamp-btn q-mr-xs"
-                  :aria-label="$t('a11y.stampPayment')"
-                  aria-haspopup="menu"
-                  :disable="sending"
-                  data-testid="email-stamp-btn"
-                >
-                  <span
-                    v-if="stampAvu"
-                    class="chat-stamp-pill-avu q-ml-xs"
-                    :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
-                    data-testid="stamp-pill-avu"
-                    ><UiIcon
-                      v-if="stampAvu.stale"
-                      name="schedule"
-                      size="12px"
-                      class="chat-stamp-pill-stale q-mr-xs"
-                      data-testid="stamp-pill-avu-stale"
-                    />{{ stampAvu.figure }}</span
+                    flat
+                    rounded
+                    no-caps
+                    icon="local_post_office"
+                    class="chat-stamp-btn q-mr-xs"
+                    :aria-label="$t('a11y.stampPayment')"
+                    aria-haspopup="menu"
+                    :disable="sending"
+                    data-testid="email-stamp-btn"
                   >
-                  <span
-                    class="chat-stamp-pill-text q-ml-xs"
-                    :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
-                    >{{ stampPillText }}</span
-                  >
-                  <span
-                    v-if="
-                      !stampAvu && stampMultiplier && stampMultiplier !== '1'
-                    "
-                    class="chat-stamp-pill-multiple q-ml-xs"
-                    data-testid="stamp-pill-multiple"
-                    >{{ stampMultiplier }}×</span
-                  >
-                </UiButton>
-                <template #content>
-                  <div class="email-stamp-tooltip">
-                    <div data-testid="stamp-tooltip-amount">
-                      {{ stampLabel }}
-                    </div>
-                    <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
-                      {{
-                        $t('chatInput.stampChipAvu', { value: stampAvu.line })
-                      }}
-                    </div>
-                    <div>
-                      {{
-                        $t(
-                          'chatInput.stampWhat',
-                          'A stamp fee is burned to prioritize and deliver email via the gateway.',
-                        )
-                      }}
-                    </div>
-                    <div
-                      v-if="defaultStampMode && stampBasisNote"
-                      data-testid="stamp-basis-note"
+                    <span
+                      v-if="stampAvu"
+                      class="chat-stamp-pill-avu q-ml-xs"
+                      :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
+                      data-testid="stamp-pill-avu"
+                      ><UiIcon
+                        v-if="stampAvu.stale"
+                        name="schedule"
+                        size="12px"
+                        class="chat-stamp-pill-stale q-mr-xs"
+                        data-testid="stamp-pill-avu-stale"
+                      />{{ stampAvu.figure }}</span
                     >
-                      {{ stampBasisNote }}
+                    <span
+                      class="chat-stamp-pill-text q-ml-xs"
+                      :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
+                      >{{ stampPillText }}</span
+                    >
+                    <span
+                      v-if="
+                        !stampAvu && stampMultiplier && stampMultiplier !== '1'
+                      "
+                      class="chat-stamp-pill-multiple q-ml-xs"
+                      data-testid="stamp-pill-multiple"
+                      >{{ stampMultiplier }}×</span
+                    >
+                  </UiButton>
+                  <template #content>
+                    <div class="email-stamp-tooltip">
+                      <div data-testid="stamp-tooltip-amount">
+                        {{ stampLabel }}
+                      </div>
+                      <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
+                        {{
+                          $t('chatInput.stampChipAvu', { value: stampAvu.line })
+                        }}
+                      </div>
+                      <div>
+                        {{
+                          $t(
+                            'chatInput.stampWhat',
+                            'A stamp fee is burned to prioritize and deliver email via the gateway.',
+                          )
+                        }}
+                      </div>
+                      <div
+                        v-if="defaultStampMode && stampBasisNote"
+                        data-testid="stamp-basis-note"
+                      >
+                        {{ stampBasisNote }}
+                      </div>
                     </div>
-                  </div>
-                </template>
-              </UiTooltip>
+                  </template>
+                </UiTooltip>
               </span>
             </template>
             <div class="q-pa-md" style="min-width: 320px">
@@ -913,8 +913,8 @@
                 isVerifiedGateway
                   ? 'primary'
                   : replyRouting === 'gateway'
-                  ? 'secondary'
-                  : 'warning'
+                    ? 'secondary'
+                    : 'warning'
               "
               icon="send"
               :label="sendButtonLabel"
@@ -1281,8 +1281,8 @@ import {
   type Conversation,
   type ChatMessage,
 } from 'src/stores/chats'
-import type { EmailItem, MessageItem } from '@frank/cashweb/types/messages'
-import type { EmailParty, EmailAttachment } from '@frank/codec'
+import type { EmailItem } from '@frank/cashweb/types/messages'
+import type { EmailParty } from '@frank/codec'
 import {
   formatCompactAmount,
   formatDisplayAmount,
@@ -1290,7 +1290,6 @@ import {
 } from 'src/utils/chain-amount'
 import { STAMP_MULTIPLIER_TENTHS } from 'src/components/chat/ChatInput.vue'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle'
-import { activeChain } from '@frank/wallet/chain'
 import type { ChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import {
   getActiveStampChain,
@@ -1568,11 +1567,7 @@ export default defineComponent({
       return fee ? `${tip} [Fee: ${fee}]` : tip
     },
     effectiveStampChain(): ChainAdapter {
-      return (
-        this.stampChain ??
-        this.sharedStampChain ??
-        getActiveStampChain()
-      )
+      return this.stampChain ?? this.sharedStampChain ?? getActiveStampChain()
     },
     chainUnit() {
       return this.effectiveStampChain.unit
@@ -1777,8 +1772,7 @@ export default defineComponent({
         for (let i = this.messages.length - 1; i >= 0; i--) {
           const msg = this.messages[i]
           const emailItem = msg.items?.find(it => it.type === 'email') as
-            | EmailItem
-            | undefined
+            EmailItem | undefined
           if (emailItem?.subject && emailItem.subject !== 'No Subject') {
             return emailItem.subject
           }
@@ -2092,7 +2086,7 @@ export default defineComponent({
       const rawOwn =
         typeof this.ownAddress === 'string'
           ? this.ownAddress
-          : (this.ownAddress as any)?.value
+          : (this.ownAddress as { value?: string } | null | undefined)?.value
       if (rawOwn && typeof rawOwn === 'string' && rawOwn.trim().length >= 3) {
         candidates.add(rawOwn.trim().toLowerCase())
       }
@@ -2110,8 +2104,7 @@ export default defineComponent({
           candidates.add(msg.senderAddress.trim().toLowerCase())
         }
         const emailItem = msg.items?.find(it => it.type === 'email') as
-          | EmailItem
-          | undefined
+          EmailItem | undefined
         const fromParsed = extractPartyFromRaw(emailItem?.from)
         if (fromParsed) {
           const addr = fromParsed.address.trim()
@@ -2234,12 +2227,22 @@ export default defineComponent({
       const textarea = this.getTextareaElement()
       textarea?.focus?.()
     },
-    focusInput(inputComp: any) {
-      if (!inputComp) return
-      if (typeof inputComp.focus === 'function') {
-        inputComp.focus()
-      } else if (inputComp.$el) {
-        const el = inputComp.$el.querySelector('input, textarea')
+    focusInput(
+      inputComp:
+        | { focus?: () => void; $el?: HTMLElement }
+        | HTMLElement
+        | null
+        | undefined
+        | unknown,
+    ) {
+      if (!inputComp || typeof inputComp !== 'object') return
+      const comp = inputComp as { focus?: () => void; $el?: HTMLElement }
+      if (typeof comp.focus === 'function') {
+        comp.focus()
+      } else if (comp.$el) {
+        const el = comp.$el.querySelector(
+          'input, textarea',
+        ) as HTMLElement | null
         el?.focus?.()
       }
     },
@@ -2403,8 +2406,8 @@ export default defineComponent({
     isCardCancelable(card: ParsedEmailCard): boolean {
       return Boolean(
         card.isOutbound &&
-          card.payloadDigest &&
-          (card.status === 'pending' || card.status === 'payment-pending'),
+        card.payloadDigest &&
+        (card.status === 'pending' || card.status === 'payment-pending'),
       )
     },
     isCardFailed(card: ParsedEmailCard): boolean {
@@ -2500,8 +2503,8 @@ export default defineComponent({
       const isValidMessageId = (id: string | undefined): id is string =>
         Boolean(
           id &&
-            typeof id === 'string' &&
-            /^<[^<>@\s]+@[^<>@\s]+>$/.test(id.trim()),
+          typeof id === 'string' &&
+          /^<[^<>@\s]+@[^<>@\s]+>$/.test(id.trim()),
         )
 
       let inReplyTo: string | undefined
@@ -2715,8 +2718,7 @@ export default defineComponent({
     },
     getTextareaElement(): HTMLTextAreaElement | null {
       const inputComp = this.$refs.bodyInputRef as
-        | { $el?: HTMLElement; nativeEl?: HTMLTextAreaElement }
-        | undefined
+        { $el?: HTMLElement; nativeEl?: HTMLTextAreaElement } | undefined
       if (inputComp?.nativeEl) return inputComp.nativeEl
       return (
         (inputComp?.$el?.querySelector('textarea') as HTMLTextAreaElement) ||
@@ -2848,8 +2850,8 @@ export default defineComponent({
         reader.onerror = err => reject(err)
         if (typeof reader.readAsDataURL === 'function') {
           reader.readAsDataURL(file)
-        } else if (typeof (file as any).arrayBuffer === 'function') {
-          ;(file as any)
+        } else if (typeof file.arrayBuffer === 'function') {
+          file
             .arrayBuffer()
             .then((buf: ArrayBuffer) => {
               let binary = ''
@@ -2894,7 +2896,8 @@ export default defineComponent({
       let senderAddress =
         (typeof this.ownAddress === 'string'
           ? this.ownAddress
-          : (this.ownAddress as any)?.value) || ''
+          : (this.ownAddress as { value?: string } | null | undefined)
+              ?.value) || ''
       if (!senderAddress || senderAddress.length < 3) {
         senderAddress = (await getOwnCanonicalAddress()) || ''
       }
@@ -3057,8 +3060,8 @@ export default defineComponent({
       return tenths === 0
         ? 0n
         : raw < this.minimumStampWei
-        ? this.minimumStampWei
-        : raw
+          ? this.minimumStampWei
+          : raw
     },
     chooseFreeStamp() {
       if (this.sending) return
@@ -3124,7 +3127,9 @@ export default defineComponent({
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .email-segmented-toggle--primary .email-segmented-toggle__btn--active {
@@ -3226,7 +3231,9 @@ export default defineComponent({
   background-color: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
   overflow: hidden;
 }
 
@@ -3277,8 +3284,9 @@ export default defineComponent({
 }
 
 .email-body-text {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
-    Arial, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
   font-size: 14.5px;
   line-height: 1.65;
   color: #202124;
@@ -3480,7 +3488,10 @@ export default defineComponent({
   font-weight: 600;
   letter-spacing: -0.005em;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    opacity 0.12s ease;
 }
 
 .send-btn:hover:not(:disabled) {

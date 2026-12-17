@@ -238,10 +238,16 @@ it('keeps a stored wager on its original payment network when preparing it', asy
 
 it('will not prepare an unsigned legacy wager that has no saved payment network', async () => {
   const f = fixture()
-  f.row.items = [{
-    type: 'blackjack-hand', gameId: '0'.repeat(32), action: 'bet',
-    commitment: '1'.repeat(64), prev: '2'.repeat(64), seq: 1,
-  }]
+  f.row.items = [
+    {
+      type: 'blackjack-hand',
+      gameId: '0'.repeat(32),
+      action: 'bet',
+      commitment: '1'.repeat(64),
+      prev: '2'.repeat(64),
+      seq: 1,
+    },
+  ]
   expect(await f.engine.runOutgoing(request)).toMatchObject({ state: 'failed' })
   expect(f.send).not.toHaveBeenCalled()
 })
@@ -251,12 +257,17 @@ it.each([
   { type: 'dice', action: 'roll' },
   { type: 'raffle', action: 'enter' },
   { type: 'digital-goods', action: 'request' },
-] as const)('refuses an unsigned $type payment after upgrading a draft without its network', async item => {
-  const f = fixture()
-  f.row.items = [item] as typeof f.row.items
-  expect(await f.engine.runOutgoing(request)).toMatchObject({ state: 'failed' })
-  expect(f.send).not.toHaveBeenCalled()
-})
+] as const)(
+  'refuses an unsigned $type payment after upgrading a draft without its network',
+  async item => {
+    const f = fixture()
+    f.row.items = [item] as typeof f.row.items
+    expect(await f.engine.runOutgoing(request)).toMatchObject({
+      state: 'failed',
+    })
+    expect(f.send).not.toHaveBeenCalled()
+  },
+)
 
 it('runs headlessly with stable request identity, sidecar/subject timing and existing callbacks', async () => {
   const f = fixture()

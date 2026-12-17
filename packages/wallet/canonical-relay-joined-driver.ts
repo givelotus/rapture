@@ -41,7 +41,6 @@ import {
   type CanonicalMailboxAuthParams,
 } from '@frank/cashweb/relay/mailbox-client'
 import { openNodeDirectoryStore } from '../directory-admission/src/node'
-import type { Current } from '../directory-admission/src'
 import { SubAccountLeaseManager } from './evm-account-lease'
 import { MonadSubAccountPool } from './evm-account-pool'
 import { MonadChangePool } from './evm-change-pool'
@@ -581,10 +580,10 @@ async function main(): Promise<void> {
     phase === 'sender-freeze'
       ? await senderFreeze(config, fetch)
       : phase === 'sender-submit'
-      ? await senderSubmit(config, fetch)
-      : phase === 'recipient-read'
-      ? await recipientRead(config, fetch)
-      : undefined
+        ? await senderSubmit(config, fetch)
+        : phase === 'recipient-read'
+          ? await recipientRead(config, fetch)
+          : undefined
   if (result === undefined) throw new Error(`joined-driver: phase ${phase}`)
   process.stdout.write(
     JSON.stringify(result, (_, value) =>

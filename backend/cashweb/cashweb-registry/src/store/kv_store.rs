@@ -93,6 +93,9 @@ pub enum KvError {
     Backend(String),
 }
 
+/// A key-value row returned from a range scan.
+pub type KvRow = (Vec<u8>, Vec<u8>);
+
 /// Operations available inside one transaction attempt.
 pub trait KvTransaction {
     /// Read `key`, adding it to the read-conflict set.
@@ -101,12 +104,7 @@ pub trait KvTransaction {
     /// Read up to `limit` rows in `[start, end)` in key order. The range actually read
     /// (to `end`, or to just past the last row when `limit` was reached) becomes a read-conflict
     /// range: a concurrent commit inserting, changing or clearing a key in it conflicts.
-    fn get_range(
-        &mut self,
-        start: &[u8],
-        end: &[u8],
-        limit: usize,
-    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError>;
+    fn get_range(&mut self, start: &[u8], end: &[u8], limit: usize) -> Result<Vec<KvRow>, KvError>;
 
     /// Read up to `limit` rows in `[start, end)` in descending key order. The range actually
     /// read (from `start`, or from the last row returned when `limit` was reached, to `end`)
@@ -116,7 +114,7 @@ pub trait KvTransaction {
         start: &[u8],
         end: &[u8],
         limit: usize,
-    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError>;
+    ) -> Result<Vec<KvRow>, KvError>;
 
     /// Write `value` at `key`.
     fn set(&mut self, key: &[u8], value: &[u8]) -> Result<(), KvError>;
@@ -134,7 +132,7 @@ pub trait KvTransaction {
         prefix: &[u8],
         after: Option<&[u8]>,
         limit: usize,
-    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError> {
+    ) -> Result<Vec<KvRow>, KvError> {
         let end = prefix_end(prefix);
         let start = match after {
             Some(after) if after >= prefix => key_after(after),
@@ -445,7 +443,7 @@ impl RocksTransaction<'_> {
         end: &[u8],
         limit: usize,
         reverse: bool,
-    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, KvError> {
+    ) -> Result<Vec<KvRow>, KvError> {
         self.limits.key(start.len())?;
         self.limits.key(end.len())?;
         if limit == 0 || start >= end {
@@ -464,12 +462,12 @@ impl RocksTransaction<'_> {
         let local = self
             .writes
             .range::<[u8], _>((Bound::Included(start), Bound::Excluded(end)));
-        let mut local: std::iter::Peekable<Box<dyn Iterator<Item = (&Vec<u8>, &Write)>>> =
-            if reverse {
-                (Box::new(local.rev()) as Box<dyn Iterator<Item = _>>).peekable()
-            } else {
-                (Box::new(local) as Box<dyn Iterator<Item = _>>).peekable()
-            };
+        type LocalWriteIter<'a> = Box<dyn Iterator<Item = (&'a Vec<u8>, &'a Write)> + 'a>;
+        let mut local: std::iter::Peekable<LocalWriteIter<'_>> = if reverse {
+            (Box::new(local.rev()) as LocalWriteIter<'_>).peekable()
+        } else {
+            (Box::new(local) as LocalWriteIter<'_>).peekable()
+        };
         let mut rows = Vec::new();
         let mut resolved_adds = Vec::new();
         while rows.len() < limit {

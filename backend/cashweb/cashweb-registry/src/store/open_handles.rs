@@ -684,7 +684,7 @@ pub fn verify_handle_document(
         .get("seq")
         .and_then(|v| v.as_u64())
         .ok_or_else(|| OpenHandleError::InvalidDocument("missing or invalid seq".into()))?;
-    if seq < 1 || seq > MAX_SAFE_SEQ {
+    if !(1..=MAX_SAFE_SEQ).contains(&seq) {
         return Err(OpenHandleError::InvalidDocument(
             "seq must be an integer between 1 and 2^53 - 1".into(),
         ));

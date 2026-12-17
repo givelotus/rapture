@@ -1,4 +1,10 @@
-import { describeRanges, followTransfers, notTheWallets, REGTEST_GROUP_WRITE_PAYEE, type ReachBlock } from './chain-reach'
+import {
+  describeRanges,
+  followTransfers,
+  notTheWallets,
+  REGTEST_GROUP_WRITE_PAYEE,
+  type ReachBlock,
+} from './chain-reach'
 
 const wallet = '0x' + 'aa'.repeat(20)
 const change = '0x' + 'bb'.repeat(20)
@@ -13,17 +19,32 @@ describe('followTransfers', () => {
   it('follows transfers through reached accounts and names the ones whose keys were not found', () => {
     const blocks: ReachBlock[] = [
       { number: 11, block: { transactions: [tx(change, unknown)] } },
-      { number: 10, block: { transactions: [tx(wallet, change), tx(faucet, wallet)] } },
+      {
+        number: 10,
+        block: { transactions: [tx(wallet, change), tx(faucet, wallet)] },
+      },
     ]
     const { reached, missing } = followTransfers(blocks, [wallet], [faucet])
     expect([...reached].sort()).toEqual([change, unknown].sort())
     expect(missing).toEqual([])
   })
 
-  it('does not count the stack relays\' group-write payee, the burn address or a policy payee as accounts the wallet lost', () => {
+  it("does not count the stack relays' group-write payee, the burn address or a policy payee as accounts the wallet lost", () => {
     const blocks: ReachBlock[] = [
-      { number: 1, block: { transactions: [tx(wallet, REGTEST_GROUP_WRITE_PAYEE), tx(wallet, dead), tx(wallet, relayPayee.toUpperCase().replace('0X', '0x'))] } },
-      { number: 2, block: { transactions: [tx(relayPayee, unknown), tx(faucet, unknown)] } },
+      {
+        number: 1,
+        block: {
+          transactions: [
+            tx(wallet, REGTEST_GROUP_WRITE_PAYEE),
+            tx(wallet, dead),
+            tx(wallet, relayPayee.toUpperCase().replace('0X', '0x')),
+          ],
+        },
+      },
+      {
+        number: 2,
+        block: { transactions: [tx(relayPayee, unknown), tx(faucet, unknown)] },
+      },
     ]
     const excluded = notTheWallets(faucet, dead, [relayPayee])
     expect(excluded.has(REGTEST_GROUP_WRITE_PAYEE.toLowerCase())).toBe(true)
@@ -55,7 +76,15 @@ describe('followTransfers', () => {
 
   it('ignores zero-value calls and contract creations', () => {
     const blocks: ReachBlock[] = [
-      { number: 1, block: { transactions: [tx(wallet, unknown, '0x0'), { from: wallet, to: null, value: '0x5' }] } },
+      {
+        number: 1,
+        block: {
+          transactions: [
+            tx(wallet, unknown, '0x0'),
+            { from: wallet, to: null, value: '0x5' },
+          ],
+        },
+      },
     ]
     expect([...followTransfers(blocks, [wallet], []).reached]).toEqual([])
   })

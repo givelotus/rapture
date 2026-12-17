@@ -862,7 +862,7 @@ describe('Setup page restore from more shares than the threshold', () => {
             { address: '0xAAAA', descriptor: 'desc-a', supporting: [0, 2] },
             { address: '0xBBBB', descriptor: 'desc-b', supporting: [1, 3] },
           ],
-        } as never),
+        }) as never,
     )
     const view = await enterShares('a\nb\nc\nd')
     expect(view.get('[data-test="restore-choose-warning"]').text()).toBe(

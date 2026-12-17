@@ -452,7 +452,9 @@ describe('two devices of one account sign different payments for one write', () 
       })
       // The coin is back as it was and pays the next write.
       expect(
-        f.alice.transactionSetPreparer!.getOperation(record.stored!.operationId),
+        f.alice.transactionSetPreparer!.getOperation(
+          record.stored!.operationId,
+        ),
       ).toBeUndefined()
       expect(coins.get(account, 0)).toEqual(before)
       expect(coins.isAccountReserved(account)).toBe(false)
@@ -475,7 +477,10 @@ describe('two devices of one account sign different payments for one write', () 
         return held(first)
       })
       expect(delivered).toMatchObject({ state: 'delivered', settled: true })
-      expect(record.stored).toMatchObject({ fundedElsewhere: true, spent: true })
+      expect(record.stored).toMatchObject({
+        fundedElsewhere: true,
+        spent: true,
+      })
       expect(record.stored!.released).toBeUndefined()
       const operation = f.alice.transactionSetPreparer!.getOperation(
         record.stored!.operationId,

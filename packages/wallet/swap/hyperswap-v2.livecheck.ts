@@ -19,7 +19,13 @@
  *     (`eth_call`) against SwapRouter02 with the quote as its floor, pays exactly the quote, and
  *     reverts when one more unit is demanded.
  */
-import { Contract, Interface, JsonRpcProvider, formatUnits, parseUnits } from 'ethers'
+import {
+  Contract,
+  Interface,
+  JsonRpcProvider,
+  formatUnits,
+  parseUnits,
+} from 'ethers'
 import { getChainRegistryEntry } from '../chain/chains-registry'
 import {
   getEvmDexDeployment,
@@ -44,7 +50,10 @@ async function main(): Promise<void> {
   const url =
     process.env.SWAP_LIVECHECK_RPC_URL ??
     process.env.HYPERLIQUID_TESTNET_HTTP_RPC_URL
-  if (!url) throw new Error('Set SWAP_LIVECHECK_RPC_URL or HYPERLIQUID_TESTNET_HTTP_RPC_URL')
+  if (!url)
+    throw new Error(
+      'Set SWAP_LIVECHECK_RPC_URL or HYPERLIQUID_TESTNET_HTTP_RPC_URL',
+    )
   const registry = getChainRegistryEntry(CHAIN)!
   const entry = getEvmDexDeployment(CHAIN)
   if (entry?.adapter !== 'hyperswap-v2')
@@ -57,7 +66,10 @@ async function main(): Promise<void> {
 
   console.log('network')
   const { chainId } = await provider.getNetwork()
-  ok(String(chainId) === String(registry.nativeChainId), `chain id is ${registry.nativeChainId}`)
+  ok(
+    String(chainId) === String(registry.nativeChainId),
+    `chain id is ${registry.nativeChainId}`,
+  )
   for (const probe of registry.identityProbes)
     if (probe.kind === 'block-hash')
       ok(
@@ -72,7 +84,10 @@ async function main(): Promise<void> {
     ['swap router', deployment.swapRouter],
     ['factory', deployment.factory],
     ['wrapped native', deployment.wrappedNative],
-    ...deployment.pairs.map((p): [string, string] => [`pair ${p.address}`, p.address]),
+    ...deployment.pairs.map((p): [string, string] => [
+      `pair ${p.address}`,
+      p.address,
+    ]),
     ...deployment.tokens.flatMap((t): [string, string][] =>
       t.address ? [[`token ${t.symbol}`, t.address]] : [],
     ),
@@ -86,7 +101,10 @@ async function main(): Promise<void> {
       ['function decimals() view returns (uint8)'],
       provider,
     ).decimals()
-    ok(Number(decimals) === token.decimals, `${token.symbol} has ${token.decimals} decimals`)
+    ok(
+      Number(decimals) === token.decimals,
+      `${token.symbol} has ${token.decimals} decimals`,
+    )
   }
 
   // Reads only: any send is refused before it reaches the wallet (there is no wallet here).
@@ -117,14 +135,25 @@ async function main(): Promise<void> {
     const pair = deployment.pairs.find(
       p => p.token0 === token.address || p.token1 === token.address,
     )!
-    const [r0, r1] = await new Contract(pair.address, pairAbi, provider).getReserves()
+    const [r0, r1] = await new Contract(
+      pair.address,
+      pairAbi,
+      provider,
+    ).getReserves()
     const nativeIs0 = pair.token0 === deployment.wrappedNative
     const reserveIn = BigInt(nativeIs0 ? r0 : r1)
     const reserveOut = BigInt(nativeIs0 ? r1 : r0)
-    ok(reserveIn > 0n && reserveOut > 0n, `${native.symbol}/${token.symbol} pair has reserves`)
+    ok(
+      reserveIn > 0n && reserveOut > 0n,
+      `${native.symbol}/${token.symbol} pair has reserves`,
+    )
     for (const amount of ['0.001', '0.01', '0.1']) {
       const amountIn = parseUnits(amount, native.decimals)
-      const quote = await dex.quote({ tokenIn: native, tokenOut: token, amountIn })
+      const quote = await dex.quote({
+        tokenIn: native,
+        tokenOut: token,
+        amountIn,
+      })
       const inFee = amountIn * 997n
       const formula = (inFee * reserveOut) / (reserveIn * 1000n + inFee)
       ok(
@@ -132,7 +161,10 @@ async function main(): Promise<void> {
         `${amount} ${native.symbol} quotes ${formatUnits(quote.amountOut, token.decimals)} ${token.symbol} (v2 formula, 0.3% fee; impact ${quote.priceImpactPpm} ppm)`,
       )
       const plan = await dex.plan({ quote, slippageBps: 0, account: caller })
-      const [deadline] = swapRouterAbi.decodeFunctionData('multicall', plan.swap.data)
+      const [deadline] = swapRouterAbi.decodeFunctionData(
+        'multicall',
+        plan.swap.data,
+      )
       const dataFor = (floor: bigint) =>
         swapRouterAbi.encodeFunctionData('multicall', [
           deadline,
@@ -145,7 +177,10 @@ async function main(): Promise<void> {
             ]),
           ],
         ])
-      ok(dataFor(plan.minimumAmountOut) === plan.swap.data, 'the planned call is that swap')
+      ok(
+        dataFor(plan.minimumAmountOut) === plan.swap.data,
+        'the planned call is that swap',
+      )
       const call = (floor: bigint) => {
         return provider.send('eth_call', [
           {
@@ -158,7 +193,10 @@ async function main(): Promise<void> {
           overrides,
         ]) as Promise<string>
       }
-      ok(plan.minimumAmountOut === quote.amountOut, 'a 0 bps plan floors at the quote')
+      ok(
+        plan.minimumAmountOut === quote.amountOut,
+        'a 0 bps plan floors at the quote',
+      )
       const [results] = swapRouterAbi.decodeFunctionResult(
         'multicall',
         await call(plan.minimumAmountOut),
@@ -167,7 +205,10 @@ async function main(): Promise<void> {
         'swapExactTokensForTokens',
         results[0],
       )
-      ok(BigInt(paid) === quote.amountOut, `simulated swap pays exactly the quote`)
+      ok(
+        BigInt(paid) === quote.amountOut,
+        `simulated swap pays exactly the quote`,
+      )
       let reverted = false
       try {
         await call(quote.amountOut + 1n)

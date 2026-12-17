@@ -109,7 +109,10 @@ export class GroupWritePaymentUnavailableError extends Error {
 /** The host now prices the group above what the writer was shown. Nothing was planned, claimed
  * or changed for that price; the writer is shown `priceWei` and may send again. */
 export class GroupWritePriceChangedError extends Error {
-  constructor(readonly priceWei: bigint, readonly shownPriceWei: bigint) {
+  constructor(
+    readonly priceWei: bigint,
+    readonly shownPriceWei: bigint,
+  ) {
     super(
       `The group's price changed to ${priceWei} wei (shown: ${shownPriceWei} wei)`,
     )
@@ -149,7 +152,9 @@ export interface GroupWriteReceipt {
   readonly payment_tx_hash: string
 }
 
-export interface DeliverPaidGroupWriteParams<Receipt extends GroupWriteReceipt> {
+export interface DeliverPaidGroupWriteParams<
+  Receipt extends GroupWriteReceipt,
+> {
   readonly groupIdHex: string
   readonly envelope: SealedGroupMessageEnvelope
   /** The payment already stored on this write's message, if any. */

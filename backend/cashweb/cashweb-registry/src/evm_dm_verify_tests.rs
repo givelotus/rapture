@@ -1,7 +1,7 @@
 use super::*;
 use crate::directory_admission::{Checkpoint, CheckpointKind, Status};
 use frank_cbor::{
-    decode_canonical, directory_signature_digest, encode_canonical, encode_frame,
+    decode_canonical, default_context, directory_signature_digest, encode_canonical, encode_frame,
     preview_directory_context, CborValue, EnvelopeFields, FramePayload,
 };
 use secp256k1_abc::Message;
@@ -725,7 +725,8 @@ fn context_reuse_release_workload() {
         10_000,
         b"context-reuse",
     );
-    let operations: [(&str, Box<dyn Fn()>); 3] = [
+    type BenchOp<'a> = (&'a str, Box<dyn Fn() + 'a>);
+    let operations: [BenchOp<'_>; 3] = [
         (
             "proof",
             Box::new(|| {

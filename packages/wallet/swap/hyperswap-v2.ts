@@ -272,7 +272,13 @@ export class HyperSwapV2Dex implements Dex {
       minimumAmountOut,
       deadline,
       approvals: [],
-      swap: this.callFor(route, quote.amountIn, minimumAmountOut, account, deadline),
+      swap: this.callFor(
+        route,
+        quote.amountIn,
+        minimumAmountOut,
+        account,
+        deadline,
+      ),
     }
   }
 

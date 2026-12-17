@@ -47,7 +47,10 @@ import {
   recoverSecondaryEvmWallets,
 } from '../accounts/evm-wallets'
 import { peekOpenedUtxoWallets } from '../accounts/utxo-wallets'
-import { claimIncomingLotusDmStampsForWallet, wrapDirectMessagesWithLotusPayer } from '../accounts/lotus-payments'
+import {
+  claimIncomingLotusDmStampsForWallet,
+  wrapDirectMessagesWithLotusPayer,
+} from '../accounts/lotus-payments'
 import { fetchChainBalance } from '../composables/useChainBalance'
 import { createFinancialOperationRecovery } from '../stealth-payments/recovery'
 import { createFinancialEnvelopeRecovery } from '../stealth-payments/financial-envelope-recovery'
@@ -423,7 +426,8 @@ export function startDirectMessagePolling({
         if (
           !record.outbound &&
           record.stampPayments.some(
-            p => typeof p.network === 'string' && p.network.startsWith('lotus-'),
+            p =>
+              typeof p.network === 'string' && p.network.startsWith('lotus-'),
           )
         ) {
           const hadWrapper = wrapper !== undefined
@@ -449,7 +453,10 @@ export function startDirectMessagePolling({
                 // Hold the in-session cursor at this timestamp so the next poll retries claiming
                 // the stealth stamp instead of advancing past it permanently.
                 if (hadWrapper) {
-                  group.durableCandidates = Math.max(0, group.durableCandidates - 1)
+                  group.durableCandidates = Math.max(
+                    0,
+                    group.durableCandidates - 1,
+                  )
                 }
               }),
           )
@@ -643,7 +650,10 @@ export function startDirectMessagePolling({
             const networks = new Set(
               record.stampPayments
                 .map(p => p.network)
-                .filter((n): n is string => typeof n === 'string' && n.startsWith('lotus-')),
+                .filter(
+                  (n): n is string =>
+                    typeof n === 'string' && n.startsWith('lotus-'),
+                ),
             )
             for (const network of networks) {
               void fetchChainBalance(network, true)
@@ -884,7 +894,7 @@ export function startOutgoingReconciliation({
   const pendingIds = () => {
     const ids = new Set<string>()
     const allChats = [...Object.values(chats.conversations ?? {})]
-    const seenChats = new Set<any>()
+    const seenChats = new Set<unknown>()
     for (const chat of allChats) {
       if (!chat || seenChats.has(chat)) continue
       seenChats.add(chat)
@@ -1130,8 +1140,8 @@ export function startOutgoingReconciliation({
       pending > 0 && !resetRequested
         ? Math.min(maxIntervalMs, delayMs * 2)
         : pending === 0
-        ? idleIntervalMs
-        : intervalMs
+          ? idleIntervalMs
+          : intervalMs
     let scheduledDelay = delayMs
     if (typeof document !== 'undefined' && document.hidden) {
       scheduledDelay = Math.max(scheduledDelay, backgroundIntervalMs)

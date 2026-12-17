@@ -21,8 +21,12 @@ if (existsSync(packagesDir)) {
 }
 
 // Strict test-only gate: signer source uses bundler resolution; production stays NodeNext.
-const adaptorCompositionConfig = join(rootDir, 'packages/contracts/tsconfig.adaptor-tests.json')
-if (existsSync(adaptorCompositionConfig)) targetConfigs.push(adaptorCompositionConfig)
+const adaptorCompositionConfig = join(
+  rootDir,
+  'packages/contracts/tsconfig.adaptor-tests.json',
+)
+if (existsSync(adaptorCompositionConfig))
+  targetConfigs.push(adaptorCompositionConfig)
 
 // Explicit negotiation storage entries keep platform globals out of the pure core gate.
 for (const name of [
@@ -62,7 +66,9 @@ if (!forceTsc && existsSync(tsgoBin)) {
   compilerBin = tsgoBin
   compilerName = 'tsgo (native Go TypeScript compiler)'
 } else if (forceFast && !existsSync(tsgoBin)) {
-  console.warn('[typecheck] tsgo binary not found, falling back to standard tsc')
+  console.warn(
+    '[typecheck] tsgo binary not found, falling back to standard tsc',
+  )
 }
 
 console.log(`[typecheck] Using compiler: ${compilerName}`)
@@ -71,15 +77,31 @@ console.log(`[typecheck] Using compiler: ${compilerName}`)
 const cryptoBoxDts = join(rootDir, 'packages/crypto-box/dist/index.d.ts')
 if (!existsSync(cryptoBoxDts)) {
   console.log('[typecheck] Emitting declarations for @frank/crypto-box...')
-  spawnSync(tscBin, ['-p', join(rootDir, 'packages/crypto-box/tsconfig.json'), '--pretty', 'false'], {
-    cwd: rootDir,
-    encoding: 'utf8',
-  })
+  spawnSync(
+    tscBin,
+    [
+      '-p',
+      join(rootDir, 'packages/crypto-box/tsconfig.json'),
+      '--pretty',
+      'false',
+    ],
+    {
+      cwd: rootDir,
+      encoding: 'utf8',
+    },
+  )
 }
 
-console.log(`[typecheck] Checking ${targetConfigs.length} TypeScript projects...\n`)
+console.log(
+  `[typecheck] Checking ${targetConfigs.length} TypeScript projects...\n`,
+)
 
-const results: Array<{ config: string; passed: boolean; durationMs: number; output: string }> = []
+const results: Array<{
+  config: string
+  passed: boolean
+  durationMs: number
+  output: string
+}> = []
 const startTime = Date.now()
 
 for (const config of targetConfigs) {
@@ -111,7 +133,9 @@ const totalDurationSec = ((Date.now() - startTime) / 1000).toFixed(2)
 const failures = results.filter(r => !r.passed)
 
 console.log(`\n------------------------------------------------------------`)
-console.log(`Total: ${targetConfigs.length} checked, ${targetConfigs.length - failures.length} passed, ${failures.length} failed in ${totalDurationSec}s`)
+console.log(
+  `Total: ${targetConfigs.length} checked, ${targetConfigs.length - failures.length} passed, ${failures.length} failed in ${totalDurationSec}s`,
+)
 console.log(`------------------------------------------------------------`)
 
 if (failures.length > 0) {

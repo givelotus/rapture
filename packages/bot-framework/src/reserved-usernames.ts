@@ -24,9 +24,9 @@
 /** One bot whose username the relay should reserve. */
 export interface ReservedUsername {
   /** The bot's username: `profile.username`, or the bot's id. */
-  username: string;
+  username: string
   /** The bot's compressed (33-byte) secp256k1 identity key. */
-  compressedPubKey: Uint8Array;
+  compressedPubKey: Uint8Array
 }
 
 /**
@@ -35,22 +35,22 @@ export interface ReservedUsername {
  * a key that is not a compressed secp256k1 key, or the same name twice.
  */
 export function reservedUsernamesTomlLine(
-  bots: readonly ReservedUsername[]
+  bots: readonly ReservedUsername[],
 ): string {
-  const entries = new Map<string, string>();
+  const entries = new Map<string, string>()
   for (const bot of bots) {
-    const username = bot.username.trim().replace(/^@/, "").toLowerCase();
+    const username = bot.username.trim().replace(/^@/, '').toLowerCase()
     if (!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(username))
-      throw new Error(`Not a valid username to reserve: "${bot.username}"`);
-    const key = Buffer.from(bot.compressedPubKey).toString("hex");
+      throw new Error(`Not a valid username to reserve: "${bot.username}"`)
+    const key = Buffer.from(bot.compressedPubKey).toString('hex')
     if (!/^0[23][0-9a-f]{64}$/.test(key))
-      throw new Error(`Not a compressed public key for "${username}"`);
+      throw new Error(`Not a compressed public key for "${username}"`)
     if (entries.has(username))
-      throw new Error(`Username reserved twice: "${username}"`);
-    entries.set(username, key);
+      throw new Error(`Username reserved twice: "${username}"`)
+    entries.set(username, key)
   }
-  if (entries.size === 0) return "";
+  if (entries.size === 0) return ''
   return `reserved_usernames = { ${[...entries]
     .map(([username, key]) => `"${username}" = "${key}"`)
-    .join(", ")} }`;
+    .join(', ')} }`
 }

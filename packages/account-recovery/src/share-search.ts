@@ -100,8 +100,8 @@ export function searchShares(
       const decoded = frank
         ? decodeFrankRecoveryShare(text)
         : historical
-        ? decodeHistoricalShare(text)
-        : decodeCodex32(text)
+          ? decodeHistoricalShare(text)
+          : decodeCodex32(text)
       if (!decoded.ok) {
         status[position] = 'invalid'
         codes[position] = decoded.error.code
@@ -230,7 +230,7 @@ export function searchShares(
         index: headers[position]?.index ?? null,
         status: status[position] ?? 'invalid',
         candidates: Object.freeze(
-          status[position] === 'supports' ? candidatesOf[position] ?? [] : [],
+          status[position] === 'supports' ? (candidatesOf[position] ?? []) : [],
         ),
         code: codes[position] ?? null,
       }),

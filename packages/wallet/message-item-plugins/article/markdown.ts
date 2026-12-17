@@ -77,7 +77,10 @@ export function sanitizeArticleUrl(rawUrl: string): string | null {
   if (
     trimmed.length === 0 ||
     trimmed.length > MAX_URL_LENGTH ||
-    /[\u0000-\u0020\u007f]/.test(trimmed)
+    Array.from(trimmed).some(ch => {
+      const code = ch.charCodeAt(0)
+      return code <= 0x20 || code === 0x7f
+    })
   ) {
     return null
   }
@@ -106,7 +109,8 @@ export function slugifyHeading(
     .trim()
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
-  const base = normalized.length > 0 ? `heading-${normalized}` : 'heading-section'
+  const base =
+    normalized.length > 0 ? `heading-${normalized}` : 'heading-section'
   if (!seenCounts) return base
   const count = (seenCounts.get(base) ?? 0) + 1
   seenCounts.set(base, count)
@@ -281,9 +285,7 @@ function inlinePlainText(nodes: readonly ArticleInlineNode[]): string {
 
 function splitTableCells(rowLine: string): string[] {
   const trimmed = rowLine.trim()
-  const withoutOuterPipes = trimmed
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
+  const withoutOuterPipes = trimmed.replace(/^\|/, '').replace(/\|$/, '')
   return withoutOuterPipes.split('|').map(cell => cell.trim())
 }
 
@@ -330,9 +332,7 @@ function isBlockBoundary(line: string, nextLine?: string): boolean {
  * Raw HTML is never interpreted as markup; all text remains plain text or
  * explicitly whitelisted inline nodes.
  */
-export function parseArticleMarkdown(
-  markdown: string,
-): ArticleMarkdownBlock[] {
+export function parseArticleMarkdown(markdown: string): ArticleMarkdownBlock[] {
   if (typeof markdown !== 'string' || markdown.length === 0) {
     return []
   }
@@ -451,7 +451,9 @@ export function parseArticleMarkdown(
     const orderedMatch = /^(\d+)\.\s+(.*)$/.exec(trimmed)
     if (unorderedMatch || orderedMatch) {
       const ordered = Boolean(orderedMatch)
-      const start = orderedMatch ? Number.parseInt(orderedMatch[1]!, 10) || 1 : 1
+      const start = orderedMatch
+        ? Number.parseInt(orderedMatch[1]!, 10) || 1
+        : 1
       const items: ArticleListItem[] = []
 
       while (index < lines.length) {

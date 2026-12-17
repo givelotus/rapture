@@ -1,4 +1,3 @@
-/* eslint-env browser, node */
 // Runs inside a browser page or a bare `vm` context: it may use only ES2020 built-ins plus the
 // FrankCodec bundle. It executes the committed manifest and a few API checks and returns a
 // JSON-serializable summary.
@@ -151,7 +150,11 @@ const frankBrowserCheckInstall = function () {
     const byId = (document, id) => document.cases.find(c => c.id === id)
     const unknownItem = n =>
       codec.encodeFrame(
-        { typeId: codec.TYPE_PROOF_UNKNOWN_ITEM, schemaVersion: 1, minReaderVersion: 1 },
+        {
+          typeId: codec.TYPE_PROOF_UNKNOWN_ITEM,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
         // raw-cbor-key: an unregistered future item type has no registered field names
         new Map([[0, 'future item ' + n]]),
       )
@@ -513,7 +516,7 @@ const frankBrowserCheckInstall = function () {
       let threw = false
       try {
         codec.splitMs(BigInt(v.timestamp_ms))
-      } catch (e) {
+      } catch {
         threw = true
       }
       if (!threw)

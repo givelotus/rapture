@@ -7,7 +7,10 @@
  * anything about a real chain or a real relay. The same behaviour against a real EVM node is
  * `contact-payment.anvil.integration.ts`.
  */
-import { evmWalletStateOwner, walletStateLocation } from '../storage/wallet-state-location'
+import {
+  evmWalletStateOwner,
+  walletStateLocation,
+} from '../storage/wallet-state-location'
 import { toHex } from '@frank/codec'
 import { isDirectMessageNotAttempted } from './active-chain'
 import { permanentRefusalReason } from './direct-message-refusal'
@@ -46,7 +49,10 @@ import {
   type InboxRecord,
 } from './canonical-two-wallets.testutil'
 import { withDefaultMessageItems } from './message-items.testutil'
-import { deriveEvmStealthPrivateKey, deriveEvmStealthAddress } from '../evm-stealth'
+import {
+  deriveEvmStealthPrivateKey,
+  deriveEvmStealthAddress,
+} from '../evm-stealth'
 import {
   CONTACT_PAYMENT_NAMESPACE,
   LevelRecordStore,
@@ -95,10 +101,15 @@ function mine() {
   node.held.clear()
 }
 function attach(wallet: EvmChainWalletHandle) {
-  jest
-    .spyOn(wallet.provider, 'getBlock')
-    .mockImplementation(async () => ({ hash: BLOCK_HASH, number: 1, timestamp: 100,
-      transactions: [...node.receipts.keys()] }) as Block)
+  jest.spyOn(wallet.provider, 'getBlock').mockImplementation(
+    async () =>
+      ({
+        hash: BLOCK_HASH,
+        number: 1,
+        timestamp: 100,
+        transactions: [...node.receipts.keys()],
+      }) as Block,
+  )
   jest
     .spyOn(wallet.provider, 'getTransactionCount')
     .mockImplementation(
@@ -114,14 +125,23 @@ function attach(wallet: EvmChainWalletHandle) {
     .spyOn(wallet.provider, 'getTransaction')
     .mockImplementation(async hash => {
       const transaction = node.transactions.get(hash)
-      return transaction ? Object.assign(transaction, { index: [...node.receipts.keys()].indexOf(hash) }) : null
+      return transaction
+        ? Object.assign(transaction, {
+            index: [...node.receipts.keys()].indexOf(hash),
+          })
+        : null
     })
   jest
     .spyOn(wallet.provider, 'getTransactionReceipt')
     .mockImplementation(async hash => {
       if (node.unreadable.has(wallet)) throw new Error('node unreachable')
       const receipt = node.receipts.get(hash)
-      return receipt ? { ...receipt, index: [...node.receipts.keys()].indexOf(hash) } as TransactionReceipt : null
+      return receipt
+        ? ({
+            ...receipt,
+            index: [...node.receipts.keys()].indexOf(hash),
+          } as TransactionReceipt)
+        : null
     })
   jest
     .spyOn(wallet.provider, 'broadcastTransaction')
@@ -199,7 +219,10 @@ describe('a payment to a contact', () => {
   const toOneTimeAddresses = () =>
     node.broadcasts.filter(sent => sent.value === VALUE)
 
-  const recoverMessage = async (wallet: EvmChainWalletHandle, digest: string) => {
+  const recoverMessage = async (
+    wallet: EvmChainWalletHandle,
+    digest: string,
+  ) => {
     for (let pass = 0; pass < 5; pass++) {
       const status = await f.chain.directMessages.reconcileAttempts({
         wallet,
@@ -219,7 +242,9 @@ describe('a payment to a contact', () => {
 
   // Advance dependent funding/stamp waves through the host recovery entry point. Never
   // call sendToContact again: that would authorize a second payment and a second message.
-  const sendContact = async (params: ContactSendParams): Promise<ContactSendResult> => {
+  const sendContact = async (
+    params: ContactSendParams,
+  ): Promise<ContactSendResult> => {
     try {
       return await alice.sendToContact!(params)
     } catch (error) {
@@ -298,7 +323,8 @@ describe('a payment to a contact', () => {
     jest.restoreAllMocks()
     useProviderStandIns(false)
     await f.close().catch(() => undefined)
-    for (const root of extraRoots) rmSync(root, { recursive: true, force: true })
+    for (const root of extraRoots)
+      rmSync(root, { recursive: true, force: true })
   })
 
   it('pays from the wallet main funds through a recorded operation and delivers the item', async () => {
@@ -320,9 +346,9 @@ describe('a payment to a contact', () => {
       },
     ])
     expect(aliceMain).not.toBe(alice.identity.address.raw.toLowerCase())
-    const operation = alice
-      .getNativeOperations!()
-      .find(row => row.recipient === sent.stealthAddress.toLowerCase())!
+    const operation = alice.getNativeOperations!().find(
+      row => row.recipient === sent.stealthAddress.toLowerCase(),
+    )!
     const paymentMember = operation.members.find(
       member => member.signed?.transactionHash === sent.txHash,
     )!
@@ -355,7 +381,9 @@ describe('a payment to a contact', () => {
     const [paid] = alice.getContactPayments!()
     const row = await alice.readNativeOperation!(paid!.operationId!)
     expect(
-      row!.members.some(member => member.signed?.transactionHash === sent.txHash)
+      row!.members.some(
+        member => member.signed?.transactionHash === sent.txHash,
+      ),
     ).toBe(true)
   })
 
@@ -394,7 +422,10 @@ describe('a payment to a contact', () => {
 
     // An ordinary native send is paid from the coin, signed with its one-time key.
     const carol = '0x' + 'c0'.repeat(20)
-    const spent = await bob.sendLegacy!({ recipient: { raw: carol }, value: 1_000_000n })
+    const spent = await bob.sendLegacy!({
+      recipient: { raw: carol },
+      value: 1_000_000n,
+    })
     const spend = node.broadcasts.find(tx => tx.hash === spent.txHash)!
     expect(spend).toMatchObject({ from: oneTime, to: carol, value: 1_000_000n })
     expect(mockBalances.get(carol)).toBe(1_000_000n)
@@ -402,7 +433,9 @@ describe('a payment to a contact', () => {
     // The coin list's Send pays the recipient from the coin and keeps the rest as change: every
     // fee of the set is what it says it paid.
     expect(spent.totalFeePaid).toBeGreaterThanOrEqual(FEE)
-    expect(await bob.getBalance()).toBe(VALUE - 1_000_000n - spent.totalFeePaid + STAMP)
+    expect(await bob.getBalance()).toBe(
+      VALUE - 1_000_000n - spent.totalFeePaid + STAMP,
+    )
   })
 
   it('survives a reload: a new handle on the same storage still has the coin and its key', async () => {
@@ -413,12 +446,20 @@ describe('a payment to a contact', () => {
     await poll(bob)
     await settle(bob)
     const known = byAddress(bob.getReceivedPayments!())
-    expect(coinsOf(bob)[0]).toMatchObject({ status: 'received', amountWei: VALUE })
-    expect(stampsOf(bob)[0]).toMatchObject({ status: 'received', amountWei: STAMP })
+    expect(coinsOf(bob)[0]).toMatchObject({
+      status: 'received',
+      amountWei: VALUE,
+    })
+    expect(stampsOf(bob)[0]).toMatchObject({
+      status: 'received',
+      amountWei: STAMP,
+    })
     await bob.close()
 
     // The mailbox is NOT read again: the cursor of a reloaded app is past the message.
-    const reloaded = (await f.chain.createWallet(roots(1))) as EvmChainWalletHandle
+    const reloaded = (await f.chain.createWallet(
+      roots(1),
+    )) as EvmChainWalletHandle
     attach(reloaded)
     try {
       expect(byAddress(reloaded.getReceivedPayments!())).toEqual(known)
@@ -428,7 +469,9 @@ describe('a payment to a contact', () => {
       const spent = await reloaded.sendLegacy!({
         recipient: { raw: carol },
         // At the payment floor: a Send below it is refused.
-        value: evmPaymentFloorWei(reloaded.transactionSetPreparer!.transactionSetPolicy().gasPriceWei),
+        value: evmPaymentFloorWei(
+          reloaded.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+        ),
       })
       expect(node.broadcasts.find(tx => tx.hash === spent.txHash)!.from).toBe(
         sent.stealthAddress.toLowerCase(),
@@ -448,9 +491,14 @@ describe('a payment to a contact', () => {
     const root = mkdtempSync(join(tmpdir(), 'contact-payment-restore-'))
     extraRoots.push(root)
     const freshChain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     )
-    const restored = (await freshChain.createWallet(roots(1))) as EvmChainWalletHandle
+    const restored = (await freshChain.createWallet(
+      roots(1),
+    )) as EvmChainWalletHandle
     attach(restored)
     try {
       installCanonicalDirectory(
@@ -458,7 +506,10 @@ describe('a payment to a contact', () => {
         await f.directoryFor('bob-restored', restored, alice),
       )
       expect(coinsOf(restored)).toEqual([])
-      await freshChain.directMessages.fetchSince({ wallet: restored, sinceMs: 0 })
+      await freshChain.directMessages.fetchSince({
+        wallet: restored,
+        sinceMs: 0,
+      })
       await settle(restored)
       const found = coinsOf(restored)
       expect(found).toEqual([
@@ -471,7 +522,10 @@ describe('a payment to a contact', () => {
       ])
       const all = byAddress(restored.getReceivedPayments!())
       expect(stampsOf(restored)).toHaveLength(1)
-      await freshChain.directMessages.fetchSince({ wallet: restored, sinceMs: 0 })
+      await freshChain.directMessages.fetchSince({
+        wallet: restored,
+        sinceMs: 0,
+      })
       expect(byAddress(restored.getReceivedPayments!())).toEqual(all)
     } finally {
       await restored.close()
@@ -481,8 +535,14 @@ describe('a payment to a contact', () => {
   it('a payment below the payment floor is refused before anything is signed, saved or sent', async () => {
     // Ten moves of 21,000 gas at this node's price of 1: what the contact must be able to move.
     const floor = evmPaymentFloorWei(1n)
-    expect(await f.chain.directMessages.minimumStamp!({ wallet: alice })).toBe(floor)
-    const below = { recipient: bob.identity.address, value: floor - 1n, stampValue: 0n }
+    expect(await f.chain.directMessages.minimumStamp!({ wallet: alice })).toBe(
+      floor,
+    )
+    const below = {
+      recipient: bob.identity.address,
+      value: floor - 1n,
+      stampValue: 0n,
+    }
     for (const attempt of [
       () => alice.prepareContactPayment!(below),
       () => alice.sendToContact!(below),
@@ -498,8 +558,13 @@ describe('a payment to a contact', () => {
     expect(bobMailbox).toEqual([])
 
     // At the floor it is a payment like any other.
-    const sent = await sendContact({ recipient: bob.identity.address, value: floor })
-    expect(node.broadcasts.find(tx => tx.hash === sent.txHash)!.value).toBe(floor)
+    const sent = await sendContact({
+      recipient: bob.identity.address,
+      value: floor,
+    })
+    expect(node.broadcasts.find(tx => tx.hash === sent.txHash)!.value).toBe(
+      floor,
+    )
   })
 
   it('the quote names the payment, the stamp and the network fee of both, and their total', async () => {
@@ -509,7 +574,10 @@ describe('a payment to a contact', () => {
       stampValue: STAMP,
     })
     const paymentFee = (
-      await alice.estimateLegacyFee!({ recipient: bob.identity.address, value: VALUE })
+      await alice.estimateLegacyFee!({
+        recipient: bob.identity.address,
+        value: VALUE,
+      })
     ).totalFee
     // The stamp is one more transfer of 21,000 gas at price 1.
     expect(quote).toEqual({
@@ -535,7 +603,8 @@ describe('a payment to a contact', () => {
       wallet.getContactPayments!().filter(payment => payment.holdsFunds)
     const operationOf = (txHash: string) =>
       alice.getNativeOperations!().find(row =>
-        row.members.some(member => member.signed?.transactionHash === txHash))
+        row.members.some(member => member.signed?.transactionHash === txHash),
+      )
     const feeOf = (rawTransactions: readonly string[]) =>
       rawTransactions.reduce((sum, raw) => {
         const tx = Transaction.from(raw)
@@ -558,7 +627,10 @@ describe('a payment to a contact', () => {
       mockBalances.set(await mainOf(alice), 200_000_000n)
       await settle(alice)
       expect(
-        coinsOf(alice).filter(coin => coin.spendable).map(coin => coin.amountWei).sort(),
+        coinsOf(alice)
+          .filter(coin => coin.spendable)
+          .map(coin => coin.amountWei)
+          .sort(),
       ).toEqual([...RECEIVED].sort())
       node.broadcasts.length = 0
       bobMailbox.length = 0
@@ -593,12 +665,18 @@ describe('a payment to a contact', () => {
       await recoverMessage(alice, attempt!)
       expect(bobMailbox).toHaveLength(1)
       const operation = operationOf(prepared.txHash)!
-      const raws = operation.members.map(member => member.signed!.rawTransaction)
+      const raws = operation.members.map(
+        member => member.signed!.rawTransaction,
+      )
       // Every transaction of the payment and its stamp, under the fee the review showed.
       expect(feeOf(raws)).toBe(quote.networkFeeWei)
       const paid = operation.members
         .filter(member => member.transactionSet?.role === 'payment')
-        .reduce((sum, member) => sum + Transaction.from(member.signed!.rawTransaction).value, 0n)
+        .reduce(
+          (sum, member) =>
+            sum + Transaction.from(member.signed!.rawTransaction).value,
+          0n,
+        )
       expect(paid + feeOf(raws)).toBe(quote.totalWei)
       expect(alice.getContactPayments!()).toEqual([
         expect.objectContaining({ state: 'paid', holdsFunds: false }),
@@ -617,7 +695,9 @@ describe('a payment to a contact', () => {
         }),
       ).rejects.toBeInstanceOf(NativeFeeExceededError)
       expect(alice.getContactPayments!()).toEqual([])
-      expect(alice.getNativeOperations!().filter(row => !row.cancelled)).toEqual([])
+      expect(
+        alice.getNativeOperations!().filter(row => !row.cancelled),
+      ).toEqual([])
       expect(contactsHeld(alice)).toEqual([])
       expect(node.broadcasts).toEqual([])
       expect(bobMailbox).toEqual([])
@@ -664,9 +744,15 @@ describe('a payment to a contact', () => {
         }),
       ).rejects.toBeInstanceOf(NativeFeeExceededError)
       // Asked later (a Retry's reconciliation), the wallet says why it ended: over the fee.
-      const attempt = await f.chain.directMessages.attemptOf!({ wallet: alice, messageId })
+      const attempt = await f.chain.directMessages.attemptOf!({
+        wallet: alice,
+        messageId,
+      })
       expect(
-        await f.chain.directMessages.endOf!({ wallet: alice, payloadDigest: attempt!.payloadDigest }),
+        await f.chain.directMessages.endOf!({
+          wallet: alice,
+          payloadDigest: attempt!.payloadDigest,
+        }),
       ).toEqual({ reason: 'fee-exceeded' })
       // The message learned of the payment, but nothing of either was handed to anyone: the
       // payment is released, its coins free, and every view says so.
@@ -677,7 +763,10 @@ describe('a payment to a contact', () => {
       ])
       expect(operationOf(prepared.txHash)).toBeUndefined()
       expect(
-        coinsOf(alice).filter(coin => coin.spendable).map(coin => coin.amountWei).sort(),
+        coinsOf(alice)
+          .filter(coin => coin.spendable)
+          .map(coin => coin.amountWei)
+          .sort(),
       ).toEqual([...RECEIVED].sort())
     })
 
@@ -699,7 +788,10 @@ describe('a payment to a contact', () => {
         const prepared = await alice.stealthPayments!.prepare({
           ...intent,
           maxNativeFeeAtomic: quote.estimatedNativeFeeAtomic,
-          messageStamp: { amountAtomic: STAMP_HERE, maxNativeFeeAtomic: TRANSFER },
+          messageStamp: {
+            amountAtomic: STAMP_HERE,
+            maxNativeFeeAtomic: TRANSFER,
+          },
         })
         let attempt: string | undefined
         await f.chain.directMessages
@@ -714,22 +806,37 @@ describe('a payment to a contact', () => {
               attempt = digest
             },
             onEnvelopeDurable: digest =>
-              alice.stealthPayments!.expose({ operationId: intent.operationId, payloadDigest: digest }),
+              alice.stealthPayments!.expose({
+                operationId: intent.operationId,
+                payloadDigest: digest,
+              }),
           })
           .catch(error => {
             expect(error).toBeInstanceOf(MonadStampPendingAttemptError)
           })
         for (let pass = 0; pass < 5 && attempt !== undefined; pass++)
-          await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [attempt] })
+          await f.chain.directMessages.reconcileAttempts({
+            wallet: alice,
+            payloadDigests: [attempt],
+          })
         expect(bobMailbox).toHaveLength(1)
-        const operation = alice.getNativeOperations!().find(row =>
-          row.preparationId === `evm-transaction-set:${evmStealthTransactionSetOperationId(intent.operationId)}`)!
-        const raws = operation.members.map(member => member.signed!.rawTransaction)
+        const operation = alice.getNativeOperations!().find(
+          row =>
+            row.preparationId ===
+            `evm-transaction-set:${evmStealthTransactionSetOperationId(intent.operationId)}`,
+        )!
+        const raws = operation.members.map(
+          member => member.signed!.rawTransaction,
+        )
         // Every transaction of the payment and its stamp, under the fee the review showed.
         expect(feeOf(raws)).toBe(quote.estimatedNativeFeeAtomic + TRANSFER)
         const paid = operation.members
           .filter(member => member.transactionSet?.role === 'payment')
-          .reduce((sum, member) => sum + Transaction.from(member.signed!.rawTransaction).value, 0n)
+          .reduce(
+            (sum, member) =>
+              sum + Transaction.from(member.signed!.rawTransaction).value,
+            0n,
+          )
         expect(paid).toBe(VALUE + STAMP_HERE)
         // The stamp is paid by one transfer, kept back by the payment's own construction.
         expect(quote.messageStampFeeAtomic).toBe(TRANSFER)
@@ -743,14 +850,22 @@ describe('a payment to a contact', () => {
           alice.stealthPayments!.prepare({
             ...intent,
             maxNativeFeeAtomic: 2n * TRANSFER - 1n,
-            messageStamp: { amountAtomic: STAMP_HERE, maxNativeFeeAtomic: TRANSFER },
+            messageStamp: {
+              amountAtomic: STAMP_HERE,
+              maxNativeFeeAtomic: TRANSFER,
+            },
           }),
         ).rejects.toBeInstanceOf(EvmTransactionSetFeeExceededError)
-        expect(alice.getNativeOperations!().filter(row => !row.cancelled)).toEqual([])
+        expect(
+          alice.getNativeOperations!().filter(row => !row.cancelled),
+        ).toEqual([])
         expect(node.broadcasts).toEqual([])
         expect(bobMailbox).toEqual([])
         expect(
-          coinsOf(alice).filter(coin => coin.spendable).map(coin => coin.amountWei).sort(),
+          coinsOf(alice)
+            .filter(coin => coin.spendable)
+            .map(coin => coin.amountWei)
+            .sort(),
         ).toEqual([...RECEIVED].sort())
       })
     })
@@ -782,7 +897,8 @@ describe('a payment to a contact', () => {
       expect(node.broadcasts).toEqual([])
       const operation = operationOf(prepared.txHash)!
       expect(
-        operation.submissionAuthorized || operation.members.some(member => member.exposed),
+        operation.submissionAuthorized ||
+          operation.members.some(member => member.exposed),
       ).toBe(true)
       // Out of the wallet, and nothing shows it cannot land: it stays held.
       await alice.resumeContactPayments!()
@@ -806,7 +922,10 @@ describe('a payment to a contact', () => {
   })
 
   it('a received payment below the floor is too small to move, by the same test as the balance', async () => {
-    const sent = await sendContact({ recipient: bob.identity.address, value: VALUE })
+    const sent = await sendContact({
+      recipient: bob.identity.address,
+      value: VALUE,
+    })
     await poll(bob)
     await settle(bob)
     const coin = () =>
@@ -821,10 +940,16 @@ describe('a payment to a contact', () => {
     bob.invalidateBalanceCache!()
     await bob.refreshReceivedPayments!()
     const parts = await bob.getBalanceParts!()
-    expect(coin()).toMatchObject({ status: 'received', spendable: true, tooSmall: true })
+    expect(coin()).toMatchObject({
+      status: 'received',
+      spendable: true,
+      tooSmall: true,
+    })
     // Display owns the gross value; below-floor received money is a subset, unavailable for payment.
     const tooSmall = bob.getReceivedPayments!().filter(p => p.tooSmall)
-    expect(parts.tooSmall).toBe(tooSmall.reduce((sum, p) => sum + p.amountWei, 0n))
+    expect(parts.tooSmall).toBe(
+      tooSmall.reduce((sum, p) => sum + p.amountWei, 0n),
+    )
     expect(parts.tooSmallCount).toBe(tooSmall.length)
     expect(parts.received).toBe(before.received)
     // And the balance's observation carries these very parts.
@@ -840,29 +965,38 @@ describe('a payment to a contact', () => {
     const refused = await alice.sendToContact!({
       recipient: bob.identity.address,
       value: VALUE,
-    }).catch((error) => error)
+    }).catch(error => error)
     expect(refused).toBeInstanceOf(ContactPaymentPendingError)
     const digest = digestOf(refused)
     expect(node.broadcasts).toEqual([])
     expect(bobMailbox).toHaveLength(0)
     const [saved] = alice.getContactPayments!()
-    const operation = alice.getNativeOperations!().find((row) =>
-      row.members.some((m) => m.signed?.transactionHash === saved.txHash),
+    const operation = alice.getNativeOperations!().find(row =>
+      row.members.some(m => m.signed?.transactionHash === saved.txHash),
     )!
-    const signed = operation.members.map((member) => member.signed!.rawTransaction)
+    const signed = operation.members.map(
+      member => member.signed!.rawTransaction,
+    )
     await expect(
-      alice.sendLegacy!({ recipient: { raw: '0x' + 'c4'.repeat(20) }, value: 10n ** 17n }),
+      alice.sendLegacy!({
+        recipient: { raw: '0x' + 'c4'.repeat(20) },
+        value: 10n ** 17n,
+      }),
     ).rejects.toThrow('Insufficient available EVM coins')
     node.unreachable.delete(alice)
-    const spare = alice.pool.ensureSize(alice.pool.records().length + 1).slice(-1)[0]
+    const spare = alice.pool
+      .ensureSize(alice.pool.records().length + 1)
+      .slice(-1)[0]
     await alice.pool.flush()
     mockBalances.set(spare.address.toLowerCase(), 1_000_000n)
     const small = await alice.sendLegacy!({
       recipient: { raw: '0x' + 'c4'.repeat(20) },
       // At the payment floor: a Send below it is refused.
-      value: evmPaymentFloorWei(alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei),
+      value: evmPaymentFloorWei(
+        alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+      ),
     })
-    expect(node.broadcasts.find((tx) => tx.hash === small.txHash)!.from).toBe(
+    expect(node.broadcasts.find(tx => tx.hash === small.txHash)!.from).toBe(
       spare.address.toLowerCase(),
     )
     f.setPhase('delivered')
@@ -876,8 +1010,8 @@ describe('a payment to a contact', () => {
     expect(message.payloadDigest).toBe(digest)
     expect(
       alice.getNativeOperations!()
-        .find((row) => row.operationId === operation.operationId)!
-        .members.map((member) => member.signed!.rawTransaction),
+        .find(row => row.operationId === operation.operationId)!
+        .members.map(member => member.signed!.rawTransaction),
     ).toEqual(signed)
     const count = node.broadcasts.length
     await recoverMessage(alice, digest)
@@ -897,12 +1031,20 @@ describe('a payment to a contact', () => {
       // a settled set is retired from the active journal as soon as the wallet sees it settle.
       f.config.emitWalletSync = async () => undefined
       node.holdValue = VALUE
-      const sent = await sendContact({ recipient: bob.identity.address, value: VALUE })
+      const sent = await sendContact({
+        recipient: bob.identity.address,
+        value: VALUE,
+      })
       // Delivered and broadcast; the node holds the transfer to the contact in its mempool.
       expect(alice.getContactPayments!()).toEqual([
-        expect.objectContaining({ messageId: sent.messageId, state: 'delivered' }),
+        expect.objectContaining({
+          messageId: sent.messageId,
+          state: 'delivered',
+        }),
       ])
-      expect(toOneTimeAddresses()).toEqual([expect.objectContaining({ hash: sent.txHash })])
+      expect(toOneTimeAddresses()).toEqual([
+        expect.objectContaining({ hash: sent.txHash }),
+      ])
       return sent
     }
 
@@ -912,11 +1054,17 @@ describe('a payment to a contact', () => {
       const broadcasts = node.broadcasts.length
       for (let pass = 0; pass < 3; pass++) await backgroundPass(alice)
       expect(alice.getContactPayments!()).toEqual([
-        expect.objectContaining({ messageId: sent.messageId, state: 'paid', holdsFunds: false }),
+        expect.objectContaining({
+          messageId: sent.messageId,
+          state: 'paid',
+          holdsFunds: false,
+        }),
       ])
       // The settled set left the active journal; the payment did not depend on finding it there.
       expect(
-        alice.getNativeOperations!().some(row => row.members.some(m => m.signed?.transactionHash === sent.txHash)),
+        alice.getNativeOperations!().some(row =>
+          row.members.some(m => m.signed?.transactionHash === sent.txHash),
+        ),
       ).toBe(false)
       // Nothing was sent again: no broadcast, no second message.
       expect(node.broadcasts).toHaveLength(broadcasts)
@@ -930,15 +1078,24 @@ describe('a payment to a contact', () => {
       await alice.reobserveNativeOperations!()
       await alice.reobserveNativeOperations!()
       await alice.close()
-      const restarted = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const restarted = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(restarted)
       try {
-        installCanonicalDirectory(restarted, await f.directoryFor('alice-restarted', restarted, bob))
+        installCanonicalDirectory(
+          restarted,
+          await f.directoryFor('alice-restarted', restarted, bob),
+        )
         expect(restarted.getContactPayments!()[0].state).toBe('delivered')
         const broadcasts = node.broadcasts.length
         for (let pass = 0; pass < 3; pass++) await backgroundPass(restarted)
         expect(restarted.getContactPayments!()).toEqual([
-          expect.objectContaining({ messageId: sent.messageId, state: 'paid', holdsFunds: false }),
+          expect.objectContaining({
+            messageId: sent.messageId,
+            state: 'paid',
+            holdsFunds: false,
+          }),
         ])
         expect(node.broadcasts).toHaveLength(broadcasts)
         expect(bobMailbox).toHaveLength(1)
@@ -952,16 +1109,26 @@ describe('a payment to a contact', () => {
       const key = alice.getContactPayments!()[0].ephemeralPubKey
       const broadcasts = node.broadcasts.length
       // Not in a block yet: Finish says so instead of doing nothing.
-      await expect(alice.settleContactPayment!(key)).rejects.toMatchObject({ name: 'ContactPaymentNotSettledError', reason: 'not-in-block' })
+      await expect(alice.settleContactPayment!(key)).rejects.toMatchObject({
+        name: 'ContactPaymentNotSettledError',
+        reason: 'not-in-block',
+      })
       // The node cannot be read: Finish says that.
       node.unreadable.add(alice)
-      await expect(alice.settleContactPayment!(key)).rejects.toMatchObject({ name: 'ContactPaymentNotSettledError', reason: 'chain-unreadable' })
+      await expect(alice.settleContactPayment!(key)).rejects.toMatchObject({
+        name: 'ContactPaymentNotSettledError',
+        reason: 'chain-unreadable',
+      })
       node.unreadable.delete(alice)
       expect(alice.getContactPayments!()[0].state).toBe('delivered')
       mine()
       expect(await alice.settleContactPayment!(key)).toBe('paid')
       expect(alice.getContactPayments!()[0]).toEqual(
-        expect.objectContaining({ messageId: sent.messageId, state: 'paid', holdsFunds: false }),
+        expect.objectContaining({
+          messageId: sent.messageId,
+          state: 'paid',
+          holdsFunds: false,
+        }),
       )
       expect(node.broadcasts).toHaveLength(broadcasts)
       expect(bobMailbox).toHaveLength(1)
@@ -977,7 +1144,7 @@ describe('a payment to a contact', () => {
     let digest: string | undefined
     const broadcast = jest.mocked(alice.provider.broadcastTransaction)
     const real = broadcast.getMockImplementation()!
-    broadcast.mockImplementation(async (raw) => {
+    broadcast.mockImplementation(async raw => {
       expect(durable).toBe(true)
       return real(raw)
     })
@@ -987,12 +1154,12 @@ describe('a payment to a contact', () => {
         recipient: bob.identity.address,
         items: [prepared.item],
         stampValue: prepared.stampValue,
-        onBeforeExposure: (hash) => {
+        onBeforeExposure: hash => {
           durable = true
           digest = hash
         },
       })
-      .catch((error) => {
+      .catch(error => {
         expect(error).toBeInstanceOf(MonadStampPendingAttemptError)
       })
     await recoverMessage(alice, digest!)
@@ -1005,17 +1172,22 @@ describe('a payment to a contact', () => {
   it('a stop before confirmation recovers the captured stamp after restart with the oracle offline', async () => {
     f.setPhase('fail')
     node.unreachable.add(alice)
-    const refused = await alice
-      .sendToContact!({ recipient: bob.identity.address, value: VALUE })
-      .catch(error => error)
+    const refused = await alice.sendToContact!({
+      recipient: bob.identity.address,
+      value: VALUE,
+    }).catch(error => error)
     expect(refused).toBeInstanceOf(ContactPaymentPendingError)
     expect(node.broadcasts).toEqual([])
     await alice.close()
 
-    const offline = jest.fn(async () => { throw new Error('oracle offline') })
+    const offline = jest.fn(async () => {
+      throw new Error('oracle offline')
+    })
     f.config.resolveDefaultStamp = offline
 
-    const restarted = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+    const restarted = (await f.chain.createWallet(
+      roots(0),
+    )) as EvmChainWalletHandle
     attach(restarted)
     try {
       installCanonicalDirectory(
@@ -1046,9 +1218,9 @@ describe('a payment to a contact', () => {
       const paid = toOneTimeAddresses()
       expect(paid).toEqual([expect.objectContaining({ hash: refused.txHash })])
       expect(
-        restarted
-          .getNativeOperations!()
-          .filter(row => row.recipient === paid[0].to && !row.cancelled),
+        restarted.getNativeOperations!().filter(
+          row => row.recipient === paid[0].to && !row.cancelled,
+        ),
       ).toHaveLength(1)
 
       await poll(bob)
@@ -1087,7 +1259,10 @@ describe('a payment to a contact', () => {
     // The next read sees it included, with the money at the account.
     await settle(bob)
     expect(await bob.getBalance()).toBe(VALUE)
-    expect(coinsOf(bob)[0]).toMatchObject({ status: 'received', amountWei: VALUE })
+    expect(coinsOf(bob)[0]).toMatchObject({
+      status: 'received',
+      amountWei: VALUE,
+    })
   })
 
   it('a host that sends the message itself: the prepared transfer is retained with the same host message through a relay failure', async () => {
@@ -1120,7 +1295,10 @@ describe('a payment to a contact', () => {
       })
       .catch(() => undefined)
     expect(toOneTimeAddresses()).toEqual([])
-    expect(alice.getContactPayments!()[0]).toMatchObject({ state: 'prepared', txHash: prepared.txHash })
+    expect(alice.getContactPayments!()[0]).toMatchObject({
+      state: 'prepared',
+      txHash: prepared.txHash,
+    })
 
     // Reconcile the original attempt until its message is stored, then its same transfer goes
     // out; never pay a second time.
@@ -1146,7 +1324,7 @@ describe('a payment to a contact', () => {
   describe('a held payment is released or finished, never left holding the account', () => {
     const big = 10n ** 17n
     const held = (wallet: EvmChainWalletHandle) =>
-      wallet.getContactPayments!().filter((payment) => payment.holdsFunds)
+      wallet.getContactPayments!().filter(payment => payment.holdsFunds)
     const hostSends = (
       item: Parameters<typeof f.chain.directMessages.send>[0]['items'][0],
       extra = {},
@@ -1184,7 +1362,9 @@ describe('a payment to a contact', () => {
       })
       // The app stops here: the chat store never saved or sent the message.
       await alice.close()
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
         installCanonicalDirectory(
@@ -1193,7 +1373,10 @@ describe('a payment to a contact', () => {
         )
         expect(held(reopened)).toHaveLength(1)
         await expect(
-          reopened.sendLegacy!({ recipient: { raw: '0x' + 'c7'.repeat(20) }, value: big }),
+          reopened.sendLegacy!({
+            recipient: { raw: '0x' + 'c7'.repeat(20) },
+            value: big,
+          }),
         ).rejects.toThrow('Insufficient available EVM coins')
 
         await reopened.resumeContactPayments!()
@@ -1209,10 +1392,20 @@ describe('a payment to a contact', () => {
         // The Send pays from main (its residual split into change by the coin list), and the
         // cancelled transfer to the one-time address never reaches the node.
         expect(node.broadcasts).toContainEqual(
-          expect.objectContaining({ from: aliceMain, hash: spent.txHash, value: big }),
+          expect.objectContaining({
+            from: aliceMain,
+            hash: spent.txHash,
+            value: big,
+          }),
         )
-        expect(new Set(node.broadcasts.map(tx => tx.from))).toEqual(new Set([aliceMain]))
-        expect(node.broadcasts.some(tx => tx.to === prepared.stealthAddress.toLowerCase())).toBe(false)
+        expect(new Set(node.broadcasts.map(tx => tx.from))).toEqual(
+          new Set([aliceMain]),
+        )
+        expect(
+          node.broadcasts.some(
+            tx => tx.to === prepared.stealthAddress.toLowerCase(),
+          ),
+        ).toBe(false)
         // A message carrying the released payment's item never leaves: the contact could
         // otherwise broadcast a transfer this wallet considers cancelled.
         const before = f.requests.length
@@ -1240,7 +1433,7 @@ describe('a payment to a contact', () => {
       expect(await alice.settleContactPayment!(key)).toBe('released')
       // Nothing takes the released transfer's nonce here: if its bytes ever left, it would land.
       const requests = f.requests.length
-      const refused = await hostSends(prepared.item).catch((error) => error)
+      const refused = await hostSends(prepared.item).catch(error => error)
       expect(refused).toBeInstanceOf(ContactPaymentReleasedError)
       // The Retry of the same message, and a reconcile, fare no better.
       await expect(hostSends(prepared.item)).rejects.toBeInstanceOf(
@@ -1257,19 +1450,26 @@ describe('a payment to a contact', () => {
       })
       expect(f.requests).toHaveLength(requests + 1)
       const received = await poll(bob)
-      expect(received.map((message) => message.items)).toEqual([
+      expect(received.map(message => message.items)).toEqual([
         [{ type: 'text', text: 'hello' }],
       ])
       await settle(bob)
       expect(coinsOf(bob)).toEqual([])
       expect(toOneTimeAddresses()).toEqual([])
-      expect(mockBalances.get(prepared.stealthAddress.toLowerCase()) ?? 0n).toBe(0n)
+      expect(
+        mockBalances.get(prepared.stealthAddress.toLowerCase()) ?? 0n,
+      ).toBe(0n)
       // The wallet keeps no copy of the signed transfer: not on the payment, not in the journal.
       expect(alice.getContactPayments!()[0].txHash).toBeUndefined()
       expect(
         (await alice.getNativeOperationHistory!({ limit: 100 })).operations
-          .filter((row) => row.recipient === prepared.stealthAddress.toLowerCase())
-          .map((row) => ({ cancelled: row.cancelled, signed: row.members[0]!.signed })),
+          .filter(
+            row => row.recipient === prepared.stealthAddress.toLowerCase(),
+          )
+          .map(row => ({
+            cancelled: row.cancelled,
+            signed: row.members[0]!.signed,
+          })),
       ).toEqual([{ cancelled: true, signed: null }])
     })
 
@@ -1279,7 +1479,9 @@ describe('a payment to a contact', () => {
         value: VALUE,
       })
       await alice.close()
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
         installCanonicalDirectory(
@@ -1297,7 +1499,9 @@ describe('a payment to a contact', () => {
             items: [prepared.item],
           }),
         ).rejects.toBeInstanceOf(ContactPaymentReleasedError)
-        expect(reopened.pool.accountClaimedBy(await mainOf(reopened))).toBeUndefined()
+        expect(
+          reopened.pool.accountClaimedBy(await mainOf(reopened)),
+        ).toBeUndefined()
         await f.chain.directMessages.send({
           wallet: reopened,
           recipient: bob.identity.address,
@@ -1306,7 +1510,7 @@ describe('a payment to a contact', () => {
         expect(f.requests).toHaveLength(requests + 1)
         const received = await poll(bob)
         expect(
-          received.flatMap((message) => message.items.map((item) => item.type)),
+          received.flatMap(message => message.items.map(item => item.type)),
         ).toEqual(['text'])
         await settle(bob)
         expect(coinsOf(bob)).toEqual([])
@@ -1349,7 +1553,9 @@ describe('a payment to a contact', () => {
 
       // After the restart it is still not released: the relay may hold the message. The wallet
       // finishes it instead, with the same transfer.
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
         installCanonicalDirectory(
@@ -1379,7 +1585,11 @@ describe('a payment to a contact', () => {
       await alice.close()
       // What such a stop leaves on disk: the record says released, the journal still holds
       // the signed transfer and with it the account.
-      const location = walletStateLocation({ base: f.config.walletStorageLocation as string, chainIdentifier: 'monad-testnet', owner: evmWalletStateOwner(aliceMain) })
+      const location = walletStateLocation({
+        base: f.config.walletStorageLocation as string,
+        chainIdentifier: 'monad-testnet',
+        owner: evmWalletStateOwner(aliceMain),
+      })
       const store = await LevelRecordStore.open<ContactPayment>(
         location,
         CONTACT_PAYMENT_NAMESPACE,
@@ -1388,7 +1598,9 @@ describe('a payment to a contact', () => {
       await store.put(saved.stealthAddress, { ...saved, state: 'released' })
       await store.close()
 
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
         installCanonicalDirectory(
@@ -1396,7 +1608,10 @@ describe('a payment to a contact', () => {
           await f.directoryFor('alice-reopened-4', reopened, bob),
         )
         await expect(
-          reopened.sendLegacy!({ recipient: { raw: '0x' + 'c8'.repeat(20) }, value: big }),
+          reopened.sendLegacy!({
+            recipient: { raw: '0x' + 'c8'.repeat(20) },
+            value: big,
+          }),
         ).rejects.toThrow('Insufficient available EVM coins')
         await reopened.resumeContactPayments!()
         const spent = await reopened.sendLegacy!({
@@ -1404,11 +1619,23 @@ describe('a payment to a contact', () => {
           value: big,
         })
         expect(node.broadcasts).toContainEqual(
-          expect.objectContaining({ from: aliceMain, hash: spent.txHash, value: big }),
+          expect.objectContaining({
+            from: aliceMain,
+            hash: spent.txHash,
+            value: big,
+          }),
         )
-        expect(new Set(node.broadcasts.map(tx => tx.from))).toEqual(new Set([aliceMain]))
-        expect(node.broadcasts.some(tx => tx.to === prepared.stealthAddress.toLowerCase())).toBe(false)
-        expect(mockBalances.get(prepared.stealthAddress.toLowerCase()) ?? 0n).toBe(0n)
+        expect(new Set(node.broadcasts.map(tx => tx.from))).toEqual(
+          new Set([aliceMain]),
+        )
+        expect(
+          node.broadcasts.some(
+            tx => tx.to === prepared.stealthAddress.toLowerCase(),
+          ),
+        ).toBe(false)
+        expect(
+          mockBalances.get(prepared.stealthAddress.toLowerCase()) ?? 0n,
+        ).toBe(0n)
       } finally {
         await reopened.close()
       }
@@ -1423,30 +1650,43 @@ describe('a payment to a contact', () => {
       await alice.close()
       // What a stop between the signature and the record's update leaves: a planned record
       // that never learned of the signed row.
-      const location = walletStateLocation({ base: f.config.walletStorageLocation as string, chainIdentifier: 'monad-testnet', owner: evmWalletStateOwner(aliceMain) })
+      const location = walletStateLocation({
+        base: f.config.walletStorageLocation as string,
+        chainIdentifier: 'monad-testnet',
+        owner: evmWalletStateOwner(aliceMain),
+      })
       const store = await LevelRecordStore.open<ContactPayment>(
         location,
         CONTACT_PAYMENT_NAMESPACE,
       )
       const [saved] = store.all()
-      const { operationId: _op, rawTransaction: _raw, txHash: _hash, ...planned } = saved
+      const {
+        operationId: _op,
+        rawTransaction: _raw,
+        txHash: _hash,
+        ...planned
+      } = saved
       await store.put(saved.stealthAddress, { ...planned, state: 'planned' })
       await store.close()
 
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
         installCanonicalDirectory(
           reopened,
           await f.directoryFor('alice-reopened-5', reopened, bob),
         )
-        expect(await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!)).toBe(
-          'released',
-        )
+        expect(
+          await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!),
+        ).toBe('released')
         expect(
           (await reopened.getNativeOperationHistory!({ limit: 100 })).operations
-            .filter((row) => row.recipient === prepared.stealthAddress.toLowerCase())
-            .map((row) => row.cancelled),
+            .filter(
+              row => row.recipient === prepared.stealthAddress.toLowerCase(),
+            )
+            .map(row => row.cancelled),
         ).toEqual([true])
         await reopened.sendLegacy!({
           recipient: { raw: '0x' + 'c9'.repeat(20) },
@@ -1455,9 +1695,13 @@ describe('a payment to a contact', () => {
         // Only the Send reached the node: every transaction of its set is from main, and the
         // cancelled transfer to the stealth address never was.
         expect(node.broadcasts.length).toBeGreaterThan(0)
-        expect(new Set(node.broadcasts.map((tx) => tx.from))).toEqual(new Set([aliceMain]))
+        expect(new Set(node.broadcasts.map(tx => tx.from))).toEqual(
+          new Set([aliceMain]),
+        )
         expect(
-          node.broadcasts.some((tx) => tx.to === prepared.stealthAddress.toLowerCase()),
+          node.broadcasts.some(
+            tx => tx.to === prepared.stealthAddress.toLowerCase(),
+          ),
         ).toBe(false)
       } finally {
         await reopened.close()
@@ -1467,9 +1711,16 @@ describe('a payment to a contact', () => {
     /** Rewrites the stored records as an older version of the wallet left them: no
      * transaction set named. Returns them as stored. */
     const asOlderVersion = async (wallet: EvmChainWalletHandle) => {
-      const location = walletStateLocation({ base: f.config.walletStorageLocation as string, chainIdentifier: 'monad-testnet', owner: evmWalletStateOwner(await mainOf(wallet)) })
+      const location = walletStateLocation({
+        base: f.config.walletStorageLocation as string,
+        chainIdentifier: 'monad-testnet',
+        owner: evmWalletStateOwner(await mainOf(wallet)),
+      })
       await wallet.close()
-      const store = await LevelRecordStore.open<ContactPayment>(location, CONTACT_PAYMENT_NAMESPACE)
+      const store = await LevelRecordStore.open<ContactPayment>(
+        location,
+        CONTACT_PAYMENT_NAMESPACE,
+      )
       for (const saved of store.all()) {
         const { transactionSetOperationId: _set, ...older } = saved
         await store.put(saved.stealthAddress, older as ContactPayment)
@@ -1479,7 +1730,10 @@ describe('a payment to a contact', () => {
       return {
         stored,
         reread: async () => {
-          const again = await LevelRecordStore.open<ContactPayment>(location, CONTACT_PAYMENT_NAMESPACE)
+          const again = await LevelRecordStore.open<ContactPayment>(
+            location,
+            CONTACT_PAYMENT_NAMESPACE,
+          )
           const rows = again.all()
           await again.close()
           return rows
@@ -1500,23 +1754,43 @@ describe('a payment to a contact', () => {
         recipient: bob.identity.address,
         value: VALUE,
       })
-      expect(await alice.settleContactPayment!(released.item.ephemeralPubKey!)).toBe('released')
-      expect(alice.getContactPayments!().map((payment) => payment.state).sort()).toEqual(['paid', 'released'])
+      expect(
+        await alice.settleContactPayment!(released.item.ephemeralPubKey!),
+      ).toBe('released')
+      expect(
+        alice.getContactPayments!()
+          .map(payment => payment.state)
+          .sort(),
+      ).toEqual(['paid', 'released'])
       const { stored, reread } = await asOlderVersion(alice)
       const broadcastsBefore = node.broadcasts.length
 
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
-        installCanonicalDirectory(reopened, await f.directoryFor('alice-older-done', reopened, bob))
+        installCanonicalDirectory(
+          reopened,
+          await f.directoryFor('alice-older-done', reopened, bob),
+        )
         // Not listed, not acted on.
         expect(reopened.getContactPayments!()).toEqual([])
         await reopened.resumeContactPayments!()
-        expect(await reopened.settleContactPayment!(paid.item.ephemeralPubKey!)).toBe('none')
-        expect(await reopened.settleContactPayment!(released.item.ephemeralPubKey!)).toBe('none')
+        expect(
+          await reopened.settleContactPayment!(paid.item.ephemeralPubKey!),
+        ).toBe('none')
+        expect(
+          await reopened.settleContactPayment!(released.item.ephemeralPubKey!),
+        ).toBe('none')
         // The wallet works: an ordinary send goes out.
-        const spent = await reopened.sendLegacy!({ recipient: { raw: '0x' + 'ca'.repeat(20) }, value: 10n ** 17n })
-        expect(node.broadcasts.slice(broadcastsBefore)).toContainEqual(expect.objectContaining({ hash: spent.txHash }))
+        const spent = await reopened.sendLegacy!({
+          recipient: { raw: '0x' + 'ca'.repeat(20) },
+          value: 10n ** 17n,
+        })
+        expect(node.broadcasts.slice(broadcastsBefore)).toContainEqual(
+          expect.objectContaining({ hash: spent.txHash }),
+        )
       } finally {
         await reopened.close()
       }
@@ -1530,31 +1804,47 @@ describe('a payment to a contact', () => {
       })
       const { stored, reread } = await asOlderVersion(alice)
 
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
-        installCanonicalDirectory(reopened, await f.directoryFor('alice-older-held', reopened, bob))
+        installCanonicalDirectory(
+          reopened,
+          await f.directoryFor('alice-older-held', reopened, bob),
+        )
         expect(reopened.getContactPayments!()).toEqual([
-          expect.objectContaining({ state: 'prepared', holdsFunds: true, olderVersion: true }),
+          expect.objectContaining({
+            state: 'prepared',
+            holdsFunds: true,
+            olderVersion: true,
+          }),
         ])
         // Nothing does anything with it by itself, and its funds stay reserved.
         await reopened.resumeContactPayments!()
         await expect(
-          reopened.sendLegacy!({ recipient: { raw: '0x' + 'cb'.repeat(20) }, value: 10n ** 17n }),
+          reopened.sendLegacy!({
+            recipient: { raw: '0x' + 'cb'.repeat(20) },
+            value: 10n ** 17n,
+          }),
         ).rejects.toThrow('Insufficient available EVM coins')
         // Finish (settle) refuses it by name.
-        await expect(reopened.settleContactPayment!(prepared.item.ephemeralPubKey!)).rejects.toMatchObject({
+        await expect(
+          reopened.settleContactPayment!(prepared.item.ephemeralPubKey!),
+        ).rejects.toMatchObject({
           name: 'UnsupportedContactPaymentRecordError',
           stealthAddress: prepared.stealthAddress.toLowerCase(),
         })
-        await expect(reopened.settleContactPayment!(prepared.item.ephemeralPubKey!)).rejects.toBeInstanceOf(
-          UnsupportedContactPaymentRecordError,
-        )
+        await expect(
+          reopened.settleContactPayment!(prepared.item.ephemeralPubKey!),
+        ).rejects.toBeInstanceOf(UnsupportedContactPaymentRecordError)
         // Its signed set is still in the journal, not cancelled; nothing went to the network.
         expect(
           reopened.getNativeOperations!()
-            .filter((row) => row.recipient === prepared.stealthAddress.toLowerCase())
-            .map((row) => row.cancelled),
+            .filter(
+              row => row.recipient === prepared.stealthAddress.toLowerCase(),
+            )
+            .map(row => row.cancelled),
         ).toEqual([false])
         expect(node.broadcasts).toEqual([])
       } finally {
@@ -1573,13 +1863,22 @@ describe('a payment to a contact', () => {
       })
       await asOlderVersion(alice)
 
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
       try {
-        installCanonicalDirectory(reopened, await f.directoryFor('alice-older-message', reopened, bob))
+        installCanonicalDirectory(
+          reopened,
+          await f.directoryFor('alice-older-message', reopened, bob),
+        )
         const before = f.requests.length
         const refusal = await f.chain.directMessages
-          .send({ wallet: reopened, recipient: bob.identity.address, items: [prepared.item] })
+          .send({
+            wallet: reopened,
+            recipient: bob.identity.address,
+            items: [prepared.item],
+          })
           .then(
             () => undefined,
             (error: unknown) => error,
@@ -1590,7 +1889,9 @@ describe('a payment to a contact', () => {
         expect(f.requests).toHaveLength(before)
         expect(node.broadcasts).toEqual([])
         // Finish refuses it too, but that refusal is not about a message: it is not labelled.
-        const finish = await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!).then(
+        const finish = await reopened.settleContactPayment!(
+          prepared.item.ephemeralPubKey!,
+        ).then(
           () => undefined,
           (error: unknown) => error,
         )
@@ -1604,16 +1905,35 @@ describe('a payment to a contact', () => {
 
     /** Closes `wallet`, leaves its one payment `failed` on disk (as a relay ending its message
      * leaves it), and opens the wallet again. */
-    const reopenedFailed = async (wallet: EvmChainWalletHandle, name: string) => {
-      const location = walletStateLocation({ base: f.config.walletStorageLocation as string, chainIdentifier: 'monad-testnet', owner: evmWalletStateOwner(await mainOf(wallet)) })
+    const reopenedFailed = async (
+      wallet: EvmChainWalletHandle,
+      name: string,
+    ) => {
+      const location = walletStateLocation({
+        base: f.config.walletStorageLocation as string,
+        chainIdentifier: 'monad-testnet',
+        owner: evmWalletStateOwner(await mainOf(wallet)),
+      })
       await wallet.close()
-      const store = await LevelRecordStore.open<ContactPayment>(location, CONTACT_PAYMENT_NAMESPACE)
+      const store = await LevelRecordStore.open<ContactPayment>(
+        location,
+        CONTACT_PAYMENT_NAMESPACE,
+      )
       const [saved] = store.all()
-      await store.put(saved.stealthAddress, { ...saved, state: 'failed', failure: 'the relay ended the message' })
+      await store.put(saved.stealthAddress, {
+        ...saved,
+        state: 'failed',
+        failure: 'the relay ended the message',
+      })
       await store.close()
-      const reopened = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await f.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       attach(reopened)
-      installCanonicalDirectory(reopened, await f.directoryFor(name, reopened, bob))
+      installCanonicalDirectory(
+        reopened,
+        await f.directoryFor(name, reopened, bob),
+      )
       return reopened
     }
 
@@ -1626,22 +1946,39 @@ describe('a payment to a contact', () => {
       try {
         expect(held(reopened)).toHaveLength(1)
         await expect(
-          reopened.sendLegacy!({ recipient: { raw: '0x' + 'd1'.repeat(20) }, value: big }),
+          reopened.sendLegacy!({
+            recipient: { raw: '0x' + 'd1'.repeat(20) },
+            value: big,
+          }),
         ).rejects.toThrow('Insufficient available EVM coins')
         // Resume does not end it by itself: the user's Finish does.
         await reopened.resumeContactPayments!()
         expect(held(reopened)).toHaveLength(1)
-        expect(await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!)).toBe('released')
+        expect(
+          await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!),
+        ).toBe('released')
         expect(reopened.getContactPayments!()).toEqual([
           expect.objectContaining({ state: 'released', holdsFunds: false }),
         ])
         expect(
-          reopened.getNativeOperations!()
-            .filter((row) => row.recipient === prepared.stealthAddress.toLowerCase() && !row.cancelled),
+          reopened.getNativeOperations!().filter(
+            row =>
+              row.recipient === prepared.stealthAddress.toLowerCase() &&
+              !row.cancelled,
+          ),
         ).toEqual([])
-        const spent = await reopened.sendLegacy!({ recipient: { raw: '0x' + 'd1'.repeat(20) }, value: big })
-        expect(node.broadcasts).toContainEqual(expect.objectContaining({ hash: spent.txHash }))
-        expect(node.broadcasts.some((tx) => tx.to === prepared.stealthAddress.toLowerCase())).toBe(false)
+        const spent = await reopened.sendLegacy!({
+          recipient: { raw: '0x' + 'd1'.repeat(20) },
+          value: big,
+        })
+        expect(node.broadcasts).toContainEqual(
+          expect.objectContaining({ hash: spent.txHash }),
+        )
+        expect(
+          node.broadcasts.some(
+            tx => tx.to === prepared.stealthAddress.toLowerCase(),
+          ),
+        ).toBe(false)
       } finally {
         await reopened.close()
       }
@@ -1656,7 +1993,9 @@ describe('a payment to a contact', () => {
       await hostSends(prepared.item, { stampValue: 0n })
       await alice.resumeContactPayments!()
       await alice.resumeContactPayments!()
-      expect(toOneTimeAddresses()).toEqual([expect.objectContaining({ hash: prepared.txHash })])
+      expect(toOneTimeAddresses()).toEqual([
+        expect.objectContaining({ hash: prepared.txHash }),
+      ])
       const reopened = await reopenedFailed(alice, 'alice-failed-included')
       try {
         expect(reopened.getContactPayments!()).toEqual([
@@ -1685,20 +2024,32 @@ describe('a payment to a contact', () => {
       expect(node.broadcasts).toEqual([])
       const reopened = await reopenedFailed(alice, 'alice-failed-sent')
       try {
-        const set = reopened.getNativeOperations!()
-          .find((row) => row.recipient === prepared.stealthAddress.toLowerCase())!
-        expect(set.submissionAuthorized || set.members.some((member) => member.exposed)).toBe(true)
-        expect(await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!)).toBe('failed')
+        const set = reopened.getNativeOperations!().find(
+          row => row.recipient === prepared.stealthAddress.toLowerCase(),
+        )!
+        expect(
+          set.submissionAuthorized ||
+            set.members.some(member => member.exposed),
+        ).toBe(true)
+        expect(
+          await reopened.settleContactPayment!(prepared.item.ephemeralPubKey!),
+        ).toBe('failed')
         await reopened.resumeContactPayments!()
         expect(reopened.getContactPayments!()).toEqual([
           expect.objectContaining({ state: 'failed', holdsFunds: true }),
         ])
         expect(
           reopened.getNativeOperations!()
-            .filter((row) => row.recipient === prepared.stealthAddress.toLowerCase())
-            .map((row) => row.cancelled),
+            .filter(
+              row => row.recipient === prepared.stealthAddress.toLowerCase(),
+            )
+            .map(row => row.cancelled),
         ).toEqual([false])
-        expect(node.broadcasts.some((tx) => tx.to === prepared.stealthAddress.toLowerCase())).toBe(false)
+        expect(
+          node.broadcasts.some(
+            tx => tx.to === prepared.stealthAddress.toLowerCase(),
+          ),
+        ).toBe(false)
       } finally {
         await reopened.close()
       }
@@ -1709,12 +2060,14 @@ describe('a payment to a contact', () => {
         recipient: bob.identity.address,
         value: VALUE,
       })
-      expect(await alice.settleContactPayment!(prepared.item.ephemeralPubKey!)).toBe(
-        'released',
-      )
+      expect(
+        await alice.settleContactPayment!(prepared.item.ephemeralPubKey!),
+      ).toBe('released')
       expect(held(alice)).toEqual([])
       expect(node.broadcasts).toEqual([])
-      expect(await alice.settleContactPayment!('02' + '99'.repeat(32))).toBe('none')
+      expect(await alice.settleContactPayment!('02' + '99'.repeat(32))).toBe(
+        'none',
+      )
     })
 
     it('once signed bytes may be exposed, deletion cannot release the original payment or message', async () => {
@@ -1763,7 +2116,9 @@ describe('a payment to a contact', () => {
       }).catch(() => undefined)
       expect(held(alice)).toHaveLength(1)
       // Someone holding the message broadcasts the carried transfer.
-      await bob.provider.broadcastTransaction('0x' + prepared.item.transactions![0])
+      await bob.provider.broadcastTransaction(
+        '0x' + prepared.item.transactions![0],
+      )
       f.setPhase('delivered')
       await recoverMessage(alice, digest!)
       expect(alice.getContactPayments!()).toEqual([
@@ -1781,14 +2136,17 @@ describe('a payment to a contact', () => {
       })
       expect(held(alice)).toHaveLength(1)
       await expect(
-        alice.sendLegacy!({ recipient: { raw: '0x' + 'c4'.repeat(20) }, value: STAMP }),
+        alice.sendLegacy!({
+          recipient: { raw: '0x' + 'c4'.repeat(20) },
+          value: STAMP,
+        }),
       ).rejects.toThrow('Insufficient available EVM coins')
       let digest: string | undefined
       await hostSends(prepared.item, {
         onAttemptCreated: (value: string) => {
           digest = value
         },
-      }).catch((error) => {
+      }).catch(error => {
         expect(error).toBeInstanceOf(MonadStampPendingAttemptError)
       })
       await recoverMessage(alice, digest!)
@@ -1800,7 +2158,7 @@ describe('a payment to a contact', () => {
       ])
       expect(
         alice.getNativeOperations!().filter(
-          (op) => op.recipient === prepared.stealthAddress.toLowerCase(),
+          op => op.recipient === prepared.stealthAddress.toLowerCase(),
         ),
       ).toHaveLength(1)
       expect(bobMailbox).toHaveLength(1)
@@ -1816,12 +2174,18 @@ describe('a payment to a contact', () => {
     const root = mkdtempSync(join(tmpdir(), 'contact-payment-late-store-'))
     extraRoots.push(root)
     const chain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     )
     const late = (await chain.createWallet(roots(1))) as EvmChainWalletHandle
     attach(late)
     try {
-      installCanonicalDirectory(late, await f.directoryFor('bob-late', late, alice))
+      installCanonicalDirectory(
+        late,
+        await f.directoryFor('bob-late', late, alice),
+      )
       // The host's cursor is already past the message.
       const afterEverything = bobMailbox[0].timestampMs + 1_000
       const handed = await chain.directMessages.fetchSince({
@@ -1844,7 +2208,10 @@ describe('a payment to a contact', () => {
           call => (call[0].sinceMs ?? 0) < afterEverything,
         ).length
       const before = reads()
-      await chain.directMessages.fetchSince({ wallet: late, sinceMs: afterEverything })
+      await chain.directMessages.fetchSince({
+        wallet: late,
+        sinceMs: afterEverything,
+      })
       expect(reads()).toBe(before)
     } finally {
       await late.close()
@@ -1874,7 +2241,9 @@ describe('a payment to a contact', () => {
           sinceMs: 0,
           onTruncated: () => truncated++,
         }),
-      ).rejects.toThrow('Canonical mailbox read has no complete timestamp prefix')
+      ).rejects.toThrow(
+        'Canonical mailbox read has no complete timestamp prefix',
+      )
       expect(page.mock.calls.length - before).toBe(8)
       expect(truncated).toBe(1)
       expect(coinsOf(bob)).toEqual([])
@@ -1896,14 +2265,25 @@ describe('a payment to a contact', () => {
   it('shows the chain amount, not the larger amount the sender wrote', async () => {
     // An independently signed transfer has no locally composed contact-operation binding.
     // A malicious sender can state an inflated amount; only the actual receipt may count.
-    const derived = deriveEvmStealthAddress({ recipientSpendPubKey: bob.identity.compressedPubKey })
+    const derived = deriveEvmStealthAddress({
+      recipientSpendPubKey: bob.identity.compressedPubKey,
+    })
     const signer = new Wallet('0x' + '0f'.repeat(32))
     mockBalances.set(signer.address.toLowerCase(), VALUE + FEE)
-    const raw = await signer.signTransaction({ chainId: 10143, nonce: 0,
-      to: derived.stealthAddress, value: VALUE, gasLimit: 21000n, gasPrice: 1n })
+    const raw = await signer.signTransaction({
+      chainId: 10143,
+      nonce: 0,
+      to: derived.stealthAddress,
+      value: VALUE,
+      gasLimit: 21000n,
+      gasPrice: 1n,
+    })
     await alice.provider.broadcastTransaction(raw)
     const sent = { stealthAddress: derived.stealthAddress }
-    const honest = { ephemeralPubKey: toHex(derived.ephemeralPubKey), transactions: [raw.slice(2)] }
+    const honest = {
+      ephemeralPubKey: toHex(derived.ephemeralPubKey),
+      transactions: [raw.slice(2)],
+    }
     await bob.close()
     bobMailbox.length = 0
 
@@ -1911,12 +2291,18 @@ describe('a payment to a contact', () => {
     const root = mkdtempSync(join(tmpdir(), 'contact-payment-claim-'))
     extraRoots.push(root)
     const chain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     )
     const fresh = (await chain.createWallet(roots(1))) as EvmChainWalletHandle
     attach(fresh)
     try {
-      installCanonicalDirectory(fresh, await f.directoryFor('bob-claim', fresh, alice))
+      installCanonicalDirectory(
+        fresh,
+        await f.directoryFor('bob-claim', fresh, alice),
+      )
       await f.chain.directMessages.send({
         wallet: alice,
         recipient: fresh.identity.address,
@@ -1995,9 +2381,17 @@ describe('a payment to a contact', () => {
     const carol = '0x' + 'c6'.repeat(20)
     const unrelatedSigner = new Wallet('0x' + '0c'.repeat(32))
     mockBalances.set(unrelatedSigner.address.toLowerCase(), 1000n + FEE)
-    const unrelatedRaw = await unrelatedSigner.signTransaction({ chainId: 10143,
-      nonce: 0, to: carol, value: 1000n, gasLimit: 21000n, gasPrice: 1n })
-    const unrelated = { txHash: (await alice.provider.broadcastTransaction(unrelatedRaw)).hash }
+    const unrelatedRaw = await unrelatedSigner.signTransaction({
+      chainId: 10143,
+      nonce: 0,
+      to: carol,
+      value: 1000n,
+      gasLimit: 21000n,
+      gasPrice: 1n,
+    })
+    const unrelated = {
+      txHash: (await alice.provider.broadcastTransaction(unrelatedRaw)).hash,
+    }
     expect(node.receipts.has(unrelated.txHash)).toBe(true)
     const byHash = await f.chain.directMessages.send({
       wallet: alice,
@@ -2014,7 +2408,8 @@ describe('a payment to a contact', () => {
       ],
     })
     // And a properly signed transfer, of nothing, to the very one-time address bob derives.
-    const ephemeral = new Wallet('0x' + '0e'.repeat(32)).signingKey.compressedPublicKey
+    const ephemeral = new Wallet('0x' + '0e'.repeat(32)).signingKey
+      .compressedPublicKey
     const target = deriveEvmStealthPrivateKey({
       recipientSpendSecret: bob.identity.toPrivateKeyHex(),
       ephemeralPubKey: getBytes(ephemeral),
@@ -2046,7 +2441,9 @@ describe('a payment to a contact', () => {
     await poll(bob)
     await settle(bob)
 
-    expect(coinsOf(bob).map(coin => coin.address)).toContain(target.toLowerCase())
+    expect(coinsOf(bob).map(coin => coin.address)).toContain(
+      target.toLowerCase(),
+    )
     expect(coinsOf(bob)).toHaveLength(2)
     for (const coin of coinsOf(bob)) {
       expect(coin.status).not.toBe('received')
@@ -2094,13 +2491,20 @@ describe('a payment to a contact', () => {
 
     // A send the main account cannot cover is refused; the claimed coin is not reached for.
     await expect(
-      bob.sendLegacy!({ recipient: { raw: '0x' + 'c2'.repeat(20) }, value: 1_000_000n }),
+      bob.sendLegacy!({
+        recipient: { raw: '0x' + 'c2'.repeat(20) },
+        value: 1_000_000n,
+      }),
     ).rejects.toThrow('Insufficient available EVM coins')
     // A sweep leaves it alone too.
-    expect(await bob.sweepReceivedCoins!({ payloadDigests: [digest] })).toEqual({
-      [digest]: { outcome: 'none' },
-    })
-    expect(node.broadcasts.filter(tx => tx.from === claimed.address)).toEqual([])
+    expect(await bob.sweepReceivedCoins!({ payloadDigests: [digest] })).toEqual(
+      {
+        [digest]: { outcome: 'none' },
+      },
+    )
+    expect(node.broadcasts.filter(tx => tx.from === claimed.address)).toEqual(
+      [],
+    )
     expect(mockBalances.get(claimed.address)).toBe(7_000_000n)
   })
 
@@ -2133,11 +2537,12 @@ describe('a payment to a contact', () => {
     expect(await bob.getBalance()).toBe(0n)
     expect(bob.getMessagePayment!(sent.payloadDigest).status).toBe('failed')
     // Later reads only look for a late receipt: nothing is broadcast again, and it stays failed.
-    const broadcasts = jest.mocked(bob.provider.broadcastTransaction).mock.calls.length
+    const broadcasts = jest.mocked(bob.provider.broadcastTransaction).mock.calls
+      .length
     await settle(bob)
-    expect(jest.mocked(bob.provider.broadcastTransaction).mock.calls.length).toBe(
-      broadcasts,
-    )
+    expect(
+      jest.mocked(bob.provider.broadcastTransaction).mock.calls.length,
+    ).toBe(broadcasts)
     expect(coinsOf(bob)[0].status).toBe('failed')
   })
 
@@ -2151,10 +2556,15 @@ describe('a payment to a contact', () => {
     mockBalances.set(await mainOf(alice), VALUE)
     await expect(
       alice.sendToContact!({ recipient: bob.identity.address, value: VALUE }),
-    ).rejects.toThrow('Insufficient funds for the payment and its message stamp')
+    ).rejects.toThrow(
+      'Insufficient funds for the payment and its message stamp',
+    )
     // More than the message item can state (its amount is an unsigned 64-bit field).
     await expect(
-      alice.sendToContact!({ recipient: bob.identity.address, value: 2n ** 64n }),
+      alice.sendToContact!({
+        recipient: bob.identity.address,
+        value: 2n ** 64n,
+      }),
     ).rejects.toThrow(
       'This payment is larger than a single contact payment can carry (about 18.4 MONT); send it in parts',
     )
@@ -2178,7 +2588,10 @@ describe('a payment to a contact', () => {
     const stampsFor = (wallet: EvmChainWalletHandle, digest: string) =>
       stampsOf(wallet).filter(coin => coin.payloadDigest === digest)
     const held = (coins: ReceivedPayment[]) =>
-      coins.reduce((sum, coin) => sum + (mockBalances.get(coin.address) ?? 0n), 0n)
+      coins.reduce(
+        (sum, coin) => sum + (mockBalances.get(coin.address) ?? 0n),
+        0n,
+      )
     const sweepsOf = async (wallet: EvmChainWalletHandle) => {
       const main = await mainOf(wallet)
       return wallet.getNativeOperations!().filter(row => row.recipient === main)
@@ -2203,9 +2616,13 @@ describe('a payment to a contact', () => {
       const stamps = stampsFor(bob, sent.payloadDigest)
       expect(stamps.length).toBe(message.stampPayments.length)
       expect(stamps.map(coin => coin.address).sort()).toEqual(
-        message.stampPayments.map(p => p.destinationAddress.toLowerCase()).sort(),
+        message.stampPayments
+          .map(p => p.destinationAddress.toLowerCase())
+          .sort(),
       )
-      expect(stamps.reduce((sum, coin) => sum + coin.claimedAmountWei, 0n)).toBe(BIG)
+      expect(
+        stamps.reduce((sum, coin) => sum + coin.claimedAmountWei, 0n),
+      ).toBe(BIG)
       for (const coin of stamps)
         expect(coin).toMatchObject({
           origin: 'stamp',
@@ -2224,12 +2641,15 @@ describe('a payment to a contact', () => {
       // broadcasts the carried transactions, then sees them included.
       await bob.checkMessagePayment!(sent.payloadDigest)
       expect(
-        node.broadcasts.map(tx => ({ to: tx.to, value: tx.value })).sort((a, b) =>
-          a.to.localeCompare(b.to),
-        ),
+        node.broadcasts
+          .map(tx => ({ to: tx.to, value: tx.value }))
+          .sort((a, b) => a.to.localeCompare(b.to)),
       ).toEqual(
         message.stampPayments
-          .map(p => ({ to: p.destinationAddress.toLowerCase(), value: p.valueWei }))
+          .map(p => ({
+            to: p.destinationAddress.toLowerCase(),
+            value: p.valueWei,
+          }))
           .sort((a, b) => a.to.localeCompare(b.to)),
       )
       expect(await bob.checkMessagePayment!(sent.payloadDigest)).toMatchObject({
@@ -2251,8 +2671,13 @@ describe('a payment to a contact', () => {
       expect(await bob.getBalance()).toBe(BIG)
       const carol = '0x' + 'c3'.repeat(20)
       // At the payment floor: a Send below it is refused.
-      const floor = evmPaymentFloorWei(bob.transactionSetPreparer!.transactionSetPolicy().gasPriceWei)
-      const spent = await bob.sendLegacy!({ recipient: { raw: carol }, value: floor })
+      const floor = evmPaymentFloorWei(
+        bob.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+      )
+      const spent = await bob.sendLegacy!({
+        recipient: { raw: carol },
+        value: floor,
+      })
       const spend = node.broadcasts.find(tx => tx.hash === spent.txHash)!
       expect(spend).toMatchObject({ to: carol, value: floor })
       expect(stamps.map(coin => coin.address)).toContain(spend.from)
@@ -2267,7 +2692,9 @@ describe('a payment to a contact', () => {
       const before = mockBalances.get(bobMain)!
       const firstStamps = stampsFor(bob, first.payloadDigest)
       const secondStamps = stampsFor(bob, second.payloadDigest)
-      expect([...firstStamps, ...secondStamps].every(coin => coin.spendable)).toBe(true)
+      expect(
+        [...firstStamps, ...secondStamps].every(coin => coin.spendable),
+      ).toBe(true)
       expect(held(firstStamps)).toBe(BIG)
 
       const answer = await bob.sweepReceivedCoins!({
@@ -2281,18 +2708,29 @@ describe('a payment to a contact', () => {
       expect(held(firstStamps)).toBe(0n)
       // Through the wallet's journal: an operation per coin, paying the main account from it.
       const sweeps = await sweepsOf(bob)
-      expect(sweeps.map(row => row.members[0].source).sort((a, b) =>
-        a.address.localeCompare(b.address),
-      )).toEqual(
-        byAddress(firstStamps).map(coin => ({ kind: 'coin', address: coin.address })),
+      expect(
+        sweeps
+          .map(row => row.members[0].source)
+          .sort((a, b) => a.address.localeCompare(b.address)),
+      ).toEqual(
+        byAddress(firstStamps).map(coin => ({
+          kind: 'coin',
+          address: coin.address,
+        })),
       )
-      expect(sweeps.every(row => row.members[0].observation.state === 'included-success')).toBe(true)
+      expect(
+        sweeps.every(
+          row => row.members[0].observation.state === 'included-success',
+        ),
+      ).toBe(true)
       // The other message's stamps were not touched.
       expect(held(secondStamps)).toBe(BIG)
       // Asking again signs nothing new.
       const broadcasts = node.broadcasts.length
       expect(
-        await bob.sweepReceivedCoins!({ payloadDigests: [first.payloadDigest] }),
+        await bob.sweepReceivedCoins!({
+          payloadDigests: [first.payloadDigest],
+        }),
       ).toEqual({ [first.payloadDigest]: { outcome: 'swept' } })
       expect(node.broadcasts).toHaveLength(broadcasts)
       expect(await sweepsOf(bob)).toHaveLength(sweeps.length)
@@ -2326,9 +2764,11 @@ describe('a payment to a contact', () => {
       )
       // One sweep of the coin list moves every coin it names, a transfer per coin.
       const sweeps = await sweepsOf(bob)
-      expect(sweeps.flatMap(row => row.members.map(member => member.source.address)).sort()).toEqual(
-        coins.map(coin => coin.address.toLowerCase()).sort(),
-      )
+      expect(
+        sweeps
+          .flatMap(row => row.members.map(member => member.source.address))
+          .sort(),
+      ).toEqual(coins.map(coin => coin.address.toLowerCase()).sort())
       expect(stampsOf(bob).every(coin => !coin.spendable)).toBe(true)
     })
 

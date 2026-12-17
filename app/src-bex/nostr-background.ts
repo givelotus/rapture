@@ -17,7 +17,25 @@ import {
   getRawExtensionApi,
   onRuntimeMessage,
   sendRuntimeMessage,
+  type ExtensionMessageSender,
+  type ExtensionRuntimeScope,
 } from './runtime-adapter'
+
+function extractNostrError(
+  error: unknown,
+  fallbackCode: number,
+  fallbackMessage: string,
+): { code: number; message: string } {
+  const errObj =
+    error && typeof error === 'object'
+      ? (error as { code?: unknown; message?: unknown })
+      : null
+  return {
+    code: typeof errObj?.code === 'number' ? errObj.code : fallbackCode,
+    message:
+      typeof errObj?.message === 'string' ? errObj.message : fallbackMessage,
+  }
+}
 
 interface PendingNostrWaiter {
   resolve: (value: unknown) => void
@@ -31,13 +49,13 @@ export interface NostrBackgroundState {
   approvalWindow?: ApprovalWindow
 }
 
-function getStorageLocal(runtimeScope?: Record<string, any>) {
+function getStorageLocal(runtimeScope?: ExtensionRuntimeScope) {
   const api = getRawExtensionApi(runtimeScope)
   return api?.storage?.local
 }
 
 async function loadNostrGrants(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<Record<string, NostrOriginGrant>> {
   const storage = getStorageLocal(runtimeScope)
   if (typeof storage?.get !== 'function') return {}
@@ -72,7 +90,7 @@ async function loadNostrGrants(
 
 async function persistNostrGrants(
   grants: Record<string, NostrOriginGrant>,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<void> {
   const storage = getStorageLocal(runtimeScope)
   if (typeof storage?.set !== 'function') return
@@ -86,7 +104,7 @@ async function persistNostrGrants(
 async function requestNostrPubkeyFromApp(
   mode: NostrKeyMode,
   origin: string,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<string> {
   const { productName } = getActiveBrand()
   const response = (await sendRuntimeMessage(
@@ -122,7 +140,7 @@ async function requestNostrSignFromApp(
   mode: NostrKeyMode,
   origin: string,
   event: NostrUnsignedEventInput,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<NostrSignedEventOutput> {
   const { productName } = getActiveBrand()
   const response = (await sendRuntimeMessage(
@@ -154,7 +172,7 @@ async function requestNostrSignFromApp(
 async function tryPreviewPubkey(
   mode: NostrKeyMode,
   origin: string,
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): Promise<string | undefined> {
   try {
     return await requestNostrPubkeyFromApp(mode, origin, runtimeScope)
@@ -164,11 +182,11 @@ async function tryPreviewPubkey(
 }
 
 export function installNostrBackground(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
   options: { registerListener?: boolean } = {},
 ): {
   state: NostrBackgroundState
-  handleMessage: (message: unknown, sender: any) => unknown
+  handleMessage: (message: unknown, sender: ExtensionMessageSender) => unknown
   dispose: () => void
 } {
   const state: NostrBackgroundState = {
@@ -248,7 +266,7 @@ export function installNostrBackground(
     }
   }
 
-  const isExtensionPageSender = (sender: any): boolean => {
+  const isExtensionPageSender = (sender: ExtensionMessageSender): boolean => {
     const api = getRawExtensionApi(runtimeScope)
     const extensionId = api?.runtime?.id
     if (extensionId && sender?.id !== extensionId) return false
@@ -283,7 +301,7 @@ export function installNostrBackground(
       method?: unknown
       event?: unknown
     },
-    sender: any,
+    sender: ExtensionMessageSender,
   ): Promise<
     | { ok: true; result: unknown }
     | { ok: false; error: { code: number; message: string } }
@@ -326,16 +344,14 @@ export function installNostrBackground(
             await persistNostrGrants(state.grants, runtimeScope)
           }
           return { ok: true, result: pubkey }
-        } catch (error: any) {
+        } catch (error: unknown) {
           return {
             ok: false,
-            error: {
-              code: typeof error?.code === 'number' ? error.code : 4900,
-              message:
-                typeof error?.message === 'string'
-                  ? error.message
-                  : 'Unable to derive Nostr public key.',
-            },
+            error: extractNostrError(
+              error,
+              4900,
+              'Unable to derive Nostr public key.',
+            ),
           }
         }
       }
@@ -354,16 +370,14 @@ export function installNostrBackground(
           sharedPubkeyPreview,
         })
         return { ok: true, result }
-      } catch (error: any) {
+      } catch (error: unknown) {
         return {
           ok: false,
-          error: {
-            code: typeof error?.code === 'number' ? error.code : 4001,
-            message:
-              typeof error?.message === 'string'
-                ? error.message
-                : 'User rejected the Nostr request.',
-          },
+          error: extractNostrError(
+            error,
+            4001,
+            'User rejected the Nostr request.',
+          ),
         }
       }
     }
@@ -408,16 +422,14 @@ export function installNostrBackground(
           event: validatedEvent,
         })
         return { ok: true, result }
-      } catch (error: any) {
+      } catch (error: unknown) {
         return {
           ok: false,
-          error: {
-            code: typeof error?.code === 'number' ? error.code : 4001,
-            message:
-              typeof error?.message === 'string'
-                ? error.message
-                : 'User rejected the Nostr request.',
-          },
+          error: extractNostrError(
+            error,
+            4001,
+            'User rejected the Nostr request.',
+          ),
         }
       }
     }
@@ -536,23 +548,24 @@ export function installNostrBackground(
         void state.approvalWindow?.close()
       }
       return { ok: true }
-    } catch (error: any) {
+    } catch (error: unknown) {
       return {
         ok: false,
-        error: {
-          code: typeof error?.code === 'number' ? error.code : 4900,
-          message:
-            typeof error?.message === 'string'
-              ? error.message
-              : 'Unable to complete Nostr request.',
-        },
+        error: extractNostrError(
+          error,
+          4900,
+          'Unable to complete Nostr request.',
+        ),
       }
     } finally {
       inFlightDecisions.delete(requestId)
     }
   }
 
-  const handleMessage = (message: unknown, sender: any): unknown => {
+  const handleMessage = (
+    message: unknown,
+    sender: ExtensionMessageSender,
+  ): unknown => {
     const m = message as Record<string, unknown> | null
     if (!m || m.channel !== FRANK_NOSTR_BRIDGE_CHANNEL) return undefined
 

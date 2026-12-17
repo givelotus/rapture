@@ -19,7 +19,10 @@ import {
   type ConnectApprovalPayload,
   type ConnectRuntimePort,
 } from './cashweb-sign-in-channel'
-import { getRawExtensionApi } from './runtime-adapter'
+import {
+  getRawExtensionApi,
+  type ExtensionRuntimeScope,
+} from './runtime-adapter'
 
 interface PendingConnectApproval {
   readonly id: string
@@ -81,7 +84,7 @@ function extractRequestId(raw: unknown): string {
  * and keeping the approval window open on `'account_unsupported'`.
  */
 export function installCashWebSignInBackground(
-  runtimeScope?: Record<string, any>,
+  runtimeScope?: ExtensionRuntimeScope,
 ) {
   const api = getRawExtensionApi(runtimeScope)
   if (typeof api?.runtime?.onConnect?.addListener !== 'function') {
@@ -246,7 +249,7 @@ export function installCashWebSignInBackground(
         !sender ||
         sender.id !== api.runtime.id ||
         sender.frameId !== 0 ||
-        sender.url !== api.runtime.getURL(CONNECT_APPROVAL_PAGE) ||
+        sender.url !== api.runtime.getURL?.(CONNECT_APPROVAL_PAGE) ||
         !sender.tab
       ) {
         port.disconnect()
@@ -323,9 +326,9 @@ export function installCashWebSignInBackground(
 
   return () => {
     cancel(undefined, 'disconnected')
-    api.runtime.onConnect.removeListener(connect)
-    api.tabs?.onRemoved?.removeListener(onRemoved)
-    api.tabs?.onUpdated?.removeListener(onUpdated)
-    api.tabs?.onReplaced?.removeListener(onReplaced)
+    api.runtime.onConnect?.removeListener?.(connect)
+    api.tabs?.onRemoved?.removeListener?.(onRemoved)
+    api.tabs?.onUpdated?.removeListener?.(onUpdated)
+    api.tabs?.onReplaced?.removeListener?.(onReplaced)
   }
 }

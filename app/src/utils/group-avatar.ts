@@ -21,8 +21,8 @@ function dataUrlToAvatar(dataUrl: string): GroupAvatar | null {
   const padding = dataBase64.endsWith('==')
     ? 2
     : dataBase64.endsWith('=')
-    ? 1
-    : 0
+      ? 1
+      : 0
   const decodedBytes = (dataBase64.length / 4) * 3 - padding
   if (decodedBytes <= 0 || decodedBytes > GROUP_AVATAR_MAX_BYTES) return null
   return { mimeType, dataBase64 }

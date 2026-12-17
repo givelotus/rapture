@@ -1146,15 +1146,15 @@
     },
     {
       "path": "packages/wallet/evm-identity.ts",
-      "sha256": "697260669bedb8cde5e62ae888567f5352491751c2fbdeb711b5a9bbbea1a0f8"
+      "sha256": "f4e2e09ec55959ec422bb8f102d5a0e6bf1028023b85ed7c82417fb65afd7ce3"
     },
     {
       "path": "packages/wallet/evm-wallet-material.ts",
-      "sha256": "cb88b0e6e4359bc3906b21f70fd10f4d85b6532b6200e508a94c349717cb36b1"
+      "sha256": "b4286c00505676e0746164ef836c39d6ff891db2674a477302a8f0d58ee9b709"
     },
     {
       "path": "packages/wallet/secp256k1-hd-keyring.ts",
-      "sha256": "9dfde59878005417012fa6545563af596d4d6eac9bf31cc31e74a6eee064f64e"
+      "sha256": "00603c8d0188657c1eaa4015b1452f7db146cf1bb64269df5f2ca646adfb888f"
     },
     {
       "path": "packages/wallet/bip32-domain-root.ts",

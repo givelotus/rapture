@@ -793,7 +793,7 @@ pub(crate) mod tests {
         );
         assert_eq!(names.get("alice")?.unwrap().subject, alice.subject);
         let before_reopen = raw_rows(&db)?;
-        drop(names);
+        let _ = names;
         drop(db);
         let reopened = Db::open(dir.path().join("db.rocksdb"))?;
         assert_eq!(raw_rows(&reopened)?, before_reopen);
@@ -894,7 +894,7 @@ pub(crate) mod tests {
         raw_put(&db, raw_name("malformed"), malformed)?;
         assert!(names.get("malformed").is_err());
         let before_reopen = raw_rows(&db)?;
-        drop(names);
+        let _ = names;
         drop(db);
         let reopened = Db::open(dir.path().join("db.rocksdb"))?;
         assert_eq!(raw_rows(&reopened)?, before_reopen);

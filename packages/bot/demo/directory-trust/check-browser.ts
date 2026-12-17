@@ -143,8 +143,7 @@ export async function probeChromium(
         else resolve()
       })
     })
-    return { chromium: version.stdout.trim(), profile, args, pid: pid! }
-  } finally {
+    const result = { chromium: version.stdout.trim(), profile, args, pid: pid! }
     if (pid) {
       let remaining = true
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -165,6 +164,29 @@ export async function probeChromium(
         )
     }
     rmSync(profile, { recursive: true, force: true })
+    return result
+  } catch (err) {
+    if (pid) {
+      let remaining = true
+      for (let attempt = 0; attempt < 100; attempt++) {
+        try {
+          process.kill(-pid, 0)
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ESRCH') {
+            remaining = false
+            break
+          }
+          break
+        }
+        await new Promise(resolve => setTimeout(resolve, 20))
+      }
+      if (!remaining) {
+        rmSync(profile, { recursive: true, force: true })
+      }
+    } else {
+      rmSync(profile, { recursive: true, force: true })
+    }
+    throw err
   }
 }
 

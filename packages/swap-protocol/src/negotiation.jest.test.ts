@@ -976,8 +976,8 @@ describe('v2 HTLC terms: deadline rules R1–R3 and the other executability chec
         name === 'claim key equal to the refund key'
           ? fixtureOfferFields().xecRefundPublicKey
           : name === 'zero EVM sender'
-          ? new Uint8Array(20)
-          : fixtureOfferFields().evmRecipient
+            ? new Uint8Array(20)
+            : fixtureOfferFields().evmRecipient
       const first = await offer()
       const accept = changePayload(await response(first), fields =>
         fields.set(BigInt(key), value),

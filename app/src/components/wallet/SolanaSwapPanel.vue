@@ -517,12 +517,7 @@ const SOL_RESERVE_LAMPORTS = 5_000_000n
 const COST_WARNING_PERCENT = 10n
 
 type Stage =
-  | 'signing'
-  | 'submitted'
-  | 'confirmed'
-  | 'failed'
-  | 'expired'
-  | 'unknown'
+  'signing' | 'submitted' | 'confirmed' | 'failed' | 'expired' | 'unknown'
 
 interface Row {
   key: string
@@ -714,8 +709,8 @@ const quoteRows = computed<Row[]>(() => {
         impact === null
           ? '—'
           : impact < 1
-          ? '< 0.01%'
-          : `${(impact / 100).toFixed(2)}%`,
+            ? '< 0.01%'
+            : `${(impact / 100).toFixed(2)}%`,
       emphasis: impact !== null && impact >= 100 ? 'text-negative' : undefined,
     },
     {
@@ -884,8 +879,8 @@ const costWarning = computed(() => {
   const solSide = pay.native
     ? current.inputAmount
     : receive.native
-    ? current.expectedOutputAmount
-    : null
+      ? current.expectedOutputAmount
+      : null
   if (solSide === null) return ''
   const costs =
     current.networkFeeLamports +
@@ -1031,8 +1026,8 @@ function useMax() {
     pay.native && pay.amount > SOL_RESERVE_LAMPORTS
       ? pay.amount - SOL_RESERVE_LAMPORTS
       : pay.native
-      ? 0n
-      : pay.amount
+        ? 0n
+        : pay.amount
   amountText.value = formatBaseUnit(spendable, pay.decimals)
 }
 
@@ -1125,8 +1120,8 @@ function showOutcome(outcome: SolanaSwapOutcome) {
       outcome.status === 'confirmed'
         ? outcomeRows(view, outcome)
         : outcome.status === 'failed'
-        ? feeRows(outcome, 'networkFeeCharged', 'priorityFeeCharged')
-        : [],
+          ? feeRows(outcome, 'networkFeeCharged', 'priorityFeeCharged')
+          : [],
   }
   void loadTokens().catch(() => undefined)
 }

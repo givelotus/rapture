@@ -362,6 +362,17 @@ const props = withDefaults(
     cleanupOnUnmount?: boolean
   }>(),
   {
+    item: undefined,
+    payload: undefined,
+    state: null,
+    controller: null,
+    messages: undefined,
+    address: undefined,
+    conversationId: undefined,
+    deliveryStatus: undefined,
+    senderAddress: undefined,
+    localDeviceId: undefined,
+    nowMs: undefined,
     cleanupOnUnmount: true,
   },
 )
@@ -717,9 +728,9 @@ watch(
         env.payload ??
         extractWebRtcCallPayload(env) ??
         (Array.isArray((env as { items?: unknown[] }).items)
-          ? (env as { items: unknown[] }).items
+          ? ((env as { items: unknown[] }).items
               .map(it => extractWebRtcCallPayload(it))
-              .find((x): x is WebRtcCallPayload => x !== null) ?? null
+              .find((x): x is WebRtcCallPayload => x !== null) ?? null)
           : null)
       if (p && p.callId === targetCallId && p.action !== 'invite') {
         void targetCtrl.handleSignalingPayload(p, {
@@ -938,11 +949,11 @@ const showVideoViewport = computed<boolean>(() => {
   }
   return Boolean(
     effectiveMediaMode.value === 'video' ||
-      effectiveMediaMode.value === 'screen' ||
-      snap?.videoEnabled ||
-      snap?.remoteVideoEnabled ||
-      snap?.screenShareEnabled ||
-      snap?.remoteScreenShareEnabled,
+    effectiveMediaMode.value === 'screen' ||
+    snap?.videoEnabled ||
+    snap?.remoteVideoEnabled ||
+    snap?.screenShareEnabled ||
+    snap?.remoteScreenShareEnabled,
   )
 })
 
@@ -1327,7 +1338,8 @@ onBeforeUnmount(() => {
     rgba(17, 24, 39, 0.98) 100%
   );
   backdrop-filter: blur(24px);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72),
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.72),
     0 0 0 1px rgba(255, 255, 255, 0.16);
   display: flex;
   flex-direction: column;
@@ -1519,7 +1531,10 @@ onBeforeUnmount(() => {
   font-size: 0.76rem !important;
   font-weight: 600 !important;
   letter-spacing: 0.01em;
-  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    background 0.14s ease;
 }
 
 .webrtc-dock-btn:hover {

@@ -1,5 +1,7 @@
 <template>
-  <div class="setup-shell column no-wrap full-height full-width overflow-hidden">
+  <div
+    class="setup-shell column no-wrap full-height full-width overflow-hidden"
+  >
     <UiHeader
       ><UiToolbar>
         <UiButton
@@ -40,12 +42,12 @@
               tabCoordinator.otherTabActive || account.status === 'standby'
                 ? $t('accountRecovery.frank_is_open_in_another_tab')
                 : mode === 'legacy'
-                ? $t('accountRecovery.identify_legacy_account_locally')
-                : mode === 'restore' ||
-                  mode === 'restore-shares' ||
-                  mode === 'restore-choose'
-                ? $t('accountRecovery.restore_account')
-                : $t('accountRecovery.frank_account')
+                  ? $t('accountRecovery.identify_legacy_account_locally')
+                  : mode === 'restore' ||
+                      mode === 'restore-shares' ||
+                      mode === 'restore-choose'
+                    ? $t('accountRecovery.restore_account')
+                    : $t('accountRecovery.frank_account')
             }}
           </h1>
           <p
@@ -219,10 +221,10 @@
                   account.error === 'wallet-chain-mismatch'
                     ? 'accountRecovery.wallet_chain_mismatch'
                     : account.failureStage === 'wallet-open'
-                    ? 'accountRecovery.wallet_state_open_failed'
-                    : account.failureStage === 'application-restore'
-                    ? 'accountRecovery.application_restore_failed'
-                    : 'accountRecovery.saved_account_data_could_not_be_opened',
+                      ? 'accountRecovery.wallet_state_open_failed'
+                      : account.failureStage === 'application-restore'
+                        ? 'accountRecovery.application_restore_failed'
+                        : 'accountRecovery.saved_account_data_could_not_be_opened',
                 )
               }}
             </p>
@@ -1303,21 +1305,21 @@ const statusText = computed(() =>
   busy.value
     ? 'Account operation in progress.'
     : tabCoordinator.otherTabActive || account.status === 'standby'
-    ? t('accountRecovery.frank_is_open_in_another_tab')
-    : account.status === 'ready'
-    ? t('setup.localAccountReady')
-    : account.status === 'fresh'
-    ? 'No active local account.'
-    : account.status === 'pending'
-    ? 'Account pending explicit activation.'
-    : account.status === 'loading'
-    ? 'Opening account storage…'
-    : account.error === 'wallet-chain-mismatch'
-    ? t('accountRecovery.wallet_chain_mismatch')
-    : account.failureStage === 'wallet-open' ||
-      account.failureStage === 'application-restore'
-    ? t('accountRecovery.account_startup_incomplete')
-    : 'Account storage locked or unavailable.',
+      ? t('accountRecovery.frank_is_open_in_another_tab')
+      : account.status === 'ready'
+        ? t('setup.localAccountReady')
+        : account.status === 'fresh'
+          ? 'No active local account.'
+          : account.status === 'pending'
+            ? 'Account pending explicit activation.'
+            : account.status === 'loading'
+              ? 'Opening account storage…'
+              : account.error === 'wallet-chain-mismatch'
+                ? t('accountRecovery.wallet_chain_mismatch')
+                : account.failureStage === 'wallet-open' ||
+                    account.failureStage === 'application-restore'
+                  ? t('accountRecovery.account_startup_incomplete')
+                  : 'Account storage locked or unavailable.',
 )
 function clearSecrets(preserveLegacyPhrase = false) {
   shownShare.value = ''
@@ -1538,22 +1540,18 @@ function startRestore() {
     if (alive) changeMode('restore-shares')
   })
 }
-function pinDescriptor() {
-  return run(async () => {
-    shareReport.value = []
-    insufficientSets.value = []
-    if (!mayBegin.value) return
-    descriptor.value = await ceremony.beginRestore(descriptorInput.value)
-    descriptorInput.value = ''
-    if (alive) changeMode('restore-shares')
-  })
-}
 function confirm() {
   return run(async isCurrent => {
     applyCustomRelaySelection()
     let shares = parseAccountBackupShareInput(shareInput.value)
     try {
-      const outcome = (await ceremony.confirm(shares, displayName.value)) as any
+      const outcome = (await ceremony.confirm(shares, displayName.value)) as
+        | (Awaited<ReturnType<typeof ceremony.confirm>> & {
+            report?: typeof shareReport.value
+            insufficientSets?: typeof insufficientSets.value
+            candidates?: typeof restoreCandidates.value
+          })
+        | undefined
       if (!isCurrent()) return
       shareInput.value = ''
       shownShare.value = ''

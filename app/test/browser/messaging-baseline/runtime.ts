@@ -43,9 +43,7 @@ export async function initialize(): Promise<void> {
     const output = vectors.vectors[0].outputs
     const domain = <
       P extends
-        | 'evm-wallet'
-        | 'identity-authentication'
-        | 'messaging-encryption',
+        'evm-wallet' | 'identity-authentication' | 'messaging-encryption',
     >(
       purpose: P,
     ) => ({

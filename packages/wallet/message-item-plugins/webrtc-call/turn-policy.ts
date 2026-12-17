@@ -124,15 +124,11 @@ export function sanitizeSdpForIcePolicy(
         continue
       }
       if (/^o=\S+\s+\S+\s+\S+\s+IN\s+IP[46]\s+\S+/i.test(trimmed)) {
-        outLines.push(
-          line.replace(/(\bIN\s+IP)[46]\s+\S+/i, '$14 0.0.0.0'),
-        )
+        outLines.push(line.replace(/(\bIN\s+IP)[46]\s+\S+/i, '$14 0.0.0.0'))
         continue
       }
       if (/^a=rtcp:\d+\s+IN\s+IP[46]\s+\S+/i.test(trimmed)) {
-        outLines.push(
-          line.replace(/(\bIN\s+IP)[46]\s+\S+/i, '$14 0.0.0.0'),
-        )
+        outLines.push(line.replace(/(\bIN\s+IP)[46]\s+\S+/i, '$14 0.0.0.0'))
         continue
       }
     }
@@ -145,9 +141,7 @@ export function sanitizeSdpForIcePolicy(
 
 function hasTurnUrl(server: RTCIceServer): boolean {
   const urls = Array.isArray(server.urls) ? server.urls : [server.urls]
-  return urls.some(
-    u => typeof u === 'string' && /^turns?:/i.test(u.trim()),
-  )
+  return urls.some(u => typeof u === 'string' && /^turns?:/i.test(u.trim()))
 }
 
 /**
@@ -223,11 +217,7 @@ export function issueTurnRestCredentials(params: {
       'TURN accountAddress must be a non-empty string without colons',
     )
   }
-  if (
-    typeof callId !== 'string' ||
-    !callId.trim() ||
-    callId.includes(':')
-  ) {
+  if (typeof callId !== 'string' || !callId.trim() || callId.includes(':')) {
     throw new TypeError('TURN callId must be a non-empty string without colons')
   }
   if (!Number.isFinite(nowSeconds) || nowSeconds < 0) {

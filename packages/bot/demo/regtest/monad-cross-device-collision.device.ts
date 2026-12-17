@@ -35,15 +35,18 @@ async function main() {
     try {
       let result: unknown
       if (request.op === 'receive') {
-        await device.receive(message => message.payloadDigest === request.digest)
+        await device.receive(
+          message => message.payloadDigest === request.digest,
+        )
       } else if (request.op === 'send') {
-        const send = () => device.chain.directMessages.send({
-          wallet: device.handle,
-          recipient: { raw: request.to },
-          items: [{ type: 'text', text: request.text }],
-          sealedSender: true,
-          stampValue: request.stampWei,
-        })
+        const send = () =>
+          device.chain.directMessages.send({
+            wallet: device.handle,
+            recipient: { raw: request.to },
+            items: [{ type: 'text', text: request.text }],
+            sealedSender: true,
+            stampValue: request.stampWei,
+          })
         let sent: Awaited<ReturnType<typeof send>>
         for (let tries = 0; ; tries++) {
           try {
@@ -52,16 +55,29 @@ async function main() {
           } catch (error) {
             // This device's earlier send's own later transfers go to the node from the wallet's
             // background pass (the app runs it on a timer); until they land, its money is tied up.
-            if (tries >= 100 || (error as Error).name !== 'InsufficientStampFundsError') throw error
-            await device.chain.directMessages.reconcileAttempts({ wallet: device.handle, payloadDigests: [] }).catch(() => undefined)
-            await device.handle.reobserveNativeOperations?.().catch(() => undefined)
+            if (
+              tries >= 100 ||
+              (error as Error).name !== 'InsufficientStampFundsError'
+            )
+              throw error
+            await device.chain.directMessages
+              .reconcileAttempts({ wallet: device.handle, payloadDigests: [] })
+              .catch(() => undefined)
+            await device.handle
+              .reobserveNativeOperations?.()
+              .catch(() => undefined)
             // A coin this device received is counted once a read of the chain shows it (the
             // app's balance read does this on its own timer).
-            await device.handle.refreshReceivedPayments?.().catch(() => undefined)
+            await device.handle
+              .refreshReceivedPayments?.()
+              .catch(() => undefined)
             await new Promise(resolve => setTimeout(resolve, 3000))
           }
         }
-        result = { digest: sent.payloadDigest, txHashes: sent.stampPayments.map(payment => payment.txHash) }
+        result = {
+          digest: sent.payloadDigest,
+          txHashes: sent.stampPayments.map(payment => payment.txHash),
+        }
       } else if (request.op === 'keys') {
         result = (evmWalletInternals(device.handle).coinList?.all() ?? [])
           .filter(coin => coin.privateKey)
@@ -73,7 +89,11 @@ async function main() {
       }
       reply({ id: request.id, ok: true, result })
     } catch (error) {
-      reply({ id: request.id, ok: false, error: `${(error as Error).name}: ${(error as Error).message}` })
+      reply({
+        id: request.id,
+        ok: false,
+        error: `${(error as Error).name}: ${(error as Error).message}`,
+      })
     }
   })
   reply({ ready: { address: device.address, mainAccount: device.mainAccount } })

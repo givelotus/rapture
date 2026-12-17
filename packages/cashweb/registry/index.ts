@@ -2,15 +2,11 @@ import axios from 'axios'
 import assert from 'assert'
 
 import __pb_metadata_pb from './metadata_pb'
-import type {
-  Entry as EntryMsg,
-  AddressMetadata as AddressMetadataMsg,
-} from './metadata_pb'
+import type { Entry as EntryMsg } from './metadata_pb'
 const { Entry, AddressMetadata } = __pb_metadata_pb
 import __pb_signed_payload_payload_pb from '../signed_payload/payload_pb'
 import type {
   SignedPayload as SignedPayloadMsg,
-  SignedPayloadSet as SignedPayloadSetMsg,
   BurnOutputs as BurnOutputsMsg,
 } from '../signed_payload/payload_pb'
 const { SignedPayload, SignedPayloadSet, BurnOutputs } =
@@ -32,11 +28,7 @@ import {
   lotusFromPublicKey,
 } from '../legacy-wallet/lotus-address'
 import __pb_broadcast_pb from './broadcast_pb'
-import type {
-  BroadcastEntry as BroadcastEntryMsg,
-  BroadcastMessage as BroadcastMessageMsg,
-  ForumPost as ForumPostMsg,
-} from './broadcast_pb'
+import type { BroadcastEntry as BroadcastEntryMsg } from './broadcast_pb'
 const { BroadcastEntry, BroadcastMessage, ForumPost } = __pb_broadcast_pb
 import { ForumMessage, ForumMessageEntry } from '../types/forum'
 
@@ -351,8 +343,9 @@ export class RegistryHandler {
     const broadcastMessage = new BroadcastMessage()
     broadcastMessage.setTopic(topic)
     broadcastMessage.setTimestamp(Date.now())
-    parentDigest &&
+    if (parentDigest) {
       broadcastMessage.setParentDigest(Buffer.from(parentDigest, 'hex'))
+    }
 
     // Construct payload
     const protoEntries: BroadcastEntryMsg[] = []
@@ -361,9 +354,9 @@ export class RegistryHandler {
       textEntry.setKind(entry.kind)
       if (entry.kind === 'post') {
         const payload = new ForumPost()
-        entry.title && payload.setTitle(entry.title)
-        entry.url && payload.setUrl(entry.url)
-        entry.message && payload.setMessage(entry.message)
+        if (entry.title) payload.setTitle(entry.title)
+        if (entry.url) payload.setUrl(entry.url)
+        if (entry.message) payload.setMessage(entry.message)
         textEntry.setPayload(payload.serializeBinary())
         protoEntries.push(textEntry)
         continue

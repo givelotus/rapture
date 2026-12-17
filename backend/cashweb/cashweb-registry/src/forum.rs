@@ -149,6 +149,7 @@ impl Owner {
 
     /// The single-node store's directory (`None` for a shared store).
     #[cfg(test)]
+    #[allow(dead_code)]
     pub(crate) fn local_path(&self) -> Option<&std::path::Path> {
         match &self.storage {
             Storage::Beside { path, .. } => Some(path),

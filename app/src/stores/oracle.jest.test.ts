@@ -430,8 +430,8 @@ describe('the local series the chart reads', () => {
       'latest' in request
         ? latestNow()
         : failing
-        ? undefined
-        : testFeed([request.since]),
+          ? undefined
+          : testFeed([request.since]),
     )
     store.useFeedSource(source)
     const since = seconds() - 86_400

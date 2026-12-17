@@ -6,110 +6,110 @@
  * payload before asserting its bound exposure digest. Reopen is read-only until an authorized
  * operation mutates. A source rollback must retain this namespace for signed-byte recovery.
  */
-import type { EcashStealthReceipt } from "./ecash-stealth";
+import type { EcashStealthReceipt } from './ecash-stealth'
 
 export interface EcashNativeIntent {
-  readonly recipient: string;
-  readonly value: string;
-  readonly maxFee?: string;
+  readonly recipient: string
+  readonly value: string
+  readonly maxFee?: string
 }
 
 export interface EcashOperationExposureBinding {
-  readonly chainIdentifier: string;
-  readonly walletAddress: string;
-  readonly transactionHashes: ReadonlyArray<string>;
-  readonly externalPayloadDigest: string;
+  readonly chainIdentifier: string
+  readonly walletAddress: string
+  readonly transactionHashes: ReadonlyArray<string>
+  readonly externalPayloadDigest: string
 }
 
 export interface EcashNativeOperation {
-  readonly operationId: string;
-  readonly intent: EcashNativeIntent;
+  readonly operationId: string
+  readonly intent: EcashNativeIntent
   readonly state:
-    | "prepared"
-    | "exposed"
-    | "submitted"
-    | "confirmed"
-    | "released"
-    | "conflicted";
+    | 'prepared'
+    | 'exposed'
+    | 'submitted'
+    | 'confirmed'
+    | 'released'
+    | 'conflicted'
   readonly transactions: ReadonlyArray<{
-    readonly txid: string;
-    readonly rawTransaction: string;
-  }>;
+    readonly txid: string
+    readonly rawTransaction: string
+  }>
   readonly inputs: ReadonlyArray<{
-    readonly txid: string;
-    readonly vout: number;
-    readonly satoshis: string;
-  }>;
-  readonly fee: string;
-  readonly nextChangeIndex: number;
+    readonly txid: string
+    readonly vout: number
+    readonly satoshis: string
+  }>
+  readonly fee: string
+  readonly nextChangeIndex: number
   readonly exposure?:
-    | { readonly kind: "native-rpc" }
+    | { readonly kind: 'native-rpc' }
     | {
-        readonly kind: "external-payload";
-        readonly binding: EcashOperationExposureBinding;
-      };
+        readonly kind: 'external-payload'
+        readonly binding: EcashOperationExposureBinding
+      }
   /**
    * Set only in state "conflicted": another transaction spent `input` and that spend is final, so
    * this operation's signed transaction can never land. Its other inputs are no longer claimed.
    */
-  readonly conflict?: EcashOperationConflict;
+  readonly conflict?: EcashOperationConflict
   /**
    * Earlier signed attempts of this same operation that became conflicted, oldest first. A
    * conflicted operation retried with fresh inputs keeps its id and intent and records the
    * attempt here, so the history still shows it.
    */
   readonly conflictedAttempts?: ReadonlyArray<{
-    readonly txid: string;
-    readonly conflict: EcashOperationConflict;
-  }>;
+    readonly txid: string
+    readonly conflict: EcashOperationConflict
+  }>
 }
 
 export interface EcashOperationConflict {
-  readonly input: { readonly txid: string; readonly vout: number };
+  readonly input: { readonly txid: string; readonly vout: number }
   /** The final transaction that spent `input`. Never this operation's own transaction. */
-  readonly spentBy: string;
+  readonly spentBy: string
 }
 
 export interface EcashOperationLedger {
-  readonly version: 1;
-  readonly chainIdentifier: string;
-  readonly walletAddress: string;
-  readonly nextChangeIndex: number;
-  readonly operations: ReadonlyArray<EcashNativeOperation>;
+  readonly version: 1
+  readonly chainIdentifier: string
+  readonly walletAddress: string
+  readonly nextChangeIndex: number
+  readonly operations: ReadonlyArray<EcashNativeOperation>
   /** Confirmed prior-obligation inputs. No lifecycle or signed bytes are copied here. */
   readonly consumedInputs?: ReadonlyArray<{
-    readonly txid: string;
-    readonly vout: number;
-  }>;
+    readonly txid: string
+    readonly vout: number
+  }>
   /** Public derivation and claimed-output facts only. SDK/Chronik still own coin inventory. */
-  readonly stealthReceipts?: ReadonlyArray<EcashStealthReceipt>;
+  readonly stealthReceipts?: ReadonlyArray<EcashStealthReceipt>
 }
 
 export interface EcashOperationStore {
-  readonly coordinationScope: "single-realm" | "cross-process";
-  get(walletKey: string): EcashOperationLedger | undefined;
+  readonly coordinationScope: 'single-realm' | 'cross-process'
+  get(walletKey: string): EcashOperationLedger | undefined
   /** Must complete durably or throw. No volatile fallback is permitted. */
-  put(walletKey: string, ledger: EcashOperationLedger): void;
+  put(walletKey: string, ledger: EcashOperationLedger): void
 }
 
 const hash = (value: unknown): value is string =>
-  typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+  typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 const quantity = (value: unknown): value is string =>
-  typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value);
+  typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value)
 const text = (value: unknown): value is string =>
-  typeof value === "string" && value.length > 0;
+  typeof value === 'string' && value.length > 0
 const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 const index = (value: unknown): value is number =>
   Number.isSafeInteger(value) &&
   Number(value) >= 0 &&
-  Number(value) < 0x80000000;
+  Number(value) < 0x80000000
 
 /** Reject corruption visibly; never replace an unreadable obligation with an empty ledger. */
 export function parseEcashOperationLedger(
-  serialized: string
+  serialized: string,
 ): EcashOperationLedger {
-  const value: unknown = JSON.parse(serialized);
+  const value: unknown = JSON.parse(serialized)
   if (
     !object(value) ||
     value.version !== 1 ||
@@ -118,11 +118,11 @@ export function parseEcashOperationLedger(
     !index(value.nextChangeIndex) ||
     !Array.isArray(value.operations)
   )
-    throw new Error("Invalid eCash operation ledger");
+    throw new Error('Invalid eCash operation ledger')
   if (value.consumedInputs !== undefined) {
     if (!Array.isArray(value.consumedInputs))
-      throw new Error("Invalid eCash consumed inputs");
-    const consumed = new Set<string>();
+      throw new Error('Invalid eCash consumed inputs')
+    const consumed = new Set<string>()
     for (const input of value.consumedInputs) {
       if (
         !object(input) ||
@@ -131,10 +131,10 @@ export function parseEcashOperationLedger(
         Number(input.vout) < 0 ||
         Number(input.vout) > 0xffffffff
       )
-        throw new Error("Invalid eCash consumed input");
-      const key = `${input.txid}:${input.vout}`;
-      if (consumed.has(key)) throw new Error("Duplicate eCash consumed input");
-      consumed.add(key);
+        throw new Error('Invalid eCash consumed input')
+      const key = `${input.txid}:${input.vout}`
+      if (consumed.has(key)) throw new Error('Duplicate eCash consumed input')
+      consumed.add(key)
     }
   }
   if (
@@ -154,12 +154,12 @@ export function parseEcashOperationLedger(
           !Number.isSafeInteger(receipt.timestamp) ||
           Number(receipt.timestamp) < 0 ||
           !Array.isArray(receipt.transactions) ||
-          receipt.transactions.some((raw: unknown) => typeof raw !== "string")
+          receipt.transactions.some((raw: unknown) => typeof raw !== 'string'),
       ))
   )
-    throw new Error("Invalid eCash stealth receipt record");
-  const ids = new Set<string>();
-  const claimed = new Set<string>();
+    throw new Error('Invalid eCash stealth receipt record')
+  const ids = new Set<string>()
+  const claimed = new Set<string>()
   for (const operation of value.operations) {
     if (
       !object(operation) ||
@@ -168,19 +168,17 @@ export function parseEcashOperationLedger(
       !object(operation.intent) ||
       !text(operation.intent.recipient) ||
       !quantity(operation.intent.value) ||
-      operation.intent.value === "0" ||
+      operation.intent.value === '0' ||
       (operation.intent.maxFee !== undefined &&
         !quantity(operation.intent.maxFee)) ||
       ![
-        "prepared",
-        "exposed",
-        "submitted",
-        "confirmed",
-        "released",
-        "conflicted",
-      ].includes(
-        String(operation.state)
-      ) ||
+        'prepared',
+        'exposed',
+        'submitted',
+        'confirmed',
+        'released',
+        'conflicted',
+      ].includes(String(operation.state)) ||
       !quantity(operation.fee) ||
       !index(operation.nextChangeIndex) ||
       operation.nextChangeIndex > value.nextChangeIndex ||
@@ -190,8 +188,8 @@ export function parseEcashOperationLedger(
         (tx: unknown) =>
           !object(tx) ||
           !hash(tx.txid) ||
-          typeof tx.rawTransaction !== "string" ||
-          !/^(?:[0-9a-f]{2})+$/.test(tx.rawTransaction)
+          typeof tx.rawTransaction !== 'string' ||
+          !/^(?:[0-9a-f]{2})+$/.test(tx.rawTransaction),
       ) ||
       !Array.isArray(operation.inputs) ||
       operation.inputs.length === 0 ||
@@ -203,12 +201,12 @@ export function parseEcashOperationLedger(
           Number(input.vout) < 0 ||
           Number(input.vout) > 0xffffffff ||
           !quantity(input.satoshis) ||
-          input.satoshis === "0"
+          input.satoshis === '0',
       )
     )
-      throw new Error("Invalid eCash operation record");
-    ids.add(operation.operationId);
-    const ownTxid = (operation.transactions as Array<{ txid: string }>)[0].txid;
+      throw new Error('Invalid eCash operation record')
+    ids.add(operation.operationId)
+    const ownTxid = (operation.transactions as Array<{ txid: string }>)[0].txid
     const conflict = (candidate: unknown, txid: string, inputs: unknown[]) =>
       object(candidate) &&
       object(candidate.input) &&
@@ -218,22 +216,18 @@ export function parseEcashOperationLedger(
       hash(candidate.spentBy) &&
       candidate.spentBy !== txid &&
       inputs.some(
-        (input) =>
+        input =>
           object(input) &&
           object(candidate.input) &&
           input.txid === candidate.input.txid &&
-          input.vout === candidate.input.vout
-      );
+          input.vout === candidate.input.vout,
+      )
     if (
-      operation.state === "conflicted"
-        ? !conflict(
-            operation.conflict,
-            ownTxid,
-            operation.inputs
-          )
+      operation.state === 'conflicted'
+        ? !conflict(operation.conflict, ownTxid, operation.inputs)
         : operation.conflict !== undefined
     )
-      throw new Error("Invalid eCash operation conflict");
+      throw new Error('Invalid eCash operation conflict')
     if (
       operation.conflictedAttempts !== undefined &&
       // Present only on a retried operation, with at least one earlier attempt.
@@ -250,31 +244,31 @@ export function parseEcashOperationLedger(
             !object(attempt.conflict.input) ||
             !hash(attempt.conflict.input.txid) ||
             !Number.isSafeInteger(attempt.conflict.input.vout) ||
-            Number(attempt.conflict.input.vout) < 0
+            Number(attempt.conflict.input.vout) < 0,
         ))
     )
-      throw new Error("Invalid eCash conflicted attempts");
+      throw new Error('Invalid eCash conflicted attempts')
     // A conflicted operation can never land: its inputs are no longer claimed.
-    if (operation.state !== "released" && operation.state !== "conflicted") {
+    if (operation.state !== 'released' && operation.state !== 'conflicted') {
       for (const input of operation.inputs) {
-        const key = `${input.txid}:${input.vout}`;
-        if (claimed.has(key)) throw new Error("Overlapping eCash input claims");
-        claimed.add(key);
+        const key = `${input.txid}:${input.vout}`
+        if (claimed.has(key)) throw new Error('Overlapping eCash input claims')
+        claimed.add(key)
       }
     }
-    const exposure = operation.exposure;
-    if (operation.state === "prepared" || operation.state === "released") {
+    const exposure = operation.exposure
+    if (operation.state === 'prepared' || operation.state === 'released') {
       // A retried conflicted operation is prepared again: its new bytes are not yet exposed.
       if (exposure !== undefined)
-        throw new Error("Unexposed eCash operation has exposure");
+        throw new Error('Unexposed eCash operation has exposure')
     } else if (
       !object(exposure) ||
-      (exposure.kind !== "native-rpc" && exposure.kind !== "external-payload")
+      (exposure.kind !== 'native-rpc' && exposure.kind !== 'external-payload')
     ) {
-      throw new Error("Exposed eCash operation lacks binding");
-    } else if (exposure.kind === "external-payload") {
-      const binding = exposure.binding;
-      const transactions = operation.transactions;
+      throw new Error('Exposed eCash operation lacks binding')
+    } else if (exposure.kind === 'external-payload') {
+      const binding = exposure.binding
+      const transactions = operation.transactions
       if (
         !object(binding) ||
         binding.chainIdentifier !== value.chainIdentifier ||
@@ -283,67 +277,67 @@ export function parseEcashOperationLedger(
         !Array.isArray(binding.transactionHashes) ||
         binding.transactionHashes.length !== operation.transactions.length ||
         binding.transactionHashes.some(
-          (txid: unknown, i: number) => txid !== transactions[i].txid
+          (txid: unknown, i: number) => txid !== transactions[i].txid,
         )
       )
-        throw new Error("Invalid eCash operation exposure binding");
+        throw new Error('Invalid eCash operation exposure binding')
     }
   }
   // Parsing validated the complete public shape. Copying never retains mutable store aliases.
-  return value as unknown as EcashOperationLedger;
+  return value as unknown as EcashOperationLedger
 }
 
 export class InMemoryEcashOperationStore implements EcashOperationStore {
-  readonly coordinationScope = "single-realm" as const;
-  private readonly records = new Map<string, string>();
+  readonly coordinationScope = 'single-realm' as const
+  private readonly records = new Map<string, string>()
 
   get(key: string): EcashOperationLedger | undefined {
-    const value = this.records.get(key);
-    return value === undefined ? undefined : parseEcashOperationLedger(value);
+    const value = this.records.get(key)
+    return value === undefined ? undefined : parseEcashOperationLedger(value)
   }
 
   put(key: string, ledger: EcashOperationLedger): void {
-    const value = JSON.stringify(ledger);
-    parseEcashOperationLedger(value);
-    this.records.set(key, value);
+    const value = JSON.stringify(ledger)
+    parseEcashOperationLedger(value)
+    this.records.set(key, value)
   }
 }
 
 interface Storage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
 }
 
 export class BrowserEcashOperationStore implements EcashOperationStore {
-  readonly coordinationScope = "single-realm" as const;
-  private readonly prefix = "frank:ecash-operations:v1:";
+  readonly coordinationScope = 'single-realm' as const
+  private readonly prefix = 'frank:ecash-operations:v1:'
 
   private storage(): Storage | undefined {
-    if (typeof window === "undefined") return undefined;
+    if (typeof window === 'undefined') return undefined
     try {
-      const storage = globalThis.localStorage;
-      if (storage === undefined) throw new Error("Missing localStorage");
-      return storage;
+      const storage = globalThis.localStorage
+      if (storage === undefined) throw new Error('Missing localStorage')
+      return storage
     } catch {
-      throw new Error("eCash operation persistence is unavailable");
+      throw new Error('eCash operation persistence is unavailable')
     }
   }
 
   get(key: string): EcashOperationLedger | undefined {
-    const storage = this.storage();
-    if (storage === undefined) return undefined;
-    const value = storage.getItem(this.prefix + key);
-    return value === null ? undefined : parseEcashOperationLedger(value);
+    const storage = this.storage()
+    if (storage === undefined) return undefined
+    const value = storage.getItem(this.prefix + key)
+    return value === null ? undefined : parseEcashOperationLedger(value)
   }
 
   put(key: string, ledger: EcashOperationLedger): void {
-    const storage = this.storage();
+    const storage = this.storage()
     if (storage === undefined)
-      throw new Error("eCash operation persistence is unavailable");
-    const value = JSON.stringify(ledger);
-    parseEcashOperationLedger(value);
-    storage.setItem(this.prefix + key, value);
+      throw new Error('eCash operation persistence is unavailable')
+    const value = JSON.stringify(ledger)
+    parseEcashOperationLedger(value)
+    storage.setItem(this.prefix + key, value)
   }
 }
 
-export const defaultEcashOperationStore = new BrowserEcashOperationStore();
+export const defaultEcashOperationStore = new BrowserEcashOperationStore()

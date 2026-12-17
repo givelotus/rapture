@@ -5,7 +5,6 @@
  * `packages/wallet/swap/*.livecheck.ts`.
  */
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { ref } from 'vue'
 import { getEvmDexDeployment } from '@frank/wallet/chain/dex-deployments'
 import {
   callRevert,

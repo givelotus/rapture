@@ -105,8 +105,8 @@ export async function run(phase: string): Promise<unknown> {
       phase === 'race-accept'
         ? claim
         : phase === 'race-decline'
-        ? { ...claim, intentHex: '6465636c696e65' }
-        : numberedClaim(phase === 'capacity-a' ? 127 : 128)
+          ? { ...claim, intentHex: '6465636c696e65' }
+          : numberedClaim(phase === 'capacity-a' ? 127 : 128)
     try {
       const result = await store.claimOutgoingApplicationMessage(request)
       return { won: true, result }

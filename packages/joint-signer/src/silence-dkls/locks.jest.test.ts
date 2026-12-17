@@ -229,7 +229,6 @@ describe('silence-dkls locks', () => {
   })
 
   afterAll(() => {
-    // eslint-disable-next-line no-console
     console.info(
       `[silence-dkls locks] ${timings.join('\n[silence-dkls locks] ')}`,
     )

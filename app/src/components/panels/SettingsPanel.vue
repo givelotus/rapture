@@ -141,10 +141,6 @@ export default defineComponent({
     },
   },
   emits: ['update:drawerOpen', 'closeDrawer'],
-  model: {
-    prop: 'drawerOpen',
-    event: 'update:drawerOpen',
-  },
   setup(props, { emit }) {
     const myProfile = useProfileStore()
     const { profile, inbox } = storeToRefs(myProfile)
@@ -156,7 +152,7 @@ export default defineComponent({
     const breakpoints = useBreakpoints()
     const instance = getCurrentInstance()
     function getRouter() {
-      return router || (instance?.proxy as any)?.$router
+      return router || instance?.proxy?.$router
     }
 
     function maybeCloseDrawer(target: string) {

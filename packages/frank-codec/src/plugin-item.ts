@@ -31,12 +31,11 @@ export function encodePluginMessageItem(item: {
     throw bad(
       'itemType must be 1..64 lowercase letters and digits in hyphen-separated groups',
     )
-  if (item.mimeType !== undefined && !isMimeType(item.mimeType)) throw bad('invalid MIME type')
+  if (item.mimeType !== undefined && !isMimeType(item.mimeType))
+    throw bad('invalid MIME type')
   if (!(item.data instanceof Uint8Array)) throw bad('data must be bytes')
   if (item.data.length > MAX_PLUGIN_ITEM_DATA_BYTES)
-    throw bad(
-      `data exceeds the maximum of ${MAX_PLUGIN_ITEM_DATA_BYTES} bytes`,
-    )
+    throw bad(`data exceeds the maximum of ${MAX_PLUGIN_ITEM_DATA_BYTES} bytes`)
   const bytes = encodeFrame(
     {
       typeId: TYPE_PLUGIN_MESSAGE_ITEM,
@@ -46,7 +45,9 @@ export function encodePluginMessageItem(item: {
     cborMap([
       [PLUGIN_MESSAGE_ITEM.itemType, item.itemType],
       [PLUGIN_MESSAGE_ITEM.data, new Uint8Array(item.data)],
-      ...(item.mimeType === undefined ? [] : [[PLUGIN_MESSAGE_ITEM.mimeType, item.mimeType] as [number, string]]),
+      ...(item.mimeType === undefined
+        ? []
+        : [[PLUGIN_MESSAGE_ITEM.mimeType, item.mimeType] as [number, string]]),
     ]),
   )
   parseFrame(bytes)
@@ -74,6 +75,8 @@ export function projectPluginMessageItem(frame: ParsedFrame): {
   return {
     itemType: frame.typed.itemType,
     data: new Uint8Array(frame.typed.data),
-    ...(frame.typed.mimeType === undefined ? {} : { mimeType: frame.typed.mimeType }),
+    ...(frame.typed.mimeType === undefined
+      ? {}
+      : { mimeType: frame.typed.mimeType }),
   }
 }

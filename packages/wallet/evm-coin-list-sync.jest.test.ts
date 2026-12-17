@@ -212,7 +212,9 @@ it('clears recovered account failures after an accepted pending observation', as
   await f.sync.refresh()
   expect(() => f.sync.assertFundingObserved()).toThrow(error)
   // A successful observation of a pending nonce is known unavailable funding, not a failed read.
-  f.provider.getTransactionCount.mockImplementation(async (_address, block) => block === 'pending' ? 1 : 0)
+  f.provider.getTransactionCount.mockImplementation(async (_address, block) =>
+    block === 'pending' ? 1 : 0,
+  )
   await f.sync.refresh()
   expect(f.sync.isDirty(account)).toBe(true)
   expect(() => f.sync.assertFundingObserved()).not.toThrow()
@@ -225,7 +227,10 @@ it('a targeted re-read leaves the listed coin selectable while it is out, then l
   f.sources.splice(1)
   const account = f.sources[0]!.account
   await f.sync.refresh()
-  expect(f.list.latestOf(account)).toMatchObject({ state: 'unspent', valueWei: 100n })
+  expect(f.list.latestOf(account)).toMatchObject({
+    state: 'unspent',
+    valueWei: 100n,
+  })
   let release!: () => void
   const held = new Promise<void>(resolve => (release = resolve))
   f.provider.getBalance.mockImplementationOnce(async () => {
@@ -237,7 +242,10 @@ it('a targeted re-read leaves the listed coin selectable while it is out, then l
   expect(f.sync.isDirty(account)).toBe(false)
   release()
   await reread
-  expect(f.list.latestOf(account)).toMatchObject({ state: 'unspent', valueWei: 250n })
+  expect(f.list.latestOf(account)).toMatchObject({
+    state: 'unspent',
+    valueWei: 250n,
+  })
   // Evidence of an outside spend still withdraws it until the next read.
   f.sync.markDirty(account)
   expect(f.sync.isDirty(account)).toBe(true)
@@ -246,33 +254,48 @@ it('a targeted re-read leaves the listed coin selectable while it is out, then l
   await f.sync.stop()
 })
 
-it.each([429, 'NETWORK_ERROR'])('keeps a failed read observable when invalidated in flight (%s)', async code => {
-  const f = await fixture()
-  f.sources.splice(1)
-  const account = f.sources[0]!.account
-  const error = Object.assign(new Error('RPC unavailable'), { code })
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-  f.provider.getBalance.mockImplementationOnce(async () => {
-    f.sync.markDirty(account)
-    throw error
-  })
-  try {
-    await f.sync.refresh().catch(failure => expect(failure).toBe(error))
-    expect(f.list.all()).toHaveLength(0)
-    expect(f.sync.isDirty(account)).toBe(true)
-    expect(() => f.sync.assertFundingObserved()).toThrow(error)
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000)
-    try { await f.sync.refresh() } finally { clock.mockRestore() }
-    expect(f.sync.isDirty(account)).toBe(false)
-    expect(() => f.sync.assertFundingObserved()).not.toThrow()
-  } finally {
-    warn.mockRestore()
-    await f.sync.stop()
-  }
-})
+it.each([429, 'NETWORK_ERROR'])(
+  'keeps a failed read observable when invalidated in flight (%s)',
+  async code => {
+    const f = await fixture()
+    f.sources.splice(1)
+    const account = f.sources[0]!.account
+    const error = Object.assign(new Error('RPC unavailable'), { code })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    f.provider.getBalance.mockImplementationOnce(async () => {
+      f.sync.markDirty(account)
+      throw error
+    })
+    try {
+      await f.sync.refresh().catch(failure => expect(failure).toBe(error))
+      expect(f.list.all()).toHaveLength(0)
+      expect(f.sync.isDirty(account)).toBe(true)
+      expect(() => f.sync.assertFundingObserved()).toThrow(error)
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000)
+      try {
+        await f.sync.refresh()
+      } finally {
+        clock.mockRestore()
+      }
+      expect(f.sync.isDirty(account)).toBe(false)
+      expect(() => f.sync.assertFundingObserved()).not.toThrow()
+    } finally {
+      warn.mockRestore()
+      await f.sync.stop()
+    }
+  },
+)
 
 describe('the seed walk', () => {
-  async function walking(options: { walkedAtMs?: number; found?: string[]; active?: () => boolean; newSeedAt?: () => number | undefined; walk?: (scope: 'all' | 'change') => Promise<void> } = {}) {
+  async function walking(
+    options: {
+      walkedAtMs?: number
+      found?: string[]
+      active?: () => boolean
+      newSeedAt?: () => number | undefined
+      walk?: (scope: 'all' | 'change') => Promise<void>
+    } = {},
+  ) {
     const f = await fixture()
     const walks: ('all' | 'change')[] = []
     const recorded: number[] = []
@@ -285,7 +308,7 @@ describe('the seed walk', () => {
       discover: async (_stopped, scope) => {
         walks.push(scope)
         await options.walk?.(scope)
-        return scope === 'all' ? options.found ?? [] : []
+        return scope === 'all' ? (options.found ?? []) : []
       },
       lastDiscoveredAtMs: () => walkedAtMs,
       recordDiscovered: async atMs => {
@@ -302,7 +325,11 @@ describe('the seed walk', () => {
     let now = 50_000
     jest.spyOn(Date, 'now').mockImplementation(() => now)
     const f = await walking()
-    await Promise.all([f.sync.seedDiscovered(), f.sync.seedDiscovered(), f.sync.refresh({ all: true })])
+    await Promise.all([
+      f.sync.seedDiscovered(),
+      f.sync.seedDiscovered(),
+      f.sync.refresh({ all: true }),
+    ])
     expect(f.walks).toEqual(['all'])
     expect(f.recorded).toEqual([50_000])
     expect(f.sync.seedDiscovered()).toBeUndefined()
@@ -349,7 +376,8 @@ describe('the seed walk', () => {
       walkedAtMs: now,
       active: () => true,
       walk: async scope => {
-        if (scope === 'change') await new Promise<void>(resolve => (finishChange = resolve))
+        if (scope === 'change')
+          await new Promise<void>(resolve => (finishChange = resolve))
       },
     })
     const scopes = f.walks
@@ -372,7 +400,11 @@ describe('the seed walk', () => {
     jest.spyOn(Date, 'now').mockImplementation(() => 2_000_000)
     let asked = 0
     const f = await walking({ newSeedAt: () => (asked++, 1_990_000) })
-    await Promise.all([f.sync.seedDiscovered(), f.sync.seedDiscovered(), f.sync.refresh({ all: true })])
+    await Promise.all([
+      f.sync.seedDiscovered(),
+      f.sync.seedDiscovered(),
+      f.sync.refresh({ all: true }),
+    ])
     expect(f.walks).toEqual([])
     // Recorded as a real walk at generation: later opens use the stored fact, not the mark.
     expect(f.recorded).toEqual([1_990_000])
@@ -411,7 +443,9 @@ describe('the seed walk', () => {
     let now = 1_000_000
     jest.spyOn(Date, 'now').mockImplementation(() => now)
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const rateLimited = Object.assign(new Error('429 Too Many Requests'), { code: 429 })
+    const rateLimited = Object.assign(new Error('429 Too Many Requests'), {
+      code: 429,
+    })
     let failing = true
     const f = await walking({
       walkedAtMs: now - SEED_REWALK_MS,
@@ -433,7 +467,10 @@ describe('the seed walk', () => {
       error: rateLimited,
       retryAtMs: now + SEED_REWALK_RETRY_INITIAL_MS,
     })
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('background seed re-walk failed'), rateLimited)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('background seed re-walk failed'),
+      rateLimited,
+    )
     // Ordinary (not full) passes retry it, but not before the backoff.
     await f.sync.refresh()
     await settle()
@@ -443,7 +480,9 @@ describe('the seed walk', () => {
     await settle()
     expect(f.walks).toEqual(['change', 'change'])
     // Failed again: the wait doubles.
-    expect(f.sync.seedRewalkFailure()?.retryAtMs).toBe(now + 2 * SEED_REWALK_RETRY_INITIAL_MS)
+    expect(f.sync.seedRewalkFailure()?.retryAtMs).toBe(
+      now + 2 * SEED_REWALK_RETRY_INITIAL_MS,
+    )
     now += SEED_REWALK_RETRY_INITIAL_MS
     await f.sync.refresh()
     await settle()
@@ -464,7 +503,7 @@ describe('the seed walk', () => {
   })
 
   it('while a re-walk is failing, a listed coin that could not be observed still blocks', async () => {
-    let now = 1_000_000
+    const now = 1_000_000
     jest.spyOn(Date, 'now').mockImplementation(() => now)
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const f = await walking({
@@ -485,7 +524,11 @@ describe('the seed walk', () => {
     await f.sync.refresh()
     expect(() => f.sync.assertFundingObserved()).toThrow(unread)
     // The same read failure on every pass is logged once.
-    expect(warn.mock.calls.filter(([text]) => String(text).includes(`could not read ${account}`))).toHaveLength(1)
+    expect(
+      warn.mock.calls.filter(([text]) =>
+        String(text).includes(`could not read ${account}`),
+      ),
+    ).toHaveLength(1)
     f.provider.getBalance.mockResolvedValue(100n)
     await f.sync.refresh()
     expect(() => f.sync.assertFundingObserved()).not.toThrow()
@@ -511,7 +554,9 @@ describe('the seed walk', () => {
 
   it('records the walk only once the accounts it found are coins of the list', async () => {
     // The fixture's first source: an account the walk found holding money.
-    const account = new Wallet('0x' + '01'.padStart(64, '0')).address.toLowerCase()
+    const account = new Wallet(
+      '0x' + '01'.padStart(64, '0'),
+    ).address.toLowerCase()
     const f = await walking({ found: [account] })
     f.provider.getBalance.mockRejectedValueOnce(new Error('node unreachable'))
     await f.sync.seedDiscovered()

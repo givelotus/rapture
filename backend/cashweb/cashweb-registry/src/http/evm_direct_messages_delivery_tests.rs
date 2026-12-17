@@ -3,6 +3,7 @@
 //! they pass the same checks; the node is an in-process fake that records what it was sent.
 use super::*;
 use crate::store::evm_direct_messages::{MailboxDirection, Owner};
+use frank_cbor::encode_canonical;
 use sha3::{Digest, Keccak256};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -321,6 +322,8 @@ struct Relay {
     stops: Vec<tokio::sync::oneshot::Sender<()>>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
+type AnswerFn = Arc<dyn Fn(&str) -> Answer + Send + Sync>;
+
 impl Relay {
     async fn start(answer: impl Fn(&str) -> Answer + Send + Sync + 'static) -> Self {
         Self::start_with(1, Duration::from_secs(10), Some(Arc::new(answer))).await
@@ -329,7 +332,7 @@ impl Relay {
     async fn start_with(
         min_value_wei: u128,
         rpc_timeout: Duration,
-        answer: Option<Arc<dyn Fn(&str) -> Answer + Send + Sync>>,
+        answer: Option<AnswerFn>,
     ) -> Self {
         Self::on(
             NativeDirectoryFixture::new().await,
@@ -344,7 +347,7 @@ impl Relay {
         fixture: NativeDirectoryFixture,
         min_value_wei: u128,
         rpc_timeout: Duration,
-        answer: Option<Arc<dyn Fn(&str) -> Answer + Send + Sync>>,
+        answer: Option<AnswerFn>,
     ) -> Self {
         Self::on_with_floor(
             fixture,
@@ -370,7 +373,7 @@ impl Relay {
         fixture: NativeDirectoryFixture,
         min_value_wei: u128,
         rpc_timeout: Duration,
-        answer: Option<Arc<dyn Fn(&str) -> Answer + Send + Sync>>,
+        answer: Option<AnswerFn>,
         payment_floor_wei: Option<u128>,
     ) -> Self {
         let calls = Arc::new(Mutex::new(Vec::new()));
@@ -1317,7 +1320,7 @@ async fn delivery_times_only_ever_increase_so_reading_after_the_last_one_misses_
             .map(|inputs| {
                 scope.spawn(move || {
                     for input in inputs {
-                        owner.claim(input, clock - 5_000).unwrap().claim;
+                        owner.claim(input, clock - 5_000).unwrap();
                     }
                 })
             })
@@ -1424,7 +1427,7 @@ async fn a_mailbox_keeps_accepting_messages_far_past_the_old_limits() {
         let input =
             crate::evm_dm_payment::CanonicalPaymentInput::without_directory(request, policy)
                 .unwrap();
-        relay.owner().claim(input, now_ms()).unwrap().claim;
+        relay.owner().claim(input, now_ms()).unwrap();
     }
     assert_eq!(relay.inbox().len(), MESSAGES as usize);
     assert_eq!(relay.mailbox(relay.sender()).len(), MESSAGES as usize);
@@ -1447,7 +1450,7 @@ async fn a_mailbox_keeps_accepting_messages_far_past_the_old_limits() {
     policy.payload_hash = payload_hash(&after);
     let input =
         crate::evm_dm_payment::CanonicalPaymentInput::without_directory(after, policy).unwrap();
-    owner.claim(input, now_ms()).unwrap().claim;
+    owner.claim(input, now_ms()).unwrap();
     fixture.stop().await;
 }
 
@@ -2125,7 +2128,7 @@ async fn the_largest_message_is_admitted_and_one_byte_more_is_refused_with_nothi
     );
     let length = largest.body().len();
     eprintln!("largest direct-message request with 64 payments: {length} bytes");
-    assert!(length >= 8 * 1024 * 1024 && length <= MAX_REQUEST_BYTES);
+    assert!((8 * 1024 * 1024..=MAX_REQUEST_BYTES).contains(&length));
     assert!(largest.delivery().len() <= frank_cbor::MAX_DIRECT_MESSAGE_FRAME_BYTES);
     delivered(&relay.put(&largest).await, &largest);
     relay.assert_delivered_to_both(&largest);

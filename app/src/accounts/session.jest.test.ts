@@ -276,9 +276,8 @@ test('Tempo signer uses the existing EVM main path and is revoked with its sessi
 test('a revoked Tempo signer leaves a durable prepared operation for the restored account to resume', async () => {
   const first = fixture()
   await first.session.initialize()
-  const firstSigner = await first.session.createTempoMainAccountSigner(
-    'tempo-testnet',
-  )
+  const firstSigner =
+    await first.session.createTempoMainAccountSigner('tempo-testnet')
   const store = new MemoryRecordStore<TempoPathUsdOperation>()
   const journal = new TempoPathUsdJournal(store)
   let broadcasts = 0
@@ -335,9 +334,8 @@ test('a revoked Tempo signer leaves a durable prepared operation for the restore
 
   const restored = fixture()
   await restored.session.initialize()
-  const restoredSigner = await restored.session.createTempoMainAccountSigner(
-    'tempo-testnet',
-  )
+  const restoredSigner =
+    await restored.session.createTempoMainAccountSigner('tempo-testnet')
   expect(restoredSigner.source.address).toBe(firstSigner.source.address)
   await expect(
     transfers.submit(operationId, restoredSigner),
@@ -1932,8 +1930,7 @@ describe('session-owned UTXO stealth custody', () => {
       )
       let captured: EcashStealthCustody | undefined
       let backend:
-        | import('@frank/wallet/ecash-sdk-backend').EcashSdkBackend
-        | undefined
+        import('@frank/wallet/ecash-sdk-backend').EcashSdkBackend | undefined
       let pkh = ''
       const proto = ChronikClient.prototype
       const networkSpies = [
@@ -2211,7 +2208,7 @@ test('privately opens real EVM owners with the same Frank identity and separate 
       jest.spyOn(candidate.provider, 'getTransaction').mockResolvedValue(null)
       jest
         .spyOn(candidate.provider, 'broadcastTransaction')
-        .mockImplementation(async raw => ({ hash: keccak256(raw) } as never))
+        .mockImplementation(async raw => ({ hash: keccak256(raw) }) as never)
       secondary.push(candidate)
       return candidate
     },
@@ -2320,7 +2317,7 @@ test.each(['chain-id', 'checkpoint', 'identity'])(
                 : peerCheckpoint(),
           },
           close,
-        } as unknown as EvmChainWalletHandle),
+        }) as unknown as EvmChainWalletHandle,
     )
     await f.session.initialize()
     await expect(
@@ -2351,7 +2348,7 @@ test.each(['signal', 'session-release'])(
             },
           },
           close,
-        } as unknown as EvmChainWalletHandle),
+        }) as unknown as EvmChainWalletHandle,
     )
     await f.session.initialize()
     const cancellation = new AbortController()
@@ -2431,7 +2428,7 @@ test('checks the explicit operator anchor for a configured regtest EVM wallet', 
         identity: f.wallet.identity,
         provider: { getNetwork: async () => ({ chainId: 20143n }), getBlock },
         close: jest.fn(async () => undefined),
-      } as unknown as EvmChainWalletHandle),
+      }) as unknown as EvmChainWalletHandle,
   )
   await f.session.initialize()
   const owner = await f.session.createEvmWallet({

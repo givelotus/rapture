@@ -126,7 +126,7 @@ pub fn normalize_address_hex(hex_str: &str) -> Result<String, EventBusError> {
             "address is empty".to_string(),
         ));
     }
-    if clean.len() % 2 != 0 {
+    if !clean.len().is_multiple_of(2) {
         return Err(EventBusError::InvalidRecipientHex(format!(
             "address hex has odd length: {}",
             clean.len()

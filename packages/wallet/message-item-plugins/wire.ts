@@ -279,7 +279,11 @@ function itemFrame(
     throw new MessageItemNotCarriedError(type)
   const { bytes, mimeType } = registry.encodeItem(item)
   if (rule.carried === 'dedicated') {
-    if (mimeType !== undefined) throw new MessageItemEncodeError(type, 'MIME metadata requires the generic plugin carrier')
+    if (mimeType !== undefined)
+      throw new MessageItemEncodeError(
+        type,
+        'MIME metadata requires the generic plugin carrier',
+      )
     if (frameTypeOf(bytes) !== rule.frameType)
       throw new MessageItemEncodeError(
         type,

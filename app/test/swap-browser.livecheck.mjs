@@ -17,7 +17,6 @@
  * left Z in the profile and why. The profile is never deleted. The browser helpers are those
  * of `autonomous-fullstack-e2e.mjs`.
  */
-import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -202,7 +201,9 @@ async function until(expression, timeoutMs = 25000, description = '') {
     try {
       const val = await evaluate(`!!(${expression})`)
       if (val === true) return true
-    } catch {}
+    } catch {
+      // Retry until the condition evaluates cleanly or times out.
+    }
     await new Promise(r => setTimeout(r, 200))
   }
   throw new Error(
@@ -264,19 +265,6 @@ async function typeInput(selector, value) {
     el.dispatchEvent(new Event('change', { bubbles: true }));
   })()`)
   await new Promise(r => setTimeout(r, 100))
-}
-
-async function sendChatMessage(text) {
-  await typeInput('.chat-input-field input, .chat-input-field textarea', text)
-  await evaluate(`(() => {
-    const btn = document.querySelector('.chat-send-btn');
-    if (btn) {
-      btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-      btn.click();
-    }
-  })()`)
-  await new Promise(r => setTimeout(r, 500))
 }
 
 async function getValue(selector) {
@@ -508,7 +496,7 @@ async function run() {
 }
 
 run()
-  .catch(async error => {
+  .catch(async () => {
     console.error(
       'FAILED: browser journey did not complete; private error body omitted',
     )

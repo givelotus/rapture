@@ -69,18 +69,19 @@ export interface ExecutionContext {
     | 'minimumStamp'
   >
 }
-export interface OutgoingExecutionPorts<M extends ExecutionMessage>
-  extends Pick<
-    OutgoingRecoveryPorts<M>,
-    | 'inflight'
-    | 'withLock'
-    | 'message'
-    | 'owns'
-    | 'resultAssertion'
-    | 'isStale'
-    | 'refresh'
-    | 'messageId'
-  > {
+export interface OutgoingExecutionPorts<
+  M extends ExecutionMessage,
+> extends Pick<
+  OutgoingRecoveryPorts<M>,
+  | 'inflight'
+  | 'withLock'
+  | 'message'
+  | 'owns'
+  | 'resultAssertion'
+  | 'isStale'
+  | 'refresh'
+  | 'messageId'
+> {
   messageEntries(): Array<[string, M | undefined]>
   conversations(): Array<RecoveryConversation<M> | undefined>
   captureMessagingContext(): ExecutionContext
@@ -504,16 +505,16 @@ export function createOutgoingExecution<M extends ExecutionMessage>(
             applied !== 'dead'
               ? 'unverified'
               : end?.reason === 'fee-exceeded'
-              ? 'fee-exceeded'
-              : end?.reason === 'discarded'
-              ? 'error'
-              : end?.reason === 'funds-tied-up'
-              ? 'funds-in-pending-send'
-              : end?.reason === 'payment-taken'
-              ? 'payment-taken'
-              : end?.reason === 'refused-unpaid'
-              ? 'refused-unpaid'
-              : 'rejected'
+                ? 'fee-exceeded'
+                : end?.reason === 'discarded'
+                  ? 'error'
+                  : end?.reason === 'funds-tied-up'
+                    ? 'funds-in-pending-send'
+                    : end?.reason === 'payment-taken'
+                      ? 'payment-taken'
+                      : end?.reason === 'refused-unpaid'
+                        ? 'refused-unpaid'
+                        : 'rejected'
           assertCurrent()
           // Ended by the wallet because its money was still in an earlier send, before anything
           // of it was signed or handed out, or refused by the relay before anything of it left

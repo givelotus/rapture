@@ -31,7 +31,8 @@ export function initRafflePlugin(
     hydrate(raw, context) {
       return {
         ...raw,
-        paidWei: raw.action === 'enter' ? context.message.stampValueWei : undefined,
+        paidWei:
+          raw.action === 'enter' ? context.message.stampValueWei : undefined,
       }
     },
     previewText(raw) {

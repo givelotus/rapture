@@ -113,7 +113,7 @@ export function assertInterfaceFee(fee: InterfaceFee): void {
 export function resolveConfiguredInterfaceFee(
   family: 'evm' | 'solana',
   env: Record<string, string | undefined> | undefined = typeof process !==
-    'undefined'
+  'undefined'
     ? process.env
     : undefined,
 ): InterfaceFee | undefined {

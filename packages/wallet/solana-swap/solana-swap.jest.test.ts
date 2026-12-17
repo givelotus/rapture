@@ -945,7 +945,7 @@ describe('the safety check on a wallet described by hand', () => {
           },
         }
       },
-    } as unknown as SolanaSwapConnection)
+    }) as unknown as SolanaSwapConnection
   const run = (
     after: Parameters<typeof chain>[0],
     overrides: Partial<SwapCheck> = {},
@@ -2037,8 +2037,8 @@ describe("the wallet's legacy send: record, send, follow", () => {
                 lamports: balance,
                 data: new Uint8Array(),
               }
-            : tokenAccounts.find(entry => entry.pubkey.equals(address))
-                ?.account ?? null,
+            : (tokenAccounts.find(entry => entry.pubkey.equals(address))
+                ?.account ?? null),
         )
       },
       simulateTransaction: async (

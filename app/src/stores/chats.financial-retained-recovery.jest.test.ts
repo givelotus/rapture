@@ -145,7 +145,7 @@ async function sessionFor(wallet: Fixture['alice']) {
         close() {
           // Synthetic custody has no external resource to close.
         },
-      } as unknown as import('../accounts/custody').AccountCustody),
+      }) as unknown as import('../accounts/custody').AccountCustody,
     createWallet: async () =>
       wallet as import('../accounts/session').RuntimeWallet,
   })
@@ -447,22 +447,22 @@ it.each([
       const originalRequestBody = noOriginal
         ? undefined
         : stampValue
-        ? originalEnvelope
-        : (() => {
-            const [delivery, context, boundary] = JSON.parse(
-              originalEnvelope!,
-            ) as string[]
-            return toHex(
-              freezeCanonicalRequest(
-                {
-                  delivery: fromHex(delivery),
-                  context: fromHex(context),
-                  transactions: [],
-                },
-                boundary,
-              ).body,
-            )
-          })()
+          ? originalEnvelope
+          : (() => {
+              const [delivery, context, boundary] = JSON.parse(
+                originalEnvelope!,
+              ) as string[]
+              return toHex(
+                freezeCanonicalRequest(
+                  {
+                    delivery: fromHex(delivery),
+                    context: fromHex(context),
+                    transactions: [],
+                  },
+                  boundary,
+                ).body,
+              )
+            })()
       if (!noOriginal) expect(originalRequestBody).toMatch(/^[0-9a-f]+$/)
       const original = await wallet.stealthPayments!.get(operationId)
       const originalOperations = wallet.getNativeOperations!().map(row => ({

@@ -95,7 +95,7 @@ const received = (payloadDigest: string): ChatMessage =>
     recipientAddress: OWN,
     destinationAddress: OWN,
     payloadDigest,
-  } as unknown as ChatMessage)
+  }) as unknown as ChatMessage
 
 describe('deleting messages leaves tombstones and asks the wallet nothing', () => {
   let chats: ReturnType<typeof useChatStore>

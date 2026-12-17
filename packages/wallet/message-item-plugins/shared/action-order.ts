@@ -54,8 +54,7 @@ export interface ActionTarget {
 }
 
 export type ActionScope =
-  | { mode: 'direct' }
-  | { mode: 'group'; authority: GroupAuthority }
+  { mode: 'direct' } | { mode: 'group'; authority: GroupAuthority }
 
 /** Group admin authorization: `sender` is `admin` in the action's own epoch and the action's
  * epoch is not older than the target's. A demoted ex-admin fails (not admin in `e_action`);

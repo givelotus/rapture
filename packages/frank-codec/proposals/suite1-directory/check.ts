@@ -96,12 +96,7 @@ interface RecordVector {
 interface Case {
   id: string
   operation:
-    | 'directory'
-    | 'stamp'
-    | 'message'
-    | 'counter'
-    | 'advance'
-    | 'history-budget'
+    'directory' | 'stamp' | 'message' | 'counter' | 'advance' | 'history-budget'
   record?: string
   history: string[]
   expected: string

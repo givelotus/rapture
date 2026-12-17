@@ -23,7 +23,7 @@ use axum::{
     Extension, Json,
 };
 use bitcoinsuite_core::{Hashed, Sha256};
-use frank_cbor::{encode_canonical, CborValue};
+use frank_cbor::CborValue;
 
 pub(crate) async fn handle_put(
     Extension(server): Extension<super::server::RegistryServer>,
@@ -236,6 +236,7 @@ pub(crate) async fn handle_put(
     accepted_response(&claim)
 }
 
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum DmAdmissionOutcome {
     Admitted {
         claim: crate::store::evm_direct_messages::Claim,
@@ -1646,11 +1647,10 @@ pub(crate) async fn handle_mailbox_ws(
                         Some(Ok(axum::extract::ws::Message::Pong(_))) => {}
                         Some(Ok(axum::extract::ws::Message::Text(ref text))) => {
                             if let Ok(val) = serde_json::from_str::<serde_json::Value>(text) {
-                                if val.get("type").and_then(|v| v.as_str()) == Some("ping") {
-                                    if socket.send(axum::extract::ws::Message::Text("{\"type\":\"pong\"}".into())).await.is_err() {
+                                if val.get("type").and_then(|v| v.as_str()) == Some("ping")
+                                    && socket.send(axum::extract::ws::Message::Text("{\"type\":\"pong\"}".into())).await.is_err() {
                                         break;
                                     }
-                                }
                             }
                         }
                         Some(Err(_)) => break,

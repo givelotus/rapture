@@ -10,8 +10,8 @@ export interface FrankNostrProvider {
 }
 
 interface PendingNostrCall {
-  resolve: (value: any) => void
-  reject: (reason?: any) => void
+  resolve: (value: unknown) => void
+  reject: (reason?: unknown) => void
 }
 
 /**
@@ -19,13 +19,12 @@ interface PendingNostrCall {
  * Intentionally omits legacy `nip04` encryption.
  */
 export function installNostrInpageProvider(
-  win: Window & Record<string, any> = typeof window !== 'undefined'
-    ? (window as Window & Record<string, any>)
-    : ({} as any),
+  win: Window & Record<string, unknown> = typeof window !== 'undefined'
+    ? (window as unknown as Window & Record<string, unknown>)
+    : ({} as Window & Record<string, unknown>),
 ): { provider: FrankNostrProvider; dispose: () => void } {
   const existingCleanup = win.__FRANK_NOSTR_INPAGE_CLEANUP__ as
-    | (() => void)
-    | undefined
+    (() => void) | undefined
   if (typeof existingCleanup === 'function') {
     try {
       existingCleanup()
@@ -78,7 +77,10 @@ export function installNostrInpageProvider(
   ): Promise<T> => {
     const id = `frank-nostr-${Date.now()}-${++counter}`
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve, reject })
+      pending.set(id, {
+        resolve: value => resolve(value as T),
+        reject,
+      })
       const targetOrigin =
         win.location?.origin && win.location.origin !== 'null'
           ? win.location.origin

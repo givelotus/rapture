@@ -197,6 +197,7 @@ impl<S: BundleClaimStore> ClusteredBundleForwarder<S> {
     }
 
     /// Build a Type 13 forwarding envelope outbound bundle targeting a remote relay descriptor.
+    #[allow(clippy::too_many_arguments)]
     pub fn build_type25_bundle(
         bundle_id: String,
         destination: AccountRef,
@@ -464,7 +465,7 @@ mod tests {
             worker3.forward_bundle(&bundle, now),
         );
 
-        let outcomes = vec![res1.unwrap(), res2.unwrap(), res3.unwrap()];
+        let outcomes = [res1.unwrap(), res2.unwrap(), res3.unwrap()];
 
         // Exactly ONE worker delivered the bundle
         let delivered_count = outcomes

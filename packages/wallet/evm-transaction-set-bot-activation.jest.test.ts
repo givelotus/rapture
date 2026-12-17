@@ -6,7 +6,12 @@ import type { ActiveChain } from './chain/active-chain'
 import type { EvmChainWalletHandle } from './evm-wallet-handle'
 import type { BotContext } from '../bot-framework/src/types'
 import { FrankBotHost } from '../bot-framework/src/bot-host'
-import { fixture, mockBalances, offlineChain, useProviderStandIns } from './chain/canonical-two-wallets.testutil'
+import {
+  fixture,
+  mockBalances,
+  offlineChain,
+  useProviderStandIns,
+} from './chain/canonical-two-wallets.testutil'
 
 let mockHostChain: ActiveChain
 let mockDirectoryFor: (wallet: EvmChainWalletHandle) => Promise<unknown>
@@ -96,7 +101,9 @@ it('activates shared wallet observations before a funded ordinary bot accepts pa
       onMessage: async () => undefined,
     })
     expect(context).toBeDefined()
-    expect(await f.chain.directMessages.minimumStamp!({ wallet: activeWallet! })).toBeGreaterThan(0n)
+    expect(
+      await f.chain.directMessages.minimumStamp!({ wallet: activeWallet! }),
+    ).toBeGreaterThan(0n)
     // This is the actual dealer/outbox capability, not a replacement wallet implementation.
     // A zero result means the host masked an uninitialized fee quote as an unavailable floor.
     expect(await context!.minimumStampWei!()).toBeGreaterThan(0n)

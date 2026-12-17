@@ -10,14 +10,10 @@ import { invokeTauriCommand, isTauriRuntime } from '../utils/tauri-bridge'
 export const DESKTOP_KEYRING_AAD_DOMAIN = 'lotus.wallet.desktop.keyring:v1'
 export const DESKTOP_KEYRING_VAULT_STORAGE_KEY =
   'rapture.desktop-keyring.vaults.v1'
-export const DESKTOP_KEYRING_SLOT_KEY_REGEX =
-  /^device-kek:[a-zA-Z0-9_-]{8,64}$/
+export const DESKTOP_KEYRING_SLOT_KEY_REGEX = /^device-kek:[a-zA-Z0-9_-]{8,64}$/
 
 export type DesktopKeyringErrorCode =
-  | 'unavailable'
-  | 'not_found'
-  | 'invalid_slot'
-  | 'failed'
+  'unavailable' | 'not_found' | 'invalid_slot' | 'failed'
 
 /** Public error codes only: OS keychain details and secrets never reach presentation. */
 export class DesktopKeyringError extends Error {
@@ -115,7 +111,9 @@ export function createTauriDesktopKeyringBridge(): DesktopKeyringBridge {
     async isAvailable(): Promise<boolean> {
       if (!isTauriRuntime()) return false
       try {
-        return Boolean(await invokeTauriCommand<boolean>('keyring_is_available'))
+        return Boolean(
+          await invokeTauriCommand<boolean>('keyring_is_available'),
+        )
       } catch {
         return false
       }
@@ -196,8 +194,7 @@ function isValidDesktopVault(
 
 export function createLocalStorageDesktopKeyringVaultStore(
   storage:
-    | Pick<Storage, 'getItem' | 'setItem'>
-    | undefined = globalThis.localStorage,
+    Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage,
 ): DesktopKeyringVaultStore {
   return {
     listVaults() {

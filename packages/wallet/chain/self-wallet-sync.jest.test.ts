@@ -13,11 +13,11 @@
 import { evmPaymentFloorWei } from './payment-floor'
 import * as syncDispatch from '@frank/cashweb/sync-dispatcher'
 import * as relayDm from '@frank/cashweb/relay/canonical-dm'
-import type {
-  MessageItem,
-  WalletSyncItem,
-} from '@frank/cashweb/types/messages'
-import { restoreCanonicalRequest, type CanonicalFetch } from '@frank/cashweb/relay/canonical-dm-transport'
+import type { MessageItem, WalletSyncItem } from '@frank/cashweb/types/messages'
+import {
+  restoreCanonicalRequest,
+  type CanonicalFetch,
+} from '@frank/cashweb/relay/canonical-dm-transport'
 import {
   FrankCodecError,
   MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES,
@@ -34,7 +34,10 @@ import {
 } from 'ethers'
 
 import { createDefaultMessageItemRegistry } from '../message-item-plugins/default-registry'
-import { MAX_JOURNAL_SUBJECT_BYTES, outboxMessageCodec } from '../journal/journal-codec'
+import {
+  MAX_JOURNAL_SUBJECT_BYTES,
+  outboxMessageCodec,
+} from '../journal/journal-codec'
 import {
   joinConsecutiveTextItems,
   textItemsOf,
@@ -149,7 +152,10 @@ function minesNativeTransfers(wallet: EvmChainWalletHandle) {
 }
 
 // Resolve the original signed transaction across the active-to-history handoff.
-async function operationForTransaction(wallet: EvmChainWalletHandle, txHash: string) {
+async function operationForTransaction(
+  wallet: EvmChainWalletHandle,
+  txHash: string,
+) {
   let rows = wallet.getNativeOperations!().filter(row =>
     row.members.some(member => member.signed?.transactionHash === txHash),
   )
@@ -191,24 +197,33 @@ describe("a wallet's sync note to itself", () => {
       fetch: async (url: string, init: Parameters<CanonicalFetch>[1]) => {
         if (routeByRecipient && f === one) {
           const request = restoreCanonicalRequest({
-            body: new Uint8Array(init.body!), contentType: init.headers['Content-Type'],
+            body: new Uint8Array(init.body!),
+            contentType: init.headers['Content-Type'],
           })
           const recipient = request.identity.recipient
-          const toSelf = recipient === f.alice.identity.address.raw.toLowerCase()
+          const toSelf =
+            recipient === f.alice.identity.address.raw.toLowerCase()
           addressed.push(toSelf ? 'self' : 'peer')
           if (toSelf && selfUnreachable) throw new Error('relay unreachable')
           if (toSelf && selfStalled) await selfStalled
-          expect([f.alice.identity.address.raw.toLowerCase(), f.bob.identity.address.raw.toLowerCase()]).toContain(recipient)
-          f.setMailbox(recipient === f.alice.identity.address.raw.toLowerCase() ? mailbox : bobMailbox)
+          expect([
+            f.alice.identity.address.raw.toLowerCase(),
+            f.bob.identity.address.raw.toLowerCase(),
+          ]).toContain(recipient)
+          f.setMailbox(
+            recipient === f.alice.identity.address.raw.toLowerCase()
+              ? mailbox
+              : bobMailbox,
+          )
         }
         return base.fetch!(url, init)
       },
-      peerCurrent: async (
-        wanted: { address: string } | { subject: string },
-      ) =>
-        ('subject' in wanted
-          ? wanted.subject === subject
-          : wanted.address.toLowerCase() === address)
+      peerCurrent: async (wanted: { address: string } | { subject: string }) =>
+        (
+          'subject' in wanted
+            ? wanted.subject === subject
+            : wanted.address.toLowerCase() === address
+        )
           ? {
               subject,
               endpoint: base.homeEndpoint,
@@ -243,13 +258,19 @@ describe("a wallet's sync note to itself", () => {
   })
 
   /** The directory each device's Alice was given, to give it again after a restart. */
-  const aliceDirectories = new Map<Fixture, Awaited<ReturnType<typeof selfAware>>>()
+  const aliceDirectories = new Map<
+    Fixture,
+    Awaited<ReturnType<typeof selfAware>>
+  >()
   async function device(): Promise<Fixture> {
     const f = await fixture()
     const own = await selfAware(f)
     aliceDirectories.set(f, own)
     installCanonicalDirectory(f.alice, own)
-    installCanonicalDirectory(f.bob, await f.directoryFor('bob', f.bob, f.alice))
+    installCanonicalDirectory(
+      f.bob,
+      await f.directoryFor('bob', f.bob, f.alice),
+    )
     return f
   }
   /** The same account opened on another device: device one is closed, its storage is not used. */
@@ -269,7 +290,9 @@ describe("a wallet's sync note to itself", () => {
     direction: 'out',
     chainIdentifier: 'monad-testnet',
     txHash: '0x' + 'ab'.repeat(32),
-    spentInputs: [{ address: '0x' + '0a'.repeat(20), nonce: 3, valueWei: '21' }],
+    spentInputs: [
+      { address: '0x' + '0a'.repeat(20), nonce: 3, valueWei: '21' },
+    ],
     createdOutputs: [{ address: '0x' + '0b'.repeat(20), valueWei: '20' }],
     timestamp: 1728000000000,
   })
@@ -328,7 +351,10 @@ describe("a wallet's sync note to itself", () => {
     function selfCopyOf(sentDigest: string) {
       expect(mailbox).toHaveLength(1)
       const delivery = parseFrame(mailbox[0].delivery)
-      if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+      if (
+        delivery.kind !== 'parsed' ||
+        delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+      )
         throw new Error('expected a delivery frame')
       expect(toHex(delivery.typed.payloadDigest)).not.toBe(sentDigest)
       return mailbox[0]
@@ -360,15 +386,18 @@ describe("a wallet's sync note to itself", () => {
       // The recipient has the message, and the relay was not told who sent it.
       expect(bobMailbox).toHaveLength(1)
       const original = parseFrame(bobMailbox[0].delivery)
-      if (original.kind !== 'parsed' || original.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+      if (
+        original.kind !== 'parsed' ||
+        original.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+      )
         throw new Error('expected a delivery frame')
       expect(original.typed.payloadFrame.typed).toEqual(
         expect.objectContaining({ sender: undefined }),
       )
       routeByRecipient = false
       // Every transaction the bundle signed: the stamp payments and the wallet's own moves.
-      const bundle = one.alice.transactionSetPreparer!
-        .getOperation(`stamp-${id.replace(/-/g, '')}`)!
+      const bundle = one.alice
+        .transactionSetPreparer!.getOperation(`stamp-${id.replace(/-/g, '')}`)!
         .members.map(member => member.signed!.rawTransaction)
       expect(bundle.length).toBeGreaterThan(0)
       const spent = bundle.map(rawTx => {
@@ -379,7 +408,9 @@ describe("a wallet's sync note to itself", () => {
       // The sending device reads its own note: the message it already has, nothing held.
       const own = await read(one, one.alice)
       expect(own.held).toEqual([])
-      expect(own.messages.map(message => message.payloadDigest)).toEqual([sent.payloadDigest])
+      expect(own.messages.map(message => message.payloadDigest)).toEqual([
+        sent.payloadDigest,
+      ])
       applied.mockClear()
 
       // The other device listed the account's coins, unspent, before the note arrived.
@@ -390,7 +421,11 @@ describe("a wallet's sync note to itself", () => {
         .filter(account => sync.keyOf(account) !== undefined)
         .map(account => ({
           account,
-          nonce: Math.min(...spent.filter(coin => coin.account === account).map(coin => coin.nonce)),
+          nonce: Math.min(
+            ...spent
+              .filter(coin => coin.account === account)
+              .map(coin => coin.nonce),
+          ),
         }))
       expect(known.length).toBeGreaterThan(0)
       for (const coin of known) {
@@ -435,7 +470,9 @@ describe("a wallet's sync note to itself", () => {
       for (const rawTx of bundle) expect(facts).toContainEqual(spendFact(rawTx))
       // The coins they spend left selection, and the refresh above listed the successors.
       for (const coin of known) {
-        expect(coins.get(coin.account, coin.nonce)?.state ?? 'gone').not.toBe('unspent')
+        expect(coins.get(coin.account, coin.nonce)?.state ?? 'gone').not.toBe(
+          'unspent',
+        )
         expect(coins.latestOf(coin.account)?.nonce).toBeGreaterThan(coin.nonce)
       }
       const after = coins.all()
@@ -443,14 +480,18 @@ describe("a wallet's sync note to itself", () => {
 
       // Read again from the start: the same one sent message, nothing applied twice.
       const again = await read(other, other.alice)
-      expect(again.messages.map(message => message.payloadDigest)).toEqual([sent.payloadDigest])
+      expect(again.messages.map(message => message.payloadDigest)).toEqual([
+        sent.payloadDigest,
+      ])
       expect(again.held).toEqual([])
       expect(applied).toHaveBeenCalledTimes(calls)
       expect(coins.all()).toEqual(after)
     })
 
     it('a paid sealed message whose note to self does not get through is still sent, and the note follows from the resend pass after a restart', async () => {
-      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const warn = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined)
       routeByRecipient = true
       selfUnreachable = true
       const id = '3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c'
@@ -467,11 +508,15 @@ describe("a wallet's sync note to itself", () => {
       expect(addressed).toContain('self')
       expect(mailbox).toHaveLength(0)
       expect(
-        warn.mock.calls.some(([text]) => String(text).includes('note to self for a sealed message')),
+        warn.mock.calls.some(([text]) =>
+          String(text).includes('note to self for a sealed message'),
+        ),
       ).toBe(true)
       // A restart: the owed note is in the durable record, not in memory.
       await one.alice.close()
-      const reopened = (await one.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      const reopened = (await one.chain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       ;(one as { alice: EvmChainWalletHandle }).alice = reopened
       installCanonicalDirectory(reopened, aliceDirectories.get(one)!)
       selfUnreachable = false
@@ -554,7 +599,9 @@ describe("a wallet's sync note to itself", () => {
     ] as const)(
       'a free sealed message (%s) reported delivered keeps its note to self owed across a stop during that note',
       async (_kind, id) => {
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+        const warn = jest
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined)
         routeByRecipient = true
         let stop!: (error: Error) => void
         selfStalled = new Promise<never>((_resolve, reject) => (stop = reject))
@@ -585,12 +632,17 @@ describe("a wallet's sync note to itself", () => {
         write.mockRestore()
         selfStalled = undefined
         await one.alice.close()
-        const reopened = (await one.chain.createWallet(roots(0))) as EvmChainWalletHandle
+        const reopened = (await one.chain.createWallet(
+          roots(0),
+        )) as EvmChainWalletHandle
         ;(one as { alice: EvmChainWalletHandle }).alice = reopened
         installCanonicalDirectory(reopened, aliceDirectories.get(one)!)
         addressed = []
         // Nobody names the message again: any reconcile pass sends the owed note.
-        await one.chain.directMessages.reconcileAttempts({ wallet: reopened, payloadDigests: [] })
+        await one.chain.directMessages.reconcileAttempts({
+          wallet: reopened,
+          payloadDigests: [],
+        })
         expect(addressed).toEqual(['self'])
         expect(bobMailbox).toHaveLength(1)
         expect(mailbox).toHaveLength(1)
@@ -614,7 +666,9 @@ describe("a wallet's sync note to itself", () => {
     ] as const)(
       'a free sealed message (%s) whose note to self does not get through is reported delivered, and a later pass, after a restart, delivers the note',
       async (_kind, id) => {
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+        const warn = jest
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined)
         routeByRecipient = true
         selfUnreachable = true
         const sent = await one.chain.directMessages.send({
@@ -635,7 +689,9 @@ describe("a wallet's sync note to itself", () => {
         ).toBe(true)
         // A restart: what is owed is in the durable record, not in memory.
         await one.alice.close()
-        const reopened = (await one.chain.createWallet(roots(0))) as EvmChainWalletHandle
+        const reopened = (await one.chain.createWallet(
+          roots(0),
+        )) as EvmChainWalletHandle
         ;(one as { alice: EvmChainWalletHandle }).alice = reopened
         installCanonicalDirectory(reopened, aliceDirectories.get(one)!)
         selfUnreachable = false
@@ -702,7 +758,9 @@ describe("a wallet's sync note to itself", () => {
           }),
         ).toBeUndefined()
         expect(
-          warn.mock.calls.some(([text]) => String(text).includes('note to self')),
+          warn.mock.calls.some(([text]) =>
+            String(text).includes('note to self'),
+          ),
         ).toBe(false)
         routeByRecipient = false
         const other = await otherDevice()
@@ -778,11 +836,16 @@ describe("a wallet's sync note to itself", () => {
         expect(shown).toHaveLength(1)
         const only = shown[0]
         // Compared as bytes, not as a 1 MB diff.
-        expect(only.type === 'text' && Buffer.from(only.text).equals(Buffer.from(text))).toBe(true)
+        expect(
+          only.type === 'text' &&
+            Buffer.from(only.text).equals(Buffer.from(text)),
+        ).toBe(true)
       }
       // The recipient reads the very items, and shows them as one text.
       const received = await read(one, one.bob)
-      const inbound = received.messages.find(message => message.payloadDigest === sent.payloadDigest)
+      const inbound = received.messages.find(
+        message => message.payloadDigest === sent.payloadDigest,
+      )
       expect(inbound?.items).toEqual(items)
       shownAsOne(inbound!.items)
       // The other device reads the note to self and shows the message as sent, one text.
@@ -790,7 +853,9 @@ describe("a wallet's sync note to itself", () => {
       const other = await otherDevice()
       const { messages, held } = await read(other, other.alice)
       expect(held).toEqual([])
-      const outbound = messages.find(message => message.payloadDigest === sent.payloadDigest)
+      const outbound = messages.find(
+        message => message.payloadDigest === sent.payloadDigest,
+      )
       expect(outbound).toEqual(expect.objectContaining({ outbound: true }))
       expect(outbound?.items).toEqual(items)
       shownAsOne(outbound!.items)
@@ -806,7 +871,9 @@ describe("a wallet's sync note to itself", () => {
         // Counted as the composer counts it: each item's content plus an allowance per item. The
         // reply, the subject and the wakeup card are not counted: the fields allowance holds them.
         const pieces = 32
-        const room = MAX_SEALED_MESSAGE_CONTENT_BYTES - pieces * DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES
+        const room =
+          MAX_SEALED_MESSAGE_CONTENT_BYTES -
+          pieces * DIRECT_MESSAGE_ITEM_ALLOWANCE_BYTES
         const text = 'z'.repeat(room)
         const textItems = textItemsOf(text)
         expect(textItems).toHaveLength(pieces)
@@ -835,12 +902,16 @@ describe("a wallet's sync note to itself", () => {
         const other = await otherDevice()
         const { messages, held } = await read(other, other.alice)
         expect(held).toEqual([])
-        const outbound = messages.find(message => message.payloadDigest === sent.payloadDigest)
+        const outbound = messages.find(
+          message => message.payloadDigest === sent.payloadDigest,
+        )
         expect(outbound?.outbound).toBe(true)
         expect(outbound?.items.length).toBe(items.length)
-        expect(joinConsecutiveTextItems(outbound!.items).filter(item => item.type === 'text')).toEqual([
-          { type: 'text', text },
-        ])
+        expect(
+          joinConsecutiveTextItems(outbound!.items).filter(
+            item => item.type === 'text',
+          ),
+        ).toEqual([{ type: 'text', text }])
       },
     )
 
@@ -848,10 +919,16 @@ describe("a wallet's sync note to itself", () => {
       routeByRecipient = true
       const envelopeOf = (record: InboxRecord): number => {
         const parsed = parseFrame(record.delivery)
-        if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+        if (
+          parsed.kind !== 'parsed' ||
+          parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+        )
           throw new Error('expected a delivery frame')
         const payload = parsed.typed.payloadFrame.typed
-        if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD || payload.schemaVersion !== 2)
+        if (
+          payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
+          payload.schemaVersion !== 2
+        )
           throw new Error('expected a schema-2 payload')
         return payload.cryptoBoxEnvelope.length
       }
@@ -859,9 +936,15 @@ describe("a wallet's sync note to itself", () => {
       const texts = (last: number) =>
         Array.from({ length: 33 }, (_, i) => ({
           type: 'text' as const,
-          text: String.fromCharCode(97 + (i % 26)).repeat(i === 32 ? last : 254_000),
+          text: String.fromCharCode(97 + (i % 26)).repeat(
+            i === 32 ? last : 254_000,
+          ),
         }))
-      const send = (items: MessageItem[], sealedSender = false, stampValue = 0n) =>
+      const send = (
+        items: MessageItem[],
+        sealedSender = false,
+        stampValue = 0n,
+      ) =>
         one.chain.directMessages.send({
           wallet: one.alice,
           recipient: one.bob.identity.address,
@@ -871,7 +954,8 @@ describe("a wallet's sync note to itself", () => {
         })
       await send(texts(200_000))
       expect(bobMailbox).toHaveLength(1)
-      const last = 200_000 + MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - envelopeOf(bobMailbox[0])
+      const last =
+        200_000 + MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - envelopeOf(bobMailbox[0])
       expect(last).toBeLessThanOrEqual(262_144)
       // The largest: its envelope is exactly the codec's limit and its delivery is over 8 MiB.
       await send(texts(last))
@@ -913,17 +997,25 @@ describe("a wallet's sync note to itself", () => {
         routeByRecipient = true
         const envelopeOf = (record: InboxRecord): number => {
           const parsed = parseFrame(record.delivery)
-          if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+          if (
+            parsed.kind !== 'parsed' ||
+            parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+          )
             throw new Error('expected a delivery frame')
           const payload = parsed.typed.payloadFrame.typed
-          if (payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD || payload.schemaVersion !== 2)
+          if (
+            payload?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD ||
+            payload.schemaVersion !== 2
+          )
             throw new Error('expected a schema-2 payload')
           return payload.cryptoBoxEnvelope.length
         }
         const texts = (last: number) =>
           Array.from({ length: 33 }, (_, i) => ({
             type: 'text' as const,
-            text: String.fromCharCode(97 + (i % 26)).repeat(i === 32 ? last : 254_000),
+            text: String.fromCharCode(97 + (i % 26)).repeat(
+              i === 32 ? last : 254_000,
+            ),
           }))
         const send = (items: MessageItem[], stamp = 0n) =>
           one.chain.directMessages.send({
@@ -951,20 +1043,26 @@ describe("a wallet's sync note to itself", () => {
           recipientAddress: one.bob.identity.address.raw,
           sentAt: bobMailbox[0].timestampMs,
         }
-        const size = (fields: Partial<typeof outbox> & { stampValueWei?: string }) =>
-          outboxMessageCodec.encode({ ...outbox, ...fields }).length
+        const size = (
+          fields: Partial<typeof outbox> & { stampValueWei?: string },
+        ) => outboxMessageCodec.encode({ ...outbox, ...fields }).length
         const widest = size({
           sentAt: Date.now(),
-          ...(kind === 'paid' ? { stampValueWei: ((1n << 256n) - 1n).toString() } : {}),
+          ...(kind === 'paid'
+            ? { stampValueWei: ((1n << 256n) - 1n).toString() }
+            : {}),
         })
         const slack = widest - size({})
-        const largest = 200_000 + MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - note - slack
+        const largest =
+          200_000 + MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - note - slack
         bobMailbox.length = 0
         mailbox.length = 0
         addressed = []
         const sent = await send(texts(largest), stampValue)
         expect(bobMailbox).toHaveLength(1)
-        expect(MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - envelopeOf(bobMailbox[0])).toBe(note - original + slack)
+        expect(
+          MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - envelopeOf(bobMailbox[0]),
+        ).toBe(note - original + slack)
         expect(bobMailbox[0].delivery.length).toBeGreaterThan(8 * 1024 * 1024)
         // The note to self of the largest sealed message is the one large record in the
         // account's mailbox (a paid send also writes its spends and its coins' notes).
@@ -975,8 +1073,12 @@ describe("a wallet's sync note to itself", () => {
         // Exactly the largest envelope, less what the wallet counted at its widest; a paid note
         // holds its settled stamp.
         const settledStamp =
-          kind === 'paid' ? size({ stampValueWei: sent.stampValueWei.toString() }) - size({}) : 0
-        expect(largestNote).toBe(MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - slack + settledStamp)
+          kind === 'paid'
+            ? size({ stampValueWei: sent.stampValueWei.toString() }) - size({})
+            : 0
+        expect(largestNote).toBe(
+          MAX_DM_CRYPTO_BOX_ENVELOPE_BYTES - slack + settledStamp,
+        )
         expect(
           one.chain.directMessages.selfCopyOf!({
             wallet: one.alice,
@@ -997,7 +1099,9 @@ describe("a wallet's sync note to itself", () => {
         // notes may still be on their way to the account's mailbox).
         expect(addressed).not.toContain('peer')
         expect(bobMailbox).toHaveLength(1)
-        expect(mailbox.map(envelopeOf).filter(size => size > 1_000_000)).toHaveLength(1)
+        expect(
+          mailbox.map(envelopeOf).filter(size => size > 1_000_000),
+        ).toHaveLength(1)
         expect(mockFunded).toHaveLength(funded)
         expect(providerBroadcasts).toHaveLength(broadcasts)
         console.log(
@@ -1025,16 +1129,28 @@ describe("a wallet's sync note to itself", () => {
     ] as const)(
       'a %s sealed message whose note to self can never be sent is delivered, says so, and the note is not retried',
       async (_kind, stampValue) => {
-        const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+        const error = jest
+          .spyOn(console, 'error')
+          .mockImplementation(() => undefined)
+        const warn = jest
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined)
         routeByRecipient = true
         // The note cannot be encoded once the message is out (the check before the send passed).
         const encode = wire.encodeItemFrames
-        jest.spyOn(wire, 'encodeItemFrames').mockImplementation((registry, items, addressing) => {
-          if (addressed.includes('peer') && items[0]?.type === 'outbox-message')
-            throw new MessageItemEncodeError('outbox-message', 'never encodable')
-          return encode(registry, items, addressing)
-        })
+        jest
+          .spyOn(wire, 'encodeItemFrames')
+          .mockImplementation((registry, items, addressing) => {
+            if (
+              addressed.includes('peer') &&
+              items[0]?.type === 'outbox-message'
+            )
+              throw new MessageItemEncodeError(
+                'outbox-message',
+                'never encodable',
+              )
+            return encode(registry, items, addressing)
+          })
         const sent = await one.chain.directMessages.send({
           wallet: one.alice,
           recipient: one.bob.identity.address,
@@ -1054,14 +1170,20 @@ describe("a wallet's sync note to itself", () => {
           }),
         ).toEqual(failed)
         expect(
-          error.mock.calls.filter(([text]) => String(text).includes('can never be sent')),
+          error.mock.calls.filter(([text]) =>
+            String(text).includes('can never be sent'),
+          ),
         ).toHaveLength(1)
         expect(
-          warn.mock.calls.some(([text]) => String(text).includes('it is sent again later')),
+          warn.mock.calls.some(([text]) =>
+            String(text).includes('it is sent again later'),
+          ),
         ).toBe(false)
         // Later passes, also after a restart, do not try it again; the failure stays recorded.
         await one.alice.close()
-        const reopened = (await one.chain.createWallet(roots(0))) as EvmChainWalletHandle
+        const reopened = (await one.chain.createWallet(
+          roots(0),
+        )) as EvmChainWalletHandle
         ;(one as { alice: EvmChainWalletHandle }).alice = reopened
         installCanonicalDirectory(reopened, aliceDirectories.get(one)!)
         addressed = []
@@ -1079,7 +1201,9 @@ describe("a wallet's sync note to itself", () => {
           }),
         ).toEqual(failed)
         expect(
-          error.mock.calls.filter(([text]) => String(text).includes('can never be sent')),
+          error.mock.calls.filter(([text]) =>
+            String(text).includes('can never be sent'),
+          ),
         ).toHaveLength(1)
         // The fixture closes the wallet it opened; the reopened one is closed here.
         await reopened.close()
@@ -1112,16 +1236,21 @@ describe("a wallet's sync note to itself", () => {
         maxChangeOutputs: 20,
         head: 100,
       }),
-      emitWalletSync: (item, record, messageId) => one.chain.directMessages.send({
-        wallet: one.alice,
-        recipient: one.alice.identity.address,
-        items: record ? [item, record] : [item],
-        stampValue: 0n,
-        messageId,
-      }).then(() => undefined),
+      emitWalletSync: (item, record, messageId) =>
+        one.chain.directMessages
+          .send({
+            wallet: one.alice,
+            recipient: one.alice.identity.address,
+            items: record ? [item, record] : [item],
+            stampValue: 0n,
+            messageId,
+          })
+          .then(() => undefined),
     }
     const sendingChain = createEvmChain(config)
-    const sender = await sendingChain.createWallet(roots(0)) as EvmChainWalletHandle
+    const sender = (await sendingChain.createWallet(
+      roots(0),
+    )) as EvmChainWalletHandle
     try {
       const [source] = sender.pool.ensureSize(1)
       await sender.pool.flush()
@@ -1131,22 +1260,33 @@ describe("a wallet's sync note to itself", () => {
       const sent = await sender.sendLegacy!({
         recipient: { raw: one.bob.identity.address.raw },
         // At the payment floor: a Send below it is refused.
-        value: evmPaymentFloorWei(sender.transactionSetPreparer!.transactionSetPolicy().gasPriceWei),
+        value: evmPaymentFloorWei(
+          sender.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+        ),
       })
       await sender.reobserveNativeOperations!()
       await sender.flushNativeSync!()
       // One note per transaction of the transfer's set: the payment and each change split.
       const operation = await operationForTransaction(sender, sent.txHash)
       expect(mailbox).toHaveLength(operation.members.length)
-      expect(operation.members.map(member => member.signed!.transactionHash)).toContain(sent.txHash)
+      expect(
+        operation.members.map(member => member.signed!.transactionHash),
+      ).toContain(sent.txHash)
       one.setMailbox(undefined)
       await sender.close()
       const other = await otherDevice()
-      const receivingChain = createEvmChain({ ...config, emitWalletSync: async () => undefined })
-      const target = await receivingChain.createWallet(roots(0)) as EvmChainWalletHandle
+      const receivingChain = createEvmChain({
+        ...config,
+        emitWalletSync: async () => undefined,
+      })
+      const target = (await receivingChain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
       try {
         const [counterpart] = target.pool.ensureSize(1)
-        expect(counterpart.address.toLowerCase()).toBe(source.address.toLowerCase())
+        expect(counterpart.address.toLowerCase()).toBe(
+          source.address.toLowerCase(),
+        )
         // Sepolia is down: its notes are kept, and the read still finishes and passes their rows,
         // so the primary network's inbox is never held by another network.
         const down = jest.fn(async () => {
@@ -1168,7 +1308,9 @@ describe("a wallet's sync note to itself", () => {
         await heldPeerNotesSettled(other.alice)
         expect(applied).toHaveBeenCalledTimes(operation.members.length)
         // Applied in the order the mailbox had them, as the sending device signed them.
-        expect(applied.mock.calls.map(call => (call[1] as WalletSyncItem).txHash)).toEqual(
+        expect(
+          applied.mock.calls.map(call => (call[1] as WalletSyncItem).txHash),
+        ).toEqual(
           operation.members.map(member => member.signed!.transactionHash),
         )
         const settledCalls = applied.mock.calls.length
@@ -1177,10 +1319,16 @@ describe("a wallet's sync note to itself", () => {
         )
         await heldPeerNotesSettled(other.alice)
         expect(applied).toHaveBeenCalledTimes(settledCalls)
-        expect(applied).toHaveBeenCalledWith(target, expect.objectContaining({
-          chainIdentifier: 'ethereum-sepolia', txHash: sent.txHash,
-        }))
-        expect(target.pool.getRecord(counterpart.index)?.status).not.toBe('available')
+        expect(applied).toHaveBeenCalledWith(
+          target,
+          expect.objectContaining({
+            chainIdentifier: 'ethereum-sepolia',
+            txHash: sent.txHash,
+          }),
+        )
+        expect(target.pool.getRecord(counterpart.index)?.status).not.toBe(
+          'available',
+        )
       } finally {
         await target.close()
       }
@@ -1301,7 +1449,7 @@ describe("a wallet's sync note to itself", () => {
         () => new SubAccountSpendRefusedError('inconsistent-item', 0, 'x'),
       ],
       [
-        'a transaction that is not this wallet\'s to record',
+        "a transaction that is not this wallet's to record",
         () => new EvmInputAdmissionError('invalid-provenance'),
       ],
     ])(
@@ -1372,7 +1520,9 @@ describe("a wallet's sync note to itself", () => {
         wallet: f.alice,
         recipient: f.bob.identity.address,
         // At the payment floor: a Send below it is refused.
-        value: evmPaymentFloorWei(f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei),
+        value: evmPaymentFloorWei(
+          f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+        ),
       })
     /** What the app's Wallet and Send pages read (`inspectNativeTransferOperations`). */
     const status = async (txHash: string) => {
@@ -1394,7 +1544,9 @@ describe("a wallet's sync note to itself", () => {
     }
     const nothingPaid = async (txHash: string) => {
       expect(mockFunded).toHaveLength(0)
-      expect(providerBroadcasts).toHaveLength((await status(txHash)).row.members.length)
+      expect(providerBroadcasts).toHaveLength(
+        (await status(txHash)).row.members.length,
+      )
       expect(
         await one.chain.directMessages.unattributedAttempts({
           wallet: one.alice,
@@ -1409,17 +1561,29 @@ describe("a wallet's sync note to itself", () => {
       const sent = await send(one)
       // Force completion before reading status: sharing may already have archived the graph.
       await expect(one.alice.flushNativeSync!()).resolves.toEqual([])
-      expect(one.alice.getNativeOperations!().some(row =>
-        row.members.some(member => member.signed?.transactionHash === sent.txHash),
-      )).toBe(false)
+      expect(
+        one.alice.getNativeOperations!().some(row =>
+          row.members.some(
+            member => member.signed?.transactionHash === sent.txHash,
+          ),
+        ),
+      ).toBe(false)
       expect((await status(sent.txHash)).payment).toBe('included')
       await until(async () => (await status(sent.txHash)).sharing === 'shared')
       const { row } = await status(sent.txHash)
-      const payments = row.members.filter(member => member.transactionSet?.role === 'payment')
+      const payments = row.members.filter(
+        member => member.transactionSet?.role === 'payment',
+      )
       expect(payments).toHaveLength(1)
       expect(sent.txHash).toBe(payments[0].signed!.transactionHash)
-      expect(row.members.some(member => member.transactionSet?.role === 'change')).toBe(true)
-      expect(row.members.every(member => member.observation.state === 'included-success')).toBe(true)
+      expect(
+        row.members.some(member => member.transactionSet?.role === 'change'),
+      ).toBe(true)
+      expect(
+        row.members.every(
+          member => member.observation.state === 'included-success',
+        ),
+      ).toBe(true)
       // One free self-note per original signed member, including every owned change movement.
       expect(one.requests).toHaveLength(row.members.length)
       expect(mailbox).toHaveLength(row.members.length)
@@ -1430,7 +1594,10 @@ describe("a wallet's sync note to itself", () => {
           one.alice.identity.address.raw.toLowerCase(),
         )
         const delivery = parseFrame(request.parts.delivery)
-        if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+        if (
+          delivery.kind !== 'parsed' ||
+          delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+        )
           throw new Error('not a delivery')
         expect(delivery.schemaVersion).toBe(2)
         expect(delivery.typed.payments).toEqual([])
@@ -1449,17 +1616,31 @@ describe("a wallet's sync note to itself", () => {
       const first = await read(other, other.alice)
       expect(first.messages).toEqual([])
       expect(applied).toHaveBeenCalledTimes(row.members.length)
-      expect(applied.mock.calls.every(([wallet]) => wallet === other.alice)).toBe(true)
-      expect(applied.mock.calls.map(([, item]) => ({
-        type: item.type, chainIdentifier: item.chainIdentifier, txHash: item.txHash, rawTx: item.rawTx,
-      }))).toEqual(row.members.map(member => ({
-        type: 'wallet-sync', chainIdentifier: 'monad-testnet',
-        txHash: member.signed!.transactionHash, rawTx: member.signed!.rawTransaction,
-      })))
+      expect(
+        applied.mock.calls.every(([wallet]) => wallet === other.alice),
+      ).toBe(true)
+      expect(
+        applied.mock.calls.map(([, item]) => ({
+          type: item.type,
+          chainIdentifier: item.chainIdentifier,
+          txHash: item.txHash,
+          rawTx: item.rawTx,
+        })),
+      ).toEqual(
+        row.members.map(member => ({
+          type: 'wallet-sync',
+          chainIdentifier: 'monad-testnet',
+          txHash: member.signed!.transactionHash,
+          rawTx: member.signed!.rawTransaction,
+        })),
+      )
       // Applied, not merely passed: the other device now has the spend on record.
-      for (const result of applied.mock.results) await expect(result.value).resolves.toBeDefined()
+      for (const result of applied.mock.results)
+        await expect(result.value).resolves.toBeDefined()
       expect(first.held).toEqual([])
-      expect(first.passed).toEqual(mailbox.map(record => [record.timestampMs, expect.any(String)]))
+      expect(first.passed).toEqual(
+        mailbox.map(record => [record.timestampMs, expect.any(String)]),
+      )
       // Reading it again applies nothing more.
       await read(other, other.alice)
       expect(applied).toHaveBeenCalledTimes(row.members.length)
@@ -1476,9 +1657,22 @@ describe("a wallet's sync note to itself", () => {
       const row = await operationForTransaction(one.alice, sent.txHash)
       expect(summarizeEvmNativeOperation(row).payment).toBe('included')
       expect(row.members.length).toBeGreaterThan(1)
-      expect(row.members.every(member => Transaction.from(member.signed!.rawTransaction).from!.toLowerCase() === identity)).toBe(true)
-      expect(row.members.filter(member => member.transactionSet?.role === 'payment')).toHaveLength(1)
-      expect(row.members.every(member => member.observation.state === 'included-success')).toBe(true)
+      expect(
+        row.members.every(
+          member =>
+            Transaction.from(
+              member.signed!.rawTransaction,
+            ).from!.toLowerCase() === identity,
+        ),
+      ).toBe(true)
+      expect(
+        row.members.filter(member => member.transactionSet?.role === 'payment'),
+      ).toHaveLength(1)
+      expect(
+        row.members.every(
+          member => member.observation.state === 'included-success',
+        ),
+      ).toBe(true)
       expect(mockBalances.get(main)).toBe(0n)
     })
 
@@ -1508,7 +1702,9 @@ describe("a wallet's sync note to itself", () => {
       expect(chat).toBeInstanceOf(Error)
       const [chatOperation] = one.alice.getNativeOperations!()
       expect(chatOperation).toBeDefined()
-      const chatBytes = chatOperation.members.map(member => member.signed!.rawTransaction)
+      const chatBytes = chatOperation.members.map(
+        member => member.signed!.rawTransaction,
+      )
       const funded = mockFunded.length
       // Relay still down: the send resolves on inclusion, and says the note did not get through.
       const sent = await send(one)
@@ -1516,9 +1712,15 @@ describe("a wallet's sync note to itself", () => {
       const nativeStatus = await status(sent.txHash)
       expect(nativeStatus.payment).toBe('included')
       const nativeOperationId = nativeStatus.row.operationId
-      const nativeBytes = nativeStatus.row.members.map(member => member.signed!.rawTransaction)
+      const nativeBytes = nativeStatus.row.members.map(
+        member => member.signed!.rawTransaction,
+      )
       expect(nativeOperationId).not.toBe(chatOperation.operationId)
-      expect(one.alice.getNativeOperations!().find(row => row.operationId === chatOperation.operationId)!.members.map(member => member.signed!.rawTransaction)).toEqual(chatBytes)
+      expect(
+        one.alice.getNativeOperations!()
+          .find(row => row.operationId === chatOperation.operationId)!
+          .members.map(member => member.signed!.rawTransaction),
+      ).toEqual(chatBytes)
       await until(async () => (await status(sent.txHash)).sharing === 'failed')
       expect((await status(sent.txHash)).payment).toBe('included')
       expect(mockFunded).toHaveLength(funded)
@@ -1533,29 +1735,60 @@ describe("a wallet's sync note to itself", () => {
       // has not gone out and has nothing to share yet. Flush both original graphs: every
       // settled member is shared once, without paying again.
       await expect(one.alice.flushNativeSync!()).resolves.toEqual([])
-      const sharedOperations = await Promise.all([chatOperation.operationId, nativeOperationId]
-        .map(id => one.alice.readNativeOperation!(id)))
-      const chatPayments = sharedOperations[0]!.members.filter(member => member.transactionSet?.role === 'payment')
-      expect(chatPayments.some(member => member.observation.state === 'included-success')).toBe(false)
+      const sharedOperations = await Promise.all(
+        [chatOperation.operationId, nativeOperationId].map(id =>
+          one.alice.readNativeOperation!(id),
+        ),
+      )
+      const chatPayments = sharedOperations[0]!.members.filter(
+        member => member.transactionSet?.role === 'payment',
+      )
+      expect(
+        chatPayments.some(
+          member => member.observation.state === 'included-success',
+        ),
+      ).toBe(false)
       expect(chatPayments.some(member => member.syncApplied)).toBe(false)
       for (const member of chatPayments) {
         const tx = Transaction.from(member.signed!.rawTransaction)
-        expect(providerBroadcasts.some(sent =>
-          sent.from === tx.from!.toLowerCase() && sent.to === tx.to!.toLowerCase() && sent.value === tx.value,
-        )).toBe(false)
+        expect(
+          providerBroadcasts.some(
+            sent =>
+              sent.from === tx.from!.toLowerCase() &&
+              sent.to === tx.to!.toLowerCase() &&
+              sent.value === tx.value,
+          ),
+        ).toBe(false)
       }
-      const sharedMembers = sharedOperations.flatMap(row => row!.members)
+      const sharedMembers = sharedOperations
+        .flatMap(row => row!.members)
         .filter(member => member.observation.state === 'included-success')
       expect(sharedMembers.every(member => member.syncApplied)).toBe(true)
-      expect(sharedOperations[1]!.members.every(member => member.syncApplied)).toBe(true)
-      expect(sharedOperations[0]!.members.map(member => member.signed!.rawTransaction)).toEqual(chatBytes)
-      expect(sharedOperations[1]!.members.map(member => member.signed!.rawTransaction)).toEqual(nativeBytes)
+      expect(
+        sharedOperations[1]!.members.every(member => member.syncApplied),
+      ).toBe(true)
+      expect(
+        sharedOperations[0]!.members.map(
+          member => member.signed!.rawTransaction,
+        ),
+      ).toEqual(chatBytes)
+      expect(
+        sharedOperations[1]!.members.map(
+          member => member.signed!.rawTransaction,
+        ),
+      ).toEqual(nativeBytes)
       expect(mailbox).toHaveLength(sharedMembers.length)
-      expect(new Set(mailbox.map(record => record.submissionIdentity)).size).toBe(sharedMembers.length)
+      expect(
+        new Set(mailbox.map(record => record.submissionIdentity)).size,
+      ).toBe(sharedMembers.length)
       expect(bobMailbox).toHaveLength(0)
       expect(mockFunded).toHaveLength(funded)
       const noted = parseFrame(mailbox[0].delivery)
-      expect(noted.kind === 'parsed' && noted.typed?.type === TYPE_DIRECT_MESSAGE_DELIVERY && noted.typed.payments).toEqual([])
+      expect(
+        noted.kind === 'parsed' &&
+          noted.typed?.type === TYPE_DIRECT_MESSAGE_DELIVERY &&
+          noted.typed.payments,
+      ).toEqual([])
 
       // The unresolved chat message is delivered as it was, and the next one goes out.
       one.setMailbox(bobMailbox)
@@ -1575,11 +1808,20 @@ describe("a wallet's sync note to itself", () => {
         payloadDigests: [],
       })
       expect(bobMailbox).toHaveLength(2)
-      expect(new Set(bobMailbox.map(record => record.submissionIdentity)).size).toBe(2)
+      expect(
+        new Set(bobMailbox.map(record => record.submissionIdentity)).size,
+      ).toBe(2)
       for (const record of bobMailbox) {
-        const request = one.requests.map(restoreCanonicalRequest).find(request =>
-          request.identity.submission_identity === record.submissionIdentity)!
-        expect(request.identity.recipient).toBe(one.bob.identity.address.raw.toLowerCase())
+        const request = one.requests
+          .map(restoreCanonicalRequest)
+          .find(
+            request =>
+              request.identity.submission_identity ===
+              record.submissionIdentity,
+          )!
+        expect(request.identity.recipient).toBe(
+          one.bob.identity.address.raw.toLowerCase(),
+        )
         expect(request.parts.transactions.length).toBeGreaterThan(0)
       }
       await expect(one.alice.flushNativeSync!()).resolves.toEqual([])
@@ -1588,28 +1830,54 @@ describe("a wallet's sync note to itself", () => {
       const history = await one.alice.getNativeOperationHistory!({ limit: 100 })
       expect(history.next).toBeUndefined()
       expect(history.operations).toHaveLength(3)
-      const nextOperation = history.operations.find(row =>
-        row.preparationId === `evm-transaction-set:stamp-${nextMessageId.replace(/-/g, '')}`,
+      const nextOperation = history.operations.find(
+        row =>
+          row.preparationId ===
+          `evm-transaction-set:stamp-${nextMessageId.replace(/-/g, '')}`,
       )!
       expect(nextOperation).toBeDefined()
-      const operationIds = [chatOperation.operationId, nativeOperationId, nextOperation.operationId]
-      expect(new Set(history.operations.map(row => row.operationId))).toEqual(new Set(operationIds))
-      const operations = await Promise.all(operationIds.map(id => one.alice.readNativeOperation!(id)))
+      const operationIds = [
+        chatOperation.operationId,
+        nativeOperationId,
+        nextOperation.operationId,
+      ]
+      expect(new Set(history.operations.map(row => row.operationId))).toEqual(
+        new Set(operationIds),
+      )
+      const operations = await Promise.all(
+        operationIds.map(id => one.alice.readNativeOperation!(id)),
+      )
       expect(operations.every(row => row !== undefined)).toBe(true)
-      expect(operations[0]!.members.map(member => member.signed!.rawTransaction)).toEqual(chatBytes)
-      expect(operations[1]!.members.map(member => member.signed!.rawTransaction)).toEqual(nativeBytes)
-      expect(operations[2]!.members.filter(member => member.transactionSet?.role === 'payment')
-        .map(member => member.signed!.transactionHash)).toEqual(next.stampPayments.map(payment => payment.txHash))
+      expect(
+        operations[0]!.members.map(member => member.signed!.rawTransaction),
+      ).toEqual(chatBytes)
+      expect(
+        operations[1]!.members.map(member => member.signed!.rawTransaction),
+      ).toEqual(nativeBytes)
+      expect(
+        operations[2]!.members
+          .filter(member => member.transactionSet?.role === 'payment')
+          .map(member => member.signed!.transactionHash),
+      ).toEqual(next.stampPayments.map(payment => payment.txHash))
       const members = operations.flatMap(row => row!.members)
-      expect(members.every(member => member.observation.state === 'included-success')).toBe(true)
-      expect(new Set(members.map(member => member.signed!.transactionHash)).size).toBe(members.length)
-      expect(new Set(mailbox.map(record => record.submissionIdentity)).size).toBe(members.length)
+      expect(
+        members.every(
+          member => member.observation.state === 'included-success',
+        ),
+      ).toBe(true)
+      expect(
+        new Set(members.map(member => member.signed!.transactionHash)).size,
+      ).toBe(members.length)
+      expect(
+        new Set(mailbox.map(record => record.submissionIdentity)).size,
+      ).toBe(members.length)
       expect(members.every(member => member.syncApplied)).toBe(true)
       expect(mailbox).toHaveLength(members.length)
       const submissions = one.requests.length
       const broadcasts = providerBroadcasts.length
       // Repeated retirement/recovery must neither pay again nor duplicate self-notes.
-      for (const operationId of operationIds) await one.alice.resumeNativeOperation!(operationId)
+      for (const operationId of operationIds)
+        await one.alice.resumeNativeOperation!(operationId)
       await expect(one.alice.flushNativeSync!()).resolves.toEqual([])
       expect(one.requests).toHaveLength(submissions)
       expect(providerBroadcasts).toHaveLength(broadcasts)
@@ -1620,10 +1888,14 @@ describe("a wallet's sync note to itself", () => {
       expect(first.held).toEqual([])
       expect(first.messages).toEqual([])
       expect(applied).toHaveBeenCalledTimes(members.length)
-      expect(applied.mock.calls.map(([, item]) => item.rawTx).sort())
-        .toEqual(members.map(member => member.signed!.rawTransaction).sort())
-      expect(applied.mock.calls.map(([, item]) => item.txHash)).toContain(sent.txHash)
-      for (const result of applied.mock.results) await expect(result.value).resolves.toBeDefined()
+      expect(applied.mock.calls.map(([, item]) => item.rawTx).sort()).toEqual(
+        members.map(member => member.signed!.rawTransaction).sort(),
+      )
+      expect(applied.mock.calls.map(([, item]) => item.txHash)).toContain(
+        sent.txHash,
+      )
+      for (const result of applied.mock.results)
+        await expect(result.value).resolves.toBeDefined()
       await read(other, other.alice)
       expect(applied).toHaveBeenCalledTimes(members.length)
     })

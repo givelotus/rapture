@@ -5,26 +5,26 @@ import {
   type AvuHash,
   type AvuSpot,
   type OracleInputs,
-} from "./energy-basket";
-import { at, seriesName } from "@frank/price-feeds";
-import { mainnetChainIdOfKind } from "../chain/chains-registry";
+} from './energy-basket'
+import { at, seriesName } from '@frank/price-feeds'
+import { mainnetChainIdOfKind } from '../chain/chains-registry'
 
 export type SupportedAsset =
-  | "monad"
-  | "ecash"
-  | "lotus"
-  | "solana"
-  | "tempo"
-  | "ethereum"
-  | "hyperliquid"
-  | "bitcoin"
-  | "bitcoincash"
-  | "dogecoin"
-  | "litecoin"
-  | "bnb"
-  | "polygon"
-  | "base"
-  | "arbitrum";
+  | 'monad'
+  | 'ecash'
+  | 'lotus'
+  | 'solana'
+  | 'tempo'
+  | 'ethereum'
+  | 'hyperliquid'
+  | 'bitcoin'
+  | 'bitcoincash'
+  | 'dogecoin'
+  | 'litecoin'
+  | 'bnb'
+  | 'polygon'
+  | 'base'
+  | 'arbitrum'
 
 export const ASSET_DECIMALS: Record<SupportedAsset, number> = {
   monad: 18,
@@ -42,7 +42,7 @@ export const ASSET_DECIMALS: Record<SupportedAsset, number> = {
   polygon: 18,
   base: 18,
   arbitrum: 18,
-};
+}
 
 /**
  * The feed asset id an asset is priced under: its main network's canonical chain id,
@@ -50,15 +50,13 @@ export const ASSET_DECIMALS: Record<SupportedAsset, number> = {
  * registry; an asset the feed carries no price series for simply has no rate.
  */
 export function priceAssetId(asset: SupportedAsset): string | undefined {
-  return mainnetChainIdOfKind(asset);
+  return mainnetChainIdOfKind(asset)
 }
 
 /** AVU per whole unit of an asset, only for assets the feed has a price for. */
-export type AvuRates = Partial<Record<SupportedAsset, number>>;
+export type AvuRates = Partial<Record<SupportedAsset, number>>
 
-export const SUPPORTED_ASSETS = Object.keys(
-  ASSET_DECIMALS
-) as SupportedAsset[];
+export const SUPPORTED_ASSETS = Object.keys(ASSET_DECIMALS) as SupportedAsset[]
 
 /**
  * Everything the app shows about value, computed once from the feed for one time: the
@@ -67,15 +65,15 @@ export const SUPPORTED_ASSETS = Object.keys(
  */
 export interface OracleRates {
   /** The time (unix seconds) the rates are for. */
-  at: number;
+  at: number
   /** AVU (kWh) per whole coin: price x AVU_hash. Empty without AVU_hash. */
-  rates: AvuRates;
+  rates: AvuRates
   /** The time (unix seconds) of the price each rate was computed from. */
-  priceAt: Partial<Record<SupportedAsset, number>>;
+  priceAt: Partial<Record<SupportedAsset, number>>
   /** The price series of an asset was flagged stale by whoever served it. */
-  priceStale: Partial<Record<SupportedAsset, boolean>>;
-  avuHash?: AvuHash;
-  avuSpot: AvuSpot;
+  priceStale: Partial<Record<SupportedAsset, boolean>>
+  avuHash?: AvuHash
+  avuSpot: AvuSpot
 }
 
 /** No feed: no rates. Never a default value. */
@@ -85,32 +83,32 @@ export function unavailableOracleRates(at = 0): OracleRates {
     rates: {},
     priceAt: {},
     priceStale: {},
-    avuSpot: { stale: false, unavailable: "no-data" },
-  };
+    avuSpot: { stale: false, unavailable: 'no-data' },
+  }
 }
 
 /** The rates at a time, from the feed's series by floor lookup. */
 export function computeOracleRates(
   inputs: OracleInputs,
-  t: number
+  t: number,
 ): OracleRates {
-  const avuHash = avuHashAt(inputs, t);
+  const avuHash = avuHashAt(inputs, t)
   const computed: OracleRates = {
     ...unavailableOracleRates(t),
     avuSpot: avuSpotAt(inputs, t),
-  };
-  if (avuHash) computed.avuHash = avuHash;
-  for (const asset of SUPPORTED_ASSETS) {
-    const id = priceAssetId(asset);
-    const series = id ? inputs.series[seriesName("price", id)] : undefined;
-    const price = at(series?.points, t);
-    const rate = price ? avuPerCoin(price[1], avuHash) : undefined;
-    if (!price || rate === undefined) continue;
-    computed.rates[asset] = rate;
-    computed.priceAt[asset] = price[0];
-    computed.priceStale[asset] = Boolean(series?.stale);
   }
-  return computed;
+  if (avuHash) computed.avuHash = avuHash
+  for (const asset of SUPPORTED_ASSETS) {
+    const id = priceAssetId(asset)
+    const series = id ? inputs.series[seriesName('price', id)] : undefined
+    const price = at(series?.points, t)
+    const rate = price ? avuPerCoin(price[1], avuHash) : undefined
+    if (!price || rate === undefined) continue
+    computed.rates[asset] = rate
+    computed.priceAt[asset] = price[0]
+    computed.priceStale[asset] = Boolean(series?.stale)
+  }
+  return computed
 }
 
 /**
@@ -120,19 +118,19 @@ export function computeOracleRates(
 export function convertRawToAvu(
   rawAmount: bigint | null | undefined,
   asset: SupportedAsset,
-  rate: number | undefined
+  rate: number | undefined,
 ): number | undefined {
   if (rate === undefined || !Number.isFinite(rate) || rate <= 0) {
-    return undefined;
+    return undefined
   }
   if (rawAmount === null || rawAmount === undefined || rawAmount <= 0n) {
-    return 0;
+    return 0
   }
-  const decimals = ASSET_DECIMALS[asset];
-  const scale = 10n ** BigInt(decimals);
+  const decimals = ASSET_DECIMALS[asset]
+  const scale = 10n ** BigInt(decimals)
 
-  const whole = rawAmount / scale;
-  const remainder = rawAmount % scale;
-  const nominal = Number(whole) + Number(remainder) / Number(scale);
-  return nominal * rate;
+  const whole = rawAmount / scale
+  const remainder = rawAmount % scale
+  const nominal = Number(whole) + Number(remainder) / Number(scale)
+  return nominal * rate
 }

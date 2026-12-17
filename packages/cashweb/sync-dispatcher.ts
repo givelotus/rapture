@@ -21,114 +21,131 @@
  * Do not call this from inside the wallet's own operation queue (a send, a canonical or a topic
  * operation): the pool's spend applier may enter that queue and would wait for itself.
  */
-import type { ReceivedCoinItem, WalletSyncItem } from "./types/messages";
+import type { ReceivedCoinItem, WalletSyncItem } from './types/messages'
 
 export interface WalletSyncDispatchResult {
-  affectedIndices?: number[];
+  affectedIndices?: number[]
   /** Addresses of received coins the wallet's own keys open (new or known already). */
-  recordedCoins?: string[];
+  recordedCoins?: string[]
   /** Hashes of outgoing signed transactions the wallet's coin list took as spends of its own
    * coins (marked and read again, or already known). */
-  syncedSpends?: string[];
-  deletedUtxos?: string[];
-  putUtxos?: unknown[];
+  syncedSpends?: string[]
+  deletedUtxos?: string[]
+  putUtxos?: unknown[]
 }
 
 /** The item was refused at the sync boundary before any wallet sub-system was asked to apply it. */
 export class WalletSyncItemRejectedError extends Error {
   constructor(
-    readonly code: "chain-mismatch",
+    readonly code: 'chain-mismatch',
     readonly walletChainIdentifier: string,
-    readonly itemChainIdentifier: unknown
+    readonly itemChainIdentifier: unknown,
   ) {
     super(
       `Wallet sync item rejected (${code}): the wallet is bound to "${walletChainIdentifier}", the item names ${
-        typeof itemChainIdentifier === "string"
+        typeof itemChainIdentifier === 'string'
           ? `"${itemChainIdentifier}"`
-          : "no chain"
-      }`
-    );
-    this.name = "WalletSyncItemRejectedError";
+          : 'no chain'
+      }`,
+    )
+    this.name = 'WalletSyncItemRejectedError'
   }
 }
 
-export async function applyWalletSyncItem(
-  wallet: any,
-  item: WalletSyncItem | ReceivedCoinItem
-): Promise<WalletSyncDispatchResult> {
-  if (!wallet || !item) {
-    return {};
+interface WalletSyncTarget {
+  chainIdentifier?: unknown
+  recordReceivedCoin?: (item: ReceivedCoinItem) => Promise<boolean> | boolean
+  pool?: {
+    processSyncTransaction?: (
+      item: WalletSyncItem,
+    ) =>
+      | Promise<{ affectedIndices?: number[] } | undefined>
+      | { affectedIndices?: number[] }
+      | undefined
   }
+  recordSyncedSpend?: (item: WalletSyncItem) => Promise<boolean> | boolean
+  deleteUtxo?: (outpoint: string) => void
+  putUtxo?: (utxo: Record<string, unknown>) => void
+}
+
+export async function applyWalletSyncItem(
+  walletArg: unknown,
+  item: WalletSyncItem | ReceivedCoinItem,
+): Promise<WalletSyncDispatchResult> {
+  if (!walletArg || typeof walletArg !== 'object' || !item) {
+    return {}
+  }
+  const wallet = walletArg as WalletSyncTarget
 
   // 0. Chain affinity, before any branch: a wallet bound to one canonical chain takes only that
   // chain's items. A wallet that names no chain (the legacy UTXO wallet) is not checked here.
   if (
-    typeof wallet.chainIdentifier === "string" &&
+    typeof wallet.chainIdentifier === 'string' &&
     wallet.chainIdentifier !== item.chainIdentifier
   ) {
     throw new WalletSyncItemRejectedError(
-      "chain-mismatch",
+      'chain-mismatch',
       wallet.chainIdentifier,
-      item.chainIdentifier
-    );
+      item.chainIdentifier,
+    )
   }
 
-  const result: WalletSyncDispatchResult = {};
+  const result: WalletSyncDispatchResult = {}
 
   // A received coin's derivation note goes to the coin list and nowhere else. A wallet with no
   // coin list ignores it.
-  if (item.type === "received-coin") {
+  if (item.type === 'received-coin') {
     if (
-      typeof wallet.recordReceivedCoin === "function" &&
+      typeof wallet.recordReceivedCoin === 'function' &&
       (await wallet.recordReceivedCoin(item))
     )
-      result.recordedCoins = [item.address.toLowerCase()];
-    return result;
+      result.recordedCoins = [item.address.toLowerCase()]
+    return result
   }
 
   // 1. Dispatch to wallet.pool (MonadSubAccountPool). Awaited and not caught: a refusal stops the
   // dispatch before the branches below mutate anything.
-  if (wallet.pool && typeof wallet.pool.processSyncTransaction === "function") {
-    const poolRes = await wallet.pool.processSyncTransaction(item);
+  if (wallet.pool && typeof wallet.pool.processSyncTransaction === 'function') {
+    const poolRes = await wallet.pool.processSyncTransaction(item)
     if (poolRes?.affectedIndices && poolRes.affectedIndices.length > 0) {
-      result.affectedIndices = poolRes.affectedIndices;
+      result.affectedIndices = poolRes.affectedIndices
     }
   }
 
   // 1b. A wallet's coin list: an outgoing item's signed transaction spent one of its coins on
   // another device of the account. The wallet decides whether its keys signed it.
   if (
-    item.direction === "out" &&
+    item.direction === 'out' &&
     item.rawTx !== undefined &&
-    typeof wallet.recordSyncedSpend === "function"
+    typeof wallet.recordSyncedSpend === 'function'
   ) {
     // Awaited and not caught: a coin list that could not record the spend rejects, and the
     // caller keeps the item for a later pass.
     if (await wallet.recordSyncedSpend(item))
-      result.syncedSpends = [item.txHash.toLowerCase()];
+      result.syncedSpends = [item.txHash.toLowerCase()]
   }
 
   // 2. Dispatch UTXO operations: wallet.deleteUtxo
-  if (item.direction === "out" && item.spentInputs) {
-    const deleted: string[] = [];
+  if (item.direction === 'out' && item.spentInputs) {
+    const deleted: string[] = []
     for (const input of item.spentInputs) {
-      if (input.outpoint && typeof wallet.deleteUtxo === "function") {
+      if (input.outpoint && typeof wallet.deleteUtxo === 'function') {
         try {
-          wallet.deleteUtxo(input.outpoint);
-          deleted.push(input.outpoint);
+          wallet.deleteUtxo(input.outpoint)
+          deleted.push(input.outpoint)
         } catch (err) {
-          console.warn("applyWalletSyncItem: deleteUtxo failed:", err);
+          console.warn('applyWalletSyncItem: deleteUtxo failed:', err)
         }
       }
     }
     if (deleted.length > 0) {
-      result.deletedUtxos = deleted;
+      result.deletedUtxos = deleted
     }
   }
 
   // 3. Dispatch UTXO operations: wallet.putUtxo
-  if (item.direction === "in" && typeof wallet.putUtxo === "function") {
-    const put: unknown[] = [];
+  if (item.direction === 'in' && typeof wallet.putUtxo === 'function') {
+    const put: unknown[] = []
     if (item.createdOutputs) {
       for (const output of item.createdOutputs) {
         if (output.outpoint && output.valueWei !== undefined) {
@@ -138,11 +155,11 @@ export async function applyWalletSyncItem(
               address: output.address,
               value: output.valueWei,
               outputIndex: output.index ?? 0,
-            };
-            wallet.putUtxo(utxo);
-            put.push(utxo);
+            }
+            wallet.putUtxo(utxo)
+            put.push(utxo)
           } catch (err) {
-            console.warn("applyWalletSyncItem: putUtxo failed:", err);
+            console.warn('applyWalletSyncItem: putUtxo failed:', err)
           }
         }
       }
@@ -158,17 +175,17 @@ export async function applyWalletSyncItem(
           outputIndex: item.transfer.vout,
           address: item.transfer.destination,
           value: item.transfer.value,
-        };
-        wallet.putUtxo(utxo);
-        put.push(utxo);
+        }
+        wallet.putUtxo(utxo)
+        put.push(utxo)
       } catch (err) {
-        console.warn("applyWalletSyncItem: putUtxo transfer failed:", err);
+        console.warn('applyWalletSyncItem: putUtxo transfer failed:', err)
       }
     }
     if (put.length > 0) {
-      result.putUtxos = put;
+      result.putUtxos = put
     }
   }
 
-  return result;
+  return result
 }

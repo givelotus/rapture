@@ -404,7 +404,7 @@ mod tests {
             payment_networks: Some(vec![]),
         };
         assert!(matches!(
-            build_curated_defaults(&[contact.clone()]),
+            build_curated_defaults(std::slice::from_ref(&contact)),
             Err(CuratedDefaultsConfigError::EmptyPaymentNetworks(_))
         ));
         assert!(matches!(

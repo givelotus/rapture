@@ -2,7 +2,11 @@
  * Receipt provenance is never proof that the original sender/human repaid it.
  */
 import { Transaction, type Provider } from 'ethers'
-import { EvmDepositScanner, MAX_CHANGES_PER_REFRESH, type EvmDepositRow } from './evm-deposit-scan'
+import {
+  EvmDepositScanner,
+  MAX_CHANGES_PER_REFRESH,
+  type EvmDepositRow,
+} from './evm-deposit-scan'
 import {
   readCanonicalNativeTransfers,
   type EvmNativeReceiptRpc,
@@ -36,7 +40,10 @@ export class EvmNativeStampRecoveryReader {
       rpc: EvmNativeReceiptRpc
       provider: Pick<
         Provider,
-        'getBlock' | 'getTransactionReceipt' | 'getTransactionCount' | 'getBalance'
+        | 'getBlock'
+        | 'getTransactionReceipt'
+        | 'getTransactionCount'
+        | 'getBalance'
       >
       maximumBlock: () => Promise<number>
       assertActive: () => void
@@ -56,13 +63,16 @@ export class EvmNativeStampRecoveryReader {
     if (!scan) return
     validateNativeStampRecovery(coin, this.options.chainIdentifier)
     scan.ready =
-      scan.scanner.cursorOf(coin.address)?.block === this.scanHeads.get(coin.address) &&
-      this.allRecorded(scan, coin)
+      scan.scanner.cursorOf(coin.address)?.block ===
+        this.scanHeads.get(coin.address) && this.allRecorded(scan, coin)
   }
 
   private allRecorded(scan: NativeStampScan, coin: EvmCoin): boolean {
     const recorded = new Map(
-      coin.nativeStampRecovery?.receipts.map(receipt => [receipt.txHash, receipt]),
+      coin.nativeStampRecovery?.receipts.map(receipt => [
+        receipt.txHash,
+        receipt,
+      ]),
     )
     const fields = [
       'chainIdentifier',
@@ -76,13 +86,17 @@ export class EvmNativeStampRecoveryReader {
     ] as const
     return scan.candidates.every(candidate => {
       const receipt = recorded.get(candidate.txHash)
-      return receipt !== undefined && fields.every(field => receipt[field] === candidate[field])
+      return (
+        receipt !== undefined &&
+        fields.every(field => receipt[field] === candidate[field])
+      )
     })
   }
 
   async read(coin: EvmCoin) {
     const atMs = Date.now()
-    const { provider, rpc, chainIdentifier, nativeChainId, assertActive } = this.options
+    const { provider, rpc, chainIdentifier, nativeChainId, assertActive } =
+      this.options
     validateNativeStampRecovery(coin, chainIdentifier)
     const tx = Transaction.from(`0x${coin.transactions[0]!.replace(/^0x/, '')}`)
     if (
@@ -93,12 +107,16 @@ export class EvmNativeStampRecoveryReader {
       tx.value <= 0n ||
       coin.transactions.length !== 1
     )
-      throw new NativeStampEvidenceUnavailable('Invalid original native stamp transaction')
+      throw new NativeStampEvidenceUnavailable(
+        'Invalid original native stamp transaction',
+      )
     const maximumBlock = await this.options.maximumBlock()
     const head = await provider.getBlock(maximumBlock)
     assertActive()
     if (!head?.hash || head.number !== maximumBlock)
-      throw new NativeStampEvidenceUnavailable('Native stamp canonical head unavailable')
+      throw new NativeStampEvidenceUnavailable(
+        'Native stamp canonical head unavailable',
+      )
     const pinnedHash = head.hash.toLowerCase()
     const readBlock = (blockNumber: number) =>
       readCanonicalNativeTransfers({
@@ -143,13 +161,15 @@ export class EvmNativeStampRecoveryReader {
           originalReceipt.hash.toLowerCase() !== tx.hash ||
           originalReceipt.from.toLowerCase() !== tx.from!.toLowerCase() ||
           originalReceipt.to?.toLowerCase() !== coin.address ||
-          block?.hash?.toLowerCase() !== originalReceipt.blockHash.toLowerCase() ||
+          block?.hash?.toLowerCase() !==
+            originalReceipt.blockHash.toLowerCase() ||
           block.transactions[originalReceipt.index]?.toLowerCase() !== tx.hash
         )
           throw new NativeStampEvidenceUnavailable(
             'Original native stamp did not resolve canonically',
           )
-        if (!coin.nativeStampRecovery) return { ...(await pending(false)), kind: 'failed' as const }
+        if (!coin.nativeStampRecovery)
+          return { ...(await pending(false)), kind: 'failed' as const }
       }
       // A canonical original observed before supersession follows the normal original path.
       if (!coin.nativeStampRecovery && original) {
@@ -172,9 +192,13 @@ export class EvmNativeStampRecoveryReader {
       }
     } else {
       try {
-        const senderNonce = await provider.getTransactionCount(tx.from!, maximumBlock)
+        const senderNonce = await provider.getTransactionCount(
+          tx.from!,
+          maximumBlock,
+        )
         assertActive()
-        if (senderNonce <= tx.nonce && !coin.nativeStampRecovery) return pending(true)
+        if (senderNonce <= tx.nonce && !coin.nativeStampRecovery)
+          return pending(true)
         if (
           originalReceipt &&
           originalReceipt.blockNumber > maximumBlock &&
@@ -197,7 +221,9 @@ export class EvmNativeStampRecoveryReader {
       }
     }
     if (!supersededAt)
-      throw new NativeStampEvidenceUnavailable('Native stamp supersession anchor unavailable')
+      throw new NativeStampEvidenceUnavailable(
+        'Native stamp supersession anchor unavailable',
+      )
     let scan = this.scans.get(coin.address)
     if (!scan) {
       const scanner = new EvmDepositScanner({
@@ -234,8 +260,13 @@ export class EvmNativeStampRecoveryReader {
       }
     // Revalidate both durable facts and ephemeral scanner facts. Work per pass is bounded;
     // earlier valid receipts remain evidence when a node later prunes them.
-    const known = [...(coin.nativeStampRecovery?.receipts ?? []), ...receipts.values()]
-    const blocks = [...new Set(known.map(receipt => receipt.blockNumber))].sort((a, b) => a - b)
+    const known = [
+      ...(coin.nativeStampRecovery?.receipts ?? []),
+      ...receipts.values(),
+    ]
+    const blocks = [...new Set(known.map(receipt => receipt.blockNumber))].sort(
+      (a, b) => a - b,
+    )
     const offset = this.recheckOffsets.get(coin.address) ?? 0
     const selected = Array.from(
       { length: Math.min(blocks.length, MAX_CHANGES_PER_REFRESH) },
@@ -251,16 +282,25 @@ export class EvmNativeStampRecoveryReader {
         const block = await provider.getBlock(blockNumber)
         assertActive()
         if (!block?.hash || blockNumber > maximumBlock)
-          throw new NativeStampEvidenceUnavailable('Native stamp receipt block unavailable')
+          throw new NativeStampEvidenceUnavailable(
+            'Native stamp receipt block unavailable',
+          )
         const verified = await readBlock(blockNumber)
         const checked = await provider.getBlock(blockNumber)
         assertActive()
         if (
           checked?.hash?.toLowerCase() !== block.hash.toLowerCase() ||
-          verified.some(receipt => receipt.blockHash !== block.hash!.toLowerCase())
+          verified.some(
+            receipt => receipt.blockHash !== block.hash!.toLowerCase(),
+          )
         )
-          throw new NativeStampEvidenceUnavailable('Native stamp receipt snapshot changed')
-        canonicalBlocks.push({ blockNumber, blockHash: block.hash.toLowerCase() })
+          throw new NativeStampEvidenceUnavailable(
+            'Native stamp receipt snapshot changed',
+          )
+        canonicalBlocks.push({
+          blockNumber,
+          blockHash: block.hash.toLowerCase(),
+        })
         if (
           known.some(
             receipt =>
@@ -285,7 +325,9 @@ export class EvmNativeStampRecoveryReader {
     // Values collected during this read are usable only after their own canonical check.
     const checkedReceipts = [...receipts.values()].filter(receipt =>
       canonicalBlocks.some(
-        block => block.blockNumber === receipt.blockNumber && block.blockHash === receipt.blockHash,
+        block =>
+          block.blockNumber === receipt.blockNumber &&
+          block.blockHash === receipt.blockHash,
       ),
     )
     const [balanceWei, accountNonce] = await Promise.all([
@@ -295,7 +337,10 @@ export class EvmNativeStampRecoveryReader {
     await this.checkHead(maximumBlock, pinnedHash)
     assertActive()
     scan.candidates = [...receipts.values()]
-    if (scanner.cursorOf(coin.address)?.block !== maximumBlock || !this.allRecorded(scan, coin))
+    if (
+      scanner.cursorOf(coin.address)?.block !== maximumBlock ||
+      !this.allRecorded(scan, coin)
+    )
       scan.ready = false
     else if (!unavailable) scan.ready = true
     const recovery: EvmNativeStampRecovery = {
@@ -318,10 +363,13 @@ export class EvmNativeStampRecoveryReader {
   }
   private async supersessionOf(tx: Transaction, maximumBlock: number) {
     const { provider, assertActive } = this.options
-    const capturedBlocks: NonNullable<Awaited<ReturnType<typeof provider.getBlock>>>[] = []
+    const capturedBlocks: NonNullable<
+      Awaited<ReturnType<typeof provider.getBlock>>
+    >[] = []
     const consumer = await findNonceConsumer(
       {
-        getTransactionCount: (account, at) => provider.getTransactionCount(account, at),
+        getTransactionCount: (account, at) =>
+          provider.getTransactionCount(account, at),
         getBlock: async at => {
           const block = await provider.getBlock(at)
           if (block) capturedBlocks.push(block)
@@ -347,7 +395,9 @@ export class EvmNativeStampRecoveryReader {
         'Original stamp supersession is not canonical and confirmed',
       )
     if (consumer.blockNumber === 0)
-      throw new NativeStampEvidenceUnavailable('Invalid stamp nonce consumer block')
+      throw new NativeStampEvidenceUnavailable(
+        'Invalid stamp nonce consumer block',
+      )
     const [before, after, checked] = await Promise.all([
       provider.getTransactionCount(tx.from!, consumer.blockNumber - 1),
       provider.getTransactionCount(tx.from!, consumer.blockNumber),
@@ -362,17 +412,26 @@ export class EvmNativeStampRecoveryReader {
       checked.transactions.some(hash => hash.toLowerCase() === tx.hash) ||
       checked.transactions.length !== consumerBlock.transactions.length ||
       checked.transactions.some(
-        (hash, index) => hash.toLowerCase() !== consumerBlock!.transactions[index]?.toLowerCase(),
+        (hash, index) =>
+          hash.toLowerCase() !==
+          consumerBlock!.transactions[index]?.toLowerCase(),
       )
     )
-      throw new NativeStampEvidenceUnavailable('Original stamp supersession snapshot changed')
-    return { blockNumber: consumer.blockNumber, blockHash: checked.hash!.toLowerCase() }
+      throw new NativeStampEvidenceUnavailable(
+        'Original stamp supersession snapshot changed',
+      )
+    return {
+      blockNumber: consumer.blockNumber,
+      blockHash: checked.hash!.toLowerCase(),
+    }
   }
   private readonly scanHeads = new Map<string, number>()
   private async checkHead(number: number, hash: string) {
     const checked = await this.options.provider.getBlock(number)
     this.options.assertActive()
     if (checked?.hash?.toLowerCase() !== hash)
-      throw new NativeStampEvidenceUnavailable('Native stamp canonical head changed')
+      throw new NativeStampEvidenceUnavailable(
+        'Native stamp canonical head changed',
+      )
   }
 }

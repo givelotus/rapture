@@ -59,7 +59,6 @@ const emit = defineEmits<{
 // Each opening mounts one confirmation: later selection changes never redirect its authority.
 const revision = accountSession.state.revision
 const account = accountSession.state.account
-// eslint-disable-next-line vue/no-setup-props-destructure -- confirmation authority is captured once, never redirected by selection changes
 const capturedAddress = props.address
 const capturedName = props.name || props.address
 const contacts = useContactStore()

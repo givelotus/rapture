@@ -479,9 +479,9 @@ export async function recoverSecondaryEvmWallets(
     typeof window !== 'undefined' &&
     Boolean(
       window.location?.search?.includes('extMode=') ||
-        /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
-          window.location?.protocol || '',
-        ),
+      /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
+        window.location?.protocol || '',
+      ),
     )
   const home = getChainRegistryEntry(primary.chainIdentifier)
   const isTestnet =

@@ -92,7 +92,7 @@ const testWallet = {
 
 function create503Error(): Error {
   const err = new Error('Request failed with status code 503')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   ;(err as any).response = { status: 503, data: 'Service Unavailable' }
   return err
 }

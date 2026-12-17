@@ -37,7 +37,7 @@ async function main() {
         Buffer.from('76a914', 'hex'),
         hash,
         Buffer.from('88ac', 'hex'),
-      ])
+      ]),
     )
     const address = must(
       encodeAddress(
@@ -46,27 +46,25 @@ async function main() {
           hash: must(pubkeyHashFromBytes(new Uint8Array(hash))),
         },
         XEC_REGTEST,
-        'cashaddr'
-      )
+        'cashaddr',
+      ),
     )
     const amount = 100000n,
       value = 99000n
     const funding = await node.fund(address, amount)
     const fundingWallet = await node.rpc<{ blockhash: string }>(
       'gettransaction',
-      [funding]
+      [funding],
     )
     const funded = await node.rpc<{
       vout: { n: number; scriptPubKey: { hex: string } }[]
     }>('getrawtransaction', [funding, true, fundingWallet.blockhash])
-    const output = funded.vout.find(
-      (o) => o.scriptPubKey.hex === hex(scriptCode)
-    )
+    const output = funded.vout.find(o => o.scriptPubKey.hex === hex(scriptCode))
     if (!output) throw new Error('funding output missing')
     const recipient = await node.rpc<string>('getnewaddress')
     const destination = await node.rpc<{ scriptPubKey: string }>(
       'validateaddress',
-      [recipient]
+      [recipient],
     )
     const tx: Transaction = {
       version: 2,
@@ -76,9 +74,9 @@ async function main() {
             txid: internalHashFromDisplay(
               must(
                 displayTxidFromBytes(
-                  new Uint8Array(Buffer.from(funding, 'hex'))
-                )
-              )
+                  new Uint8Array(Buffer.from(funding, 'hex')),
+                ),
+              ),
             ),
             vout: output.n,
           },
@@ -90,7 +88,7 @@ async function main() {
         {
           value,
           scriptPubKey: new Uint8Array(
-            Buffer.from(destination.scriptPubKey, 'hex')
+            Buffer.from(destination.scriptPubKey, 'hex'),
           ),
         },
       ],
@@ -107,10 +105,10 @@ async function main() {
         inputSats: amount.toString(),
         recipient,
         recipientSats: value.toString(),
-      })
+      }),
     )
     const der = secp256k1.Signature.fromCompact(
-      signed.completed
+      signed.completed,
     ).toDERRawBytes()
     const signature = Buffer.concat([der, Buffer.from([0x41])])
     const scriptSig = Buffer.concat([
@@ -128,14 +126,14 @@ async function main() {
               { ...tx.inputs[0]!, scriptSig: new Uint8Array(scriptSig) },
             ],
           },
-          XEC_REGTEST
-        )
-      )
+          XEC_REGTEST,
+        ),
+      ),
     )
     const compact = secp256k1.Signature.fromCompact(signed.completed)
     const highDer = new secp256k1.Signature(
       compact.r,
-      secp256k1.CURVE.n - compact.s
+      secp256k1.CURVE.n - compact.s,
     ).toDERRawBytes()
     const invalidSignatures = [
       Buffer.concat([highDer, Buffer.from([0x41])]),
@@ -148,15 +146,15 @@ async function main() {
           invalid,
           Buffer.from([key.publicKey.length]),
           key.publicKey,
-        ])
+        ]),
       )
       const badRaw = hex(
         must(
           serializeTransaction(
             { ...tx, inputs: [{ ...tx.inputs[0]!, scriptSig: badScript }] },
-            XEC_REGTEST
-          )
-        )
+            XEC_REGTEST,
+          ),
+        ),
       )
       const bad = await node.rpc<{ allowed: boolean }[]>('testmempoolaccept', [
         [badRaw],
@@ -165,7 +163,7 @@ async function main() {
         throw new Error('node accepted malformed/high-s signature')
     }
     const acceptance = await node.rpc<
-      { allowed: boolean; 'reject-reason'?: string }[]
+      { 'allowed': boolean; 'reject-reason'?: string }[]
     >('testmempoolaccept', [[raw]])
     if (!acceptance[0]?.allowed)
       throw new Error(`node rejection: ${acceptance[0]?.['reject-reason']}`)
@@ -175,7 +173,7 @@ async function main() {
     await node.mine()
     const receivedWallet = await node.rpc<{ blockhash: string }>(
       'gettransaction',
-      [txid]
+      [txid],
     )
     const observedRaw = await node.rpc<string>('getrawtransaction', [
       txid,
@@ -186,16 +184,16 @@ async function main() {
     const observed = must(
       parseTransaction(
         new Uint8Array(Buffer.from(observedRaw, 'hex')),
-        XEC_REGTEST
-      )
+        XEC_REGTEST,
+      ),
     )
     const observedScript = observed.inputs[0]!.scriptSig
     const observedSignature = secp256k1.Signature.fromDER(
-      observedScript.subarray(1, observedScript[0]!)
+      observedScript.subarray(1, observedScript[0]!),
     ).toCompactRawBytes()
     const extraction = signed.observe(
       buildXecAdaptorSpend('xec-regtest', observed, scriptCode, amount),
-      observedSignature
+      observedSignature,
     )
     if ((await node.rpc('gettxout', [funding, output.n])) !== null)
       throw new Error('input remains unspent')
@@ -229,8 +227,8 @@ async function main() {
           ...extraction,
         },
         null,
-        2
-      )
+        2,
+      ),
     )
     console.log(`PASS XEC native acceptance: ${stateDir}/evidence.json`)
   } finally {
@@ -238,7 +236,7 @@ async function main() {
   }
 }
 if (require.main === module) {
-  void main().catch((error) => {
+  void main().catch(error => {
     console.error(error)
     process.exitCode = 1
   })

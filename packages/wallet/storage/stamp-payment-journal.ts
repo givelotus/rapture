@@ -4,9 +4,7 @@ import { join } from 'path'
 import { durablePut, openDurableLevel } from './level-durability'
 
 export type StampPaymentRecoveryStatus =
-  | 'discovered'
-  | 'sweep-pending'
-  | 'swept'
+  'discovered' | 'sweep-pending' | 'swept'
 
 /** Public bookkeeping for a recipient-owned one-time stamp destination. Private child keys are
  * deliberately absent: they are reconstructed from the identity key only while attempting a

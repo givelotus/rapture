@@ -67,10 +67,12 @@ export interface ForumReadPolicy {
   burnAddress: string
 }
 
-export type ForumViewReadPolicy = ForumReadPolicy | {
-  network: string
-  lotusChain: LotusChainDescriptor
-}
+export type ForumViewReadPolicy =
+  | ForumReadPolicy
+  | {
+      network: string
+      lotusChain: LotusChainDescriptor
+    }
 
 function verifyEvmForumAuthorBurn(
   rawTransaction: Uint8Array,
@@ -105,21 +107,27 @@ export function projectForumView(
 ): ForumMessage {
   const view = frame.typed
   if (view?.type !== TYPE_FORUM_VIEW) throw new Error('Expected Forum view')
-  if (view.network !== policy.network) throw new Error('Forum view network mismatch')
+  if (view.network !== policy.network)
+    throw new Error('Forum view network mismatch')
   const post = view.postFrame.typed
   if (post?.type !== TYPE_TOPIC_POST || post.schemaVersion !== 2) {
     throw new Error('Expected canonical Forum content')
   }
   const hash = contentHash(view.postFrame)
   const commitment = topicVoteCommitment(policy.network, hash)
-  const burn = 'lotusChain' in policy
-    ? {
-        ...verifyLotusForumAuthorBurn(policy.lotusChain, view.authorBurnTx, commitment),
-        rawTransaction: view.authorBurnTx,
-        // The relay's native payer field is derived from an outpoint, not a contact address.
-        fallbackPoster: '',
-      }
-    : verifyEvmForumAuthorBurn(view.authorBurnTx, policy, commitment)
+  const burn =
+    'lotusChain' in policy
+      ? {
+          ...verifyLotusForumAuthorBurn(
+            policy.lotusChain,
+            view.authorBurnTx,
+            commitment,
+          ),
+          rawTransaction: view.authorBurnTx,
+          // The relay's native payer field is derived from an outpoint, not a contact address.
+          fallbackPoster: '',
+        }
+      : verifyEvmForumAuthorBurn(view.authorBurnTx, policy, commitment)
   matchForumView(frame.frame, {
     network: policy.network,
     topic: post.topic,

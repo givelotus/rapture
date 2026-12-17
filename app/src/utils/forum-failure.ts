@@ -4,11 +4,7 @@ import { EvmTransactionSetInsufficientFundsError } from '@frank/wallet/evm-trans
 
 /** Why a vote or post did not go through, in terms the person can act on. */
 export type ForumFailureReason =
-  | 'no-funds'
-  | 'post-not-on-relay'
-  | 'relay-refused'
-  | 'network'
-  | 'unknown'
+  'no-funds' | 'post-not-on-relay' | 'relay-refused' | 'network' | 'unknown'
 
 /** Walks the error and its causes (the wallet wraps the original error) for a known reason. */
 export function forumFailureReason(err: unknown): ForumFailureReason {

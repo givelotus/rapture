@@ -150,8 +150,8 @@ function sanitize(html: string, options: SanitizeOptions = {}): string {
       const kept = document
         ? scrubCss(style)
         : ownStyles.includes(style)
-        ? style
-        : ''
+          ? style
+          : ''
       if (kept.trim()) node.setAttribute('style', kept)
       else node.removeAttribute('style')
     }
@@ -178,8 +178,8 @@ function sanitize(html: string, options: SanitizeOptions = {}): string {
       cid !== undefined
         ? contentIds?.get(cid)
         : !attachments && DATA_IMAGE.test(source)
-        ? source
-        : undefined
+          ? source
+          : undefined
     if (
       inline !== undefined &&
       inspectImageDataUri(inline, DELIVERED_IMAGE_LIMITS).ok

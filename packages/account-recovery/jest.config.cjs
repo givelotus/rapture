@@ -1,4 +1,3 @@
-/* eslint-env node */
 module.exports = {
   testMatch: ['<rootDir>/src/**/*.jest.test.ts'],
   transform: {

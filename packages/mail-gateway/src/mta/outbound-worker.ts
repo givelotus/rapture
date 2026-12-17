@@ -1,40 +1,40 @@
-import { CreditLedger } from '../ledger/credit-ledger';
+import { CreditLedger } from '../ledger/credit-ledger'
 import {
   OutboundEmailDelivery,
   OutboundDirectMessage,
   OutboundDeliveryResult,
   OutboundRenderRefusal,
-} from './outbound-delivery';
-import { DkimSigner } from './dkim-signer';
-import { MxDirectTransport, MxDeliveryResult } from './mx-transport';
-import { BlobStore } from '../storage/blob-store';
+} from './outbound-delivery'
+import { DkimSigner } from './dkim-signer'
+import { MxDirectTransport, MxDeliveryResult } from './mx-transport'
+import { BlobStore } from '../storage/blob-store'
 
 export interface OutboundMtaWorkerOptions {
-  readonly gatewayDomain: string;
-  readonly ledger: CreditLedger;
-  readonly delivery: OutboundEmailDelivery;
-  readonly dkimSigner: DkimSigner;
-  readonly mxTransport: MxDirectTransport;
-  readonly baseBackoffMs?: number;
-  readonly maxBackoffMs?: number;
-  readonly blobStore?: BlobStore;
+  readonly gatewayDomain: string
+  readonly ledger: CreditLedger
+  readonly delivery: OutboundEmailDelivery
+  readonly dkimSigner: DkimSigner
+  readonly mxTransport: MxDirectTransport
+  readonly baseBackoffMs?: number
+  readonly maxBackoffMs?: number
+  readonly blobStore?: BlobStore
 }
 
 export interface OutboundDispatchResult {
-  readonly success: boolean;
-  readonly rfc822MessageId: string;
-  readonly spooled: boolean;
-  readonly spoolJobId?: number;
-  readonly responseCode?: number;
-  readonly responseMessage?: string;
-  readonly error?: string;
+  readonly success: boolean
+  readonly rfc822MessageId: string
+  readonly spooled: boolean
+  readonly spoolJobId?: number
+  readonly responseCode?: number
+  readonly responseMessage?: string
+  readonly error?: string
 }
 
 export interface SpoolProcessingSummary {
-  readonly processed: number;
-  readonly succeeded: number;
-  readonly retried: number;
-  readonly failed: number;
+  readonly processed: number
+  readonly succeeded: number
+  readonly retried: number
+  readonly failed: number
 }
 
 /**
@@ -44,10 +44,10 @@ export interface SpoolProcessingSummary {
 export function calculateBackoffMs(
   attempts: number,
   baseBackoffMs = 60_000,
-  maxBackoffMs = 72 * 3600 * 1000
+  maxBackoffMs = 72 * 3600 * 1000,
 ): number {
-  const backoff = baseBackoffMs * Math.pow(2, attempts);
-  return Math.min(backoff, maxBackoffMs);
+  const backoff = baseBackoffMs * Math.pow(2, attempts)
+  return Math.min(backoff, maxBackoffMs)
 }
 
 /**
@@ -61,23 +61,23 @@ export function calculateBackoffMs(
  */
 export function isTemporaryFailure(result: MxDeliveryResult): boolean {
   if (result.success) {
-    return false;
+    return false
   }
   if (result.outcome === 'ambiguous') {
-    return false;
+    return false
   }
   if (result.responseCode !== undefined) {
-    return result.responseCode >= 400 && result.responseCode < 500;
+    return result.responseCode >= 400 && result.responseCode < 500
   }
   if (
     result.outcome === 'refused' &&
     result.mxHost === undefined &&
     !result.error?.startsWith('All MX hosts for ')
   ) {
-    return false;
+    return false
   }
   // Socket errors, timeouts, network unreachability without response code
-  return true;
+  return true
 }
 
 /**
@@ -85,26 +85,26 @@ export function isTemporaryFailure(result: MxDeliveryResult): boolean {
  * and reliable spool retry queue with exponential backoff.
  */
 export class OutboundMtaWorker {
-  private readonly gatewayDomain: string;
-  private readonly ledger: CreditLedger;
-  private readonly delivery: OutboundEmailDelivery;
-  private readonly dkimSigner: DkimSigner;
-  private readonly mxTransport: MxDirectTransport;
-  private readonly baseBackoffMs: number;
-  private readonly maxBackoffMs: number;
-  private spoolTimer?: NodeJS.Timeout;
+  private readonly gatewayDomain: string
+  private readonly ledger: CreditLedger
+  private readonly delivery: OutboundEmailDelivery
+  private readonly dkimSigner: DkimSigner
+  private readonly mxTransport: MxDirectTransport
+  private readonly baseBackoffMs: number
+  private readonly maxBackoffMs: number
+  private spoolTimer?: NodeJS.Timeout
 
-  readonly blobStore?: BlobStore;
+  readonly blobStore?: BlobStore
 
   constructor(options: OutboundMtaWorkerOptions) {
-    this.gatewayDomain = options.gatewayDomain.toLowerCase().trim();
-    this.ledger = options.ledger;
-    this.delivery = options.delivery;
-    this.dkimSigner = options.dkimSigner;
-    this.mxTransport = options.mxTransport;
-    this.baseBackoffMs = options.baseBackoffMs ?? 60_000;
-    this.maxBackoffMs = options.maxBackoffMs ?? 72 * 3600 * 1000;
-    this.blobStore = options.blobStore;
+    this.gatewayDomain = options.gatewayDomain.toLowerCase().trim()
+    this.ledger = options.ledger
+    this.delivery = options.delivery
+    this.dkimSigner = options.dkimSigner
+    this.mxTransport = options.mxTransport
+    this.baseBackoffMs = options.baseBackoffMs ?? 60_000
+    this.maxBackoffMs = options.maxBackoffMs ?? 72 * 3600 * 1000
+    this.blobStore = options.blobStore
   }
 
   /**
@@ -115,24 +115,33 @@ export class OutboundMtaWorker {
    * 4. If temporary failure, enqueues to outbound_spool with exponential backoff.
    * A message the renderer refuses is reported as a permanent failure and is not spooled.
    */
-  async dispatchMessage(dm: OutboundDirectMessage): Promise<OutboundDispatchResult> {
-    let deliveryResult: OutboundDeliveryResult;
+  async dispatchMessage(
+    dm: OutboundDirectMessage,
+  ): Promise<OutboundDispatchResult> {
+    let deliveryResult: OutboundDeliveryResult
     try {
-      deliveryResult = await this.delivery.processOutboundDirectMessage(dm);
+      deliveryResult = await this.delivery.processOutboundDirectMessage(dm)
     } catch (err: unknown) {
-      if (!(err instanceof OutboundRenderRefusal)) throw err;
+      if (!(err instanceof OutboundRenderRefusal)) throw err
       // The message cannot be rendered now or later: permanent, never spooled.
-      console.warn(`[outbound-worker] Message ${dm.frankMessageId} was not rendered: ${err.message}`);
-      return { success: false, rfc822MessageId: '', spooled: false, error: err.message };
+      console.warn(
+        `[outbound-worker] Message ${dm.frankMessageId} was not rendered: ${err.message}`,
+      )
+      return {
+        success: false,
+        rfc822MessageId: '',
+        spooled: false,
+        error: err.message,
+      }
     }
-    const signedEmail = this.dkimSigner.sign(deliveryResult.renderedEmail);
-    const fromAddress = `${dm.senderFrankAddress}@${this.gatewayDomain}`;
+    const signedEmail = this.dkimSigner.sign(deliveryResult.renderedEmail)
+    const fromAddress = `${dm.senderFrankAddress}@${this.gatewayDomain}`
 
     const mxResult = await this.mxTransport.deliver({
       fromAddress,
       toAddress: dm.recipientEmail,
       rawRfc822: Buffer.from(signedEmail, 'utf-8'),
-    });
+    })
 
     if (mxResult.success) {
       return {
@@ -141,21 +150,25 @@ export class OutboundMtaWorker {
         spooled: false,
         responseCode: mxResult.responseCode,
         responseMessage: mxResult.responseMessage,
-      };
+      }
     }
 
     // Handle failure
     if (isTemporaryFailure(mxResult)) {
-      const now = Date.now();
-      const backoffMs = calculateBackoffMs(0, this.baseBackoffMs, this.maxBackoffMs);
-      const nextAttemptAt = now + backoffMs;
+      const now = Date.now()
+      const backoffMs = calculateBackoffMs(
+        0,
+        this.baseBackoffMs,
+        this.maxBackoffMs,
+      )
+      const nextAttemptAt = now + backoffMs
 
       const spoolJobId = await this.ledger.enqueueOutboundSpool({
         recipientEmail: dm.recipientEmail,
         fromAddress,
         rawRfc822: signedEmail,
         nextAttemptAt,
-      });
+      })
 
       return {
         success: false,
@@ -165,7 +178,7 @@ export class OutboundMtaWorker {
         responseCode: mxResult.responseCode,
         responseMessage: mxResult.responseMessage,
         error: mxResult.error,
-      };
+      }
     }
 
     // Permanent failure or ambiguous delivery: do not spool
@@ -176,7 +189,7 @@ export class OutboundMtaWorker {
       responseCode: mxResult.responseCode,
       responseMessage: mxResult.responseMessage,
       error: mxResult.error,
-    };
+    }
   }
 
   /**
@@ -186,41 +199,45 @@ export class OutboundMtaWorker {
    */
   async processSpool(nowMs?: number): Promise<SpoolProcessingSummary> {
     try {
-      this.ledger.purgeExpiredHeldMessages();
+      this.ledger.purgeExpiredHeldMessages()
     } catch {
       // Non-fatal if ledger uses an async-only backend
     }
-    const now = nowMs ?? Date.now();
-    const pendingJobs = this.ledger.getPendingOutboundJobs(now);
+    const now = nowMs ?? Date.now()
+    const pendingJobs = this.ledger.getPendingOutboundJobs(now)
 
-    let succeeded = 0;
-    let retried = 0;
-    let failed = 0;
+    let succeeded = 0
+    let retried = 0
+    let failed = 0
 
     for (const job of pendingJobs) {
-      const rawPayload = await this.ledger.resolvePayload(job.rawRfc822);
+      const rawPayload = await this.ledger.resolvePayload(job.rawRfc822)
       const mxResult = await this.mxTransport.deliver({
         fromAddress: job.fromAddress,
         toAddress: job.recipientEmail,
         rawRfc822: Buffer.from(rawPayload, 'utf-8'),
-      });
+      })
 
       if (mxResult.success) {
-        this.ledger.markOutboundJobSuccess(job.id);
-        succeeded++;
+        this.ledger.markOutboundJobSuccess(job.id)
+        succeeded++
       } else {
         if (isTemporaryFailure(mxResult)) {
-          const backoffMs = calculateBackoffMs(job.attempts, this.baseBackoffMs, this.maxBackoffMs);
+          const backoffMs = calculateBackoffMs(
+            job.attempts,
+            this.baseBackoffMs,
+            this.maxBackoffMs,
+          )
           const isRetriable = this.ledger.markOutboundJobFailed(
             job.id,
             mxResult.error || 'Temporary delivery error',
             now,
-            backoffMs
-          );
+            backoffMs,
+          )
           if (isRetriable) {
-            retried++;
+            retried++
           } else {
-            failed++;
+            failed++
           }
         } else {
           // Permanent failure (5xx, local refusal, or ambiguous delivery)
@@ -228,9 +245,9 @@ export class OutboundMtaWorker {
             job.id,
             mxResult.error || 'Permanent delivery failure',
             now,
-            0
-          );
-          failed++;
+            0,
+          )
+          failed++
         }
       }
     }
@@ -240,19 +257,22 @@ export class OutboundMtaWorker {
       succeeded,
       retried,
       failed,
-    };
+    }
   }
 
   /**
    * Starts background spool processing timer.
    */
   startSpoolProcessor(intervalMs = 60_000): void {
-    if (this.spoolTimer) return;
+    if (this.spoolTimer) return
     this.spoolTimer = setInterval(() => {
-      this.processSpool().catch((err) => {
-        console.error('[outbound-worker] Background spool processing failed:', err);
-      });
-    }, intervalMs);
+      this.processSpool().catch(err => {
+        console.error(
+          '[outbound-worker] Background spool processing failed:',
+          err,
+        )
+      })
+    }, intervalMs)
   }
 
   /**
@@ -260,8 +280,8 @@ export class OutboundMtaWorker {
    */
   stopSpoolProcessor(): void {
     if (this.spoolTimer) {
-      clearInterval(this.spoolTimer);
-      this.spoolTimer = undefined;
+      clearInterval(this.spoolTimer)
+      this.spoolTimer = undefined
     }
   }
 }

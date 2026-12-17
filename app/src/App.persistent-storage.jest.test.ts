@@ -14,5 +14,4 @@ describe('App launch requests persistent storage (ticket #370)', () => {
       'void usePersistentStorageStore().ensureForAccount()',
     )
   })
-
 })

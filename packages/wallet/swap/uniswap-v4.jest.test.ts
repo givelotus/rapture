@@ -615,7 +615,7 @@ describe('venues', () => {
           ],
         }
       })
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+
       const config = require('../chain/dex-deployments')
       expect(config.listEvmSwapVenues('monad-testnet')).toEqual([])
       expect(config.getEvmDexDeployment('monad-testnet')).toBeUndefined()
@@ -671,7 +671,9 @@ describe('interface fee', () => {
   })
 
   it('resolves configured interface fee from environment variables (#1375)', () => {
-    const { resolveConfiguredInterfaceFee } = require('../chain/dex-deployments')
+    const {
+      resolveConfiguredInterfaceFee,
+    } = require('../chain/dex-deployments')
     expect(resolveConfiguredInterfaceFee('evm', {})).toBeUndefined()
     expect(
       resolveConfiguredInterfaceFee('evm', {

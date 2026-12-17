@@ -1,4 +1,3 @@
-/* eslint-env node */
 // Safety net: no test in this package may ever read or write the developer's real home or a
 // real bot state directory. Every test file starts with HOME and the bot state-dir variables
 // pointed at a fresh throwaway directory (a test that needs a specific value still sets its own).

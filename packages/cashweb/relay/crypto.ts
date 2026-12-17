@@ -154,8 +154,7 @@ export class PayloadConstructor {
     salt: Uint8Array,
   ) {
     return this.constructSharedPointEncodings(privateKey, publicKey).map(
-      (rawMergedKey) =>
-        Buffer.from(hmacSha256(Buffer.from(salt), rawMergedKey)),
+      rawMergedKey => Buffer.from(hmacSha256(Buffer.from(salt), rawMergedKey)),
     )
   }
 

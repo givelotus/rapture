@@ -5,87 +5,93 @@
  * on a bootstrap or default relay, cryptographically verifies that the returned attestation is signed
  * by the expected address / public key, and returns the home relay endpoint URL (head.relay.endpoint).
  */
-import { toHex, verifyPreviewDirectoryEvidence } from "@frank/codec";
-import { directoryAddress } from "./open-directory";
+import { toHex, verifyPreviewDirectoryEvidence } from '@frank/codec'
+import { directoryAddress } from './open-directory'
 
-const CBOR_MEDIA = "application/vnd.frank.cbor";
-const DEFAULT_PROBE_TIMEOUT_MS = 5000;
+const CBOR_MEDIA = 'application/vnd.frank.cbor'
+const DEFAULT_PROBE_TIMEOUT_MS = 5000
+
+export interface ProbeFetchResponse {
+  status: number
+  arrayBuffer?: () => Promise<ArrayBuffer>
+  body?: Uint8Array | ArrayBuffer | ArrayBufferView | null
+}
 
 export interface ProbeDirectoryOptions {
   /** Relay URL to probe: the account's configured relay. */
-  relayBaseUrl: string;
+  relayBaseUrl: string
   /** The account's canonical chain identifier (e.g. 'monad-regtest'). Never defaulted. */
-  network: string;
+  network: string
   /** Request timeout in milliseconds. Defaults to 5000ms. */
-  timeoutMs?: number;
+  timeoutMs?: number
   /** Custom fetch implementation (useful for tests or Node environments). */
   fetch?: (
     url: string,
     init?: {
-      method?: string;
-      headers?: Record<string, string>;
-      body?: Uint8Array;
-      signal?: AbortSignal;
-    }
-  ) => Promise<any>;
+      method?: string
+      headers?: Record<string, string>
+      body?: Uint8Array
+      signal?: AbortSignal
+    },
+  ) => Promise<ProbeFetchResponse | Response>
 }
 
 export type ProbeTarget =
   | string
   | Uint8Array
   | {
-      subject?: string;
-      address?: string;
-      compressedPublicKey?: Uint8Array | string;
-    };
+      subject?: string
+      address?: string
+      compressedPublicKey?: Uint8Array | string
+    }
 
 /**
  * Normalizes the probe target into subject (66-char hex) and/or address (0x-prefixed 40-hex lowercase).
  */
 export function normalizeProbeTarget(target: ProbeTarget): {
-  subject?: string;
-  address?: string;
+  subject?: string
+  address?: string
 } {
   if (target instanceof Uint8Array) {
-    const subject = toHex(target).toLowerCase();
-    return { subject, address: directoryAddress(subject) };
+    const subject = toHex(target).toLowerCase()
+    return { subject, address: directoryAddress(subject) }
   }
 
-  if (typeof target === "string") {
-    const trimmed = target.trim();
-    if (trimmed.startsWith("0x") || trimmed.startsWith("0X")) {
-      return { address: trimmed.toLowerCase() };
+  if (typeof target === 'string') {
+    const trimmed = target.trim()
+    if (trimmed.startsWith('0x') || trimmed.startsWith('0X')) {
+      return { address: trimmed.toLowerCase() }
     }
     if (/^(02|03)[0-9a-fA-F]{64}$/.test(trimmed)) {
-      const subject = trimmed.toLowerCase();
-      return { subject, address: directoryAddress(subject) };
+      const subject = trimmed.toLowerCase()
+      return { subject, address: directoryAddress(subject) }
     }
     if (/^[0-9a-fA-F]{40}$/.test(trimmed)) {
-      return { address: `0x${trimmed.toLowerCase()}` };
+      return { address: `0x${trimmed.toLowerCase()}` }
     }
-    const subject = trimmed.toLowerCase();
-    return { subject, address: directoryAddress(subject) };
+    const subject = trimmed.toLowerCase()
+    return { subject, address: directoryAddress(subject) }
   }
 
-  let subject: string | undefined;
-  let address: string | undefined;
+  let subject: string | undefined
+  let address: string | undefined
 
   if (target.compressedPublicKey) {
-    const pubKey = target.compressedPublicKey;
+    const pubKey = target.compressedPublicKey
     subject = (
-      typeof pubKey === "string" ? pubKey : toHex(pubKey)
-    ).toLowerCase();
-    address = directoryAddress(subject);
+      typeof pubKey === 'string' ? pubKey : toHex(pubKey)
+    ).toLowerCase()
+    address = directoryAddress(subject)
   }
   if (target.subject) {
-    subject = target.subject.toLowerCase();
-    if (!address) address = directoryAddress(subject);
+    subject = target.subject.toLowerCase()
+    if (!address) address = directoryAddress(subject)
   }
   if (target.address) {
-    address = target.address.toLowerCase();
+    address = target.address.toLowerCase()
   }
 
-  return { subject, address };
+  return { subject, address }
 }
 
 /**
@@ -95,135 +101,148 @@ export function normalizeProbeTarget(target: ProbeTarget): {
  */
 export async function probeDirectoryRelay(
   target: ProbeTarget,
-  options: ProbeDirectoryOptions
+  options: ProbeDirectoryOptions,
 ): Promise<string | undefined> {
   try {
-    const { subject, address } = normalizeProbeTarget(target);
+    const { subject, address } = normalizeProbeTarget(target)
     if (!subject && !address) {
-      return undefined;
+      return undefined
     }
 
-    const cleanOrigin = options.relayBaseUrl.trim().replace(/\/+$/, "");
-    const network = options.network;
+    const cleanOrigin = options.relayBaseUrl.trim().replace(/\/+$/, '')
+    const network = options.network
 
     const url = subject
       ? `${cleanOrigin}/api/v1/directory/${network}/${subject}/head`
-      : `${cleanOrigin}/api/v1/directory/${network}/address/${address}`;
+      : `${cleanOrigin}/api/v1/directory/${network}/address/${address}`
 
-    const timeoutMs = options?.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS
     const controller =
-      typeof AbortController !== "undefined"
-        ? new AbortController()
-        : undefined;
-    let timer: any;
+      typeof AbortController !== 'undefined' ? new AbortController() : undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
     if (controller && timeoutMs > 0) {
-      timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer = setTimeout(() => controller.abort(), timeoutMs)
     }
 
     const fetchFn =
-      options?.fetch ?? (typeof fetch !== "undefined" ? fetch : undefined);
+      options?.fetch ?? (typeof fetch !== 'undefined' ? fetch : undefined)
     if (!fetchFn) {
-      return undefined;
+      return undefined
     }
 
-    let response: any;
+    let response: ProbeFetchResponse | Response | undefined
     try {
       response = await fetchFn(url, {
-        method: "GET",
+        method: 'GET',
         headers: {
-          accept: CBOR_MEDIA,
-          "ngrok-skip-browser-warning": "1",
+          'accept': CBOR_MEDIA,
+          'ngrok-skip-browser-warning': '1',
         },
         signal: controller?.signal,
-      });
+      })
     } catch {
       // Network error, connection refused, or timeout
-      return undefined;
+      return undefined
     } finally {
-      if (timer) clearTimeout(timer);
+      if (timer) clearTimeout(timer)
     }
 
     if (!response || response.status !== 200) {
       // 404 means no entry published for this address
-      return undefined;
+      return undefined
     }
 
     // Read attestation bytes
-    let bodyBytes: Uint8Array;
-    if (typeof response.arrayBuffer === "function") {
-      const buffer = await response.arrayBuffer();
-      bodyBytes = new Uint8Array(buffer);
+    let bodyBytes: Uint8Array
+    if (typeof response.arrayBuffer === 'function') {
+      const buffer = await response.arrayBuffer()
+      bodyBytes = new Uint8Array(buffer)
     } else if (response.body) {
       bodyBytes =
         response.body instanceof Uint8Array
           ? response.body
-          : new Uint8Array(response.body);
+          : ArrayBuffer.isView(response.body)
+            ? new Uint8Array(
+                response.body.buffer,
+                response.body.byteOffset,
+                response.body.byteLength,
+              )
+            : response.body instanceof ArrayBuffer
+              ? new Uint8Array(response.body)
+              : new Uint8Array()
     } else {
-      return undefined;
+      return undefined
     }
 
     if (!bodyBytes || bodyBytes.length === 0) {
-      return undefined;
+      return undefined
     }
 
     // Cryptographically verify directory evidence
-    let evidence: any;
+    let evidence: ReturnType<typeof verifyPreviewDirectoryEvidence>
     try {
-      evidence = verifyPreviewDirectoryEvidence(bodyBytes, network);
+      evidence = verifyPreviewDirectoryEvidence(bodyBytes, network)
     } catch {
       // Invalid attestation format or signature
-      return undefined;
+      return undefined
     }
 
     if (!evidence || !evidence.statement) {
-      return undefined;
+      return undefined
     }
 
-    const statement = evidence.statement;
+    const statement = evidence.statement
 
     // Verify subject / address match
-    let entrySubject: string | undefined;
-    if (statement.subject) {
-      if (typeof statement.subject === "string") {
-        entrySubject = statement.subject.toLowerCase();
-      } else if (statement.subject instanceof Uint8Array) {
-        entrySubject = toHex(statement.subject).toLowerCase();
-      } else if (statement.subject.keyBytes) {
-        entrySubject = toHex(statement.subject.keyBytes).toLowerCase();
+    let entrySubject: string | undefined
+    const rawSubject = statement.subject as
+      string | Uint8Array | { keyBytes?: Uint8Array } | undefined
+    if (rawSubject) {
+      if (typeof rawSubject === 'string') {
+        entrySubject = rawSubject.toLowerCase()
+      } else if (rawSubject instanceof Uint8Array) {
+        entrySubject = toHex(rawSubject).toLowerCase()
+      } else if (rawSubject.keyBytes) {
+        entrySubject = toHex(rawSubject.keyBytes).toLowerCase()
       }
     }
 
     if (subject && (!entrySubject || entrySubject !== subject)) {
-      return undefined;
+      return undefined
     }
 
     if (address) {
       const entryAddress = entrySubject
         ? directoryAddress(entrySubject)
-        : undefined;
+        : undefined
       if (!entryAddress || entryAddress.toLowerCase() !== address) {
-        return undefined;
+        return undefined
       }
     }
 
     // Extract home relay endpoint
-    const relayBinding = statement.relays?.[0] ?? (statement as any).relay;
+    const statementWithRelays = statement as {
+      relays?: Array<{ endpoint?: string }>
+      relay?: { endpoint?: string }
+    }
+    const relayBinding =
+      statementWithRelays.relays?.[0] ?? statementWithRelays.relay
     if (!relayBinding?.endpoint) {
-      return undefined;
+      return undefined
     }
 
-    const endpoint = String(relayBinding.endpoint).trim().replace(/\/+$/, "");
-    if (!endpoint.startsWith("http://") && !endpoint.startsWith("https://")) {
-      return undefined;
+    const endpoint = String(relayBinding.endpoint).trim().replace(/\/+$/, '')
+    if (!endpoint.startsWith('http://') && !endpoint.startsWith('https://')) {
+      return undefined
     }
 
-    return endpoint;
+    return endpoint
   } catch {
-    return undefined;
+    return undefined
   }
 }
 
 /**
  * Alias for probeDirectoryRelay.
  */
-export const probeDirectoryEntry = probeDirectoryRelay;
+export const probeDirectoryEntry = probeDirectoryRelay

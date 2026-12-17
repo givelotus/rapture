@@ -176,8 +176,8 @@ export function transformExtensionIndexHtml(rawHtml, targetDir) {
   const normalizedEntrySrc = rawEntrySrc.startsWith('/')
     ? `.${rawEntrySrc}`
     : rawEntrySrc.startsWith('./')
-    ? rawEntrySrc
-    : `./${rawEntrySrc}`
+      ? rawEntrySrc
+      : `./${rawEntrySrc}`
 
   // Strip <link rel="modulepreload" ...> so Chrome does not block popup window creation on 3MB+ module graph
   html = html.replace(/<link[^>]*\brel=["']?modulepreload["']?[^>]*>/gi, '')

@@ -1,4 +1,3 @@
-/* eslint-env node */
 // Matches app/test/jest/jest.setup.ts's own setup: some tests here (e.g.
 // monad-stamp-nonce-race.jest.test.ts) were originally written and tuned against this app-wide
 // jest environment, which replaces the native Promise with the 'promise' package -- its

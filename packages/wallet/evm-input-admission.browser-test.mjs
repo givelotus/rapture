@@ -26,7 +26,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const argument = name =>
   process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
 const out = resolve(
-  argument('out') ?? join(tmpdir(), `frank-browser-admission-${process.pid}`)
+  argument('out') ?? join(tmpdir(), `frank-browser-admission-${process.pid}`),
 )
 const browsers = (argument('browsers') ?? 'chromium,webkit').split(',')
 await mkdir(out, { recursive: true })
@@ -53,14 +53,14 @@ const isJournalConflict = result =>
 const invoke = (page, method, ...args) =>
   page.evaluate(
     ([name, values]) => globalThis.walletAdmissionFixture[name](...values),
-    [method, args]
+    [method, args],
   )
 async function start(page, id, index, recipient) {
   await invoke(page, 'arm', id, index, recipient)
   assert.equal(
     await invoke(page, 'arrived', id),
     true,
-    'Admission snapshot did not reach the barrier'
+    'Admission snapshot did not reach the barrier',
   )
 }
 async function admit(page, id, index = 0, recipient = destinations[0]) {
@@ -74,7 +74,7 @@ async function runBrowser(name, origin, report) {
   const browser = await type.launch(
     name === 'chromium' && process.env.CHROME_BIN
       ? { executablePath: process.env.CHROME_BIN }
-      : {}
+      : {},
   )
   try {
     report.browser = `${name} ${browser.version()}`
@@ -107,20 +107,20 @@ async function runBrowser(name, origin, report) {
     for (let i = 0; i < 2; i++) {
       const page = await context.newPage()
       page.on('pageerror', error =>
-        report.runtimeErrors.push(String(error.stack ?? error))
+        report.runtimeErrors.push(String(error.stack ?? error)),
       )
       await page.goto(origin)
       await page.waitForFunction(
-        () => globalThis.walletAdmissionFixture !== undefined
+        () => globalThis.walletAdmissionFixture !== undefined,
       )
       assert.equal(
         await page.evaluate(() =>
           fetch('https://invalid.example/containment-control').then(
             () => false,
-            () => true
-          )
+            () => true,
+          ),
         ),
-        true
+        true,
       )
       pages.push(page)
     }
@@ -130,7 +130,7 @@ async function runBrowser(name, origin, report) {
     })
     assert.equal(
       await pages[1].evaluate(() => globalThis.realmProbe),
-      undefined
+      undefined,
     )
 
     const marker = createHash('sha256')
@@ -157,19 +157,19 @@ async function runBrowser(name, origin, report) {
         `stealth-payment:race-${iteration}-B`,
       ]
       const before = await Promise.all(
-        pages.map(page => invoke(page, 'capabilities'))
+        pages.map(page => invoke(page, 'capabilities')),
       )
       await Promise.all(
         pages.map((page, index) =>
-          start(page, ids[index], 0, destinations[index])
-        )
+          start(page, ids[index], 0, destinations[index]),
+        ),
       )
       const order = iteration % 2 === 0 ? [0, 1] : [1, 0]
       await Promise.all(
-        order.map(index => invoke(pages[index], 'release', ids[index]))
+        order.map(index => invoke(pages[index], 'release', ids[index])),
       )
       const results = await Promise.all(
-        pages.map((page, index) => invoke(page, 'result', ids[index]))
+        pages.map((page, index) => invoke(page, 'result', ids[index])),
       )
       const race = {
         iteration,
@@ -184,14 +184,14 @@ async function runBrowser(name, origin, report) {
       assert.equal(
         results.filter(result => result.status === 'fulfilled').length,
         1,
-        'Exactly one native claim must succeed'
+        'Exactly one native claim must succeed',
       )
       const winner = results.findIndex(result => result.status === 'fulfilled'),
         loser = 1 - winner
       race.winner = winner
       assert.ok(
         isJournalConflict(results[loser]),
-        `Unexpected loser category: ${JSON.stringify(results[loser])}`
+        `Unexpected loser category: ${JSON.stringify(results[loser])}`,
       )
       assert.equal(results[winner].signerCalls - before[winner].signerCalls, 1)
       assert.equal(results[loser].signerCalls - before[loser].signerCalls, 0)
@@ -203,32 +203,32 @@ async function runBrowser(name, origin, report) {
         pages[loser],
         disjointId,
         1,
-        destinations[loser]
+        destinations[loser],
       )
       assert.equal(
         disjoint.status,
         'fulfilled',
-        `Disjoint claim refused: ${JSON.stringify(disjoint)}`
+        `Disjoint claim refused: ${JSON.stringify(disjoint)}`,
       )
       assert.equal(disjoint.signerCalls - results[loser].signerCalls, 1)
       // Both reservations stay exclusive across pages.
       const heldSame = await admit(
         pages[winner],
         `stealth-payment:held-${iteration}-0`,
-        0
+        0,
       )
       assert.ok(
         isConflict(heldSame),
-        `Held account 0 re-admitted: ${JSON.stringify(heldSame)}`
+        `Held account 0 re-admitted: ${JSON.stringify(heldSame)}`,
       )
       const heldOther = await admit(
         pages[winner],
         `stealth-payment:held-${iteration}-1`,
-        1
+        1,
       )
       assert.ok(
         isJournalConflict(heldOther),
-        `Held account 1 re-admitted: ${JSON.stringify(heldOther)}`
+        `Held account 1 re-admitted: ${JSON.stringify(heldOther)}`,
       )
       assert.equal(heldOther.signerCalls, results[winner].signerCalls)
 
@@ -239,20 +239,20 @@ async function runBrowser(name, origin, report) {
       assert.equal(reopenedRows.length, 2)
       assert.deepEqual(
         reopenedRows.map(row => row.preparationId).sort(),
-        [ids[winner], disjointId].sort()
+        [ids[winner], disjointId].sort(),
       )
       assert.deepEqual(
         reopenedRows.find(row => row.preparationId === ids[winner]),
-        results[winner].row
+        results[winner].row,
       )
       assert.deepEqual(
         reopenedRows.find(row => row.preparationId === disjointId),
-        disjoint.row
+        disjoint.row,
       )
       for (const row of reopenedRows) {
         assert.equal(row.binding.chainIdentifier, monad.chainIdentifier)
         assert.ok(
-          row.members.every(member => member.signedHash && !member.exposed)
+          row.members.every(member => member.signedHash && !member.exposed),
         )
       }
       await invoke(pages[loser], 'close')
@@ -263,11 +263,11 @@ async function runBrowser(name, origin, report) {
       const reopenedHeld = await admit(
         pages[winner],
         `stealth-payment:reopened-held-${iteration}`,
-        0
+        0,
       )
       assert.ok(
         isConflict(reopenedHeld),
-        `Reopened account 0 re-admitted: ${JSON.stringify(reopenedHeld)}`
+        `Reopened account 0 re-admitted: ${JSON.stringify(reopenedHeld)}`,
       )
       assert.equal((await invoke(pages[winner], 'rows')).length, 2)
 
@@ -280,7 +280,7 @@ async function runBrowser(name, origin, report) {
       })
       const isolated = await admit(
         pages[loser],
-        `stealth-payment:isolated-${iteration}`
+        `stealth-payment:isolated-${iteration}`,
       )
       assert.equal(isolated.status, 'fulfilled')
       await Promise.all(pages.map(page => invoke(page, 'close')))
@@ -292,7 +292,7 @@ async function runBrowser(name, origin, report) {
       assert.equal(isolatedRows.length, 1)
       assert.equal(
         isolatedRows[0].binding.chainIdentifier,
-        sepolia.chainIdentifier
+        sepolia.chainIdentifier,
       )
       await invoke(pages[winner], 'close')
       // The separate location above is the test's choice; the real guard is the journal's chain
@@ -305,11 +305,11 @@ async function runBrowser(name, origin, report) {
           await invoke(pages[winner], 'close')
           return null
         },
-        error => String(error?.message ?? error)
+        error => String(error?.message ?? error),
       )
       assert.match(
         misbound ?? 'opened',
-        /EvmNativeJournalError: EVM native operation journal: binding/
+        /EvmNativeJournalError: EVM native operation journal: binding/,
       )
       Object.assign(race, {
         disjoint,
@@ -325,22 +325,22 @@ async function runBrowser(name, origin, report) {
     }
     report.winners = report.races.map(race => race.winner)
     report.storage = await Promise.all(
-      pages.map(page => invoke(page, 'capabilities'))
+      pages.map(page => invoke(page, 'capabilities')),
     )
     for (const evidence of report.storage) {
       assert.ok(
         evidence.transactions.some(
-          tx => tx.mode === 'readwrite' && tx.durability === 'strict'
-        )
+          tx => tx.mode === 'readwrite' && tx.durability === 'strict',
+        ),
       )
       assert.equal(evidence.activeGates, 0)
     }
     assert.deepEqual(report.runtimeErrors, [])
     assert.ok(
       report.blocked.every(
-        url => url === 'https://invalid.example/containment-control'
+        url => url === 'https://invalid.example/containment-control',
       ),
-      'Unexpected network request'
+      'Unexpected network request',
     )
     report.passed = true
   } finally {
@@ -349,7 +349,7 @@ async function runBrowser(name, origin, report) {
 }
 
 const source = await readFile(
-  join(root, 'packages/wallet/evm-input-admission.browser-suite.ts')
+  join(root, 'packages/wallet/evm-input-admission.browser-suite.ts'),
 )
 const summary = {
   sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -380,7 +380,7 @@ const bundle = await build({
   write: false,
   metafile: true,
   alias: {
-    path: 'path-browserify',
+    'path': 'path-browserify',
     '@frank/crypto-box': './packages/crypto-box/src/index.ts',
     '@frank/codec': './packages/frank-codec/src/index.ts',
   },
@@ -395,34 +395,34 @@ for (const required of [
   assert.ok(inputs.includes(required), required)
 assert.ok(
   inputs.some(path => /node_modules\/level-js\//.test(path)),
-  'Actual LevelJS missing'
+  'Actual LevelJS missing',
 )
 assert.ok(
   !inputs.some(path => /node_modules\/leveldown\//.test(path)),
-  'Node Level backend bundled'
+  'Node Level backend bundled',
 )
 assert.ok(
   !inputs.some(path => path.startsWith('app/')),
-  'App orchestration imported'
+  'App orchestration imported',
 )
 for (const output of Object.values(bundle.metafile.outputs))
   for (const dependency of output.imports)
     assert.ok(
       dependency.path === 'fs' && dependency.kind === 'require-call',
-      `Unexpected external: ${dependency.path}`
+      `Unexpected external: ${dependency.path}`,
     )
 summary.bundleHash = createHash('sha256')
   .update(bundle.outputFiles[0].contents)
   .digest('hex')
 await writeFile(
   join(out, 'bundle-inputs.json'),
-  JSON.stringify(bundle.metafile, null, 2)
+  JSON.stringify(bundle.metafile, null, 2),
 )
 
 const server = createServer((request, response) => {
   response.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; script-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'"
+    "default-src 'none'; script-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'",
   )
   if (request.url === '/suite.js') {
     response.setHeader('Content-Type', 'text/javascript')
@@ -430,7 +430,7 @@ const server = createServer((request, response) => {
   } else if (request.url === '/') {
     response.setHeader('Content-Type', 'text/html')
     response.end(
-      '<!doctype html><title>Disposable wallet admission</title><script type="module" src="/suite.js"></script>'
+      '<!doctype html><title>Disposable wallet admission</title><script type="module" src="/suite.js"></script>',
     )
   } else {
     response.statusCode = 404
@@ -461,7 +461,7 @@ try {
   await new Promise(resolve => server.close(resolve))
   await writeFile(
     join(out, 'evidence.json'),
-    JSON.stringify(summary, null, 2) + '\n'
+    JSON.stringify(summary, null, 2) + '\n',
   )
   console.log(
     JSON.stringify({
@@ -474,9 +474,9 @@ try {
             winners: run.winners,
             error: run.error,
           },
-        ])
+        ]),
       ),
       evidence: join(out, 'evidence.json'),
-    })
+    }),
   )
 }

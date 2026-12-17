@@ -63,7 +63,9 @@ function saveCursor(walletDir: string, timestamp: number): void {
         mode: 0o600,
       },
     )
-  } catch {}
+  } catch {
+    // ignore cursor write failures
+  }
 }
 
 /** The account's received messages, oldest first. `unreadOnly` returns those after the saved
@@ -88,8 +90,12 @@ async function fetchMessages(params: {
       .join('\n'),
     items: message.items,
   }))
-  const newest = messages.reduce((max, message) => Math.max(max, message.timestamp), lastRead)
-  if (params.unreadOnly && newest > lastRead) saveCursor(params.cursorDir, newest)
+  const newest = messages.reduce(
+    (max, message) => Math.max(max, message.timestamp),
+    lastRead,
+  )
+  if (params.unreadOnly && newest > lastRead)
+    saveCursor(params.cursorDir, newest)
   return messages
 }
 

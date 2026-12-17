@@ -1,4 +1,3 @@
-/* eslint-env node */
 /**
  * Under FRANK_REQUIRE_NODES=1 (set by every hosted CI step that runs a suite on a real node), a
  * jest run fails unless every test it found actually ran: no test skipped or todo, and at least
@@ -16,7 +15,8 @@ class RequireNodesReporter {
   onRunComplete(_contexts, results) {
     const problems = []
     if (results.numTotalTests === 0) problems.push('no test ran')
-    if (results.numPendingTests > 0) problems.push(`${results.numPendingTests} skipped`)
+    if (results.numPendingTests > 0)
+      problems.push(`${results.numPendingTests} skipped`)
     if (results.numTodoTests > 0) problems.push(`${results.numTodoTests} todo`)
     if (problems.length === 0) return
     this.error = new Error(
@@ -32,7 +32,9 @@ class RequireNodesReporter {
 
 /** `{ reporters }` adding this reporter when FRANK_REQUIRE_NODES=1, else `{}`. */
 function requireNodesReporters(env = process.env) {
-  return env.FRANK_REQUIRE_NODES === '1' ? { reporters: ['default', __filename] } : {}
+  return env.FRANK_REQUIRE_NODES === '1'
+    ? { reporters: ['default', __filename] }
+    : {}
 }
 
 module.exports = RequireNodesReporter

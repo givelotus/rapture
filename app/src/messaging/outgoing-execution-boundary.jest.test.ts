@@ -43,11 +43,11 @@ function forbidden(source: string): string[] {
       const allowed = clause?.isTypeOnly
         ? typeModules.has(path)
         : path === 'assert'
-        ? clause?.name?.text === 'assert' && !bindings
-        : names &&
-          !clause?.name &&
-          JSON.stringify(names) ===
-            JSON.stringify(runtimeNames[path]?.slice().sort())
+          ? clause?.name?.text === 'assert' && !bindings
+          : names &&
+            !clause?.name &&
+            JSON.stringify(names) ===
+              JSON.stringify(runtimeNames[path]?.slice().sort())
       if (!allowed) reject(node.moduleSpecifier)
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier)
       reject(node.moduleSpecifier)

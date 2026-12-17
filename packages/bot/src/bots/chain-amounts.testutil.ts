@@ -8,23 +8,23 @@ import {
   chainAmounts,
   registryChainAmounts,
   type BotAmounts,
-} from "@frank/bot-framework";
-import { getChainRegistryEntry } from "@frank/wallet/chain/chains-registry";
+} from '@frank/bot-framework'
+import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import {
   createEvmChain,
   loadMonadChainConfigFromEnv,
-} from "@frank/wallet/chain/evm-chain";
-import { registrySpendRule } from "@frank/wallet/chain/evm-spend-rule";
+} from '@frank/wallet/chain/evm-chain'
+import { registrySpendRule } from '@frank/wallet/chain/evm-spend-rule'
 
 export function amountsOf(chainIdentifier: string): BotAmounts {
-  const entry = getChainRegistryEntry(chainIdentifier);
+  const entry = getChainRegistryEntry(chainIdentifier)
   if (!entry || entry.nativeDecimals === null) {
     throw new Error(
-      `${chainIdentifier} is not a registered network with native denomination`
-    );
+      `${chainIdentifier} is not a registered network with native denomination`,
+    )
   }
   if (
-    entry.family === "evm" &&
+    entry.family === 'evm' &&
     entry.nativeChainId !== undefined &&
     entry.networkTag
   ) {
@@ -37,10 +37,10 @@ export function amountsOf(chainIdentifier: string): BotAmounts {
         chainIdentifier: entry.id,
         chainId: BigInt(entry.nativeChainId),
         networkTag: entry.networkTag,
-        relayBaseUrl: "http://relay.invalid",
+        relayBaseUrl: 'http://relay.invalid',
         walletStorageLocation: false,
-      })
-    );
+      }),
+    )
   }
-  return registryChainAmounts(entry.id);
+  return registryChainAmounts(entry.id)
 }

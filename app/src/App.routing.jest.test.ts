@@ -112,7 +112,7 @@ jest.mock('./components/dialogs/ContactBookDialog.vue', () => ({
 }))
 
 // Import after installing the encoding globals required by the real chat store.
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const App = require('./App.vue').default
 const AppRuntime = require('./AppRuntime.vue').default
 const ChatPage = require('./pages/Chat.vue').default
@@ -127,7 +127,7 @@ const createAppRouter = require('./router').default
 const { useChatStore } = require('./stores/chats')
 const { desktopNotify } = require('./utils/notifications')
 const { openChat, openContactProfile } = require('./utils/routes')
-/* eslint-enable @typescript-eslint/no-var-requires */
+
 const PEER = '0x2b2B2B2b2B2b2B2b2B2b2b2b2B2B2b2b2B2b2B2B'
 const OTHER = '0x3333333333333333333333333333333333333333'
 
@@ -234,16 +234,16 @@ describe('App exact conversation route authority (#1237)', () => {
         destination === 'first ID'
           ? first
           : destination === 'second ID'
-          ? second
-          : destination === 'other peer ID'
-          ? other
-          : defaultThread
+            ? second
+            : destination === 'other peer ID'
+              ? other
+              : defaultThread
       const routeAddress =
         destination === 'lowercase peer'
           ? PEER.toLowerCase()
           : destination === 'checksum peer'
-          ? PEER
-          : selected.id
+            ? PEER
+            : selected.id
       for (const owner of [first, second, other, defaultThread]) {
         owner.messages = [
           {
@@ -319,8 +319,8 @@ describe('App exact conversation route authority (#1237)', () => {
             destination === 'lowercase peer'
               ? PEER.toLowerCase()
               : destination === 'checksum peer'
-              ? PEER
-              : selected.id
+                ? PEER
+                : selected.id
           const clear = jest
             .spyOn(chats, 'clearChat')
             .mockResolvedValue(undefined)
@@ -615,8 +615,8 @@ describe('App exact conversation route authority (#1237)', () => {
           destination === 'profile'
             ? `/chat/${PEER}?info=true`
             : destination === 'Forum'
-            ? '/forum'
-            : `/chat/${other.id}`
+              ? '/forum'
+              : `/chat/${other.id}`
         router.beforeEach(to => (to.fullPath === target ? false : undefined))
         await router.push(target)
         await settleNavigation()

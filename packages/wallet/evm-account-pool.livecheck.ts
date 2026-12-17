@@ -26,7 +26,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { JsonRpcProvider, Wallet } from 'ethers'
+import { JsonRpcProvider, Transaction, Wallet } from 'ethers'
 
 import { MonadHdKeyring, subAccountPath } from './secp256k1-hd-keyring'
 import {
@@ -76,8 +76,7 @@ function makeNoopHttpClient(): MonadTxSubmitter {
       // computed the same way MonadAccountTxSigner.submit expects: the caller compares to its own
       // pre-computed hash, so simplest correct stub is to reflect it back. We don't have it here
       // without re-parsing, so just re-derive via ethers.
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const { Transaction } = require('ethers')
+
       return Transaction.from(rawTxHex).hash
     },
     async getTransactionReceipt() {

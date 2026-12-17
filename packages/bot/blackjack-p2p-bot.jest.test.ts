@@ -84,7 +84,12 @@ class Net {
   readonly balances = new Map<string, bigint>()
   readonly attempts = new Map<
     string,
-    { owner: string; status: AttemptStatus; message: Omit<Delivered, 'time'>; accounted: boolean }
+    {
+      owner: string
+      status: AttemptStatus
+      message: Omit<Delivered, 'time'>
+      accounted: boolean
+    }
   >()
   private clock = 1_000
   /** Counts every point at which a process may die; `dieAt` kills at that one. */
@@ -138,10 +143,13 @@ class NetAccount implements BotAccount {
     this.messageIds.push(params.messageId)
     this.net.alive(this.process)
     if (this.fault === 'unreachable') throw new Error('relay unreachable')
-    if (params.to === this.unreachableTo) throw new Error('recipient unreachable')
+    if (params.to === this.unreachableTo)
+      throw new Error('recipient unreachable')
     this.net.point(this.process)
     // A fresh payment set: this is the only place money leaves the account.
-    const digest = sha(`${this.address}:${this.net.attempts.size}:${++this.counter}`)
+    const digest = sha(
+      `${this.address}:${this.net.attempts.size}:${++this.counter}`,
+    )
     this.net.spend(this.address, params.stampWei)
     this.net.attempts.set(digest, {
       owner: this.address,
@@ -238,10 +246,15 @@ class User {
   /** Sends a hand item. The fields a real client derives (the message's place in the hand's
    * chain, the bet's commitment, a move's link) are filled in from this user's own fold of the
    * hand unless the item names them. */
-  send(item: Record<string, unknown> | { type: string }, stampWei = STAMP, digest?: string) {
+  send(
+    item: Record<string, unknown> | { type: string },
+    stampWei = STAMP,
+    digest?: string,
+  ) {
     const fields = item as Record<string, unknown>
     const gameId = fields.gameId as string
-    const state = typeof gameId === 'string' ? this.hand(gameId).state : undefined
+    const state =
+      typeof gameId === 'string' ? this.hand(gameId).state : undefined
     const action = fields.action
     const derived: Record<string, unknown> = {}
     if (fields.type === undefined || fields.type === 'blackjack-hand') {
@@ -255,11 +268,13 @@ class User {
       if (action === 'hit' || action === 'stand' || action === 'double') {
         const seed = this.seedFor(gameId)
         derived.link =
-          (playerStep(state, action, seed) as { link?: string } | undefined)?.link ??
-          entropyChain(seed)[CHAIN_LENGTH]
+          (playerStep(state, action, seed) as { link?: string } | undefined)
+            ?.link ?? entropyChain(seed)[CHAIN_LENGTH]
       }
     }
-    const full = { type: 'blackjack-hand', ...derived, ...item } as { type: string }
+    const full = { type: 'blackjack-hand', ...derived, ...item } as {
+      type: string
+    }
     this.net.deliver({
       from: this.address,
       to: this.peer,
@@ -272,7 +287,10 @@ class User {
     })
   }
   /** Reads everything exchanged with the peer, in relay order. */
-  hand(gameId: string): { state: HandState | undefined; rejected: HandRejection[] } {
+  hand(gameId: string): {
+    state: HandState | undefined
+    rejected: HandRejection[]
+  } {
     const events = this.net.delivered
       .filter(
         d =>
@@ -316,13 +334,20 @@ const WIN_BET = 'bet that wins'
 const LOSS_BET = 'bet that loses'
 /** A player seed whose first two cards, stood on, give `want` against the bot's fixed dealer
  * seed in this game. Found by playing the hand through the shared state machine. */
-function playerSeedFor(gameId: string, want: 'player_win' | 'dealer_win'): string {
+function playerSeedFor(
+  gameId: string,
+  want: 'player_win' | 'dealer_win',
+): string {
   const base = { type: 'blackjack-hand' as const, gameId }
   for (let i = 0; i < 5000; i++) {
     const seed = sha(`player-seed:${i}`)
     let state: HandState | undefined
     let n = 0
-    const step = (from: string, item: HandItem | undefined, stampWei = STAMP) => {
+    const step = (
+      from: string,
+      item: HandItem | undefined,
+      stampWei = STAMP,
+    ) => {
       if (!item) throw new Error('no step')
       const result = applyHandEvent(state, {
         item,
@@ -334,7 +359,14 @@ function playerSeedFor(gameId: string, want: 'player_win' | 'dealer_win'): strin
       if (result.error) throw new Error(result.error)
       state = result.state
     }
-    step(BOT, { ...base, action: 'challenge', seq: 0, role: 'dealer', maxBetWei: '500', commitment: commitmentOf(BOT_SEED) })
+    step(BOT, {
+      ...base,
+      action: 'challenge',
+      seq: 0,
+      role: 'dealer',
+      maxBetWei: '500',
+      commitment: commitmentOf(BOT_SEED),
+    })
     step(USER, buildBet(state, seed), 100n)
     step(BOT, dealerStep(state, BOT_SEED)?.item)
     if (handValue(handView(state, seed).playerCards).blackjack) continue
@@ -384,7 +416,12 @@ async function userPlaysAgainstBotDealer(
 describe('the bot accepts any challenge in the opposite role', () => {
   it('deals when challenged by a player, and pays a win as the stamp of its reveal', async () => {
     const { net, bot, user } = setup()
-    const { state, rejected } = await userPlaysAgainstBotDealer(user, () => settle(bot), 300n, WIN_BET)
+    const { state, rejected } = await userPlaysAgainstBotDealer(
+      user,
+      () => settle(bot),
+      300n,
+      WIN_BET,
+    )
     expect(rejected).toEqual([])
     expect(state).toMatchObject({
       phase: 'resolved',
@@ -395,7 +432,11 @@ describe('the bot accepts any challenge in the opposite role', () => {
       owedWei: 600n,
       paidWei: 600n,
     })
-    expect(user.fromBot().map(i => i.action)).toEqual(['accept', 'deal', 'reveal'])
+    expect(user.fromBot().map(i => i.action)).toEqual([
+      'accept',
+      'deal',
+      'reveal',
+    ])
     // The only stamp above the ordinary one is the payout.
     expect(net.paidBy(BOT).map(d => d.stampWei)).toEqual([STAMP, STAMP, 600n])
     expect(bot.hand(USER, gid('g-user'))).toEqual(state)
@@ -403,21 +444,43 @@ describe('the bot accepts any challenge in the opposite role', () => {
 
   it('pays nothing beyond the ordinary stamp when the player loses', async () => {
     const { net, bot, user } = setup()
-    const { state } = await userPlaysAgainstBotDealer(user, () => settle(bot), 300n, LOSS_BET)
-    expect(state).toMatchObject({ phase: 'resolved', outcome: 'dealer_win', owedWei: 0n })
+    const { state } = await userPlaysAgainstBotDealer(
+      user,
+      () => settle(bot),
+      300n,
+      LOSS_BET,
+    )
+    expect(state).toMatchObject({
+      phase: 'resolved',
+      outcome: 'dealer_win',
+      owedWei: 0n,
+    })
     expect(net.paidBy(BOT).map(d => d.stampWei)).toEqual([STAMP, STAMP, STAMP])
   })
 
   it('accepts at most what it can cover: a quarter of its spendable balance', async () => {
     const { bot, user } = setup(RESERVE + 400n)
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
-    expect(user.hand(gid('g')).state).toMatchObject({ phase: 'open', maxBetWei: 100n })
+    expect(user.hand(gid('g')).state).toMatchObject({
+      phase: 'open',
+      maxBetWei: 100n,
+    })
   })
 
   it('does not accept when it cannot cover even a minimum bet', async () => {
     const { net, bot, user } = setup(RESERVE + 4n * STAMP - 1n)
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     expect(net.paidBy(BOT)).toEqual([])
     expect(user.hand(gid('g')).state?.phase).toBe('challenged')
@@ -443,7 +506,11 @@ describe('the bot accepts any challenge in the opposite role', () => {
     }
     const { state, rejected } = user.hand(gameId)
     expect(rejected).toEqual([])
-    expect(state).toMatchObject({ phase: 'resolved', dealer: USER, player: BOT })
+    expect(state).toMatchObject({
+      phase: 'resolved',
+      dealer: USER,
+      player: BOT,
+    })
     // The bot bet the lower of the hand's max and its own configured max, as its bet's stamp.
     expect(state?.wagerWei).toBe(500n)
     const sent = net.paidBy(BOT)
@@ -469,7 +536,9 @@ describe('the bot accepts any challenge in the opposite role', () => {
       commitment: commitmentOf('c4'.repeat(32)),
     })
     await settle(bot)
-    expect(net.paidBy(BOT)).toMatchObject([{ item: { action: 'bet' }, stampWei: 120n }])
+    expect(net.paidBy(BOT)).toMatchObject([
+      { item: { action: 'bet' }, stampWei: 120n },
+    ])
   })
 })
 
@@ -482,11 +551,20 @@ describe('the bot challenges accounts it has not met', () => {
     expect(challenge).toMatchObject({
       to: USER,
       stampWei: STAMP,
-      item: { type: 'blackjack-hand', action: 'challenge', role: 'dealer', maxBetWei: '500' },
+      item: {
+        type: 'blackjack-hand',
+        action: 'challenge',
+        role: 'dealer',
+        maxBetWei: '500',
+      },
     })
     // The commitment is to a seed the bot keeps to itself.
-    expect((challenge.item as { commitment: string }).commitment).toBe(commitmentOf(BOT_SEED))
-    expect(net.delivered.map(d => JSON.stringify(d.item)).join()).not.toContain(BOT_SEED)
+    expect((challenge.item as { commitment: string }).commitment).toBe(
+      commitmentOf(BOT_SEED),
+    )
+    expect(net.delivered.map(d => JSON.stringify(d.item)).join()).not.toContain(
+      BOT_SEED,
+    )
     user.send({ type: 'text', text: 'hello again' })
     await settle(bot)
     expect(net.paidBy(BOT)).toHaveLength(1)
@@ -528,9 +606,16 @@ describe('the bot challenges accounts it has not met', () => {
 
   it('does not invite an account that already challenged it', async () => {
     const { net, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
-    expect(net.paidBy(BOT).map(d => (d.item as HandItem).action)).toEqual(['accept'])
+    expect(net.paidBy(BOT).map(d => (d.item as HandItem).action)).toEqual([
+      'accept',
+    ])
   })
 
   it('waits to challenge until it can cover a hand, then does', async () => {
@@ -549,30 +634,53 @@ describe('one stamp is one bet', () => {
   const openHands = async (bot: BlackjackP2pBot, user: User, count: number) => {
     const ids = Array.from({ length: count }, (_, i) => gid(`many-${i}`))
     for (const gameId of ids) {
-      user.send({ gameId, action: 'challenge', role: 'player', maxBetWei: '500' })
+      user.send({
+        gameId,
+        action: 'challenge',
+        role: 'player',
+        maxBetWei: '500',
+      })
       await settle(bot)
     }
     return ids
   }
   const oneMessage = (net: Net, ids: string[], stampWei: bigint) => {
-    const [first, ...rest] = ids.map(gameId => ({ type: 'blackjack-hand', gameId, action: 'bet' }))
-    net.deliver({ from: USER, to: BOT, item: first, extra: rest, stampWei, digest: 'multi' })
+    const [first, ...rest] = ids.map(gameId => ({
+      type: 'blackjack-hand',
+      gameId,
+      action: 'bet',
+    }))
+    net.deliver({
+      from: USER,
+      to: BOT,
+      item: first,
+      extra: rest,
+      stampWei,
+      digest: 'multi',
+    })
   }
 
   it.each([
     ['an over-max stamp', 600n],
     ['a valid stamp', 500n],
-  ])('a message with several bet items and %s credits no hand and is refunded to none', async (_n, stamp) => {
-    const { net, bot, user } = setup()
-    const ids = await openHands(bot, user, 3)
-    const before = net.paidBy(BOT).length
-    oneMessage(net, ids, stamp)
-    await settle(bot)
-    await settle(bot)
-    expect(net.paidBy(BOT)).toHaveLength(before)
-    for (const gameId of ids)
-      expect(bot.hand(USER, gameId)).toMatchObject({ phase: 'open', wagerWei: 0n, rejected: [] })
-  })
+  ])(
+    'a message with several bet items and %s credits no hand and is refunded to none',
+    async (_n, stamp) => {
+      const { net, bot, user } = setup()
+      const ids = await openHands(bot, user, 3)
+      const before = net.paidBy(BOT).length
+      oneMessage(net, ids, stamp)
+      await settle(bot)
+      await settle(bot)
+      expect(net.paidBy(BOT)).toHaveLength(before)
+      for (const gameId of ids)
+        expect(bot.hand(USER, gameId)).toMatchObject({
+          phase: 'open',
+          wagerWei: 0n,
+          rejected: [],
+        })
+    },
+  )
 })
 
 const dealerChallenge = (user: User, name: string, maxBetWei = '2000') =>
@@ -583,14 +691,23 @@ const dealerChallenge = (user: User, name: string, maxBetWei = '2000') =>
     maxBetWei,
     commitment: commitmentOf('c4'.repeat(32)),
   })
-const bets = (net: Net) => net.paidBy(BOT).filter(d => (d.item as HandItem).action === 'bet')
+const bets = (net: Net) =>
+  net.paidBy(BOT).filter(d => (d.item as HandItem).action === 'bet')
 
 describe('what the bot risks is bounded', () => {
   it('accepts as dealer at most its own configured max bet, whatever the challenge names', async () => {
     const { bot, user } = setup(RESERVE + 10_000_000n)
-    user.send({ gameId: gid('big'), action: 'challenge', role: 'player', maxBetWei: '1000000' })
+    user.send({
+      gameId: gid('big'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '1000000',
+    })
     await settle(bot)
-    expect(user.hand(gid('big')).state).toMatchObject({ phase: 'open', maxBetWei: 500n })
+    expect(user.hand(gid('big')).state).toMatchObject({
+      phase: 'open',
+      maxBetWei: 500n,
+    })
   })
 
   it('bets on one hand per account, however many dealer challenges that account sends', async () => {
@@ -605,11 +722,15 @@ describe('what the bot risks is bounded', () => {
   it('bets no more than its configured bet as player (small by default)', async () => {
     const net = new Net()
     net.balances.set(BOT, RESERVE + 100_000n)
-    const bot = new BlackjackP2pBot(new NetAccount(net, BOT), new MemoryBotStore(), {
-      maxBetWei: 500n,
-      stampWei: STAMP,
-      reserveWei: RESERVE,
-    })
+    const bot = new BlackjackP2pBot(
+      new NetAccount(net, BOT),
+      new MemoryBotStore(),
+      {
+        maxBetWei: 500n,
+        stampWei: STAMP,
+        reserveWei: RESERVE,
+      },
+    )
     dealerChallenge(new User(net, USER), 'default')
     await settle(bot)
     expect(bets(net).map(d => d.stampWei)).toEqual([10n * STAMP])
@@ -631,8 +752,18 @@ describe('what the bot risks is bounded', () => {
 
   it('deals one hand per account at a time and returns the bet of a second one', async () => {
     const { net, bot, user } = setup()
-    user.send({ gameId: gid('one'), action: 'challenge', role: 'player', maxBetWei: '500' })
-    user.send({ gameId: gid('two'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('one'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
+    user.send({
+      gameId: gid('two'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     user.send({ gameId: gid('one'), action: 'bet' }, 300n, WIN_BET)
     await settle(bot)
@@ -640,8 +771,13 @@ describe('what the bot risks is bounded', () => {
     // The player goes silent on the first hand and bets on the second.
     user.send({ gameId: gid('two'), action: 'bet' }, 300n, 'second-bet')
     await settle(bot)
-    expect(user.hand(gid('two')).state).toMatchObject({ phase: 'refunded', refundedWei: 300n })
-    expect(net.paidBy(BOT).filter(d => (d.item as HandItem).action === 'deal')).toHaveLength(1)
+    expect(user.hand(gid('two')).state).toMatchObject({
+      phase: 'refunded',
+      refundedWei: 300n,
+    })
+    expect(
+      net.paidBy(BOT).filter(d => (d.item as HandItem).action === 'deal'),
+    ).toHaveLength(1)
   })
 
   it('holds at most the configured number of open hands, so silent players cannot use up its cover', async () => {
@@ -652,17 +788,30 @@ describe('what the bot risks is bounded', () => {
       new MemoryBotStore(),
       config({ maxOpenHands: 2 }),
     )
-    const users = [0, 1, 2].map(i => new User(net, `0x${String(i + 1).repeat(40)}`))
+    const users = [0, 1, 2].map(
+      i => new User(net, `0x${String(i + 1).repeat(40)}`),
+    )
     for (const [i, user] of users.entries()) {
-      user.send({ gameId: gid(`open-${i}`), action: 'challenge', role: 'player', maxBetWei: '500' })
+      user.send({
+        gameId: gid(`open-${i}`),
+        action: 'challenge',
+        role: 'player',
+        maxBetWei: '500',
+      })
       await settle(bot)
       // Each bets and then never moves again.
-      user.send({ gameId: gid(`open-${i}`), action: 'bet' }, 300n, sha(`silent-${i}`))
+      user.send(
+        { gameId: gid(`open-${i}`), action: 'bet' },
+        300n,
+        sha(`silent-${i}`),
+      )
       await settle(bot)
     }
     const hands = users.map((user, i) => user.hand(gid(`open-${i}`)).state)
     expect(
-      hands.slice(0, 2).every(h => h?.phase === 'player_turn' || h?.phase === 'dealer_turn'),
+      hands
+        .slice(0, 2)
+        .every(h => h?.phase === 'player_turn' || h?.phase === 'dealer_turn'),
     ).toBe(true)
     // The third is not accepted, and the money it sent anyway comes back in full.
     expect(hands[2]).toMatchObject({
@@ -677,7 +826,12 @@ describe('each debt is paid once and one stuck message does not hold up the rest
   // (sealed once) instead of sealing a second one for the same debt.
   it('sends every retry of an outbox row under the one message ID its key gives', async () => {
     const { account, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     user.send({ gameId: gid('g'), action: 'bet' }, 501n, 'over-1')
     account.fault = 'unreachable'
@@ -691,7 +845,9 @@ describe('each debt is paid once and one stuck message does not hold up the rest
     const counts = new Map<string, number>()
     for (const id of retried) counts.set(id, (counts.get(id) ?? 0) + 1)
     expect([...counts.values()].some(count => count > 1)).toBe(true)
-    expect(outboxMessageId(BOT, 'k')).toBe(outboxMessageId(BOT.toLowerCase(), 'k'))
+    expect(outboxMessageId(BOT, 'k')).toBe(
+      outboxMessageId(BOT.toLowerCase(), 'k'),
+    )
     expect(outboxMessageId(BOT, 'k')).not.toBe(outboxMessageId(BOT, 'k2'))
     expect(outboxMessageId(BOT, 'k')).not.toBe(outboxMessageId(USER, 'k'))
     expect(outboxMessageId(BOT, 'k')).toMatch(
@@ -701,7 +857,12 @@ describe('each debt is paid once and one stuck message does not hold up the rest
 
   it('refunds each rejected bet once when a refund first failed to send', async () => {
     const { net, account, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     user.send({ gameId: gid('g'), action: 'bet' }, 501n, 'over-1')
     account.fault = 'unreachable'
@@ -709,8 +870,12 @@ describe('each debt is paid once and one stuck message does not hold up the rest
     account.fault = 'none'
     user.send({ gameId: gid('g'), action: 'bet' }, 502n, 'over-2')
     for (let i = 0; i < 6; i++) await settle(bot)
-    const refunds = net.paidBy(BOT).filter(d => (d.item as HandItem).action === 'refund')
-    expect(refunds.map(d => [d.stampWei, (d.item as { ref: string }).ref])).toEqual([
+    const refunds = net
+      .paidBy(BOT)
+      .filter(d => (d.item as HandItem).action === 'refund')
+    expect(
+      refunds.map(d => [d.stampWei, (d.item as { ref: string }).ref]),
+    ).toEqual([
       [501n, 'over-1'],
       [502n, 'over-2'],
     ])
@@ -719,7 +884,12 @@ describe('each debt is paid once and one stuck message does not hold up the rest
   it('pays one account while another account cannot be reached', async () => {
     const { net, account, bot, user } = setup()
     const other = new User(net, OTHER)
-    user.send({ gameId: gid('stuck'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('stuck'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     user.send({ gameId: gid('stuck'), action: 'bet' }, 300n, WIN_BET)
     await settle(bot)
@@ -742,8 +912,13 @@ describe('each debt is paid once and one stuck message does not hold up the rest
     // Once the first account is reachable again it is paid, once.
     account.unreachableTo = undefined
     for (let i = 0; i < 80; i++) await bot.tick()
-    expect(user.hand(gid('stuck')).state).toMatchObject({ phase: 'resolved', paidWei: 600n })
-    expect(net.paidBy(BOT).filter(d => d.to === USER && d.stampWei === 600n)).toHaveLength(1)
+    expect(user.hand(gid('stuck')).state).toMatchObject({
+      phase: 'resolved',
+      paidWei: 600n,
+    })
+    expect(
+      net.paidBy(BOT).filter(d => d.to === USER && d.stampWei === 600n),
+    ).toHaveLength(1)
   })
 })
 
@@ -752,15 +927,27 @@ describe('a hostile game id', () => {
     'does not stop the bot: %j is ignored and later messages are still handled',
     async gameId => {
       const { net, bot, user } = setup()
-      user.send({ gameId, action: 'challenge', role: 'player', maxBetWei: '500' })
+      user.send({
+        gameId,
+        action: 'challenge',
+        role: 'player',
+        maxBetWei: '500',
+      })
       user.send({ gameId, action: 'bet' }, 100n)
       await settle(bot)
       await settle(bot)
-      user.send({ gameId: gid('after'), action: 'challenge', role: 'player', maxBetWei: '500' })
+      user.send({
+        gameId: gid('after'),
+        action: 'challenge',
+        role: 'player',
+        maxBetWei: '500',
+      })
       await settle(bot)
       expect(user.hand(gid('after')).state?.phase).toBe('open')
       // Nothing was paid or recorded for the hostile id.
-      expect(net.paidBy(BOT).every(d => (d.item as HandItem).gameId !== gameId)).toBe(true)
+      expect(
+        net.paidBy(BOT).every(d => (d.item as HandItem).gameId !== gameId),
+      ).toBe(true)
       expect(bot.hand(USER, gameId)).toBeUndefined()
     },
   )
@@ -773,12 +960,30 @@ describe('a hostile game id', () => {
       const messages = await real(since)
       return messages.map(m =>
         m.payloadDigest === 'poison'
-          ? { ...m, items: new Proxy([], { get: () => { throw new Error('poison') } }) as never }
+          ? {
+              ...m,
+              items: new Proxy([], {
+                get: () => {
+                  throw new Error('poison')
+                },
+              }) as never,
+            }
           : m,
       )
     }
-    net.deliver({ from: USER, to: BOT, item: { type: 'text' }, stampWei: 1n, digest: 'poison' })
-    user.send({ gameId: gid('after'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    net.deliver({
+      from: USER,
+      to: BOT,
+      item: { type: 'text' },
+      stampWei: 1n,
+      digest: 'poison',
+    })
+    user.send({
+      gameId: gid('after'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     expect(user.hand(gid('after')).state?.phase).toBe('open')
   })
@@ -787,12 +992,19 @@ describe('a hostile game id', () => {
 describe('refunds', () => {
   it('returns a bet above the max bet, once, as a reply whose stamp equals it', async () => {
     const { net, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     user.send({ gameId: gid('g'), action: 'bet' }, 501n, 'over')
     await settle(bot)
     await settle(bot)
-    const refunds = net.paidBy(BOT).filter(d => (d.item as HandItem).action === 'refund')
+    const refunds = net
+      .paidBy(BOT)
+      .filter(d => (d.item as HandItem).action === 'refund')
     expect(refunds).toMatchObject([{ stampWei: 501n, item: { ref: 'over' } }])
     expect(user.hand(gid('g')).state).toMatchObject({
       phase: 'open',
@@ -804,8 +1016,18 @@ describe('refunds', () => {
     // Enough to accept two hands of 500 each, but not to cover both once both are bet.
     const { net, bot, user } = setup(RESERVE + 2_100n)
     const second = new User(net, OTHER)
-    user.send({ gameId: gid('a'), action: 'challenge', role: 'player', maxBetWei: '500' })
-    second.send({ gameId: gid('b'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('a'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
+    second.send({
+      gameId: gid('b'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     expect(user.hand(gid('a')).state?.maxBetWei).toBe(500n)
     expect(second.hand(gid('b')).state?.maxBetWei).toBe(500n)
@@ -813,14 +1035,22 @@ describe('refunds', () => {
     second.send({ gameId: gid('b'), action: 'bet' }, 500n, 'second-bet')
     await settle(bot)
     expect(user.hand(gid('a')).state?.phase).toBe('player_turn')
-    expect(second.hand(gid('b')).state).toMatchObject({ phase: 'refunded', refundedWei: 500n })
+    expect(second.hand(gid('b')).state).toMatchObject({
+      phase: 'refunded',
+      refundedWei: 500n,
+    })
   })
 })
 
 describe('a payment is made exactly once', () => {
   it('re-sends the same bytes, not a second payment, when the relay answer is lost', async () => {
     const { net, account, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await settle(bot)
     user.send({ gameId: gid('g'), action: 'bet' }, 300n, WIN_BET)
     await settle(bot)
@@ -830,13 +1060,23 @@ describe('a payment is made exactly once', () => {
     account.fault = 'none'
     await settle(bot)
     expect(net.paidBy(BOT).filter(d => d.stampWei === 600n)).toHaveLength(1)
-    expect([...net.attempts.values()].filter(a => a.message.stampWei === 600n)).toHaveLength(1)
-    expect(user.hand(gid('g')).state).toMatchObject({ phase: 'resolved', paidWei: 600n })
+    expect(
+      [...net.attempts.values()].filter(a => a.message.stampWei === 600n),
+    ).toHaveLength(1)
+    expect(user.hand(gid('g')).state).toMatchObject({
+      phase: 'resolved',
+      paidWei: 600n,
+    })
   })
 
   it('sends again from scratch when a send failed before any payment existed', async () => {
     const { net, account, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     account.fault = 'unreachable'
     await bot.tick()
     // The wallet holds no payment for it, so the row is simply queued again.
@@ -850,7 +1090,12 @@ describe('a payment is made exactly once', () => {
 
   it('never pays again for a payment set the relay ended', async () => {
     const { net, account, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     account.fault = 'dead'
     await bot.tick()
     account.fault = 'none'
@@ -863,14 +1108,25 @@ describe('a payment is made exactly once', () => {
 
   it('holds everything while two payment attempts are unexplained', async () => {
     const { net, account, bot, user } = setup()
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     // A send that stops with two payment sets in the wallet and none recorded by the bot.
     account.send = async () => {
       for (const digest of ['stray-1', 'stray-2'])
         net.attempts.set(digest, {
           owner: BOT,
           status: 'live',
-          message: { from: BOT, to: USER, item: { type: 'text' }, stampWei: 1n, digest },
+          message: {
+            from: BOT,
+            to: USER,
+            item: { type: 'text' },
+            stampWei: 1n,
+            digest,
+          },
           accounted: false,
         })
       throw new Error('stopped')
@@ -913,7 +1169,11 @@ describe('a payment is made exactly once', () => {
      * file as often as needed. Returns the net and how many points a clean run has. */
     async function run(
       dieAt: number,
-      script: (user: User, tick: () => Promise<void>, net: Net) => Promise<void>,
+      script: (
+        user: User,
+        tick: () => Promise<void>,
+        net: Net,
+      ) => Promise<void>,
       balance = RESERVE + 100_000n,
     ) {
       const net = new Net()
@@ -921,7 +1181,11 @@ describe('a payment is made exactly once', () => {
       net.dieAt = dieAt
       const path = join(directory, `state-${dieAt}.json`)
       const open = () =>
-        new BlackjackP2pBot(new NetAccount(net, BOT), new KillableStore(path, net), config())
+        new BlackjackP2pBot(
+          new NetAccount(net, BOT),
+          new KillableStore(path, net),
+          config(),
+        )
       let bot = open()
       let running = net.process
       let kills = 0
@@ -948,7 +1212,12 @@ describe('a payment is made exactly once', () => {
     }
 
     const dealerScript = async (user: User, tick: () => Promise<void>) => {
-      const { state } = await userPlaysAgainstBotDealer(user, tick, 300n, WIN_BET)
+      const { state } = await userPlaysAgainstBotDealer(
+        user,
+        tick,
+        300n,
+        WIN_BET,
+      )
       expect(state).toMatchObject({
         phase: 'resolved',
         outcome: 'player_win',
@@ -957,7 +1226,12 @@ describe('a payment is made exactly once', () => {
       })
     }
     const refundScript = async (user: User, tick: () => Promise<void>) => {
-      user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+      user.send({
+        gameId: gid('g'),
+        action: 'challenge',
+        role: 'player',
+        maxBetWei: '500',
+      })
       await tick()
       user.send({ gameId: gid('g'), action: 'bet' }, 777n, 'over')
       await tick()
@@ -991,7 +1265,9 @@ describe('a payment is made exactly once', () => {
     ] as const)('pays %s once', async (_name, script, money, actions) => {
       const clean = await run(0, script)
       expect(clean.kills).toBe(0)
-      const expected = clean.net.paidBy(BOT).map(d => (d.item as HandItem).action)
+      const expected = clean.net
+        .paidBy(BOT)
+        .map(d => (d.item as HandItem).action)
       if (actions) expect(expected).toEqual(actions)
       expect(clean.points).toBeGreaterThan(10)
       for (let dieAt = 1; dieAt <= clean.points; dieAt++) {
@@ -1021,9 +1297,16 @@ describe('a payment is made exactly once', () => {
       const path = join(directory, 'reopen.json')
       const user = new User(net, USER)
       const open = () =>
-        new BlackjackP2pBot(new NetAccount(net, BOT), new FileBotStore(path), config())
+        new BlackjackP2pBot(
+          new NetAccount(net, BOT),
+          new FileBotStore(path),
+          config(),
+        )
       await userPlaysAgainstBotDealer(user, () => settle(open()), 300n, WIN_BET)
-      expect(user.hand(gid('g-user')).state).toMatchObject({ phase: 'resolved', paidWei: 600n })
+      expect(user.hand(gid('g-user')).state).toMatchObject({
+        phase: 'resolved',
+        paidWei: 600n,
+      })
       const reopened = open()
       await settle(reopened)
       expect(net.paidBy(BOT)).toHaveLength(3)
@@ -1043,7 +1326,12 @@ describe('the run loop', () => {
       if (++rounds === 1) throw new Error('relay down')
       return real(since)
     }
-    user.send({ gameId: gid('g'), action: 'challenge', role: 'player', maxBetWei: '500' })
+    user.send({
+      gameId: gid('g'),
+      action: 'challenge',
+      role: 'player',
+      maxBetWei: '500',
+    })
     await runBlackjackP2pBot({
       bot,
       intervalMs: 5,
@@ -1054,7 +1342,9 @@ describe('the run loop', () => {
       },
     })
     expect(lines).toEqual(['round failed: relay down'])
-    expect(net.paidBy(BOT).map(d => (d.item as HandItem).action)).toEqual(['accept'])
+    expect(net.paidBy(BOT).map(d => (d.item as HandItem).action)).toEqual([
+      'accept',
+    ])
   })
 })
 
@@ -1129,7 +1419,11 @@ describe('the new-accounts feed', () => {
         body: { accounts: [{ address: USER, acceptedMs: 5 }], cursor },
       }),
       () => ({ ok: true, status: 200, body: { accounts: [], cursor } }),
-      () => ({ ok: true, status: 200, body: { accounts: [{ address: 'bob' }] } }),
+      () => ({
+        ok: true,
+        status: 200,
+        body: { accounts: [{ address: 'bob' }] },
+      }),
       () => ({ ok: true, status: 200, body: { accounts: [], cursor: 'zz' } }),
       () => ({
         ok: true,
@@ -1172,7 +1466,10 @@ describe('the new-accounts feed', () => {
     const bot = new BlackjackP2pBot(
       new NetAccount(net, BOT),
       new MemoryBotStore(),
-      config({ newAccounts: sinceFeed(async () => [USER, OTHER]), randomBytes: undefined }),
+      config({
+        newAccounts: sinceFeed(async () => [USER, OTHER]),
+        randomBytes: undefined,
+      }),
     )
     await settle(bot)
     await settle(bot)

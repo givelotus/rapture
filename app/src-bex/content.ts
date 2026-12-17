@@ -5,6 +5,9 @@ import {
   FRANK_PWA_EXTENSION_SYNC_CHANNEL,
   FRANK_SYNC_PAGE_MESSAGE_TYPES,
   FRANK_SYNC_NAVIGATION_TIMEOUT_MS,
+  type ExtensionMessageSender,
+  type ExtensionRuntimeScope,
+  type ExtensionStorageChange,
   type SyncSenderNavigationResult,
   getExtensionResourceUrl,
   getRawExtensionApi,
@@ -25,8 +28,8 @@ export function isAllowedSyncOrigin(locationObj: { origin?: string }): boolean {
 export const SYNC_PAGE_REPLY_TIMEOUT_MS = 5_000
 
 export function ensureSafariFallbackInpageScript(
-  win: Window & Record<string, any>,
-  runtimeScope?: Record<string, any>,
+  win: Window & Record<string, unknown>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): HTMLScriptElement | null {
   if (!win?.document || win.__FRANK_INPAGE_PROVIDER_INSTALLED__) {
     return null
@@ -67,10 +70,10 @@ export function ensureSafariFallbackInpageScript(
 }
 
 export function installContentScriptBridge(
-  win: Window & Record<string, any> = typeof window !== 'undefined'
-    ? (window as Window & Record<string, any>)
-    : ({} as any),
-  runtimeScope?: Record<string, any>,
+  win: Window & Record<string, unknown> = typeof window !== 'undefined'
+    ? (window as unknown as Window & Record<string, unknown>)
+    : ({} as Window & Record<string, unknown>),
+  runtimeScope?: ExtensionRuntimeScope,
 ): () => void {
   if (!win || typeof win.addEventListener !== 'function') {
     return () => {
@@ -78,9 +81,10 @@ export function installContentScriptBridge(
     }
   }
 
-  if (typeof win.__FRANK_CONTENT_BRIDGE_CLEANUP__ === 'function') {
+  const existingCleanup = win.__FRANK_CONTENT_BRIDGE_CLEANUP__
+  if (typeof existingCleanup === 'function') {
     try {
-      win.__FRANK_CONTENT_BRIDGE_CLEANUP__()
+      ;(existingCleanup as () => void)()
     } catch {
       // Ignore cleanup errors from prior injection
     }
@@ -135,7 +139,10 @@ export function installContentScriptBridge(
       data.type === 'rpc-request'
     ) {
       try {
-        const response = await sendRuntimeMessage<Record<string, any>, any>(
+        const response = await sendRuntimeMessage<
+          Record<string, unknown>,
+          { result?: unknown; error?: unknown }
+        >(
           {
             channel: FRANK_DAPP_BRIDGE_CHANNEL,
             type: 'dapp-rpc-request',
@@ -240,7 +247,10 @@ export function installContentScriptBridge(
       }
 
       try {
-        const response = await sendRuntimeMessage<Record<string, any>, any>(
+        const response = await sendRuntimeMessage<
+          Record<string, unknown>,
+          { result?: unknown; error?: unknown }
+        >(
           {
             channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
             type: data.type,
@@ -284,7 +294,14 @@ export function installContentScriptBridge(
   const syncProviderPrivacyFromBackground = async (triggerAnnounce = false) => {
     try {
       const origin = win.location?.origin ?? ''
-      const res = await sendRuntimeMessage<Record<string, any>, any>(
+      const res = await sendRuntimeMessage<
+        Record<string, unknown>,
+        {
+          result?: { announceMode?: unknown; isOriginApproved?: unknown }
+          announceMode?: unknown
+          isOriginApproved?: unknown
+        }
+      >(
         {
           channel: FRANK_DAPP_BRIDGE_CHANNEL,
           type: 'get-provider-privacy',
@@ -313,139 +330,149 @@ export function installContentScriptBridge(
 
   void syncProviderPrivacyFromBackground(false)
 
-  const unsubscribeRuntime = onRuntimeMessage((message: any, sender: any) => {
-    if (
-      message?.channel === FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
-      message.type === 'open-sync-sender'
-    ) {
+  const unsubscribeRuntime = onRuntimeMessage(
+    (rawMessage: unknown, sender: ExtensionMessageSender) => {
+      const message = rawMessage as Record<string, unknown> | null | undefined
       if (
-        sender?.id !== getRawExtensionApi(runtimeScope)?.runtime?.id ||
-        sender?.tab ||
-        win.top !== win ||
-        !isAllowedSyncOrigin(win.location) ||
-        typeof message.id !== 'string' ||
-        !/^[a-zA-Z0-9_-]{1,128}$/.test(message.id) ||
-        Object.keys(message).some(
-          key => !['channel', 'type', 'id'].includes(key),
-        )
+        message?.channel === FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
+        message.type === 'open-sync-sender'
       ) {
-        return { ok: false, reason: 'unavailable' }
+        if (
+          sender?.id !== getRawExtensionApi(runtimeScope)?.runtime?.id ||
+          sender?.tab ||
+          win.top !== win ||
+          !isAllowedSyncOrigin(win.location) ||
+          typeof message.id !== 'string' ||
+          !/^[a-zA-Z0-9_-]{1,128}$/.test(message.id) ||
+          Object.keys(message).some(
+            key => !['channel', 'type', 'id'].includes(key),
+          )
+        ) {
+          return { ok: false, reason: 'unavailable' }
+        }
+        const prior = navigationRequests.get(message.id)
+        if (prior) return prior
+        if (navigationReplies.size >= 8)
+          return { ok: false, reason: 'unavailable' }
+        const id = message.id
+        const replied = new Promise<SyncSenderNavigationResult>(resolve => {
+          const timer = setTimeout(
+            () => settle({ ok: false, reason: 'timeout' }),
+            FRANK_SYNC_NAVIGATION_TIMEOUT_MS,
+          )
+          const settle = (result: SyncSenderNavigationResult) => {
+            clearTimeout(timer)
+            navigationReplies.delete(id)
+            resolve(result)
+          }
+          navigationReplies.set(id, settle)
+        })
+        if (navigationRequests.size >= 32)
+          navigationRequests.delete(navigationRequests.keys().next().value!)
+        navigationRequests.set(id, replied)
+        win.postMessage(
+          {
+            channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
+            direction: 'to-pwa',
+            type: 'open-sync-sender',
+            id,
+          },
+          win.location.origin,
+        )
+        return replied
       }
-      const prior = navigationRequests.get(message.id)
-      if (prior) return prior
-      if (navigationReplies.size >= 8)
-        return { ok: false, reason: 'unavailable' }
-      const id = message.id
-      const replied = new Promise<SyncSenderNavigationResult>(resolve => {
-        const timer = setTimeout(
-          () => settle({ ok: false, reason: 'timeout' }),
-          FRANK_SYNC_NAVIGATION_TIMEOUT_MS,
+      if (
+        message &&
+        message.channel === FRANK_DAPP_BRIDGE_CHANNEL &&
+        message.type === 'provider-event'
+      ) {
+        win.postMessage(
+          {
+            channel: FRANK_DAPP_BRIDGE_CHANNEL,
+            direction: 'to-inpage',
+            type: 'provider-event',
+            event: message.event,
+            payload: message.payload,
+          },
+          '*',
         )
-        const settle = (result: SyncSenderNavigationResult) => {
-          clearTimeout(timer)
-          navigationReplies.delete(id)
-          resolve(result)
-        }
-        navigationReplies.set(id, settle)
-      })
-      if (navigationRequests.size >= 32)
-        navigationRequests.delete(navigationRequests.keys().next().value!)
-      navigationRequests.set(id, replied)
-      win.postMessage(
-        {
-          channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
-          direction: 'to-pwa',
-          type: 'open-sync-sender',
-          id,
-        },
-        win.location.origin,
-      )
-      return replied
-    }
-    if (
-      message &&
-      message.channel === FRANK_DAPP_BRIDGE_CHANNEL &&
-      message.type === 'provider-event'
-    ) {
-      win.postMessage(
-        {
-          channel: FRANK_DAPP_BRIDGE_CHANNEL,
-          direction: 'to-inpage',
-          type: 'provider-event',
-          event: message.event,
-          payload: message.payload,
-        },
-        '*',
-      )
-      return { ok: true }
-    }
+        return { ok: true }
+      }
 
-    if (
-      message &&
-      message.channel === FRANK_DAPP_BRIDGE_CHANNEL &&
-      message.type === 'provider-privacy-config'
-    ) {
-      const pageOrigin = (win.location?.origin ?? '').toLowerCase()
-      const approvedList = Array.isArray(message.connectedOrigins)
-        ? message.connectedOrigins.map((o: unknown) => String(o).toLowerCase())
-        : []
-      const isOriginApproved =
-        typeof message.isOriginApproved === 'boolean'
-          ? message.isOriginApproved
-          : Boolean(pageOrigin && approvedList.includes(pageOrigin))
-      win.postMessage(
-        {
-          channel: FRANK_DAPP_BRIDGE_CHANNEL,
-          direction: 'to-inpage',
-          type: 'provider-privacy-config',
-          announceMode: message.announceMode,
-          isOriginApproved,
-          triggerAnnounce: Boolean(message.triggerAnnounce),
-        },
-        '*',
-      )
-      return { ok: true }
-    }
-
-    if (
-      message &&
-      message.channel === FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
-      (message.type === 'pair-hello' || message.type === 'pair-confirm')
-    ) {
-      // An extension page pairs with the account this Frank page offers. The
-      // page answers; no answer in time means it offers nothing.
-      if (!win.location || !isAllowedSyncOrigin(win.location)) return undefined
-      const id = `sync-pair-${++pageReplySeq}`
-      const replied = new Promise<unknown>(resolve => {
-        const timer = setTimeout(
-          () => settle({ ok: false, reason: 'no-sender' }),
-          SYNC_PAGE_REPLY_TIMEOUT_MS,
+      if (
+        message &&
+        message.channel === FRANK_DAPP_BRIDGE_CHANNEL &&
+        message.type === 'provider-privacy-config'
+      ) {
+        const pageOrigin = (win.location?.origin ?? '').toLowerCase()
+        const approvedList = Array.isArray(message.connectedOrigins)
+          ? message.connectedOrigins.map((o: unknown) =>
+              String(o).toLowerCase(),
+            )
+          : []
+        const isOriginApproved =
+          typeof message.isOriginApproved === 'boolean'
+            ? message.isOriginApproved
+            : Boolean(pageOrigin && approvedList.includes(pageOrigin))
+        win.postMessage(
+          {
+            channel: FRANK_DAPP_BRIDGE_CHANNEL,
+            direction: 'to-inpage',
+            type: 'provider-privacy-config',
+            announceMode: message.announceMode,
+            isOriginApproved,
+            triggerAnnounce: Boolean(message.triggerAnnounce),
+          },
+          '*',
         )
-        const settle = (value: unknown) => {
-          clearTimeout(timer)
-          pageReplies.delete(id)
-          resolve(value)
-        }
-        pageReplies.set(id, settle)
-      })
-      win.postMessage(
-        {
-          channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
-          direction: 'to-pwa',
-          type: message.type,
-          id,
-          payload: message.payload,
-        },
-        win.location.origin,
-      )
-      return replied
-    }
-    return undefined
-  }, runtimeScope)
+        return { ok: true }
+      }
+
+      if (
+        message &&
+        message.channel === FRANK_PWA_EXTENSION_SYNC_CHANNEL &&
+        (message.type === 'pair-hello' || message.type === 'pair-confirm')
+      ) {
+        // An extension page pairs with the account this Frank page offers. The
+        // page answers; no answer in time means it offers nothing.
+        if (!win.location || !isAllowedSyncOrigin(win.location))
+          return undefined
+        const id = `sync-pair-${++pageReplySeq}`
+        const replied = new Promise<unknown>(resolve => {
+          const timer = setTimeout(
+            () => settle({ ok: false, reason: 'no-sender' }),
+            SYNC_PAGE_REPLY_TIMEOUT_MS,
+          )
+          const settle = (value: unknown) => {
+            clearTimeout(timer)
+            pageReplies.delete(id)
+            resolve(value)
+          }
+          pageReplies.set(id, settle)
+        })
+        win.postMessage(
+          {
+            channel: FRANK_PWA_EXTENSION_SYNC_CHANNEL,
+            direction: 'to-pwa',
+            type: message.type,
+            id,
+            payload: message.payload,
+          },
+          win.location.origin,
+        )
+        return replied
+      }
+      return undefined
+    },
+    runtimeScope,
+  )
 
   const api = getRawExtensionApi(runtimeScope)
   const removeSignIn = installCashWebSignInContent(win, api?.runtime)
-  const storageListener = (changes: Record<string, any>, areaName?: string) => {
+  const storageListener = (
+    changes: Record<string, ExtensionStorageChange>,
+    areaName?: string,
+  ) => {
     if (areaName && areaName !== 'local') return
     const nextAnnounceMode = changes?.frankAnnounceMode?.newValue
     if (
@@ -480,5 +507,7 @@ export function installContentScriptBridge(
 }
 
 if (typeof window !== 'undefined' && isBrowserExtensionRuntime()) {
-  installContentScriptBridge(window as Window & Record<string, any>)
+  installContentScriptBridge(
+    window as unknown as Window & Record<string, unknown>,
+  )
 }

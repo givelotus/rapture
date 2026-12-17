@@ -2,15 +2,14 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().with_name("check-cashweb-sign-in.sh")
-TOOL = r'''
+TOOL = r"""
 import json
 import os
 from pathlib import Path
@@ -47,7 +46,7 @@ elif name == "xvfb-run":
     os.execvp(args[1], args[1:])
 elif name == "node" and "app/test/browser/cashweb-sign-in.mjs" in args:
     sys.exit(int(os.getenv("MOCK_BROWSER_EXIT", "0")))
-'''
+"""
 
 
 class CheckCashWebSignIn(unittest.TestCase):
@@ -64,16 +63,19 @@ class CheckCashWebSignIn(unittest.TestCase):
             log = home / "commands.jsonl"
             environment = dict(os.environ)
             environment.pop("DISPLAY", None)
-            environment.update({
-                "PATH": f"{home}{os.pathsep}{os.environ['PATH']}",
-                "TMPDIR": str(scratch),
-                "COMMAND_LOG": str(log),
-                "CASHWEB_PLAYWRIGHT": "/pinned/node_modules/playwright",
-                **overrides,
-            })
+            environment.update(
+                {
+                    "PATH": f"{home}{os.pathsep}{os.environ['PATH']}",
+                    "TMPDIR": str(scratch),
+                    "COMMAND_LOG": str(log),
+                    "CASHWEB_PLAYWRIGHT": "/pinned/node_modules/playwright",
+                    **overrides,
+                }
+            )
             # Use an unrelated working directory. The script locates its checkout itself.
-            result = subprocess.run([SCRIPT, *args], cwd=home, env=environment, text=True,
-                                    capture_output=True, check=False)
+            result = subprocess.run(
+                [SCRIPT, *args], cwd=home, env=environment, text=True, capture_output=True, check=False
+            )
             self.assertEqual(list(scratch.iterdir()), [])
             calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             return result, calls

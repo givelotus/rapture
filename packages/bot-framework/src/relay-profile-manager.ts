@@ -4,12 +4,12 @@ import {
   registerMonadIdentityCbor,
   type MonadIdentity,
   type MonadProfileFields,
-} from "@frank/wallet/evm-identity";
+} from '@frank/wallet/evm-identity'
 import {
   UsernameError,
   claimUsername,
-} from "@frank/cashweb/relay/username-client";
-import type { BotProfile } from "./types";
+} from '@frank/cashweb/relay/username-client'
+import type { BotProfile } from './types'
 
 export class RelayProfileManager {
   /**
@@ -19,47 +19,47 @@ export class RelayProfileManager {
    * already holds changes nothing. A refusal is logged and does not stop the bot.
    */
   static async claimUsername(params: {
-    relayBaseUrl: string;
+    relayBaseUrl: string
     /** Canonical network of the relay's directory, e.g. `monad-testnet`. */
-    network: string;
-    identity: MonadIdentity;
-    label: string;
-    profile: BotProfile;
+    network: string
+    identity: MonadIdentity
+    label: string
+    profile: BotProfile
   }): Promise<void> {
-    const username = params.profile.username ?? params.label;
+    const username = params.profile.username ?? params.label
     try {
       const held = await claimUsername({
         relayBaseUrl: params.relayBaseUrl,
         network: params.network,
         signer: params.identity,
         username,
-      });
+      })
       console.log(
-        `[${params.label}] username @${held.username} points to ${params.identity.displayAddress}`
-      );
+        `[${params.label}] username @${held.username} points to ${params.identity.displayAddress}`,
+      )
     } catch (err) {
       console.warn(
-        err instanceof UsernameError && err.code === "taken"
+        err instanceof UsernameError && err.code === 'taken'
           ? `[${params.label}] username @${username} is held by another account; this bot has no username`
           : `[${params.label}] could not claim username @${username}: ${
               err instanceof UsernameError
-                ? `${err.code}${err.detail ? ` (${err.detail})` : ""}`
+                ? `${err.code}${err.detail ? ` (${err.detail})` : ''}`
                 : (err as Error).message
-            }`
-      );
+            }`,
+      )
     }
   }
 
   static async registerProfile(params: {
-    relayBaseUrl: string;
-    identity: MonadIdentity;
-    label: string;
-    profile: BotProfile;
-    force?: boolean;
+    relayBaseUrl: string
+    identity: MonadIdentity
+    label: string
+    profile: BotProfile
+    force?: boolean
     /** When given, the bot's username is claimed on this network before the profile is sent. */
-    network?: string;
+    network?: string
     /** Canonical network the profile statement is signed for (Monad testnet when omitted). */
-    statementNetwork?: string;
+    statementNetwork?: string
   }): Promise<void> {
     if (params.network !== undefined) {
       await RelayProfileManager.claimUsername({
@@ -68,16 +68,16 @@ export class RelayProfileManager {
         identity: params.identity,
         label: params.label,
         profile: params.profile,
-      });
+      })
     }
 
-    let avatarStr: string | undefined = undefined;
-    if (typeof params.profile.avatarPng === "string") {
-      avatarStr = params.profile.avatarPng;
+    let avatarStr: string | undefined = undefined
+    if (typeof params.profile.avatarPng === 'string') {
+      avatarStr = params.profile.avatarPng
     } else if (params.profile.avatarPng instanceof Uint8Array) {
       avatarStr = `data:image/png;base64,${Buffer.from(
-        params.profile.avatarPng
-      ).toString("base64")}`;
+        params.profile.avatarPng,
+      ).toString('base64')}`
     }
 
     const wanted: MonadProfileFields = {
@@ -87,26 +87,26 @@ export class RelayProfileManager {
       bot: params.profile.bot ?? true,
       accountType: params.profile.accountType,
       botRole: params.profile.botRole,
-    };
+    }
 
     if (!params.force) {
       try {
         const existing = await fetchMonadProfile({
           relayBaseUrl: params.relayBaseUrl,
           address: params.identity.address,
-        });
+        })
         if (
           existing &&
-          (existing.name ?? "") === (wanted.name ?? "") &&
-          (existing.bio ?? "") === (wanted.bio ?? "") &&
+          (existing.name ?? '') === (wanted.name ?? '') &&
+          (existing.bio ?? '') === (wanted.bio ?? '') &&
           (existing.bot ?? false) === (wanted.bot ?? false) &&
           existing.accountType === wanted.accountType &&
           existing.botRole === wanted.botRole
         ) {
           console.log(
-            `[${params.label}] profile on relay already current (${params.identity.displayAddress})`
-          );
-          return;
+            `[${params.label}] profile on relay already current (${params.identity.displayAddress})`,
+          )
+          return
         }
       } catch {
         // Continue to register if check fails
@@ -119,20 +119,25 @@ export class RelayProfileManager {
         identity: params.identity,
         profile: wanted,
         network: params.statementNetwork,
-      });
+      })
     } catch (cborErr) {
+      const responseData =
+        typeof cborErr === 'object' && cborErr !== null && 'response' in cborErr
+          ? (cborErr as { response?: { data?: unknown } }).response?.data
+          : undefined
       console.warn(
         `[${params.label}] CBOR profile registration failed; falling back to protobuf:`,
-        (cborErr as any)?.response?.data ?? (cborErr as Error).message
-      );
+        responseData ??
+          (cborErr instanceof Error ? cborErr.message : String(cborErr)),
+      )
       await registerMonadIdentity({
         relayBaseUrl: params.relayBaseUrl,
         identity: params.identity,
         profile: wanted,
-      });
+      })
     }
     console.log(
-      `[${params.label}] registered profile on relay for ${params.identity.displayAddress} ("${wanted.name}")`
-    );
+      `[${params.label}] registered profile on relay for ${params.identity.displayAddress} ("${wanted.name}")`,
+    )
   }
 }

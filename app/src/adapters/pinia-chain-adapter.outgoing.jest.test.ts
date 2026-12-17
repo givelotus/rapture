@@ -4,7 +4,6 @@
  */
 import { createPinia, setActivePinia } from 'pinia'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import {
@@ -509,7 +508,7 @@ describe('startOutgoingReconciliation (#270)', () => {
   // other test in this file, whose wallet has none).
   describe('native re-observation at the tick (#1235 Stage 3)', () => {
     const walletWith = (reobserveNativeOperations: unknown) =>
-      ({ ...wallet, reobserveNativeOperations } as unknown as WalletHandle)
+      ({ ...wallet, reobserveNativeOperations }) as unknown as WalletHandle
 
     it('calls it once per tick, only after reconcileOutgoing has settled, also when no message is pending', async () => {
       const { chats } = await pendingMessage()

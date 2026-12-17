@@ -204,10 +204,10 @@
                     (feeEstimating
                       ? $t('sendAddressDialog.feeEstimating')
                       : feeUnavailableReason
-                      ? $t('sendAddressDialog.feeUnavailableBecause', {
-                          reason: feeUnavailableReason,
-                        })
-                      : $t('sendAddressDialog.feeUnavailable'))
+                        ? $t('sendAddressDialog.feeUnavailableBecause', {
+                            reason: feeUnavailableReason,
+                          })
+                        : $t('sendAddressDialog.feeUnavailable'))
                   }}
                 </span>
               </div>
@@ -336,8 +336,8 @@
                     operation.sharing === 'shared'
                       ? 'nativeOperation.syncShared'
                       : operation.sharing === 'failed'
-                      ? 'nativeOperation.syncFailed'
-                      : 'nativeOperation.syncNotShared',
+                        ? 'nativeOperation.syncFailed'
+                        : 'nativeOperation.syncNotShared',
                   )
                 }}
               </p>

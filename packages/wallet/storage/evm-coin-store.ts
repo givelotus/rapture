@@ -36,7 +36,10 @@ export interface EvmNativeStampRecovery {
   readonly originalTransactionHash: string
   /** Historical canonical supersession witness. Original inclusion, if later observed after a
    * reorganization, is recorded by its actual receipt, never fabricated from this witness. */
-  readonly supersededAt: { readonly blockNumber: number; readonly blockHash: string }
+  readonly supersededAt: {
+    readonly blockNumber: number
+    readonly blockHash: string
+  }
   readonly receipts: readonly EvmNativeTransfer[]
 }
 
@@ -429,28 +432,24 @@ export function receivedErc20Payments(
         claim.execution === 'reverted'
           ? 'failed'
           : claim.execution !== 'succeeded'
-          ? 'pending'
-          : received === BigInt(claim.amountBaseUnits)
-          ? 'received'
-          : 'partial'
+            ? 'pending'
+            : received === BigInt(claim.amountBaseUnits)
+              ? 'received'
+              : 'partial'
       const spendability:
-        | 'empty'
-        | 'unverified'
-        | 'reserved'
-        | 'needs-native-gas'
-        | 'spendable' =
+        'empty' | 'unverified' | 'reserved' | 'needs-native-gas' | 'spendable' =
         BigInt(position.balanceBaseUnits) === 0n
           ? 'empty'
           : !position.receipts.some(
-              receipt => BigInt(receipt.amountBaseUnits) > 0n,
-            )
-          ? 'unverified'
-          : options.reserved
-          ? 'reserved'
-          : options.nativeBalanceWei < options.requiredNativeFeeWei ||
-            options.nativeBalanceWei === 0n
-          ? 'needs-native-gas'
-          : 'spendable'
+                receipt => BigInt(receipt.amountBaseUnits) > 0n,
+              )
+            ? 'unverified'
+            : options.reserved
+              ? 'reserved'
+              : options.nativeBalanceWei < options.requiredNativeFeeWei ||
+                  options.nativeBalanceWei === 0n
+                ? 'needs-native-gas'
+                : 'spendable'
       return {
         address: coin.address,
         contractAddress: position.contractAddress,
@@ -496,11 +495,11 @@ export function receivedCoinNoteOf(
         ? undefined
         : { ephemeralPubKey: coin.ephemeralPubKey }
       : coin.stampSharedPoint === undefined || coin.childIndex === undefined
-      ? undefined
-      : {
-          stampSharedPoint: coin.stampSharedPoint,
-          childIndex: coin.childIndex,
-        }
+        ? undefined
+        : {
+            stampSharedPoint: coin.stampSharedPoint,
+            childIndex: coin.childIndex,
+          }
   if (derivation === undefined) return undefined
   return {
     type: 'received-coin',
@@ -543,12 +542,7 @@ export interface ContactPayment {
   /** `released`: no byte of it ever left the device, and its signed transfer was cancelled in
    * the journal; the record stays so a message carrying its item is refused. */
   readonly state:
-    | 'planned'
-    | 'prepared'
-    | 'delivered'
-    | 'paid'
-    | 'failed'
-    | 'released'
+    'planned' | 'prepared' | 'delivered' | 'paid' | 'failed' | 'released'
   /** Who sends the message that carries the item: the wallet itself, or the host through its
    * own send path (a chat). Either way the transfer is broadcast only once the relay has it. */
   readonly deliveredBy?: 'wallet' | 'host'
@@ -607,7 +601,8 @@ export class MemoryRecordStore<T> implements RecordStore<T> {
     return true
   }
   async compareAndDelete(key: string, expected: T): Promise<boolean> {
-    if (JSON.stringify(this.rows.get(key)) !== JSON.stringify(expected)) return false
+    if (JSON.stringify(this.rows.get(key)) !== JSON.stringify(expected))
+      return false
     this.rows.delete(key)
     return true
   }
@@ -690,14 +685,12 @@ export class LevelRecordStore<T> implements RecordStore<T> {
         try {
           current = JSON.parse(String(await this.db.get(key))) as T
         } catch (error) {
-          if (
-            !(
-              error &&
-              typeof error === 'object' &&
-              'notFound' in error &&
-              error.notFound === true
-            )
-          )
+          if (!(
+            error &&
+            typeof error === 'object' &&
+            'notFound' in error &&
+            error.notFound === true
+          ))
             throw error
         }
         if (current === undefined) this.rows.delete(key)
@@ -719,7 +712,12 @@ export class LevelRecordStore<T> implements RecordStore<T> {
         try {
           current = JSON.parse(String(await this.db.get(key))) as T
         } catch (error) {
-          if (!(error && typeof error === 'object' && 'notFound' in error && error.notFound === true))
+          if (!(
+            error &&
+            typeof error === 'object' &&
+            'notFound' in error &&
+            error.notFound === true
+          ))
             throw error
         }
         if (current === undefined) this.rows.delete(key)
@@ -1092,27 +1090,55 @@ export function applyStoredNativeCoinObservation(
 
 /** Synchronous persisted-fact boundary. Canonical freshness is checked by explicit received
  * refresh, never by read-only wallet opening or display hydration. */
-export function validateNativeStampRecovery(coin: EvmCoin, chainIdentifier?: string): void {
+export function validateNativeStampRecovery(
+  coin: EvmCoin,
+  chainIdentifier?: string,
+): void {
   const recovery = coin.nativeStampRecovery
   if (!recovery) return
   const chain = PROTOCOL_CHAINS[recovery.chainIdentifier]
-  const tx = coin.transactions.length === 1 ? Transaction.from(`0x${coin.transactions[0]!.replace(/^0x/, '')}`) : undefined
-  if (coin.origin !== 'stamp' || !/^(02|03)[0-9a-f]{64}$/.test(coin.stampSharedPoint ?? '') ||
-    !Number.isSafeInteger(coin.childIndex) || coin.childIndex! < 0 || coin.childIndex! > 0x7fffffff ||
+  const tx =
+    coin.transactions.length === 1
+      ? Transaction.from(`0x${coin.transactions[0]!.replace(/^0x/, '')}`)
+      : undefined
+  if (
+    coin.origin !== 'stamp' ||
+    !/^(02|03)[0-9a-f]{64}$/.test(coin.stampSharedPoint ?? '') ||
+    !Number.isSafeInteger(coin.childIndex) ||
+    coin.childIndex! < 0 ||
+    coin.childIndex! > 0x7fffffff ||
     computeAddress(coin.privateKey).toLowerCase() !== coin.address ||
-    (chainIdentifier !== undefined && recovery.chainIdentifier !== chainIdentifier) || !chain || chain.family !== 'evm' ||
-    !tx?.isSigned() || tx.chainId !== BigInt(chain.nativeChainId!) || tx.hash !== recovery.originalTransactionHash ||
-    tx.to?.toLowerCase() !== coin.address || tx.data !== '0x' || tx.value <= 0n ||
-    !Number.isSafeInteger(recovery.supersededAt.blockNumber) || recovery.supersededAt.blockNumber < 0 ||
-    !/^0x[0-9a-f]{64}$/.test(recovery.supersededAt.blockHash) || !Array.isArray(recovery.receipts))
+    (chainIdentifier !== undefined &&
+      recovery.chainIdentifier !== chainIdentifier) ||
+    !chain ||
+    chain.family !== 'evm' ||
+    !tx?.isSigned() ||
+    tx.chainId !== BigInt(chain.nativeChainId!) ||
+    tx.hash !== recovery.originalTransactionHash ||
+    tx.to?.toLowerCase() !== coin.address ||
+    tx.data !== '0x' ||
+    tx.value <= 0n ||
+    !Number.isSafeInteger(recovery.supersededAt.blockNumber) ||
+    recovery.supersededAt.blockNumber < 0 ||
+    !/^0x[0-9a-f]{64}$/.test(recovery.supersededAt.blockHash) ||
+    !Array.isArray(recovery.receipts)
+  )
     throw new Error('Native stamp recovery does not match received owner')
   const seen = new Set<string>()
   for (const receipt of recovery.receipts) {
-    if (receipt.chainIdentifier !== recovery.chainIdentifier || receipt.to !== coin.address ||
-      !/^0x[0-9a-f]{64}$/.test(receipt.txHash) || !/^0x[0-9a-f]{64}$/.test(receipt.blockHash) ||
-      getAddress(receipt.from).toLowerCase() !== receipt.from || !/^[1-9][0-9]*$/.test(receipt.amount) ||
-      !Number.isSafeInteger(receipt.blockNumber) || receipt.blockNumber < 0 ||
-      !Number.isSafeInteger(receipt.blockTimeMs) || receipt.blockTimeMs < 0 || seen.has(receipt.txHash))
+    if (
+      receipt.chainIdentifier !== recovery.chainIdentifier ||
+      receipt.to !== coin.address ||
+      !/^0x[0-9a-f]{64}$/.test(receipt.txHash) ||
+      !/^0x[0-9a-f]{64}$/.test(receipt.blockHash) ||
+      getAddress(receipt.from).toLowerCase() !== receipt.from ||
+      !/^[1-9][0-9]*$/.test(receipt.amount) ||
+      !Number.isSafeInteger(receipt.blockNumber) ||
+      receipt.blockNumber < 0 ||
+      !Number.isSafeInteger(receipt.blockTimeMs) ||
+      receipt.blockTimeMs < 0 ||
+      seen.has(receipt.txHash)
+    )
       throw new Error('Invalid native stamp recovery receipt')
     uint256(BigInt(receipt.amount))
     seen.add(receipt.txHash)
@@ -1121,7 +1147,8 @@ export function validateNativeStampRecovery(coin: EvmCoin, chainIdentifier?: str
 
 /** The received owner merges canonical receipt identities, never a sum used as spend authority. */
 export function applyStoredNativeStampRecovery(
-  store: RecordStore<EvmCoin>, address: string,
+  store: RecordStore<EvmCoin>,
+  address: string,
   observation: {
     recovery: EvmNativeStampRecovery
     canonicalBlocks: readonly { blockNumber: number; blockHash: string }[]
@@ -1131,27 +1158,73 @@ export function applyStoredNativeStampRecovery(
   },
 ): Promise<EvmCoin> {
   uint256(observation.balanceWei)
-  if (!Number.isSafeInteger(observation.accountNonce) || observation.accountNonce < 0 || !Number.isFinite(observation.atMs))
+  if (
+    !Number.isSafeInteger(observation.accountNonce) ||
+    observation.accountNonce < 0 ||
+    !Number.isFinite(observation.atMs)
+  )
     throw new Error('Invalid native stamp account observation')
-  const captured = JSON.parse(JSON.stringify(observation.recovery)) as EvmNativeStampRecovery
+  const captured = JSON.parse(
+    JSON.stringify(observation.recovery),
+  ) as EvmNativeStampRecovery
   return changeStoredCoin(store, address, current => {
-    if (current.checkedAtMs !== undefined && current.checkedAtMs > observation.atMs) return current
+    if (
+      current.checkedAtMs !== undefined &&
+      current.checkedAtMs > observation.atMs
+    )
+      return current
     validateNativeStampRecovery({ ...current, nativeStampRecovery: captured })
     validateNativeStampRecovery(current, captured.chainIdentifier)
     const receipts = new Map<string, EvmNativeTransfer>()
-    for (const receipt of [...(current.nativeStampRecovery?.receipts ?? []), ...captured.receipts]) {
-      const canonical = observation.canonicalBlocks.find(block => block.blockNumber === receipt.blockNumber)
+    for (const receipt of [
+      ...(current.nativeStampRecovery?.receipts ?? []),
+      ...captured.receipts,
+    ]) {
+      const canonical = observation.canonicalBlocks.find(
+        block => block.blockNumber === receipt.blockNumber,
+      )
       if (canonical && canonical.blockHash !== receipt.blockHash) continue
       const prior = receipts.get(receipt.txHash)
-      if (prior && ['chainIdentifier', 'txHash', 'from', 'to', 'amount', 'blockNumber', 'blockHash', 'blockTimeMs'].some(key => prior[key as keyof EvmNativeTransfer] !== receipt[key as keyof EvmNativeTransfer]))
+      if (
+        prior &&
+        [
+          'chainIdentifier',
+          'txHash',
+          'from',
+          'to',
+          'amount',
+          'blockNumber',
+          'blockHash',
+          'blockTimeMs',
+        ].some(
+          key =>
+            prior[key as keyof EvmNativeTransfer] !==
+            receipt[key as keyof EvmNativeTransfer],
+        )
+      )
         throw new Error('Conflicting native stamp recovery receipt')
       receipts.set(receipt.txHash, receipt)
     }
-    const ordered = [...receipts.values()].sort((a, b) => a.blockNumber - b.blockNumber || a.txHash.localeCompare(b.txHash))
-    const received = ordered.reduce((sum, receipt) => sum + BigInt(receipt.amount), 0n)
-    const observed = observeEvmCoin(current, { ...observation, transfer: 'unknown' })
-    return { ...observed,
-      state: received > 0n ? observation.balanceWei > 0n ? 'unspent' : 'spent' : 'pending',
+    const ordered = [...receipts.values()].sort(
+      (a, b) =>
+        a.blockNumber - b.blockNumber || a.txHash.localeCompare(b.txHash),
+    )
+    const received = ordered.reduce(
+      (sum, receipt) => sum + BigInt(receipt.amount),
+      0n,
+    )
+    const observed = observeEvmCoin(current, {
+      ...observation,
+      transfer: 'unknown',
+    })
+    return {
+      ...observed,
+      state:
+        received > 0n
+          ? observation.balanceWei > 0n
+            ? 'unspent'
+            : 'spent'
+          : 'pending',
       receivedAmountWei: received.toString(),
       nativeStampRecovery: { ...captured, receipts: ordered },
     }
@@ -1243,12 +1316,7 @@ export async function refreshStoredEvmErc20Position(
  * - `failed`: it can never land: it reverted, or its sender's nonce was used by another
  *   transaction while the account never held money. */
 export type EvmCoinTransfer =
-  | 'none'
-  | 'included'
-  | 'seen'
-  | 'unseen'
-  | 'unknown'
-  | 'failed'
+  'none' | 'included' | 'seen' | 'unseen' | 'unknown' | 'failed'
 
 /** What one chain read says about a coin. */
 export interface EvmCoinObservation {
@@ -1299,13 +1367,11 @@ export function observeEvmCoin(
   // An account that has held money stays one that did; a read of both its balance and its nonce
   // at zero is the only thing that says it never did.
   const accountFunded =
-    coin.accountFunded === true ||
-    funded ||
-    (observation.accountNonce ?? 0) > 0
+    coin.accountFunded === true || funded || (observation.accountNonce ?? 0) > 0
       ? true
       : observation.accountNonce === 0
-      ? false
-      : undefined
+        ? false
+        : undefined
   return {
     ...rest,
     ...(accountFunded === undefined ? {} : { accountFunded }),
@@ -1369,11 +1435,7 @@ export function pendingCoinDue(coin: EvmCoin, nowMs: number): boolean {
  * - `failed`: the transfer can never land (reverted, or its nonce went to another transaction
  *   while the account never held money). */
 export type ReceivedPaymentStatus =
-  | 'pending'
-  | 'received'
-  | 'not-received'
-  | 'unverifiable'
-  | 'failed'
+  'pending' | 'received' | 'not-received' | 'unverifiable' | 'failed'
 
 /** A status no stronger than its evidence: shown not there, or only not shown. */
 function overdueStatus(coin: EvmCoin): 'not-received' | 'unverifiable' {
@@ -1432,9 +1494,16 @@ export function receivedPaymentOf(
 ): ReceivedPayment {
   validateNativeStampRecovery(coin)
   const receivedVal = coin.nativeStampRecovery
-    ? coin.nativeStampRecovery.receipts.reduce((sum, receipt) => sum + BigInt(receipt.amount), 0n)
-    : coin.receivedAmountWei !== undefined ? BigInt(coin.receivedAmountWei) : 0n
-  const hasReceivedAmount = coin.nativeStampRecovery !== undefined || coin.receivedAmountWei !== undefined
+    ? coin.nativeStampRecovery.receipts.reduce(
+        (sum, receipt) => sum + BigInt(receipt.amount),
+        0n,
+      )
+    : coin.receivedAmountWei !== undefined
+      ? BigInt(coin.receivedAmountWei)
+      : 0n
+  const hasReceivedAmount =
+    coin.nativeStampRecovery !== undefined ||
+    coin.receivedAmountWei !== undefined
   const claimedVal = BigInt(coin.claimedAmountWei)
   const hasMemberTracking =
     coin.transactions.length > 1 &&
@@ -1463,15 +1532,13 @@ export function receivedPaymentOf(
       coin.state === 'failed'
         ? 'failed'
         : // Received means an amount the chain showed arriving, and nothing less.
-        coin.state !== 'pending' &&
-          hasReceivedAmount &&
-          receivedVal > 0n
-        ? 'received'
-        : coin.checkedAtMs === undefined ||
-          coin.transferSeen === true ||
-          nowMs - coin.discoveredAtMs < PAYMENT_NOT_RECEIVED_AFTER_MS
-        ? 'pending'
-        : overdueStatus(coin)
+          coin.state !== 'pending' && hasReceivedAmount && receivedVal > 0n
+          ? 'received'
+          : coin.checkedAtMs === undefined ||
+              coin.transferSeen === true ||
+              nowMs - coin.discoveredAtMs < PAYMENT_NOT_RECEIVED_AFTER_MS
+            ? 'pending'
+            : overdueStatus(coin)
   }
 
   const isPartial =
@@ -1481,7 +1548,13 @@ export function receivedPaymentOf(
     address: coin.address,
     origin: coin.origin,
     status,
-    ...(coin.nativeStampRecovery ? { nativeStampRecovery: JSON.parse(JSON.stringify(coin.nativeStampRecovery)) as EvmNativeStampRecovery } : {}),
+    ...(coin.nativeStampRecovery
+      ? {
+          nativeStampRecovery: JSON.parse(
+            JSON.stringify(coin.nativeStampRecovery),
+          ) as EvmNativeStampRecovery,
+        }
+      : {}),
     amountWei: BigInt(coin.amountWei),
     ...(!hasReceivedAmount ? {} : { receivedAmountWei: receivedVal }),
     claimedAmountWei: claimedVal,
@@ -1539,14 +1612,14 @@ function summarizePaymentSubset(subset: readonly ReceivedPayment[]): {
     subset.length === 0
       ? 'none'
       : subset.some(p => p.status === 'failed')
-      ? 'failed'
-      : subset.some(p => p.status === 'not-received')
-      ? 'not-received'
-      : subset.some(p => p.status === 'unverifiable')
-      ? 'unverifiable'
-      : subset.some(p => p.status !== 'received')
-      ? 'pending'
-      : 'received'
+        ? 'failed'
+        : subset.some(p => p.status === 'not-received')
+          ? 'not-received'
+          : subset.some(p => p.status === 'unverifiable')
+            ? 'unverifiable'
+            : subset.some(p => p.status !== 'received')
+              ? 'pending'
+              : 'received'
   const receivedWei = subset.reduce(
     (sum, p) =>
       p.status === 'received' || p.partial === true

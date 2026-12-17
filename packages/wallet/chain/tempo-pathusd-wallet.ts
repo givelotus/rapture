@@ -19,17 +19,30 @@ type TempoNetwork = 'tempo-testnet' | 'tempo-mainnet'
 export class TempoPathUsdMainAccount implements TempoPathUsdSigner {
   readonly source: { readonly kind: 'main'; readonly address: string }
   private constructor(private readonly key: SigningKey) {
-    this.source = { kind: 'main', address: getAddress(new Wallet(key.privateKey).address).toLowerCase() }
+    this.source = {
+      kind: 'main',
+      address: getAddress(new Wallet(key.privateKey).address).toLowerCase(),
+    }
   }
 
-  static fromDomainRoot(root: Bip32DomainRoot<'evm-wallet'>): TempoPathUsdMainAccount {
-    const node = bip32MasterFromDomainRoot(root, 'evm-wallet').derivePath(MONAD_IDENTITY_DERIVATION_PATH)
+  static fromDomainRoot(
+    root: Bip32DomainRoot<'evm-wallet'>,
+  ): TempoPathUsdMainAccount {
+    const node = bip32MasterFromDomainRoot(root, 'evm-wallet').derivePath(
+      MONAD_IDENTITY_DERIVATION_PATH,
+    )
     return new TempoPathUsdMainAccount(new SigningKey(node.privateKey))
   }
 
-  async signDigest(digest: string): Promise<{ r: string; s: string; yParity: 0 | 1 }> {
+  async signDigest(
+    digest: string,
+  ): Promise<{ r: string; s: string; yParity: 0 | 1 }> {
     const signature = this.key.sign(digest)
-    return { r: signature.r, s: signature.s, yParity: signature.yParity as 0 | 1 }
+    return {
+      r: signature.r,
+      s: signature.s,
+      yParity: signature.yParity as 0 | 1,
+    }
   }
 }
 
@@ -49,11 +62,16 @@ export class TempoPathUsdWallet {
     private readonly transfers: TempoPathUsdTransfers,
     private readonly receive: TempoPathUsdReceiveScanner,
   ) {
-    if (transfers.chainIdentifier !== chainIdentifier || receive.chainIdentifier !== chainIdentifier)
+    if (
+      transfers.chainIdentifier !== chainIdentifier ||
+      receive.chainIdentifier !== chainIdentifier
+    )
       throw new Error('Tempo wallet components have different canonical chains')
   }
 
-  get address(): string { return this.account.source.address }
+  get address(): string {
+    return this.account.source.address
+  }
 
   async balanceAtomic(): Promise<bigint> {
     await this.rpc.verifyChain(this.chainIdentifier)
@@ -61,7 +79,11 @@ export class TempoPathUsdWallet {
   }
 
   quote(recipient: string, amountAtomic: bigint): Promise<TempoPathUsdQuote> {
-    return this.transfers.quote({ signer: this.account, recipient, amountAtomic })
+    return this.transfers.quote({
+      signer: this.account,
+      recipient,
+      amountAtomic,
+    })
   }
 
   prepare(params: {
@@ -83,15 +105,26 @@ export class TempoPathUsdWallet {
     return this.transfers.reconcile(operationId)
   }
 
-  replaceFee(operationId: string, authorizedFeeCeilingAtomic: bigint): Promise<TempoPathUsdOperation> {
-    return this.transfers.replaceFee(operationId, this.account, authorizedFeeCeilingAtomic)
+  replaceFee(
+    operationId: string,
+    authorizedFeeCeilingAtomic: bigint,
+  ): Promise<TempoPathUsdOperation> {
+    return this.transfers.replaceFee(
+      operationId,
+      this.account,
+      authorizedFeeCeilingAtomic,
+    )
   }
 
   async syncReceived(): Promise<{ nextBlock: bigint; delivered: number }> {
     await this.rpc.verifyChain(this.chainIdentifier)
     // The durable batches themselves own incoming facts. Acknowledgement is only delivery to
     // this derived view, so a crash between callback and ACK cannot create a duplicate credit.
-    return this.receive.syncOnce(this.address, this.receiveStartBlock, async () => undefined)
+    return this.receive.syncOnce(
+      this.address,
+      this.receiveStartBlock,
+      async () => undefined,
+    )
   }
 
   /** Scans a bounded number of finalized pages and exposes the remaining catch-up distance. */
@@ -102,7 +135,12 @@ export class TempoPathUsdWallet {
     complete: boolean
   }> {
     await this.rpc.verifyChain(this.chainIdentifier)
-    return this.receive.syncCatchUp(this.address, this.receiveStartBlock, async () => undefined, maxPages)
+    return this.receive.syncCatchUp(
+      this.address,
+      this.receiveStartBlock,
+      async () => undefined,
+      maxPages,
+    )
   }
 
   receivedItems(): TempoReceiveItem[] {

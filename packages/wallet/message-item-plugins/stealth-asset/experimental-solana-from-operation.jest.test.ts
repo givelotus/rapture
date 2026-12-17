@@ -246,14 +246,21 @@ const registry = createDefaultMessageItemRegistry(
 function children(frames: Uint8Array[]) {
   const result = validateFrame(
     encodeFrame(
-      { typeId: TYPE_MESSAGE_CONTENT_REVISION, schemaVersion: 1, minReaderVersion: 1 },
+      {
+        typeId: TYPE_MESSAGE_CONTENT_REVISION,
+        schemaVersion: 1,
+        minReaderVersion: 1,
+      },
       new Map<number, Encodable>([
         [0, 'frank'],
         [1, frames],
       ]),
     ),
   )
-  if (result.kind !== 'parsed' || result.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION)
+  if (
+    result.kind !== 'parsed' ||
+    result.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION
+  )
     throw new Error('expected revision')
   return result.typed.items
 }

@@ -16,7 +16,12 @@ describe('the windowed electricity aggregate', () => {
       1,
     )
     // Day 4: (0.08 + 0 - 0.02 + 0.06) / 4 = 0.03.
-    expect(points.map(point => point[0])).toEqual([DAY, 2 * DAY, 3 * DAY, 4 * DAY])
+    expect(points.map(point => point[0])).toEqual([
+      DAY,
+      2 * DAY,
+      3 * DAY,
+      4 * DAY,
+    ])
     expect(at(points, 4 * DAY)?.[1]).toBeCloseTo(0.03, 12)
     // Day 3: (0.08 + 0 - 0.02) / 3 = 0.02.
     expect(at(points, 3 * DAY)?.[1]).toBeCloseTo(0.02, 12)

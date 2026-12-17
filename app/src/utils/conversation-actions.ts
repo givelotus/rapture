@@ -145,8 +145,8 @@ export function projectConversationActions(
     if (!digest) continue
     const sender = normalizeActionSender(msg.senderAddress)
     const epoch = isGroup
-      ? msg.groupEnvelope?.epoch ??
-        (msg.outbound ? conv.groupState?.epoch : undefined)
+      ? (msg.groupEnvelope?.epoch ??
+        (msg.outbound ? conv.groupState?.epoch : undefined))
       : undefined
     const serverTime =
       typeof msg.serverTime === 'number' && Number.isFinite(msg.serverTime)

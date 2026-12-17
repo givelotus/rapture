@@ -38,6 +38,7 @@ Regenerate (from packages/price-feeds):
     <YYYY-MM-DD they were downloaded> > src/historical/wholesale-electricity-daily.json
 Check: npx jest --runInBand historical
 """
+
 import csv
 import datetime
 import glob
@@ -48,22 +49,22 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
-PJM_HUB = 'PJM WH Real Time Peak'
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+PJM_HUB = "PJM WH Real Time Peak"
 EXCEL_EPOCH = datetime.date(1899, 12, 30)
-UTC = datetime.timezone.utc
+UTC = datetime.UTC
 
 
 def significant(value, digits=5):
-    return float('%.*g' % (digits, value))
+    return float(f"{value:.{digits}g}")
 
 
 def ecb_rates(path):
     rates = {}
-    with open(path, newline='') as handle:
+    with open(path, newline="") as handle:
         for row in csv.DictReader(handle):
-            if row['OBS_VALUE']:
-                rates[datetime.date.fromisoformat(row['TIME_PERIOD'])] = float(row['OBS_VALUE'])
+            if row["OBS_VALUE"]:
+                rates[datetime.date.fromisoformat(row["TIME_PERIOD"])] = float(row["OBS_VALUE"])
     return rates
 
 
@@ -87,14 +88,14 @@ def rate_on(rates, ordered, day):
 def de_lu(directory, rates):
     seconds_by_day = {}
     value_by_day = {}
-    paths = sorted(glob.glob(os.path.join(directory, 'energy-charts-DE-LU-*.json')))
+    paths = sorted(glob.glob(os.path.join(directory, "energy-charts-DE-LU-*.json")))
     for path in paths:
         with open(path) as handle:
             year = json.load(handle)
-        if year.get('unit') != 'EUR / MWh':
-            sys.exit('%s: unexpected unit %r' % (path, year.get('unit')))
-        times, prices = year['unix_seconds'], year['price']
-        for index, (time, price) in enumerate(zip(times, prices)):
+        if year.get("unit") != "EUR / MWh":
+            sys.exit("{}: unexpected unit {!r}".format(path, year.get("unit")))
+        times, prices = year["unix_seconds"], year["price"]
+        for index, (time, price) in enumerate(zip(times, prices, strict=False)):
             if price is None:
                 continue
             length = times[index + 1] - time if index + 1 < len(times) else times[index] - times[index - 1]
@@ -119,36 +120,36 @@ def de_lu(directory, rates):
 def workbook_rows(path):
     book = zipfile.ZipFile(path)
     shared = [
-        ''.join(t.text or '' for t in si.iter('{%s}t' % NS['m']))
-        for si in ET.fromstring(book.read('xl/sharedStrings.xml')).findall('m:si', NS)
+        "".join(t.text or "" for t in si.iter("{{{}}}t".format(NS["m"])))
+        for si in ET.fromstring(book.read("xl/sharedStrings.xml")).findall("m:si", NS)
     ]
-    for row in ET.fromstring(book.read('xl/worksheets/sheet1.xml')).iter('{%s}row' % NS['m']):
+    for row in ET.fromstring(book.read("xl/worksheets/sheet1.xml")).iter("{{{}}}row".format(NS["m"])):
         cells = {}
-        for cell in row.findall('m:c', NS):
-            value = cell.find('m:v', NS)
+        for cell in row.findall("m:c", NS):
+            value = cell.find("m:v", NS)
             if value is None:
                 continue
-            column = re.match(r'[A-Z]+', cell.get('r')).group(0)
-            cells[column] = shared[int(value.text)] if cell.get('t') == 's' else value.text
+            column = re.match(r"[A-Z]+", cell.get("r")).group(0)
+            cells[column] = shared[int(value.text)] if cell.get("t") == "s" else value.text
         yield cells
 
 
 def pjm_west(directory):
     daily = {}
-    paths = sorted(glob.glob(os.path.join(directory, 'ice_electric-*.xlsx')))
+    paths = sorted(glob.glob(os.path.join(directory, "ice_electric-*.xlsx")))
     for path in paths:
         header = None
         for cells in workbook_rows(path):
             if header is None:
-                if cells.get('A') == 'Price hub':
-                    header = {' '.join(text.split()): column for column, text in cells.items()}
+                if cells.get("A") == "Price hub":
+                    header = {" ".join(text.split()): column for column, text in cells.items()}
                 continue
-            if cells.get(header['Price hub']) != PJM_HUB:
+            if cells.get(header["Price hub"]) != PJM_HUB:
                 continue
             try:
-                start = EXCEL_EPOCH + datetime.timedelta(days=int(float(cells[header['Delivery start date']])))
-                end = EXCEL_EPOCH + datetime.timedelta(days=int(float(cells[header['Delivery end date']])))
-                price = float(cells[header['Wtd avg price $/MWh']])
+                start = EXCEL_EPOCH + datetime.timedelta(days=int(float(cells[header["Delivery start date"]])))
+                end = EXCEL_EPOCH + datetime.timedelta(days=int(float(cells[header["Delivery end date"]])))
+                price = float(cells[header["Wtd avg price $/MWh"]])
             except (KeyError, ValueError):
                 continue
             day = start
@@ -164,40 +165,40 @@ def points(daily):
 
 def main():
     directory, retrieved = sys.argv[1], sys.argv[2]
-    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', retrieved):
-        sys.exit('second argument: the date the source files were downloaded, YYYY-MM-DD')
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", retrieved):
+        sys.exit("second argument: the date the source files were downloaded, YYYY-MM-DD")
     last_day = datetime.date.fromisoformat(retrieved) - datetime.timedelta(days=1)
-    rates = ecb_rates(os.path.join(directory, 'ecb-usd-per-eur.csv'))
+    rates = ecb_rates(os.path.join(directory, "ecb-usd-per-eur.csv"))
     de, de_files = de_lu(directory, rates)
     us, us_files = pjm_west(directory)
     de = {day: value for day, value in de.items() if day <= last_day}
     us = {day: value for day, value in us.items() if day <= last_day}
     json.dump(
         {
-            'unit': 'USD per kWh; one value per UTC day',
-            'retrieved': retrieved,
-            'regions': {
-                'de-lu': {
-                    'label': 'Germany-Luxembourg day-ahead auction, all hours',
-                    'attribution': 'Bundesnetzagentur | SMARD.de via Fraunhofer ISE Energy-Charts, CC BY 4.0; euro reference rates: European Central Bank',
-                    'sourceUrl': 'https://api.energy-charts.info/price?bzn=DE-LU',
-                    'currencyUrl': 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A',
-                    'files': de_files,
-                    'daily': points(de),
+            "unit": "USD per kWh; one value per UTC day",
+            "retrieved": retrieved,
+            "regions": {
+                "de-lu": {
+                    "label": "Germany-Luxembourg day-ahead auction, all hours",
+                    "attribution": "Bundesnetzagentur | SMARD.de via Fraunhofer ISE Energy-Charts, CC BY 4.0; euro reference rates: European Central Bank",
+                    "sourceUrl": "https://api.energy-charts.info/price?bzn=DE-LU",
+                    "currencyUrl": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A",
+                    "files": de_files,
+                    "daily": points(de),
                 },
-                'us-pjm-west': {
-                    'label': 'PJM Western Hub next-day on-peak (ICE)',
-                    'attribution': 'Intercontinental Exchange, republished by the US Energy Information Administration',
-                    'sourceUrl': 'https://www.eia.gov/electricity/wholesale/',
-                    'files': us_files,
-                    'daily': points(us),
+                "us-pjm-west": {
+                    "label": "PJM Western Hub next-day on-peak (ICE)",
+                    "attribution": "Intercontinental Exchange, republished by the US Energy Information Administration",
+                    "sourceUrl": "https://www.eia.gov/electricity/wholesale/",
+                    "files": us_files,
+                    "daily": points(us),
                 },
             },
         },
         sys.stdout,
-        separators=(',', ':'),
+        separators=(",", ":"),
     )
-    sys.stdout.write('\n')
+    sys.stdout.write("\n")
 
 
 main()

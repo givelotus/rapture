@@ -19,7 +19,7 @@ import {
 
 const deferred = () => {
   let resolve!: () => void
-  const promise = new Promise<void>((done) => {
+  const promise = new Promise<void>(done => {
     resolve = done
   })
   return { promise, resolve }
@@ -45,7 +45,7 @@ it.each([
       keyring.deriveSubAccount(1),
     ]
     const balances = new Map(
-      sourceKeys.map((key) => [key.address.toLowerCase(), 1000000n])
+      sourceKeys.map(key => [key.address.toLowerCase(), 1000000n]),
     )
     const nonces = new Map<string, number>()
     const receipts = new Map<
@@ -74,7 +74,7 @@ it.each([
         hash,
       }),
       getTransactionCount: jest.fn(
-        async (address: string) => nonces.get(address.toLowerCase()) ?? 0
+        async (address: string) => nonces.get(address.toLowerCase()) ?? 0,
       ),
       getBalance: jest.fn(async (address: string, block?: number) => {
         if (
@@ -124,7 +124,7 @@ it.each([
       const makeRuntime = (
         coins: EvmCoinList,
         journal: EvmNativeOperationJournal,
-        targets: EvmMergeTargets
+        targets: EvmMergeTargets,
       ) =>
         installEvmTransactionSetRuntime({
           mainAccount: main,
@@ -159,20 +159,20 @@ it.each([
       await runtime.refresh()
       const target = targets.targetFor(
         evmMergeAnchor(
-          sourceKeys.map((key) => ({ account: key.address, nonce: 0 }))
-        )
+          sourceKeys.map(key => ({ account: key.address, nonce: 0 })),
+        ),
       )
       const id = consolidationId(
         'monad-regtest',
         target.account,
-        coins.liveUnspent()
+        coins.liveUnspent(),
       )
       const prepared =
         await runtime.transactionSetPreparer.constructTransactionSet({
           operationId: id,
           amountWei: 1958000n,
           kdf: () => target.account,
-          sourceAccounts: sourceKeys.map((key) => key.address),
+          sourceAccounts: sourceKeys.map(key => key.address),
           maxPaymentParts: 2,
           maxFeeWei: 42000n,
         })
@@ -208,7 +208,7 @@ it.each([
       balances.set(a.target.account, 1958000n)
       if (concurrentSync) {
         const members = (await a.runtime.transactionSetPreparer.readOperation(
-          a.id
+          a.id,
         ))!.members
         const first = members[0]!,
           last = members.at(-1)!
@@ -230,7 +230,7 @@ it.each([
           a.id,
           0,
           included(first.signed!.transactionHash),
-          account(0n)
+          account(0n),
         )
         // A previously discovered target causes onPaymentIncluded to launch broad sync. That
         // pass must write a dirty source's residual while settlement observes the target.
@@ -251,7 +251,7 @@ it.each([
             a.id,
             members.length - 1,
             included(last.signed!.transactionHash),
-            account(0n)
+            account(0n),
           )
           .then(() => {
             completed = true
@@ -260,8 +260,8 @@ it.each([
         expect(completed).toBe(false)
         expect(
           (await a.runtime.transactionSetPreparer.readOperation(
-            a.id
-          ))!.members.at(-1)!.transactionSet!.inventoryApplied
+            a.id,
+          ))!.members.at(-1)!.transactionSet!.inventoryApplied,
         ).not.toBe(true)
         const newerAccount = { ...account(777n), nonce: 2, blockNumber: 101 }
         if (newerFailure) {
@@ -280,8 +280,8 @@ it.each([
               a.id,
               members.length - 1,
               included(last.signed!.transactionHash),
-              newerAccount
-            )
+              newerAccount,
+            ),
           ).rejects.toThrow('newer source projection failed')
           failNewer.mockRestore()
         }
@@ -289,7 +289,7 @@ it.each([
         let deadline!: ReturnType<typeof setTimeout>
         const finished = await Promise.race([
           observing.then(() => true),
-          new Promise<boolean>((resolve) => {
+          new Promise<boolean>(resolve => {
             deadline = setTimeout(() => resolve(false), 1000)
           }),
         ]).finally(() => clearTimeout(deadline))
@@ -300,15 +300,15 @@ it.each([
             ([coin]) =>
               coin.account === last.source.address &&
               coin.nonce === 1 &&
-              coin.valueWei === remaining
-          )
+              coin.valueWei === remaining,
+          ),
         ).toBe(remaining > 0n)
         expect(finished).toBe(true)
         if (newerFailure) {
           expect(
             (await a.runtime.transactionSetPreparer.readOperation(
-              a.id
-            ))!.members.at(-1)!.transactionSet!.inventoryApplied
+              a.id,
+            ))!.members.at(-1)!.transactionSet!.inventoryApplied,
           ).not.toBe(true)
           nonces.set(last.source.address, 2)
           balances.set(last.source.address, 777n)
@@ -316,7 +316,7 @@ it.each([
             a.id,
             members.length - 1,
             included(last.signed!.transactionHash),
-            newerAccount
+            newerAccount,
           )
           expect(a.coins.latestOf(last.source.address)).toMatchObject({
             nonce: 2,
@@ -325,8 +325,8 @@ it.each([
         }
         expect(
           (await a.runtime.transactionSetPreparer.readOperation(
-            a.id
-          ))!.members.every((member) => member.transactionSet!.inventoryApplied)
+            a.id,
+          ))!.members.every(member => member.transactionSet!.inventoryApplied),
         ).toBe(true)
         expect(a.coins.latestOf(a.target.account)).toMatchObject({
           nonce: 0,
@@ -337,7 +337,7 @@ it.each([
       }
       await a.runtime.transactionSetLifecycle.observe(
         a.id,
-        provider as unknown as Provider
+        provider as unknown as Provider,
       )
       expect(a.coins.latestOf(a.target.account)?.nonce).toBe(0)
       const spent =
@@ -361,7 +361,7 @@ it.each([
       nonces.set(a.target.account, 1)
       await a.runtime.transactionSetLifecycle.observe(
         'device-a-spends-target',
-        provider as unknown as Provider
+        provider as unknown as Provider,
       )
       // Another frontend can have spent and received a fresh deposit since these old receipts.
       balances.set(b.target.account, remaining)
@@ -377,8 +377,8 @@ it.each([
         await expect(
           b.runtime.transactionSetLifecycle.observe(
             b.id,
-            provider as unknown as Provider
-          )
+            provider as unknown as Provider,
+          ),
         ).rejects.toThrow('Merge target chain observation incomplete')
       } finally {
         warning.mockRestore()
@@ -386,10 +386,10 @@ it.each([
       expect(b.runtime.coinListSync.isDirty(b.target.account)).toBe(true)
       expect(b.coins.latestOf(b.target.account)).toBeUndefined()
       const interrupted = await b.runtime.transactionSetPreparer.readOperation(
-        b.id
+        b.id,
       )
       expect(
-        interrupted!.members.at(-1)!.transactionSet!.inventoryApplied
+        interrupted!.members.at(-1)!.transactionSet!.inventoryApplied,
       ).not.toBe(true)
       // Restart with no in-memory watched targets or dirty marks: unfinished projection must
       // restore target ownership and observe again from the durable original journal.
@@ -401,12 +401,12 @@ it.each([
       b.runtime = b.makeRuntime(
         b.coins,
         b.journal,
-        new EvmMergeTargets('monad-regtest', changes)
+        new EvmMergeTargets('monad-regtest', changes),
       )
       failTarget = undefined
       await b.runtime.transactionSetLifecycle.observe(
         b.id,
-        provider as unknown as Provider
+        provider as unknown as Provider,
       )
       expect(b.runtime.coinListSync.isDirty(b.target.account)).toBe(false)
       if (remaining === 0n)
@@ -419,14 +419,14 @@ it.each([
         })
       expect(
         provider.getBalance.mock.calls.some(
-          ([account]) => account === b.target.account
-        )
+          ([account]) => account === b.target.account,
+        ),
       ).toBe(true)
       await b.runtime.refresh()
       // Repeated settlement cannot resurrect nonce zero or the old receipt's full amount.
       await b.runtime.transactionSetLifecycle.observe(
         b.id,
-        provider as unknown as Provider
+        provider as unknown as Provider,
       )
       await expect(
         b.runtime.transactionSetPreparer.constructTransactionSet({
@@ -434,11 +434,11 @@ it.each([
           amountWei: 1937000n,
           kdf: () => new Wallet('0x' + '33'.repeat(32)).address,
           sourceAccounts: [b.target.account],
-        })
+        }),
       ).rejects.toBeInstanceOf(EvmTransactionSetInsufficientFundsError)
       if (remaining > 0n) {
         expect(b.coins.latestOf(b.target.account)?.fundsVisibleFromBlock).toBe(
-          104
+          104,
         )
         await expect(
           b.runtime.transactionSetPreparer.constructTransactionSet({
@@ -446,7 +446,7 @@ it.each([
             amountWei: remaining - 21000n,
             kdf: () => new Wallet('0x' + '33'.repeat(32)).address,
             sourceAccounts: [b.target.account],
-          })
+          }),
         ).rejects.toBeInstanceOf(EvmTransactionSetInsufficientFundsError)
         chainHead = 104
         const observed =
@@ -457,7 +457,7 @@ it.each([
             sourceAccounts: [b.target.account],
           })
         expect(Transaction.from(observed.bundle[0].rawTransaction).nonce).toBe(
-          1
+          1,
         )
         expect(observed.bundle[0].valueWei).toBe(remaining - 21000n)
       }
@@ -470,5 +470,5 @@ it.each([
       }
       await rm(directory, { recursive: true, force: true })
     }
-  }
+  },
 )

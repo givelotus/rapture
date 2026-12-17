@@ -276,7 +276,6 @@ export function runConformance(name: string, create: () => JointSigner): void {
     })
 
     afterAll(() => {
-      // eslint-disable-next-line no-console
       console.info(`[${name}] ${timings.join('\n[' + name + '] ')}`)
     })
 

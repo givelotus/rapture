@@ -1,10 +1,16 @@
-import { runWalletReconcile, type WalletReconcileDeps } from './evm-wallet-reconcile'
+import {
+  runWalletReconcile,
+  type WalletReconcileDeps,
+} from './evm-wallet-reconcile'
 import type {
   EvmNativeMember,
   EvmNativeOperation,
 } from './storage/evm-native-operation-journal'
 
-const signing = { rawTransaction: '0x02', transactionHash: `0x${'ab'.repeat(32)}` }
+const signing = {
+  rawTransaction: '0x02',
+  transactionHash: `0x${'ab'.repeat(32)}`,
+}
 
 function member(signed: EvmNativeMember['signed']): EvmNativeMember {
   return {

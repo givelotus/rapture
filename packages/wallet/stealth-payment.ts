@@ -126,7 +126,10 @@ export interface StealthPaymentCapability {
   /** Read-only chain observation; retains the operation's unsigned intent/derivation.
    * Does not sign, expose, submit, reserve funds, or authorize a fee ceiling. */
   quote?(
-    intent: Omit<StealthPaymentIntent, 'maxNativeFeeAtomic' | 'messageStamp'> & {
+    intent: Omit<
+      StealthPaymentIntent,
+      'maxNativeFeeAtomic' | 'messageStamp'
+    > & {
       /** A combined same-chain stamp (`supportsCombinedStamp`, native only) to quote with the
        * payment; see `StealthPaymentQuote.messageStampFeeAtomic`. */
       readonly messageStamp?: { readonly amountAtomic: bigint }
@@ -165,15 +168,10 @@ export interface StealthPaymentReceiptClaim {
   readonly payloadDigest: string
 }
 
-export interface StealthPaymentReceiptObservation
-  extends StealthPaymentProgress {
+export interface StealthPaymentReceiptObservation extends StealthPaymentProgress {
   /** Receipt and ability to spend are independent: a token receipt need not carry native gas. */
   readonly spendability:
-    | 'pending'
-    | 'spendable'
-    | 'reserved'
-    | 'empty'
-    | 'needs-native-gas'
+    'pending' | 'spendable' | 'reserved' | 'empty' | 'needs-native-gas'
 }
 
 export interface StealthPaymentReceiptCapability {
@@ -209,8 +207,7 @@ export interface StealthPaymentLifecycleCapability {
 
 /** Per-member derivation and explicit fee/rent policy remain with the Solana owner.
  * This declaration does not install an adapter or enable an application flow. */
-export interface SolanaStealthPaymentCapability
-  extends StealthPaymentLifecycleCapability {
+export interface SolanaStealthPaymentCapability extends StealthPaymentLifecycleCapability {
   readonly family: 'solana'
   quoteReview(
     request: SolanaPaymentRequest,
@@ -223,13 +220,12 @@ export interface SolanaStealthPaymentCapability
 
 /** Incoming Solana evidence is recorded and reconciled per original/member context.
  * The existing owner's methods keep its durable format and finality rules authoritative. */
-export interface SolanaStealthPaymentReceiptCapability
-  extends Pick<
-    ExperimentalSolanaContactPayments,
-    | 'recordIncomingClaim'
-    | 'rebroadcastIncoming'
-    | 'reconcileIncoming'
-    | 'incomingProgress'
-  > {
+export interface SolanaStealthPaymentReceiptCapability extends Pick<
+  ExperimentalSolanaContactPayments,
+  | 'recordIncomingClaim'
+  | 'rebroadcastIncoming'
+  | 'reconcileIncoming'
+  | 'incomingProgress'
+> {
   readonly family: 'solana'
 }

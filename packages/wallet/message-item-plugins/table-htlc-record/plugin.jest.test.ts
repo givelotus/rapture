@@ -43,8 +43,14 @@ describePluginContract({
 describe('table-htlc-record rules beside its fields', () => {
   const broken: Array<[string, TableHtlcRecordItem]> = [
     ['a lock of two locks', sample({ lockIds: [LOCK, OTHER] })],
-    ['a refund of two locks', sample({ action: 'refund', lockIds: [LOCK, OTHER] })],
-    ['a lock named twice', sample({ action: 'distribute', lockIds: [LOCK, LOCK] })],
+    [
+      'a refund of two locks',
+      sample({ action: 'refund', lockIds: [LOCK, OTHER] }),
+    ],
+    [
+      'a lock named twice',
+      sample({ action: 'distribute', lockIds: [LOCK, LOCK] }),
+    ],
     ['no lock', sample({ lockIds: [] })],
     ['an uppercase table id', sample({ tableId: '0F'.repeat(16) })],
     ['a lock id without 0x', sample({ lockIds: ['cd'.repeat(32)] })],

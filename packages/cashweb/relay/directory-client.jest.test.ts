@@ -96,10 +96,10 @@ function fetchBytes(bytes: Uint8Array): DirectoryFetch {
           name === 'content-type'
             ? 'application/vnd.frank.cbor'
             : name === 'x-frank-directory-evidence'
-            ? url.endsWith('/head')
-              ? 'fresh-current'
-              : 'historical'
-            : null,
+              ? url.endsWith('/head')
+                ? 'fresh-current'
+                : 'historical'
+              : null,
       },
       body: {
         getReader: () => ({

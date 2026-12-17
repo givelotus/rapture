@@ -1,5 +1,16 @@
-import { parseMessageRecord, stringifyMessageRecord } from './message-record-json'
-const parseHistory = (value: string) => parseMessageRecord(value, value => !!value && typeof value === 'object' && 'message' in value && 'index' in value)
+import {
+  parseMessageRecord,
+  stringifyMessageRecord,
+} from './message-record-json'
+const parseHistory = (value: string) =>
+  parseMessageRecord(
+    value,
+    value =>
+      !!value &&
+      typeof value === 'object' &&
+      'message' in value &&
+      'index' in value,
+  )
 
 const wrapper = (payload: unknown) => ({
   index: 'fixture',
@@ -10,6 +21,8 @@ const wrapper = (payload: unknown) => ({
 })
 
 it('leaves existing JSON history byte-for-byte unchanged and never revives payload lookalikes', () => {
+  const sparseValues: unknown[] = [undefined, NaN, Infinity, undefined, null]
+  delete sparseValues[3]
   const original = wrapper({
     json: { bytes: 'AA==' },
     meta: { values: { bytes: [['custom', 'frank-history-bytes']] }, v: 1 },
@@ -17,7 +30,7 @@ it('leaves existing JSON history byte-for-byte unchanged and never revives paylo
     data: [0, 255],
     omitted: undefined,
     date: new Date('2026-01-01'),
-    values: [undefined, NaN, Infinity, , null],
+    values: sparseValues,
   })
   expect(stringifyMessageRecord(original)).toBe(JSON.stringify(original))
   expect(parseHistory(JSON.stringify(original))).toEqual(
@@ -28,9 +41,7 @@ it('leaves existing JSON history byte-for-byte unchanged and never revives paylo
 it('preserves ordinary empty-string properties without confusing them with the root', () => {
   const original = wrapper({ '': { '': 'ordinary JSON' } })
   expect(stringifyMessageRecord(original)).toBe(JSON.stringify(original))
-  expect(parseHistory(stringifyMessageRecord(original))).toEqual(
-    original,
-  )
+  expect(parseHistory(stringifyMessageRecord(original))).toEqual(original)
 })
 
 it('rejects byte values at unsupported empty-string paths instead of silently writing objects', () => {
@@ -41,6 +52,8 @@ it('rejects byte values at unsupported empty-string paths instead of silently wr
 
 it('preserves repeated bytes, Buffer, offsets and JSON semantics alongside binary values', () => {
   const repeated = Uint8Array.of(0, 255, 128)
+  const sparseValues: unknown[] = [undefined, NaN, Infinity, undefined, null]
+  delete sparseValues[3]
   const original = wrapper({
     first: repeated,
     second: repeated,
@@ -49,11 +62,11 @@ it('preserves repeated bytes, Buffer, offsets and JSON semantics alongside binar
     subarray: Uint8Array.of(42, 128, 255, 42).subarray(1, 3),
     omitted: undefined,
     date: new Date('2026-01-01'),
-    values: [undefined, NaN, Infinity, , null],
+    values: sparseValues,
   })
-  const restored = parseHistory(
-    stringifyMessageRecord(original),
-  ) as ReturnType<typeof wrapper>
+  const restored = parseHistory(stringifyMessageRecord(original)) as ReturnType<
+    typeof wrapper
+  >
   expect(restored.message.items[0].payload).toEqual({
     first: repeated,
     second: repeated,

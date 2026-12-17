@@ -1,8 +1,8 @@
-import { isMimeType } from "@frank/codec";
+import { isMimeType } from '@frank/codec'
 import type {
   VoiceNoteItem,
   VoiceNoteMimeType,
-} from "@frank/cashweb/types/messages";
+} from '@frank/cashweb/types/messages'
 import {
   cborItemCodec,
   int,
@@ -11,24 +11,24 @@ import {
   opt,
   req,
   type Field,
-} from "@frank/cashweb/message-items/cbor-fields";
+} from '@frank/cashweb/message-items/cbor-fields'
 import {
   MessageItemDecodeError,
   MessageItemEncodeError,
   type MessageItemDecodeContext,
-} from "@frank/cashweb/message-items/registry";
+} from '@frank/cashweb/message-items/registry'
 
-export const VOICE_NOTE_ITEM_TYPE = "voice-note" as const;
+export const VOICE_NOTE_ITEM_TYPE = 'voice-note' as const
 export const VOICE_NOTE_MIME_TYPES = [
-  "audio/webm",
-  "audio/ogg",
-  "audio/mp4",
-] as const;
-export const VOICE_NOTE_MAX_BYTES = 384 * 1024;
-export const VOICE_NOTE_MAX_DURATION_MS = 120_000;
-export const VOICE_NOTE_WAVEFORM_BARS = 64;
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+] as const
+export const VOICE_NOTE_MAX_BYTES = 384 * 1024
+export const VOICE_NOTE_MAX_DURATION_MS = 120_000
+export const VOICE_NOTE_WAVEFORM_BARS = 64
 
-export type { VoiceNoteMimeType };
+export type { VoiceNoteMimeType }
 
 const audioBytesField: Field<Uint8Array> = {
   enc: (v, path) => {
@@ -37,8 +37,8 @@ const audioBytesField: Field<Uint8Array> = {
       v.length < 1 ||
       v.length > VOICE_NOTE_MAX_BYTES
     )
-      throw new Error(`${path}: expected 1..${VOICE_NOTE_MAX_BYTES} bytes`);
-    return Uint8Array.from(v);
+      throw new Error(`${path}: expected 1..${VOICE_NOTE_MAX_BYTES} bytes`)
+    return Uint8Array.from(v)
   },
   dec: (v, path) => {
     if (
@@ -46,17 +46,17 @@ const audioBytesField: Field<Uint8Array> = {
       v.length < 1 ||
       v.length > VOICE_NOTE_MAX_BYTES
     )
-      throw new Error(`${path}: expected 1..${VOICE_NOTE_MAX_BYTES} bytes`);
-    return Uint8Array.from(v);
+      throw new Error(`${path}: expected 1..${VOICE_NOTE_MAX_BYTES} bytes`)
+    return Uint8Array.from(v)
   },
-};
+}
 
 interface VoiceNoteCborBody {
-  type: "voice-note";
-  data: Uint8Array;
-  durationMs: number;
-  waveform: number[];
-  codec?: "opus" | "aac";
+  type: 'voice-note'
+  data: Uint8Array
+  durationMs: number
+  waveform: number[]
+  codec?: 'opus' | 'aac'
 }
 
 const innerCodec = cborItemCodec<VoiceNoteCborBody>(VOICE_NOTE_ITEM_TYPE, {
@@ -64,32 +64,32 @@ const innerCodec = cborItemCodec<VoiceNoteCborBody>(VOICE_NOTE_ITEM_TYPE, {
   durationMs: req(1, int(0, VOICE_NOTE_MAX_DURATION_MS)),
   waveform: req(
     2,
-    listOf(int(0, 255), VOICE_NOTE_WAVEFORM_BARS, VOICE_NOTE_WAVEFORM_BARS)
+    listOf(int(0, 255), VOICE_NOTE_WAVEFORM_BARS, VOICE_NOTE_WAVEFORM_BARS),
   ),
-  codec: opt(3, oneOf("opus", "aac")),
-});
+  codec: opt(3, oneOf('opus', 'aac')),
+})
 
 export function bareVoiceNoteMime(
-  value: unknown
+  value: unknown,
 ): VoiceNoteMimeType | undefined {
-  return typeof value === "string" &&
+  return typeof value === 'string' &&
     isMimeType(value) &&
     (VOICE_NOTE_MIME_TYPES as readonly string[]).includes(value)
     ? (value as VoiceNoteMimeType)
-    : undefined;
+    : undefined
 }
 
 function requireMime(
   value: unknown,
-  error: typeof MessageItemEncodeError | typeof MessageItemDecodeError
+  error: typeof MessageItemEncodeError | typeof MessageItemDecodeError,
 ): VoiceNoteMimeType {
-  const mime = bareVoiceNoteMime(value);
+  const mime = bareVoiceNoteMime(value)
   if (!mime)
     throw new error(
       VOICE_NOTE_ITEM_TYPE,
-      `expected mimeType ${VOICE_NOTE_MIME_TYPES.join(", ")} without parameters`
-    );
-  return mime;
+      `expected mimeType ${VOICE_NOTE_MIME_TYPES.join(', ')} without parameters`,
+    )
+  return mime
 }
 
 export const voiceNoteCodec = {
@@ -97,14 +97,14 @@ export const voiceNoteCodec = {
     if (item?.type !== VOICE_NOTE_ITEM_TYPE)
       throw new MessageItemEncodeError(
         VOICE_NOTE_ITEM_TYPE,
-        "item.type: expected voice-note"
-      );
-    requireMime(item.mimeType, MessageItemEncodeError);
-    return innerCodec.encode(item);
+        'item.type: expected voice-note',
+      )
+    requireMime(item.mimeType, MessageItemEncodeError)
+    return innerCodec.encode(item)
   },
   decode(bytes: Uint8Array, context: MessageItemDecodeContext): VoiceNoteItem {
-    const mimeType = requireMime(context.mimeType, MessageItemDecodeError);
-    const body = innerCodec.decode(bytes, context);
+    const mimeType = requireMime(context.mimeType, MessageItemDecodeError)
+    const body = innerCodec.decode(bytes, context)
     return {
       type: VOICE_NOTE_ITEM_TYPE,
       mimeType,
@@ -112,6 +112,6 @@ export const voiceNoteCodec = {
       durationMs: body.durationMs,
       waveform: body.waveform,
       ...(body.codec === undefined ? {} : { codec: body.codec }),
-    };
+    }
   },
-};
+}

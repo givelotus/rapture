@@ -5,35 +5,35 @@
  * `lotus` the Lotus native wallet, and Electrum is `UtxoWallet`. Nothing is
  * inferred from names or prefixes, and a chain without a wallet row is refused.
  */
-import { BIP39_DERIVATION } from "../../domain-roots/src";
-import type { HistoricalBip39Seed } from "../../domain-roots/src";
-import { ChronikClient } from "chronik-client";
-import type { NativeAssetChain } from "./active-chain";
+import { BIP39_DERIVATION } from '../../domain-roots/src'
+import type { HistoricalBip39Seed } from '../../domain-roots/src'
+import { ChronikClient } from 'chronik-client'
+import type { NativeAssetChain } from './active-chain'
 import type {
   NativeTransactionAttemptStore,
   NativeWalletHandle,
-} from "./chain-wallet";
-import { getChainRegistryEntry } from "./chains-registry";
-import { createEcashChain } from "./ecash-chain";
-import { ECASH_ADDRESS_PREFIXES } from "../ecash-wallet";
+} from './chain-wallet'
+import { getChainRegistryEntry } from './chains-registry'
+import { createEcashChain } from './ecash-chain'
+import { ECASH_ADDRESS_PREFIXES } from '../ecash-wallet'
 import type {
   EcashNetworkId,
   EcashCheckpoint,
   EcashWalletFactory,
   EcashBip39WalletFactory,
-} from "../ecash-wallet";
-import { ElectrumClient } from "./electrum-client";
-import { electrumIndexer, relayElectrumUrl } from "./electrum-indexer";
-import { createUtxoChain } from "./utxo-chain";
-import { browserUtxoWalletStore } from "../utxo-wallet";
-import type { UtxoStealthCustody } from "../utxo-stealth";
-import type { UtxoWalletStore } from "../utxo-wallet";
-import { createLotusChain } from "../lotus/chain";
-import { chronikLotusIndexer } from "../lotus/chronik";
-import { browserLotusWalletStore, type LotusWalletStore } from "../lotus/wallet";
+} from '../ecash-wallet'
+import { ElectrumClient } from './electrum-client'
+import { electrumIndexer, relayElectrumUrl } from './electrum-indexer'
+import { createUtxoChain } from './utxo-chain'
+import { browserUtxoWalletStore } from '../utxo-wallet'
+import type { UtxoStealthCustody } from '../utxo-stealth'
+import type { UtxoWalletStore } from '../utxo-wallet'
+import { createLotusChain } from '../lotus/chain'
+import { chronikLotusIndexer } from '../lotus/chronik'
+import { browserLotusWalletStore, type LotusWalletStore } from '../lotus/wallet'
 
 export interface RelayUtxoChain {
-  readonly chain: Omit<NativeAssetChain, "createWallet">;
+  readonly chain: Omit<NativeAssetChain, 'createWallet'>
   /**
    * `root` is either the existing 32-byte ecash-bch-wallet domain root or explicitly tagged
    * original BIP39 seed64. Both use the configured family HD paths. The caller owns the input.
@@ -41,72 +41,78 @@ export interface RelayUtxoChain {
   createWallet(
     root: Uint8Array | HistoricalBip39Seed,
     options?: {
-      stealthCustody?: UtxoStealthCustody;
-      ecashWalletFactory?: EcashWalletFactory;
-      ecashBip39WalletFactory?: EcashBip39WalletFactory;
-    }
-  ): Promise<NativeWalletHandle>;
+      stealthCustody?: UtxoStealthCustody
+      ecashWalletFactory?: EcashWalletFactory
+      ecashBip39WalletFactory?: EcashBip39WalletFactory
+    },
+  ): Promise<NativeWalletHandle>
   /** Nonsecret lifecycle check for session-owned custody bound to this relay. */
-  readonly assertActive?: () => void;
+  readonly assertActive?: () => void
   /** Release the indexer connection and synchronously revoke its signing lifetime. */
-  close(): Promise<void>;
+  close(): Promise<void>
 }
 
 async function withMaterial<T>(
   material: Uint8Array | HistoricalBip39Seed,
-  open: (material: Uint8Array | HistoricalBip39Seed) => Promise<T>
+  open: (material: Uint8Array | HistoricalBip39Seed) => Promise<T>,
 ): Promise<T> {
-  const historical = !(material instanceof Uint8Array);
-  const source = historical ? material.seed : material;
+  const historical = !(material instanceof Uint8Array)
+  const source = historical ? material.seed : material
   if (
     !(source instanceof Uint8Array) ||
     source.length !== (historical ? 64 : 32) ||
     (historical && material.derivation !== BIP39_DERIVATION)
   )
-    throw new Error("Expected a domain root32 or tagged original BIP39 seed64");
-  const bytes = new Uint8Array(source);
+    throw new Error('Expected a domain root32 or tagged original BIP39 seed64')
+  const bytes = new Uint8Array(source)
   try {
     return await open(
-      historical ? { derivation: BIP39_DERIVATION, seed: bytes } : bytes
-    );
+      historical ? { derivation: BIP39_DERIVATION, seed: bytes } : bytes,
+    )
   } finally {
-    bytes.fill(0);
+    bytes.fill(0)
   }
 }
 
 export function openRelayUtxoChain(params: {
-  chainIdentifier: string;
-  relayBaseUrl: string;
+  chainIdentifier: string
+  relayBaseUrl: string
   /** For a regtest network: the checkpoint block of the node the relay serves. */
-  checkpoint?: EcashCheckpoint;
+  checkpoint?: EcashCheckpoint
   /** Durable storage for one Electrum wallet; browser storage when omitted. */
-  storeFor?: (chainIdentifier: string, firstAddress: string) => UtxoWalletStore;
+  storeFor?: (chainIdentifier: string, firstAddress: string) => UtxoWalletStore
   /** Where a Chronik wallet records a send before broadcasting it; browser storage when omitted. */
-  nativeAttemptStore?: NativeTransactionAttemptStore;
+  nativeAttemptStore?: NativeTransactionAttemptStore
   /** Durable storage for one Lotus wallet; browser storage when omitted. */
-  lotusStoreFor?: (chainIdentifier: string, firstAddress: string) => LotusWalletStore;
+  lotusStoreFor?: (
+    chainIdentifier: string,
+    firstAddress: string,
+  ) => LotusWalletStore
 }): RelayUtxoChain {
-  const { chainIdentifier } = params;
-  const entry = getChainRegistryEntry(chainIdentifier);
-  if (entry?.family !== "bitcoin" || entry.wallet === undefined) {
-    throw new Error(`No wallet is available for ${chainIdentifier}`);
+  const { chainIdentifier } = params
+  const entry = getChainRegistryEntry(chainIdentifier)
+  if (entry?.family !== 'bitcoin' || entry.wallet === undefined) {
+    throw new Error(`No wallet is available for ${chainIdentifier}`)
   }
-  const relay = params.relayBaseUrl.replace(/\/+$/, "");
+  const relay = params.relayBaseUrl.replace(/\/+$/, '')
   // A Chronik row names its adapter by registry kind: `lotus` is the Lotus native wallet
   // and `ecash` is the eCash SDK wallet.
-  if (entry.wallet.indexer === "chronik" && entry.kind === "lotus") {
+  if (entry.wallet.indexer === 'chronik' && entry.kind === 'lotus') {
     const pinned = entry.identityProbes.find(
-      probe => probe.kind === "block-hash" && probe.capability === "chronik"
-    );
-    const checkpoint = pinned?.kind === "block-hash"
-      ? { height: pinned.height, hash: pinned.expected }
-      : params.checkpoint;
+      probe => probe.kind === 'block-hash' && probe.capability === 'chronik',
+    )
+    const checkpoint =
+      pinned?.kind === 'block-hash'
+        ? { height: pinned.height, hash: pinned.expected }
+        : params.checkpoint
     if (!checkpoint)
-      throw new Error(`${chainIdentifier} needs the operator checkpoint of its node`);
-    let closed = false;
+      throw new Error(
+        `${chainIdentifier} needs the operator checkpoint of its node`,
+      )
+    let closed = false
     const requireOpen = () => {
-      if (closed) throw new Error("UTXO wallet is closed");
-    };
+      if (closed) throw new Error('UTXO wallet is closed')
+    }
     const chain = createLotusChain({
       chainIdentifier,
       indexer: chronikLotusIndexer({
@@ -115,52 +121,61 @@ export function openRelayUtxoChain(params: {
       checkpoint,
       storeFor: (firstAddress, run) =>
         params.lotusStoreFor?.(chainIdentifier, firstAddress) ??
-        browserLotusWalletStore({ chainIdentifier, checkpointHash: run.hash, firstAddress }),
-    });
+        browserLotusWalletStore({
+          chainIdentifier,
+          checkpointHash: run.hash,
+          firstAddress,
+        }),
+    })
     return {
       chain,
       assertActive: requireOpen,
       createWallet: (root, options) => {
-        requireOpen();
+        requireOpen()
         if (
           options?.stealthCustody ||
           options?.ecashWalletFactory ||
           options?.ecashBip39WalletFactory
         )
-          throw new Error("Stealth custody and eCash factories are unsupported by the Lotus adapter");
-        return withMaterial(root, async (material) => {
-          requireOpen();
+          throw new Error(
+            'Stealth custody and eCash factories are unsupported by the Lotus adapter',
+          )
+        return withMaterial(root, async material => {
+          requireOpen()
           const wallet = await chain.createWallet(
-            material instanceof Uint8Array ? material : material.seed
-          );
-          requireOpen();
-          return wallet;
-        });
+            material instanceof Uint8Array ? material : material.seed,
+          )
+          requireOpen()
+          return wallet
+        })
       },
       close: async () => {
-        closed = true;
+        closed = true
       },
-    };
+    }
   }
-  if (entry.wallet.indexer === "chronik") {
+  if (entry.wallet.indexer === 'chronik') {
     // The eCash adapter's own reviewed network profiles (prefix, genesis) bound what it opens.
     if (
-      entry.kind !== "ecash" ||
-      !Object.prototype.hasOwnProperty.call(ECASH_ADDRESS_PREFIXES, chainIdentifier)
+      entry.kind !== 'ecash' ||
+      !Object.prototype.hasOwnProperty.call(
+        ECASH_ADDRESS_PREFIXES,
+        chainIdentifier,
+      )
     ) {
-      throw new Error(`No Chronik wallet is available for ${chainIdentifier}`);
+      throw new Error(`No Chronik wallet is available for ${chainIdentifier}`)
     }
-    const ecashNetworkId = chainIdentifier as EcashNetworkId;
-    let closed = false;
+    const ecashNetworkId = chainIdentifier as EcashNetworkId
+    let closed = false
     const requireOpen = () => {
-      if (closed) throw new Error("UTXO wallet is closed");
-    };
+      if (closed) throw new Error('UTXO wallet is closed')
+    }
     const chronik = new ChronikClient([
       `${relay}/api/v1/chain-rpc/${chainIdentifier}/chronik`,
-    ]);
+    ])
     const makeChain = (options?: {
-      ecashWalletFactory?: EcashWalletFactory;
-      ecashBip39WalletFactory?: EcashBip39WalletFactory;
+      ecashWalletFactory?: EcashWalletFactory
+      ecashBip39WalletFactory?: EcashBip39WalletFactory
     }) =>
       createEcashChain({
         networkId: ecashNetworkId,
@@ -169,102 +184,102 @@ export function openRelayUtxoChain(params: {
         chronik,
         walletFactory: options?.ecashWalletFactory,
         bip39WalletFactory: options?.ecashBip39WalletFactory,
-      });
-    const chain = makeChain();
+      })
+    const chain = makeChain()
     return {
       chain,
       assertActive: requireOpen,
       createWallet: (root, options) => {
-        requireOpen();
+        requireOpen()
         if (options?.stealthCustody)
           throw new Error(
-            "Stealth custody is unsupported by the Chronik adapter"
-          );
-        return withMaterial(root, async (material) => {
-          requireOpen();
+            'Stealth custody is unsupported by the Chronik adapter',
+          )
+        return withMaterial(root, async material => {
+          requireOpen()
           const wallet = await makeChain(options).createWallet(
             material instanceof Uint8Array
               ? {
-                  registry: "frank-domain-roots-v1",
-                  purpose: "ecash-bch-wallet",
+                  registry: 'frank-domain-roots-v1',
+                  purpose: 'ecash-bch-wallet',
                   bytes: material,
                 }
-              : material
-          );
-          requireOpen();
-          return wallet;
-        });
+              : material,
+          )
+          requireOpen()
+          return wallet
+        })
       },
       close: async () => {
-        closed = true;
+        closed = true
       },
-    };
+    }
   }
-  if (entry.wallet.indexer === "electrum") {
+  if (entry.wallet.indexer === 'electrum') {
     const client = new ElectrumClient({
       endpoints: [relayElectrumUrl(relay, chainIdentifier)],
       requestTimeoutMs: 30_000,
-    });
-    let closed = false;
+    })
+    let closed = false
     const requireOpen = () => {
-      if (closed) throw new Error("UTXO wallet is closed");
-    };
-    const indexer = electrumIndexer(client);
+      if (closed) throw new Error('UTXO wallet is closed')
+    }
+    const indexer = electrumIndexer(client)
     const makeChain = (stealthCustody?: UtxoStealthCustody) =>
       createUtxoChain({
         chainIdentifier,
         indexer,
         stealthCustody,
-        storeFor: (firstAddress) =>
+        storeFor: firstAddress =>
           params.storeFor?.(chainIdentifier, firstAddress) ??
           browserUtxoWalletStore(`${chainIdentifier}:${firstAddress}`),
-      });
-    const chain = makeChain();
+      })
+    const chain = makeChain()
     return {
       chain,
       assertActive: requireOpen,
       createWallet: async (root, options) => {
-        requireOpen();
+        requireOpen()
         if (options?.ecashWalletFactory || options?.ecashBip39WalletFactory)
           throw new Error(
-            "eCash factories are unsupported by the Electrum adapter"
-          );
-        const source = options?.stealthCustody;
+            'eCash factories are unsupported by the Electrum adapter',
+          )
+        const source = options?.stealthCustody
         const guarded: UtxoStealthCustody | undefined = source && {
           identityPublicKey: new Uint8Array(source.identityPublicKey),
           assertActive() {
-            requireOpen();
-            source.assertActive();
+            requireOpen()
+            source.assertActive()
           },
           async deriveStealthSigner(derivation) {
-            requireOpen();
-            source.assertActive();
-            const signer = await source.deriveStealthSigner(derivation);
-            requireOpen();
-            source.assertActive();
+            requireOpen()
+            source.assertActive()
+            const signer = await source.deriveStealthSigner(derivation)
+            requireOpen()
+            source.assertActive()
             return {
               publicKey: new Uint8Array(signer.publicKey),
               sign(digest) {
-                requireOpen();
-                source.assertActive();
-                return signer.sign(digest);
+                requireOpen()
+                source.assertActive()
+                return signer.sign(digest)
               },
-            };
+            }
           },
-        };
-        const wallet = await withMaterial(root, (material) =>
+        }
+        const wallet = await withMaterial(root, material =>
           makeChain(guarded).createWallet(
-            material instanceof Uint8Array ? material : material.seed
-          )
-        );
-        requireOpen();
-        return wallet;
+            material instanceof Uint8Array ? material : material.seed,
+          ),
+        )
+        requireOpen()
+        return wallet
       },
       close: async () => {
-        closed = true;
-        await client.close();
+        closed = true
+        await client.close()
       },
-    };
+    }
   }
-  throw new Error(`No wallet is available for ${chainIdentifier}`);
+  throw new Error(`No wallet is available for ${chainIdentifier}`)
 }

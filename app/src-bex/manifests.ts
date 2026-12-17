@@ -93,22 +93,23 @@ export function buildExtensionManifest(
   version = '0.3.0',
   productName = 'Frank',
   options: ExtensionManifestOptions = {},
-): Record<string, any> {
+): Record<string, unknown> {
   const storeBuild = Boolean(options.storeBuild)
   const contentMatches = storeBuild
     ? [...EXTENSION_STORE_CONTENT_MATCHES]
     : [...EXTENSION_CONTENT_MATCHES]
-  const baseManifest: Record<string, any> = {
+  const baseAction = {
+    default_popup: EXTENSION_POPUP_PATH,
+    default_title: productName,
+    default_icon: { ...EXTENSION_ICONS },
+  }
+  const baseManifest: Record<string, unknown> = {
     manifest_version: 3,
     name: productName,
     version,
     description: `${productName} encrypted messenger, privacy pool, and dApp bridge companion`,
     icons: { ...EXTENSION_ICONS },
-    action: {
-      default_popup: EXTENSION_POPUP_PATH,
-      default_title: productName,
-      default_icon: { ...EXTENSION_ICONS },
-    },
+    action: baseAction,
     content_security_policy: {
       extension_pages:
         "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
@@ -168,7 +169,7 @@ export function buildExtensionManifest(
       ...baseManifest,
       icons: { ...SAFARI_EXTENSION_ICONS },
       action: {
-        ...baseManifest.action,
+        ...baseAction,
         default_popup: SAFARI_POPUP_PATH,
         default_icon: { ...SAFARI_EXTENSION_ICONS },
       },

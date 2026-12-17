@@ -39,11 +39,11 @@ describe('oracle configuration', () => {
       DEFAULT_ARBITRUM_RPC,
       PYTH_HERMES_URL,
       COINBASE_API_BASE,
-          KRAKEN_API_BASE,
-          COINGECKO_API_BASE,
-          BINANCE_API_BASE,
+      KRAKEN_API_BASE,
+      COINGECKO_API_BASE,
+      BINANCE_API_BASE,
       BINANCE_US_API_BASE,
-          BLOCKCHAIR_API_BASE,
+      BLOCKCHAIR_API_BASE,
     ]).toEqual(
       Object.values(ORACLE_ENDPOINTS).flatMap(provider =>
         Object.values(provider),

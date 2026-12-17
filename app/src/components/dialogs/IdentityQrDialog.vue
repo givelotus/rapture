@@ -685,7 +685,10 @@ import {
   loadMonadChainConfigFromEnv,
   onActiveChainChange,
 } from '@frank/wallet/chain'
-import { chronikLotusIndexer, type LotusFeeRate } from '@frank/wallet/lotus/chronik'
+import {
+  chronikLotusIndexer,
+  type LotusFeeRate,
+} from '@frank/wallet/lotus/chronik'
 import { lotusChain, lotusChainBinding } from '@frank/wallet/lotus/network'
 import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
@@ -858,9 +861,10 @@ export default defineComponent({
     const fundingTxHash = ref('')
     // Lotus only: the network's fee rate (atoms per 1,000 cost units) the claim reserve is
     // priced at, with the chain it was read for. Null until read, or when none is reported.
-    const lotusSweepFeeRate = ref<{ chainId: string; rate: LotusFeeRate } | null>(
-      null,
-    )
+    const lotusSweepFeeRate = ref<{
+      chainId: string
+      rate: LotusFeeRate
+    } | null>(null)
 
     const isLotusChain = (chainId: string) =>
       getChainRegistryEntry(chainId)?.kind === 'lotus'
@@ -880,13 +884,11 @@ export default defineComponent({
             .relayBaseUrl.trim()
             .replace(/\/+$/, '')
           if (relayBaseUrl && chain.family === 'bitcoin') {
-            rate = (
-              await chronikLotusIndexer({
-                url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
-                  chainId,
-                )}/chronik`,
-              }).feeRate(lotusChainBinding(lotusChain(chain.network)))
-            )
+            rate = await chronikLotusIndexer({
+              url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
+                chainId,
+              )}/chronik`,
+            }).feeRate(lotusChainBinding(lotusChain(chain.network)))
           }
         }
       } catch {
@@ -930,8 +932,7 @@ export default defineComponent({
 
     const t = (key: string, params?: Record<string, unknown>): string => {
       const fn = instance?.proxy?.$t as
-        | ((k: string, p?: Record<string, unknown>) => string)
-        | undefined
+        ((k: string, p?: Record<string, unknown>) => string) | undefined
       return fn ? fn(key, params) : key
     }
 
@@ -1411,8 +1412,7 @@ export default defineComponent({
     const openAccountTool = (path: string) => {
       const router = (
         instance?.proxy as
-          | { $router?: { push: (path: string) => unknown } }
-          | undefined
+          { $router?: { push: (path: string) => unknown } } | undefined
       )?.$router
       if (!router) return
       stopScanner()
@@ -1432,8 +1432,7 @@ export default defineComponent({
       }
       const router = (
         instance?.proxy as
-          | { $router?: { push: (path: string) => void } }
-          | undefined
+          { $router?: { push: (path: string) => void } } | undefined
       )?.$router
       if (router) {
         void router.push('/profile')
@@ -1514,8 +1513,7 @@ export default defineComponent({
         emit('go-to-wallet')
         const router = (
           instance?.proxy as
-            | { $router?: { push: (path: string) => void } }
-            | undefined
+            { $router?: { push: (path: string) => void } } | undefined
         )?.$router
         if (router) {
           void router.push('/wallet')

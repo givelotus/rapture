@@ -8,7 +8,10 @@ import type {
   MessageItem,
 } from '@frank/cashweb/types/messages'
 
-import { readStampOfferNetwork, stampOfferNetworkItem } from '../stamp-offer-network'
+import {
+  readStampOfferNetwork,
+  stampOfferNetworkItem,
+} from '../stamp-offer-network'
 
 /** Read older Blackjack offers. New offers use the shared Stamp network item. */
 export const BLACKJACK_PAYMENT_NETWORK = 'blackjack-payment-network'

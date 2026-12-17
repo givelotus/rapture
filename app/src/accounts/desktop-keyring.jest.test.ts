@@ -20,10 +20,7 @@ import {
 } from './desktop-keyring'
 import { bytesToBase64Url } from './passkey-prf'
 import { openExternalUrl } from '../utils/external-url'
-import {
-  isTauriRuntime,
-  updateTauriBadgeCount,
-} from '../utils/tauri-bridge'
+import { isTauriRuntime, updateTauriBadgeCount } from '../utils/tauri-bridge'
 
 function ensureWebCrypto(): void {
   if (!globalThis.crypto?.subtle) {
@@ -120,9 +117,9 @@ describe('desktop-keyring', () => {
     expect(isValidDesktopKeyringSlotKey('other:abcd1234')).toBe(false)
     expect(isValidDesktopKeyringSlotKey('device-kek:../escape123')).toBe(false)
     expect(isValidDesktopKeyringSlotKey('device-kek:has space123')).toBe(false)
-    expect(
-      isValidDesktopKeyringSlotKey(`device-kek:${'a'.repeat(65)}`),
-    ).toBe(false)
+    expect(isValidDesktopKeyringSlotKey(`device-kek:${'a'.repeat(65)}`)).toBe(
+      false,
+    )
   })
 
   it('wraps and unwraps a 32-byte seed using the 2-layer DEK+KEK envelope without storing plaintext', async () => {
@@ -200,15 +197,17 @@ describe('desktop-keyring', () => {
 
   it('invokes Tauri IPC commands when __TAURI_INTERNALS__ is present', async () => {
     const kek = new Uint8Array(32).fill(0xab)
-    const invoke = jest.fn(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === 'keyring_is_available') return true
-      if (cmd === 'keyring_get_or_create_kek') return bytesToBase64Url(kek)
-      if (cmd === 'keyring_get_kek') return bytesToBase64Url(kek)
-      if (cmd === 'keyring_delete_kek') return undefined
-      if (cmd === 'open_external_url') return undefined
-      if (cmd === 'update_badge_count') return undefined
-      throw new Error(`Unexpected command ${cmd} (${JSON.stringify(args)})`)
-    })
+    const invoke = jest.fn(
+      async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === 'keyring_is_available') return true
+        if (cmd === 'keyring_get_or_create_kek') return bytesToBase64Url(kek)
+        if (cmd === 'keyring_get_kek') return bytesToBase64Url(kek)
+        if (cmd === 'keyring_delete_kek') return undefined
+        if (cmd === 'open_external_url') return undefined
+        if (cmd === 'update_badge_count') return undefined
+        throw new Error(`Unexpected command ${cmd} (${JSON.stringify(args)})`)
+      },
+    )
 
     Object.defineProperty(window, '__TAURI_INTERNALS__', {
       configurable: true,

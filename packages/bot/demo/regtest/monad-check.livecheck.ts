@@ -32,7 +32,13 @@ let STAMP_WEI = MONAD_REGTEST_MIN_STAMP_WEI
  * (monad-reserve.livecheck.ts is). */
 const FUND_WEI = parseEther('50')
 
-async function exchange(stack: RegtestStack, from: RealWallet, to: RealWallet, text: string, stampWei: bigint) {
+async function exchange(
+  stack: RegtestStack,
+  from: RealWallet,
+  to: RealWallet,
+  text: string,
+  stampWei: bigint,
+) {
   const monad = monadOf(stack)
   const digest = await from.send(to.address, [{ type: 'text', text }], stampWei)
   const got = await to.receive(message => message.payloadDigest === digest)
@@ -42,7 +48,7 @@ async function exchange(stack: RegtestStack, from: RealWallet, to: RealWallet, t
   )
   assert.equal(got.senderAddress.raw.toLowerCase(), from.address.toLowerCase())
   const problem = await checkStampOnChain(monad.provider, got, stampWei)
-  assert.equal(problem, undefined, problem ?? "");
+  assert.equal(problem, undefined, problem ?? '')
   console.log(
     stampWei === 0n
       ? `${from.label} -> ${to.label}: free message delivered, no payment`
@@ -60,7 +66,9 @@ async function main() {
     console.log(
       `stack up in ${Math.round((Date.now() - startedAt) / 1000)} s: relay ${stack.relayUrl} on ${monad.chainIdentifier} (checkpoint block ${monad.checkpoint.height} ${monad.checkpoint.hash}), chain at block ${await monad.provider.getBlockNumber()}`,
     )
-    const chains = (await (await fetch(`${stack.relayUrl}/api/v1/chains`)).json()) as {
+    const chains = (await (
+      await fetch(`${stack.relayUrl}/api/v1/chains`)
+    ).json()) as {
       chains: Array<{
         id: string
         network: string
@@ -69,7 +77,11 @@ async function main() {
       }>
     }
     assert.deepEqual(
-      chains.chains.map(chain => [chain.id, chain.network, chain.native_chain_id]),
+      chains.chains.map(chain => [
+        chain.id,
+        chain.network,
+        chain.native_chain_id,
+      ]),
       [['monad-regtest', 'regtest', '20143']],
     )
     // The app opens a monad-regtest wallet only against the checkpoint the relay names here.
@@ -80,20 +92,44 @@ async function main() {
 
     const record = await deployMonadContracts(stack)
     for (const [name, contract] of Object.entries(record.contracts)) {
-      assert.notEqual(await monad.provider.getCode(contract.address), '0x', `${name} has code`)
-      console.log(`${name} deployed at ${contract.address} (${contract.deployedVia})`)
+      assert.notEqual(
+        await monad.provider.getCode(contract.address),
+        '0x',
+        `${name} has code`,
+      )
+      console.log(
+        `${name} deployed at ${contract.address} (${contract.deployedVia})`,
+      )
     }
 
-    const floor = evmPaymentFloorWei(BigInt(await monad.provider.send('eth_gasPrice', [])))
+    const floor = evmPaymentFloorWei(
+      BigInt(await monad.provider.send('eth_gasPrice', [])),
+    )
     if (floor > STAMP_WEI) STAMP_WEI = floor
-    const alice = await openMonadWallet(stack, 'alice', { stampValueWei: STAMP_WEI, contracts: record })
-    assert.equal(alice.chain.getHtlcAddress?.(), record.contracts.GenericHTLC.address)
-    assert.equal(alice.chain.getStateChannelAddress?.(), record.contracts.StateChannel.address)
-    const bob = await openMonadWallet(stack, 'bob', { stampValueWei: STAMP_WEI })
+    const alice = await openMonadWallet(stack, 'alice', {
+      stampValueWei: STAMP_WEI,
+      contracts: record,
+    })
+    assert.equal(
+      alice.chain.getHtlcAddress?.(),
+      record.contracts.GenericHTLC.address,
+    )
+    assert.equal(
+      alice.chain.getStateChannelAddress?.(),
+      record.contracts.StateChannel.address,
+    )
+    const bob = await openMonadWallet(stack, 'bob', {
+      stampValueWei: STAMP_WEI,
+    })
     for (const wallet of [alice, bob]) {
       const txHash = await monad.fund(wallet.mainAccount, FUND_WEI)
-      assert.equal(await monad.provider.getBalance(wallet.mainAccount), FUND_WEI)
-      console.log(`${wallet.label} ${wallet.mainAccount} funded with ${formatEther(FUND_WEI)} MON in ${txHash}`)
+      assert.equal(
+        await monad.provider.getBalance(wallet.mainAccount),
+        FUND_WEI,
+      )
+      console.log(
+        `${wallet.label} ${wallet.mainAccount} funded with ${formatEther(FUND_WEI)} MON in ${txHash}`,
+      )
     }
     await exchange(stack, alice, bob, 'paid ping', STAMP_WEI)
     await exchange(stack, bob, alice, 'paid pong', STAMP_WEI)
@@ -113,7 +149,9 @@ async function main() {
     }
     await stack.stop()
   }
-  console.log(`Monad regtest: OK (${Math.round((Date.now() - startedAt) / 1000)} s; the chain keeps running, stop it with regtest:monad-stop)`)
+  console.log(
+    `Monad regtest: OK (${Math.round((Date.now() - startedAt) / 1000)} s; the chain keeps running, stop it with regtest:monad-stop)`,
+  )
 }
 
 if (require.main === module) {

@@ -30,7 +30,9 @@ describe('Identity Commands', () => {
     errorSpy.mockRestore()
     try {
       rmSync(testDataDir, { recursive: true, force: true })
-    } catch {}
+    } catch {
+      // ignore cleanup errors
+    }
   })
 
   it('creates a new identity with human-readable output', async () => {
@@ -109,13 +111,22 @@ describe('Identity Commands', () => {
 
   it('shows the messaging account address, which is not the identity address', async () => {
     await createIdentityCommand({ dataDir: testDataDir, json: true })
-    const created = JSON.parse(logSpy.mock.calls[logSpy.mock.calls.length - 1][0])
+    const created = JSON.parse(
+      logSpy.mock.calls[logSpy.mock.calls.length - 1][0],
+    )
     mkdirSync(join(testDataDir, 'account'), { recursive: true })
-    writeFileSync(join(testDataDir, 'account', 'account-root.hex'), '11'.repeat(32))
-    jest.spyOn(monadIdentityModule, 'fetchMonadProfile').mockResolvedValueOnce(undefined)
+    writeFileSync(
+      join(testDataDir, 'account', 'account-root.hex'),
+      '11'.repeat(32),
+    )
+    jest
+      .spyOn(monadIdentityModule, 'fetchMonadProfile')
+      .mockResolvedValueOnce(undefined)
 
     await showIdentityCommand({ dataDir: testDataDir, json: true })
-    const parsed = JSON.parse(logSpy.mock.calls[logSpy.mock.calls.length - 1][0])
+    const parsed = JSON.parse(
+      logSpy.mock.calls[logSpy.mock.calls.length - 1][0],
+    )
     expect(parsed.messagingAddress).toMatch(/^0x[0-9a-fA-F]{40}$/)
     expect(parsed.messagingAddress).not.toBe(created.address)
     // The address that pays for stamps is the account's own, and is neither of the others.
@@ -127,7 +138,9 @@ describe('Identity Commands', () => {
     await showIdentityCommand({ dataDir: testDataDir })
     const text = logSpy.mock.calls.map(call => call[0]).join('\n')
     expect(text).toContain(`Messaging Address:      ${parsed.messagingAddress}`)
-    expect(text).toContain(`Messaging Funding:      ${parsed.messagingFundingAddress}`)
+    expect(text).toContain(
+      `Messaging Funding:      ${parsed.messagingFundingAddress}`,
+    )
     expect(text).toContain('separate account')
   })
 

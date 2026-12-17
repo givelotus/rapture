@@ -1,46 +1,46 @@
-import { execFileSync } from "node:child_process";
-import { deriveEcashStealthDestination } from "./ecash-stealth";
-import { stealthEphemeralPublicKey } from "@frank/cashweb/relay/stealth-ephemeral-pubkey";
-import { stealthParentSecret } from "@frank/cashweb/relay/stealth-parent";
+import { execFileSync } from 'node:child_process'
+import { deriveEcashStealthDestination } from './ecash-stealth'
+import { stealthEphemeralPublicKey } from '@frank/cashweb/relay/stealth-ephemeral-pubkey'
+import { stealthParentSecret } from '@frank/cashweb/relay/stealth-parent'
 
 it("matches Frank's established recipient derivation, including a leading-zero ECDH coordinate", () => {
-  const identity = new Uint8Array(32).fill(0x11);
+  const identity = new Uint8Array(32).fill(0x11)
   const identityPublicKey = Buffer.from(
-    stealthEphemeralPublicKey(identity, true)
-  ).toString("hex");
+    stealthEphemeralPublicKey(identity, true),
+  ).toString('hex')
   for (const ephemeralSecret of [
     new Uint8Array(32).fill(0x22),
     Uint8Array.from([...new Uint8Array(31), 0x6d]),
   ]) {
-    const ephemeral = stealthEphemeralPublicKey(ephemeralSecret, true);
-    const derived = stealthParentSecret(identity, ephemeral);
+    const ephemeral = stealthEphemeralPublicKey(ephemeralSecret, true)
+    const derived = stealthParentSecret(identity, ephemeral)
     try {
       const expected = Buffer.from(
-        stealthEphemeralPublicKey(derived.secret, true)
-      ).toString("hex");
+        stealthEphemeralPublicKey(derived.secret, true),
+      ).toString('hex')
       for (const [chainIdentifier, addressPrefix] of [
-        ["xec-mainnet", "ecash"],
-        ["xec-testnet", "ectest"],
-        ["xec-regtest", "ecregtest"],
+        ['xec-mainnet', 'ecash'],
+        ['xec-testnet', 'ectest'],
+        ['xec-regtest', 'ecregtest'],
       ] as const) {
         const destination = deriveEcashStealthDestination({
           chainIdentifier,
           addressPrefix,
           identityPublicKey,
           ephemeralSecret,
-        });
-        expect(destination.publicKey).toBe(expected);
+        })
+        expect(destination.publicKey).toBe(expected)
         expect(destination.ephemeralPubKey).toBe(
-          Buffer.from(ephemeral).toString("hex")
-        );
-        expect(destination.address.startsWith(addressPrefix + ":")).toBe(true);
+          Buffer.from(ephemeral).toString('hex'),
+        )
+        expect(destination.address.startsWith(addressPrefix + ':')).toBe(true)
       }
     } finally {
-      derived.secret.fill(0);
-      derived.digest.fill(0);
+      derived.secret.fill(0)
+      derived.digest.fill(0)
     }
   }
-});
+})
 
 // Actual SDK/WASM with synthetic custody/indexer only. No network, owner key or browser storage.
 const fixture = `
@@ -125,23 +125,23 @@ function claim(tx, overrides = {}) {
 function coin(tx, sats = 7000n) {
   return { outpoint: { txid: tx.txid, outIdx: 0 }, sats, blockHeight: 800000, isCoinbase: false, isFinal: true };
 }
-`;
+`
 function run(body: string): void {
   const output = execFileSync(
     process.execPath,
     [
-      "--import",
-      "tsx",
-      "--eval",
+      '--import',
+      'tsx',
+      '--eval',
       `${fixture}\n(async () => {\n${body}\nconsole.log('PASS');\n})().catch(error => { console.error(error); process.exitCode = 1; });`,
     ],
-    { cwd: __dirname, encoding: "utf8", timeout: 30_000 }
-  );
-  expect(output.trim()).toBe("PASS");
+    { cwd: __dirname, encoding: 'utf8', timeout: 30_000 },
+  )
+  expect(output.trim()).toBe('PASS')
 }
 
 it(
-  "validates recipient outputs, restores custody before discovery and signs a newly claimed respend",
+  'validates recipient outputs, restores custody before discovery and signs a newly claimed respend',
   () =>
     run(`
   const tx = await payment(); const first = await make();
@@ -178,11 +178,11 @@ it(
   const again = await make({ store: first.store, chronik: first.chronik });
   assert.equal(await again.wallet.getBalance(), 0n); assert(tempSecrets.every(key => key.every(byte => byte === 0)));
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "replays complete self notes idempotently and rejects conflicting, partial and malformed claims",
+  'replays complete self notes idempotently and rejects conflicting, partial and malformed claims',
   () =>
     run(`
   const tx = await payment(), second = await payment(5000n, 89); const host = await make();
@@ -210,11 +210,11 @@ it(
   host.chronik.coins = [coin(tx), coin(second, 5000n)];
   assert.equal(await host.wallet.getBalance(), 12000n); assert.equal(host.sdk.utxos.length, 2);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "fails visibly on missing, mismatched and expired custody and keeps durable restoration read-only",
+  'fails visibly on missing, mismatched and expired custody and keeps durable restoration read-only',
   () =>
     run(`
   const tx = await payment(), first = await make(); await first.wallet.recordStealthPayment(claim(tx));
@@ -240,11 +240,11 @@ it(
     assert.equal(first.chronik.queries, queries); assert.equal(JSON.stringify(corrupt.get(first.key)), original);
   }
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "does not import keys before durable receipt persistence and rejects wrong indexer scripts",
+  'does not import keys before durable receipt persistence and rejects wrong indexer scripts',
   () =>
     run(`
   const tx = await payment(), host = await make(); const initialKeys = host.sdk.keypairs.size;
@@ -259,11 +259,11 @@ it(
   assert.throws(() => deriveEcashStealthDestination({ chainIdentifier: 'xec-testnet', addressPrefix: 'ecash', identityPublicKey, ephemeralSecret }), /chain binding/);
   assert.throws(() => deriveEcashStealthDestination({ chainIdentifier: 'made-up', addressPrefix: 'ecash', identityPublicKey, ephemeralSecret }), /chain binding/);
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "injects published identity custody through the seed factory without changing the SDK HD root",
+  'injects published identity custody through the seed factory without changing the SDK HD root',
   () =>
     run(`
   const host = await make({ productionFactory: true });
@@ -279,11 +279,11 @@ it(
   const operation = await reopened.wallet.prepareNativeOperation({ operationId: 'factory-respend', recipient, value: 1000n });
   assert.equal(operation.inputs[0].txid, tx.txid); assert.equal(operation.state, 'prepared');
 `),
-  35_000
-);
+  35_000,
+)
 
 it(
-  "restores and respends historical raw-seed receipts through the actual chain factory",
+  'restores and respends historical raw-seed receipts through the actual chain factory',
   () =>
     run(`
   const { createEcashChain } = require('./chain/ecash-chain.ts');
@@ -325,5 +325,5 @@ it(
   await assert.rejects(missing.createWallet(material), /custody is unavailable/);
   await assert.rejects(chain.createWallet({ derivation: BIP39_DERIVATION, seed: new Uint8Array(32) }), /original 64-byte/);
 `),
-  35_000
-);
+  35_000,
+)

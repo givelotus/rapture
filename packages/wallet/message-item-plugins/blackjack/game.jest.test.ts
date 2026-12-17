@@ -101,7 +101,10 @@ describe('reduceBlackjackState', () => {
     expect(state.availableActions).toEqual(['hit', 'stand', 'double'])
 
     // King(12) + Queen(11) + 5(rank 4) = bust
-    state = reduceBlackjackState(state, move({ action: 'hit', playerCards: [12, 11, 4] }))
+    state = reduceBlackjackState(
+      state,
+      move({ action: 'hit', playerCards: [12, 11, 4] }),
+    )
     // Not 'resolved' yet -- every hand, busted or not, ends via an explicit 'reveal' so
     // serverSeed always gets published and the hand stays independently verifiable.
     expect(state.phase).toBe('dealer_turn')
@@ -110,14 +113,25 @@ describe('reduceBlackjackState', () => {
 
     state = reduceBlackjackState(
       state,
-      move({ action: 'reveal', dealerCards: [0, 1], serverSeed: SERVER_SEED, outcome: 'dealer_win' }),
+      move({
+        action: 'reveal',
+        dealerCards: [0, 1],
+        serverSeed: SERVER_SEED,
+        outcome: 'dealer_win',
+      }),
     )
     expect(state.phase).toBe('resolved')
   })
 
   it('ignores a duplicate bet for a thread that already has state', () => {
-    const first = reduceBlackjackState(undefined, move({ wagerTxHash: '0xfirst' }))
-    const second = reduceBlackjackState(first, move({ wagerTxHash: '0xsecond' }))
+    const first = reduceBlackjackState(
+      undefined,
+      move({ wagerTxHash: '0xfirst' }),
+    )
+    const second = reduceBlackjackState(
+      first,
+      move({ wagerTxHash: '0xsecond' }),
+    )
     expect(second).toBe(first)
   })
 
@@ -210,7 +224,11 @@ describe('double lockout recovery', () => {
       s,
       move({
         action: 'double',
-        verifiedDoubleWager: { fromAddress: PLAYER_ADDRESS, toAddress: '0xBot', valueWei: 5n },
+        verifiedDoubleWager: {
+          fromAddress: PLAYER_ADDRESS,
+          toAddress: '0xBot',
+          valueWei: 5n,
+        },
       }),
     )
 
@@ -239,12 +257,18 @@ describe('double lockout recovery', () => {
   })
 
   it('only acts in dealer_turn', () => {
-    const s: BlackjackGameState = { ...requestDouble(dealt()), phase: 'player_turn' }
+    const s: BlackjackGameState = {
+      ...requestDouble(dealt()),
+      phase: 'player_turn',
+    }
     expect(applyDoubleRejection(s)).toBe(s)
   })
 
   it('only acts while the hand still has exactly two cards', () => {
-    const s: BlackjackGameState = { ...requestDouble(dealt()), playerCards: [9, 10, 3] }
+    const s: BlackjackGameState = {
+      ...requestDouble(dealt()),
+      playerCards: [9, 10, 3],
+    }
     expect(applyDoubleRejection(s)).toBe(s)
   })
 
@@ -261,10 +285,20 @@ describe('double lockout recovery', () => {
 
 describe('blackjack error token', () => {
   it('round-trips awkward game ids and stays readable', () => {
-    for (const id of ['g1', 'a"b', 'x\\y', 'has [game="z"] inside', 'line\nbreak', 'é🃏']) {
+    for (const id of [
+      'g1',
+      'a"b',
+      'x\\y',
+      'has [game="z"] inside',
+      'line\nbreak',
+      'é🃏',
+    ]) {
       const text = formatBlackjackError(id, 'nope: really')
       expect(text.startsWith('Blackjack: nope: really')).toBe(true)
-      expect(parseBlackjackError(text)).toEqual({ gameId: id, text: 'nope: really' })
+      expect(parseBlackjackError(text)).toEqual({
+        gameId: id,
+        text: 'nope: really',
+      })
     }
   })
   it('does not parse untagged or foreign text', () => {
@@ -308,10 +342,7 @@ describe('verifyRevealedHand', () => {
       serverSeedHash: sha256Hex(SERVER_SEED),
       playerCards,
       dealerCards,
-      outcome: resolveOutcome(
-        handValue(playerCards),
-        handValue(dealerCards),
-      ),
+      outcome: resolveOutcome(handValue(playerCards), handValue(dealerCards)),
       availableActions: [],
     }
     expect(verifyRevealedHand(state)).toEqual({ valid: true })
@@ -380,7 +411,10 @@ describe('blackjackPayoutWei', () => {
   it('a double pays on both verified transfers', () => {
     expect(
       blackjackPayoutWei(
-        resolved('player_win', { doubled: true, verifiedDoubleWagerWei: WAGER }),
+        resolved('player_win', {
+          doubled: true,
+          verifiedDoubleWagerWei: WAGER,
+        }),
       ),
     ).toBe(WAGER * 4n)
   })
@@ -392,7 +426,6 @@ describe('blackjackPayoutWei', () => {
   })
 
   it('formatBlackjackError keeps its own doc comment', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const source = require('fs').readFileSync(require.resolve('./game'), 'utf8')
     const at = source.indexOf('export function formatBlackjackError')
     expect(source.slice(source.lastIndexOf('/**', at), at)).toContain(
@@ -405,7 +438,10 @@ describe('blackjackPayoutWei', () => {
       blackjackPayoutWei({ ...resolved('player_win'), phase: 'dealer_turn' }),
     ).toBeUndefined()
     expect(
-      blackjackPayoutWei({ ...resolved('player_win'), verifiedWagerWei: undefined }),
+      blackjackPayoutWei({
+        ...resolved('player_win'),
+        verifiedWagerWei: undefined,
+      }),
     ).toBeUndefined()
     expect(blackjackPayoutWei(resolved(undefined))).toBeUndefined()
   })
@@ -434,7 +470,11 @@ describe('dealing rules shared by the bot and the fairness check (#378)', () => 
     return { playerCards, dealerCards, dealtCount, outcome, deck }
   }
 
-  function revealed(seed: string, txHash: string, hits: number): BlackjackGameState {
+  function revealed(
+    seed: string,
+    txHash: string,
+    hits: number,
+  ): BlackjackGameState {
     const ref = botReference(seed, txHash, hits)
     return {
       gameId: 'g',
@@ -456,7 +496,8 @@ describe('dealing rules shared by the bot and the fairness check (#378)', () => 
       const seed = `natural-${i}`
       const ref = botReference(seed, WAGER_TX_HASH, 0)
       const dealerStart = handValue([ref.deck[1], ref.deck[3]])
-      if (!handValue(ref.playerCards).blackjack || dealerStart.total >= 17) continue
+      if (!handValue(ref.playerCards).blackjack || dealerStart.total >= 17)
+        continue
       found++
       // The dealer really stays put, and the check agrees.
       expect(ref.dealerCards).toEqual([ref.deck[1], ref.deck[3]])
@@ -512,11 +553,12 @@ describe('dealing rules shared by the bot and the fairness check (#378)', () => 
     const good = revealed(seed, WAGER_TX_HASH, 0)
     const flip = (cards: number[]) => [(cards[0] + 1) % 52, ...cards.slice(1)]
     expect(
-      verifyRevealedHand({ ...good, playerCards: flip(good.playerCards) }).valid,
+      verifyRevealedHand({ ...good, playerCards: flip(good.playerCards) })
+        .valid,
     ).toBe(false)
-    expect(
-      verifyRevealedHand({ ...good, serverSeed: 'other' }).valid,
-    ).toBe(false)
+    expect(verifyRevealedHand({ ...good, serverSeed: 'other' }).valid).toBe(
+      false,
+    )
     expect(
       verifyRevealedHand({
         ...good,
@@ -527,10 +569,16 @@ describe('dealing rules shared by the bot and the fairness check (#378)', () => 
     for (let i = 0; i < 20000; i++) {
       const s = `natural-${i}`
       const ref = botReference(s, WAGER_TX_HASH, 0)
-      if (handValue(ref.playerCards).blackjack && handValue([ref.deck[1], ref.deck[3]]).total < 17) {
+      if (
+        handValue(ref.playerCards).blackjack &&
+        handValue([ref.deck[1], ref.deck[3]]).total < 17
+      ) {
         const drawn = [...ref.dealerCards, ref.deck[4]]
         expect(
-          verifyRevealedHand({ ...revealed(s, WAGER_TX_HASH, 0), dealerCards: drawn }).valid,
+          verifyRevealedHand({
+            ...revealed(s, WAGER_TX_HASH, 0),
+            dealerCards: drawn,
+          }).valid,
         ).toBe(false)
         break
       }
@@ -550,7 +598,10 @@ describe('dealing rules shared by the bot and the fairness check (#378)', () => 
 
           // Replacing dealer cards fails verification:
           expect(
-            verifyRevealedHand({ ...goodBust, dealerCards: flip(goodBust.dealerCards) }),
+            verifyRevealedHand({
+              ...goodBust,
+              dealerCards: flip(goodBust.dealerCards),
+            }),
           ).toEqual({
             valid: false,
             reason: 'recorded dealer cards do not match the committed shuffle',
@@ -622,12 +673,30 @@ describe('welcome item schema (#395)', () => {
   it.each([
     ['not a welcome', { action: 'bet', minWagerWei: '1', maxWagerWei: '2' }],
     ['a missing limit', { action: 'welcome', minWagerWei: '1' }],
-    ['a numeric (not string) limit', { action: 'welcome', minWagerWei: 1, maxWagerWei: 2 }],
-    ['a fractional limit', { action: 'welcome', minWagerWei: '1.5', maxWagerWei: '2' }],
-    ['a negative limit', { action: 'welcome', minWagerWei: '-1', maxWagerWei: '2' }],
-    ['a hex limit', { action: 'welcome', minWagerWei: '0x10', maxWagerWei: '0x20' }],
-    ['a zero minimum', { action: 'welcome', minWagerWei: '0', maxWagerWei: '2' }],
-    ['min above max', { action: 'welcome', minWagerWei: '3', maxWagerWei: '2' }],
+    [
+      'a numeric (not string) limit',
+      { action: 'welcome', minWagerWei: 1, maxWagerWei: 2 },
+    ],
+    [
+      'a fractional limit',
+      { action: 'welcome', minWagerWei: '1.5', maxWagerWei: '2' },
+    ],
+    [
+      'a negative limit',
+      { action: 'welcome', minWagerWei: '-1', maxWagerWei: '2' },
+    ],
+    [
+      'a hex limit',
+      { action: 'welcome', minWagerWei: '0x10', maxWagerWei: '0x20' },
+    ],
+    [
+      'a zero minimum',
+      { action: 'welcome', minWagerWei: '0', maxWagerWei: '2' },
+    ],
+    [
+      'min above max',
+      { action: 'welcome', minWagerWei: '3', maxWagerWei: '2' },
+    ],
     [
       'an absurdly long number',
       { action: 'welcome', minWagerWei: '1', maxWagerWei: '9'.repeat(200) },
@@ -657,7 +726,10 @@ describe('welcome item schema (#395)', () => {
       move({ action: 'surrender' as never }),
     )
     expect(unknown).toBe(inHand)
-    expect(reduceBlackjackState(undefined, move({ action: 'welcome' })).availableActions).toEqual([])
+    expect(
+      reduceBlackjackState(undefined, move({ action: 'welcome' }))
+        .availableActions,
+    ).toEqual([])
   })
 })
 
@@ -920,11 +992,12 @@ describe('split hands (#152)', () => {
       verifyRevealedHand({
         ...resolvedState,
         splitOutcomes: [
-          played.splitOutcomes[0] === 'player_win' ? 'dealer_win' : 'player_win',
+          played.splitOutcomes[0] === 'player_win'
+            ? 'dealer_win'
+            : 'player_win',
           played.splitOutcomes[1],
         ],
       }).valid,
     ).toBe(false)
   })
 })
-

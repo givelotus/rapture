@@ -103,7 +103,7 @@ jest.mock('../utils/own-address', () => ({
 
 import { TextDecoder, TextEncoder } from 'util'
 Object.assign(globalThis, { TextEncoder, TextDecoder })
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const {
   useChatStore,
   rehydrateChat,
@@ -1415,7 +1415,7 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
             },
           ]
         : [blob]
-      const outcome = await chats.sendGroupMessage({
+      await chats.sendGroupMessage({
         conversationId: group.id,
         items,
         relayClient: client,
@@ -3091,9 +3091,8 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
   })
 
   it('does not re-add a member through a stale retry after another device added and removed them', async () => {
-    const { laptop, phone, group, client } = await supersededOnLaptop(
-      'add-member',
-    )
+    const { laptop, phone, group, client } =
+      await supersededOnLaptop('add-member')
     await phone.inviteMemberToGroup({
       conversationId: group.id,
       memberAddress: DAVE,
@@ -3113,9 +3112,8 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
   })
 
   it('does not re-remove a member through a stale retry after another device removed and re-added them', async () => {
-    const { laptop, phone, group, client } = await supersededOnLaptop(
-      'remove-member',
-    )
+    const { laptop, phone, group, client } =
+      await supersededOnLaptop('remove-member')
     await phone.removeMemberFromGroup({
       conversationId: group.id,
       memberAddress: BOB,

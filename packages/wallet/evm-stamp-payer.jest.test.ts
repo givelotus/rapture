@@ -38,7 +38,16 @@ interface Node {
   /** Nonce an account had at an older block; default: what it has. */
   nonceAt?: (account: string, block: number) => number
   pending?: Map<string, number>
-  receipts: Map<string, { status: number; blockNumber: number; blockHash: string; gasUsed?: bigint; gasPrice?: bigint }>
+  receipts: Map<
+    string,
+    {
+      status: number
+      blockNumber: number
+      blockHash: string
+      gasUsed?: bigint
+      gasPrice?: bigint
+    }
+  >
   calls: string[]
   /** While set, balance reads wait for it. */
   gate?: Promise<void>
@@ -98,7 +107,10 @@ async function setup(
   )
   const pool =
     options.pool ??
-    new MonadSubAccountPool({ keyring, store: new InMemorySubAccountPoolStore() })
+    new MonadSubAccountPool({
+      keyring,
+      store: new InMemorySubAccountPoolStore(),
+    })
   if (options.poolRows !== undefined) pool.ensureSize(options.poolRows)
   const store = options.store ?? new MemoryRecordStore<StoredEvmListCoin>()
   const list = await EvmCoinList.open(store)
@@ -112,7 +124,11 @@ async function setup(
       : { spendSpacingBlocks: options.spendSpacingBlocks }),
     sources: () => {
       const sources: CoinListSource[] = [
-        { account: at(main), origin: 'root', privateKey: () => main.privateKey },
+        {
+          account: at(main),
+          origin: 'root',
+          privateKey: () => main.privateKey,
+        },
         ...received.map(coin => ({
           account: at(coin),
           origin: 'stealth' as const,
@@ -120,7 +136,10 @@ async function setup(
         })),
       ]
       for (const row of pool.records())
-        if (row.status === 'available' || list.latestOf(row.address) !== undefined)
+        if (
+          row.status === 'available' ||
+          list.latestOf(row.address) !== undefined
+        )
           sources.push({
             account: row.address.toLowerCase(),
             origin: 'deterministic',
@@ -142,7 +161,9 @@ async function setup(
     ...(options.reserveBalanceWei === undefined
       ? {}
       : { reserveBalanceWei: options.reserveBalanceWei }),
-    ...(options.canSelectAccount ? { canSelectAccount: options.canSelectAccount } : {}),
+    ...(options.canSelectAccount
+      ? { canSelectAccount: options.canSelectAccount }
+      : {}),
     ...(options.accountHeld
       ? {
           accountHeld: options.accountHeld,
@@ -165,7 +186,10 @@ afterEach(() => {
 })
 
 /** Signs the claim to one destination and records the signed payments on their coins. */
-async function signAndRecord(f: Setup, claim: Awaited<ReturnType<EvmStampPayer['claim']>>) {
+async function signAndRecord(
+  f: Setup,
+  claim: Awaited<ReturnType<EvmStampPayer['claim']>>,
+) {
   const signed = await f.payer.sign(claim, CHAIN_ID, () => DESTINATION)
   await f.payer.recordSigned(claim.holder, signed)
   return signed
@@ -196,7 +220,10 @@ describe('which coins pay a stamp', () => {
     f.node.balances.set(at(received[0]!), (6n * MON) / 100n)
     f.node.balances.set(at(received[1]!), (5n * MON) / 100n)
     const stamp = (10n * MON) / 100n
-    const claim = await f.payer.claim({ holder: 'message', stampValueWei: stamp })
+    const claim = await f.payer.claim({
+      holder: 'message',
+      stampValueWei: stamp,
+    })
     // The Stamp wallet's rule: spread over the coins, none paying more than it holds after its
     // own fee.
     expect(claim.accounts.length).toBeGreaterThanOrEqual(2)
@@ -204,18 +231,26 @@ describe('which coins pay a stamp', () => {
       expect(account.paymentValueWei).toBeLessThanOrEqual(
         f.node.balances.get(account.address)! - RESERVE,
       )
-    expect(claim.accounts.reduce((sum, a) => sum + a.paymentValueWei, 0n)).toBe(stamp)
+    expect(claim.accounts.reduce((sum, a) => sum + a.paymentValueWei, 0n)).toBe(
+      stamp,
+    )
     for (const account of claim.accounts)
       expect(account.paymentValueWei).toBeGreaterThanOrEqual(FLOOR)
     // Taken in the list and mirrored in the pool's claims.
     const taken = claim.accounts.map(account => account.address)
-    expect(f.list.heldBy('message').map(coin => coin.account).sort()).toEqual(
-      [...taken].sort(),
-    )
-    for (const account of taken) expect(f.pool.accountClaimedBy(account)).toBe('message')
+    expect(
+      f.list
+        .heldBy('message')
+        .map(coin => coin.account)
+        .sort(),
+    ).toEqual([...taken].sort())
+    for (const account of taken)
+      expect(f.pool.accountClaimedBy(account)).toBe('message')
     // One signed transfer per coin, each from the key the coin carries.
     const signed = await f.payer.sign(claim, CHAIN_ID, () => DESTINATION)
-    expect(signed.map(p => Transaction.from(p.rawTx).from!.toLowerCase())).toEqual(taken)
+    expect(
+      signed.map(p => Transaction.from(p.rawTx).from!.toLowerCase()),
+    ).toEqual(taken)
   })
 
   it('coins that cover it together only in parts below the payment floor are refused at once, and nothing stays taken', async () => {
@@ -245,14 +280,25 @@ describe('which coins pay a stamp', () => {
   it('two payments built at the same moment take different coins; once the list knows the coins, a payment reads nothing from the node to take them', async () => {
     const f = await make({ poolRows: 4 })
     // Each sub-account can carry one stamp at the payment floor (0.025 MON against 0.02142).
-    for (const row of f.pool.records()) f.node.balances.set(row.address.toLowerCase(), MON / 20n)
+    for (const row of f.pool.records())
+      f.node.balances.set(row.address.toLowerCase(), MON / 20n)
     await f.sync.refresh()
     f.node.calls.length = 0
     const [a, b] = await Promise.all([
-      f.payer.claim({ holder: 'a', stampValueWei: MON / 40n, sources: ['pool'] }),
-      f.payer.claim({ holder: 'b', stampValueWei: MON / 40n, sources: ['pool'] }),
+      f.payer.claim({
+        holder: 'a',
+        stampValueWei: MON / 40n,
+        sources: ['pool'],
+      }),
+      f.payer.claim({
+        holder: 'b',
+        stampValueWei: MON / 40n,
+        sources: ['pool'],
+      }),
     ])
-    const accounts = [...a.accounts, ...b.accounts].map(account => account.address)
+    const accounts = [...a.accounts, ...b.accounts].map(
+      account => account.address,
+    )
     expect(new Set(accounts).size).toBe(accounts.length)
     expect(f.node.calls.filter(call => !call.startsWith('block'))).toEqual([])
   })
@@ -264,14 +310,17 @@ describe('which coins pay a stamp', () => {
     await expect(
       two.payer.claim({ holder: 'm', stampValueWei: MON / 100n }),
     ).rejects.toBeInstanceOf(InsufficientStampFundsError)
-    const claim = await one.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await one.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     expect(claim.accounts.map(a => a.address)).toEqual([at(main)])
     expect(two.list.all()).toEqual([])
   })
 })
 
 describe('what holds a coin, and what lets it go', () => {
-  it('a payment let go before anything signed left the wallet frees only its own coins (not the holder\'s others)', async () => {
+  it("a payment let go before anything signed left the wallet frees only its own coins (not the holder's others)", async () => {
     const f = await make()
     f.node.balances.set(at(received[0]!), MON / 10n)
     f.node.balances.set(at(received[1]!), MON / 20n)
@@ -284,19 +333,25 @@ describe('what holds a coin, and what lets it go', () => {
       sources: ['main'],
     })
     await f.payer.release(second)
-    expect(f.list.heldBy('m').map(coin => coin.account).sort()).toEqual(
-      first.accounts.map(a => a.address).sort(),
-    )
+    expect(
+      f.list
+        .heldBy('m')
+        .map(coin => coin.account)
+        .sort(),
+    ).toEqual(first.accounts.map(a => a.address).sort())
     for (const a of first.accounts)
       expect(f.pool.accountClaimedBy(a.address)).toBe('m')
     for (const a of second.accounts)
       expect(f.pool.accountClaimedBy(a.address)).toBeUndefined()
   })
 
-  it('a signed payment\'s coin is not given back by releasePayment: only the chain frees it', async () => {
+  it("a signed payment's coin is not given back by releasePayment: only the chain frees it", async () => {
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     await signAndRecord(f, claim)
     f.payer.releasePayment('m', claim.accounts[0]!)
     expect(f.list.get(at(main), 0)?.state).toBe('pending_receipt')
@@ -310,7 +365,9 @@ describe('what holds a coin, and what lets it go', () => {
   })
 
   it('an account a contact payment holds is refused at once, not waited for', async () => {
-    const f = await make({ accountHeld: address => address.toLowerCase() === at(main) })
+    const f = await make({
+      accountHeld: address => address.toLowerCase() === at(main),
+    })
     f.node.balances.set(at(main), MON)
     await expect(
       f.payer.claim({ holder: 'm', stampValueWei: MON / 100n }),
@@ -331,7 +388,10 @@ describe('what holds a coin, and what lets it go', () => {
     // The native operation lands: the account is read again at its next nonce.
     reserved = false
     f.node.nonces.set(at(main), 1)
-    const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     expect(claim.accounts[0]).toMatchObject({ address: at(main), nonce: 1 })
   })
 
@@ -339,18 +399,29 @@ describe('what holds a coin, and what lets it go', () => {
     const f = await make({ poolRows: 1 })
     const row = f.pool.records()[0]!
     f.node.balances.set(row.address.toLowerCase(), MON / 20n)
-    await f.payer.claim({ holder: 'a', stampValueWei: MON / 40n, sources: ['pool'] })
+    await f.payer.claim({
+      holder: 'a',
+      stampValueWei: MON / 40n,
+      sources: ['pool'],
+    })
     await expect(
-      f.payer.claim({ holder: 'b', stampValueWei: MON / 40n, sources: ['pool'] }),
+      f.payer.claim({
+        holder: 'b',
+        stampValueWei: MON / 40n,
+        sources: ['pool'],
+      }),
     ).rejects.toBeInstanceOf(InsufficientStampFundsError)
   })
 })
 
 describe('settlement: the chain decides', () => {
-  it('a mined payment spends its coin and the account\'s next coin is listed at the next nonce; a payment waiting for the account then takes it', async () => {
+  it("a mined payment spends its coin and the account's next coin is listed at the next nonce; a payment waiting for the account then takes it", async () => {
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const first = await f.payer.claim({ holder: 'one', stampValueWei: MON / 100n })
+    const first = await f.payer.claim({
+      holder: 'one',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, first)
     const waits: (number | undefined)[] = []
     const second = f.payer.claim({
@@ -368,7 +439,9 @@ describe('settlement: the chain decides', () => {
     const made = await second
     expect(made.accounts[0]).toMatchObject({ address: at(main), nonce: 1 })
     expect(f.list.get(at(main), 0)?.state).toBe('spent')
-    expect(f.list.get(at(main), 1)?.valueWei).toBe(f.node.balances.get(at(main)))
+    expect(f.list.get(at(main), 1)?.valueWei).toBe(
+      f.node.balances.get(at(main)),
+    )
   })
 
   it('a payment seen mined with no block is dated by the newest block, not by a head behind it', async () => {
@@ -376,19 +449,28 @@ describe('settlement: the chain decides', () => {
     // payment was mined in: dated by it, the account's quiet window would end too early.
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const claim = await f.payer.claim({ holder: 'one', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'one',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, claim)
     f.node.nonces.set(at(main), 1)
     f.node.head = 1005
     jest.spyOn(f.watcher, 'latest').mockReturnValue(997)
     await f.payer.recordSpent('one', signed!)
-    expect(f.list.get(at(main), 0)).toMatchObject({ state: 'spent', spentInBlock: 1005 })
+    expect(f.list.get(at(main), 0)).toMatchObject({
+      state: 'spent',
+      spentInBlock: 1005,
+    })
   })
 
   it('a payment is called replaced only when, read again after the nonce, it still has no receipt', async () => {
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, claim)
     const hash = Transaction.from(signed!.rawTx).hash!
     f.node.nonces.set(at(main), 1)
@@ -413,10 +495,16 @@ describe('settlement: the chain decides', () => {
     expect(f.sync.isDirty(at(main))).toBe(true)
   })
 
-  it('below the chain\'s reserve, the next coin of an account that just sent waits out the spacing and says how many blocks', async () => {
-    const f = await make({ spendSpacingBlocks: 3, reserveBalanceWei: 10n * MON })
+  it("below the chain's reserve, the next coin of an account that just sent waits out the spacing and says how many blocks", async () => {
+    const f = await make({
+      spendSpacingBlocks: 3,
+      reserveBalanceWei: 10n * MON,
+    })
     f.node.balances.set(at(main), MON)
-    const first = await f.payer.claim({ holder: 'one', stampValueWei: MON / 100n })
+    const first = await f.payer.claim({
+      holder: 'one',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, first)
     mine(f.node, signed!.rawTx, 1001)
     f.node.head = 1001
@@ -441,13 +529,19 @@ describe('settlement: the chain decides', () => {
   it('at or above the reserve, the same coin is taken at once', async () => {
     const f = await make({ spendSpacingBlocks: 3, reserveBalanceWei: MON })
     f.node.balances.set(at(main), 50n * MON)
-    const first = await f.payer.claim({ holder: 'one', stampValueWei: MON / 100n })
+    const first = await f.payer.claim({
+      holder: 'one',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, first)
     mine(f.node, signed!.rawTx, 1001)
     f.node.head = 1001
     await f.payer.recordSpent('one', signed!, 1001)
     f.payer.releasePayment('one', signed!)
-    const made = await f.payer.claim({ holder: 'two', stampValueWei: MON / 100n })
+    const made = await f.payer.claim({
+      holder: 'two',
+      stampValueWei: MON / 100n,
+    })
     expect(made.accounts[0]).toMatchObject({ address: at(main), nonce: 1 })
   })
 
@@ -483,7 +577,10 @@ describe('settlement: the chain decides', () => {
   it('above the reserve, the next coin of an account that just sent waits for money that arrived with the payment', async () => {
     const f = await make({ spendSpacingBlocks: 3, reserveBalanceWei: MON })
     f.node.balances.set(at(main), 50n * MON)
-    const first = await f.payer.claim({ holder: 'one', stampValueWei: MON / 100n })
+    const first = await f.payer.claim({
+      holder: 'one',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, first)
     mine(f.node, signed!.rawTx, 1001)
     f.node.head = 1001
@@ -502,13 +599,19 @@ describe('settlement: the chain decides', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(claimed).toBe(false)
     f.node.head = 1005
-    expect((await second).accounts[0]).toMatchObject({ address: at(main), nonce: 1 })
+    expect((await second).accounts[0]).toMatchObject({
+      address: at(main),
+      nonce: 1,
+    })
   })
 
   it('money that arrived with the payment, less than its fee, still makes the next coin wait above the reserve', async () => {
     const f = await make({ spendSpacingBlocks: 3, reserveBalanceWei: MON })
     f.node.balances.set(at(main), 50n * MON)
-    const first = await f.payer.claim({ holder: 'one', stampValueWei: MON / 100n })
+    const first = await f.payer.claim({
+      holder: 'one',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, first)
     mine(f.node, signed!.rawTx, 1001)
     f.node.head = 1001
@@ -542,7 +645,10 @@ describe('settlement: the chain decides', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(claimed).toBe(false)
     f.node.head = 1004
-    expect((await claim).accounts[0]).toMatchObject({ address: at(main), nonce: 0 })
+    expect((await claim).accounts[0]).toMatchObject({
+      address: at(main),
+      nonce: 0,
+    })
   })
 
   it('funds that just arrived are listed with the block from which they may be spent', async () => {
@@ -563,11 +669,17 @@ describe('what the list may be out of date about', () => {
     f.node.balances.set(at(main), MON) // nothing announced it
     const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 2n })
     expect(claim.accounts).toEqual([
-      expect.objectContaining({ address: at(main), nonce: 0, paymentValueWei: MON / 2n }),
+      expect.objectContaining({
+        address: at(main),
+        nonce: 0,
+        paymentValueWei: MON / 2n,
+      }),
     ])
     // A quote that finds too little reads again too.
     f.node.balances.set(at(received[0]!), 3n * MON)
-    expect((await f.payer.quote({ stampValueWei: 2n * MON })).status).toBe('available')
+    expect((await f.payer.quote({ stampValueWei: 2n * MON })).status).toBe(
+      'available',
+    )
   })
 
   it('a read that a later mark overtook does not clear the mark, and lists nothing', async () => {
@@ -610,7 +722,11 @@ describe('what the list may be out of date about', () => {
     f.node.head += 1
     const claim = await claiming
     expect(claim.accounts).toEqual([
-      expect.objectContaining({ address: at(main), nonce: 1, paymentValueWei: MON / 2n }),
+      expect.objectContaining({
+        address: at(main),
+        nonce: 1,
+        paymentValueWei: MON / 2n,
+      }),
     ])
   })
 
@@ -635,14 +751,18 @@ describe('what the list may be out of date about', () => {
       f.payer.claim({ holder: 'n', stampValueWei: MON / 2n }),
     ).rejects.toBeInstanceOf(InsufficientStampFundsError)
     expect(
-      f.node.calls.slice(reads).filter(call => call === `balance:${at(main)}`).length,
+      f.node.calls.slice(reads).filter(call => call === `balance:${at(main)}`)
+        .length,
     ).toBeLessThanOrEqual(3)
   })
 
   it('the next coin of a mined payment is what the account held at the block that included it, not what a lagging node says now', async () => {
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, claim)
     mine(f.node, signed!.rawTx, 1001)
     const after = f.node.balances.get(at(main))!
@@ -656,10 +776,13 @@ describe('what the list may be out of date about', () => {
 })
 
 describe('settlement on a node that keeps only recent state', () => {
-  it('a payment settled after the included block\'s state was pruned is spent with no guessed successor; the sync lists what the account holds', async () => {
+  it("a payment settled after the included block's state was pruned is spent with no guessed successor; the sync lists what the account holds", async () => {
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, claim)
     mine(f.node, signed!.rawTx, 1001)
     f.node.head = 1500
@@ -673,13 +796,18 @@ describe('settlement on a node that keeps only recent state', () => {
     // The sync's read (at the head, not the old block) gives the account's coin.
     f.node.balanceAt = undefined
     await f.sync.refresh()
-    expect(f.list.get(at(main), 1)?.valueWei).toBe(f.node.balances.get(at(main)))
+    expect(f.list.get(at(main), 1)?.valueWei).toBe(
+      f.node.balances.get(at(main)),
+    )
   })
 
   it('a failed read at the included block while the node does not yet show the nonce consumed settles nothing', async () => {
     const f = await make()
     f.node.balances.set(at(main), MON)
-    const claim = await f.payer.claim({ holder: 'm', stampValueWei: MON / 100n })
+    const claim = await f.payer.claim({
+      holder: 'm',
+      stampValueWei: MON / 100n,
+    })
     const [signed] = await signAndRecord(f, claim)
     f.node.balanceAt = () => {
       throw new Error('header not found')
@@ -702,7 +830,10 @@ describe('restart and repeated sync', () => {
       calls: [],
     }
     const before = await make({ store, node })
-    const claim = await before.payer.claim({ holder: 'kept', stampValueWei: MON / 100n })
+    const claim = await before.payer.claim({
+      holder: 'kept',
+      stampValueWei: MON / 100n,
+    })
     const [stored] = await signAndRecord(before, claim)
     before.watcher.stop()
     // The coin's row is lost (as after a store reset) and every write fails.
@@ -711,7 +842,9 @@ describe('restart and repeated sync', () => {
     store.put = async () => {
       throw new Error('disk full')
     }
-    await expect(after.payer.restore('kept', [stored!])).rejects.toThrow('disk full')
+    await expect(after.payer.restore('kept', [stored!])).rejects.toThrow(
+      'disk full',
+    )
     expect(after.list.get(at(main), 0)).toMatchObject({
       state: 'pending_receipt',
       holder: 'kept',
@@ -720,7 +853,7 @@ describe('restart and repeated sync', () => {
     expect(after.list.get(at(main), 0)?.state).toBe('pending_receipt')
   })
 
-  it('after a restart, a stored payment\'s coin is held again; a signed coin no record names is free', async () => {
+  it("after a restart, a stored payment's coin is held again; a signed coin no record names is free", async () => {
     const store = new MemoryRecordStore<StoredEvmListCoin>()
     const node: Node = {
       head: 1000,
@@ -790,9 +923,12 @@ describe('read-only stamp affordability', () => {
       valueWei: MON,
       origin: 'legacy-subaccount',
     })
-    expect((await f.payer.quote({ stampValueWei: MON / 10n })).status).toBe('insufficient')
-    await expect(f.payer.claim({ holder: 'message', stampValueWei: MON / 10n }))
-      .rejects.toThrow(InsufficientStampFundsError)
+    expect((await f.payer.quote({ stampValueWei: MON / 10n })).status).toBe(
+      'insufficient',
+    )
+    await expect(
+      f.payer.claim({ holder: 'message', stampValueWei: MON / 10n }),
+    ).rejects.toThrow(InsufficientStampFundsError)
   })
 
   it('quotes what the free coins can pay, without taking anything; held coins are not counted', async () => {
@@ -805,26 +941,39 @@ describe('read-only stamp affordability', () => {
     await f.payer.claim({ holder: 'm', stampValueWei: MON / 20n })
     const after = await f.payer.quote({ stampValueWei: MON / 20n })
     expect(after.capacityWei).toBe(MON / 10n - RESERVE)
-    expect(
-      (await f.payer.quote({ stampValueWei: MON / 5n })).status,
-    ).toBe('insufficient')
+    expect((await f.payer.quote({ stampValueWei: MON / 5n })).status).toBe(
+      'insufficient',
+    )
   })
 
   it('throttles repeated insufficient quotes but a real payment discovers a new deposit immediately', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(10_000)
     try {
       const f = await make()
-      expect((await f.payer.quote({ stampValueWei: MON })).status).toBe('insufficient')
-      const reads = f.node.calls.filter(call => call.startsWith('count:')).length
+      expect((await f.payer.quote({ stampValueWei: MON })).status).toBe(
+        'insufficient',
+      )
+      const reads = f.node.calls.filter(call =>
+        call.startsWith('count:'),
+      ).length
       await f.payer.quote({ stampValueWei: MON })
-      expect(f.node.calls.filter(call => call.startsWith('count:'))).toHaveLength(reads)
+      expect(
+        f.node.calls.filter(call => call.startsWith('count:')),
+      ).toHaveLength(reads)
       f.node.balances.set(at(main), 2n * MON)
-      const claim = await f.payer.claim({ holder: 'deposit', stampValueWei: MON })
+      const claim = await f.payer.claim({
+        holder: 'deposit',
+        stampValueWei: MON,
+      })
       expect(claim.accounts[0]).toMatchObject({ address: at(main), nonce: 0 })
-      const readsBeforeExpiry = f.node.calls.filter(call => call.startsWith('count:')).length
+      const readsBeforeExpiry = f.node.calls.filter(call =>
+        call.startsWith('count:'),
+      ).length
       now.mockReturnValue(15_000)
       await f.payer.quote({ stampValueWei: 10n * MON })
-      expect(f.node.calls.filter(call => call.startsWith('count:')).length).toBeGreaterThan(readsBeforeExpiry)
+      expect(
+        f.node.calls.filter(call => call.startsWith('count:')).length,
+      ).toBeGreaterThan(readsBeforeExpiry)
     } finally {
       now.mockRestore()
     }

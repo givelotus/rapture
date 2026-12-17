@@ -102,8 +102,8 @@ export async function recoverPriorDappAttemptsOnUnlock(
         ? { kind: 'shared', slot: 0 }
         : { kind: 'site', origin: binding[0] }
       : site
-      ? { kind: 'site', origin: site[0] }
-      : undefined
+        ? { kind: 'site', origin: site[0] }
+        : undefined
     if (!source)
       throw new Error(
         `Previous dApp transaction needs its account binding restored: ${attempt.transactionHash}`,
@@ -169,8 +169,7 @@ export interface ApprovedDappRequest {
   readonly personaAddress?: string
   readonly solanaAccountAddress?: string
   readonly personaRef?:
-    | { kind: 'shared'; slot: number }
-    | { kind: 'site'; origin: string }
+    { kind: 'shared'; slot: number } | { kind: 'site'; origin: string }
 }
 
 export interface DappRequestExecutorOptions {
@@ -231,9 +230,8 @@ export async function fundDappPersona(
   const operationId = `legacy-dappfund-${keccak256(
     toUtf8Bytes(JSON.stringify([entry.id, address.raw.toLowerCase()])),
   ).slice(2)}`
-  const previous = await wallet.transactionSetPreparer?.readOperation(
-    operationId,
-  )
+  const previous =
+    await wallet.transactionSetPreparer?.readOperation(operationId)
   if (
     previous &&
     previous.members.every(
@@ -252,7 +250,7 @@ export async function fundDappPersona(
   return { address: address.raw, txHash: result.txHash }
 }
 
-function paramsArray(params: unknown): any[] {
+function paramsArray(params: unknown): unknown[] {
   if (Array.isArray(params)) return params
   if (params && typeof params === 'object') return [params]
   return []
@@ -349,7 +347,15 @@ export async function executeApprovedDappRequest(
       address.toLowerCase() !== expected.toLowerCase()
     )
       throw new Error('Requested account does not match this site persona')
-    const data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData
+    const data = (
+      typeof rawData === 'string' ? JSON.parse(rawData) : rawData
+    ) as {
+      domain: Parameters<typeof TypedDataEncoder.hash>[0]
+      types: Parameters<typeof TypedDataEncoder.hash>[1] & {
+        EIP712Domain?: unknown
+      }
+      message: Parameters<typeof TypedDataEncoder.hash>[2]
+    }
     const types = { ...data.types }
     delete types.EIP712Domain
     const digest = TypedDataEncoder.hash(data.domain, types, data.message)
@@ -507,7 +513,7 @@ export async function executeApprovedDappRequest(
     const signer = await session.createDappSolanaSigner()
     const p =
       request.params && typeof request.params === 'object'
-        ? (request.params as any)
+        ? (request.params as Record<string, unknown>)
         : {}
     const approvedAccount = request.solanaAccountAddress
     if (approvedAccount && approvedAccount !== signer.publicKey)
@@ -545,15 +551,13 @@ export async function executeApprovedDappRequest(
         p.chain === 'solana:mainnet'
           ? 'solana-mainnet'
           : p.chain === 'solana:devnet'
-          ? 'solana-devnet'
-          : undefined
+            ? 'solana-devnet'
+            : undefined
       if (!chain) throw new Error('Unsupported Solana chain')
-      const { getChainRegistryEntry } = await import(
-        '@frank/wallet/chain/chains-registry'
-      )
-      const { DEFAULT_SOLANA_RPC_URLS } = await import(
-        '@frank/wallet/chain/solana-balance'
-      )
+      const { getChainRegistryEntry } =
+        await import('@frank/wallet/chain/chains-registry')
+      const { DEFAULT_SOLANA_RPC_URLS } =
+        await import('@frank/wallet/chain/solana-balance')
       const config = getChainRegistryEntry(chain)
       const endpoint =
         config?.rpcUrls?.[0] ?? config?.rpcUrl ?? DEFAULT_SOLANA_RPC_URLS[chain]
@@ -562,8 +566,7 @@ export async function executeApprovedDappRequest(
         probe =>
           probe.kind === 'genesis-hash' && probe.capability === 'json-rpc',
       ) as
-        | { readonly kind: 'genesis-hash'; readonly expected: string }
-        | undefined
+        { readonly kind: 'genesis-hash'; readonly expected: string } | undefined
       if (!genesisProbe)
         throw new Error(`No canonical genesis identity configured for ${chain}`)
       const conn = new Connection(endpoint, 'confirmed')

@@ -62,7 +62,6 @@ describe('bot entry scripts have no import-time side effects', () => {
       jest.useFakeTimers()
       try {
         jest.isolateModules(() => {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
           require(path)
         })
         // Let any unguarded async main() reach its first await-ed side effect.

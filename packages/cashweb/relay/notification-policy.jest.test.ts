@@ -134,7 +134,7 @@ describe('notification-policy (#384, #1574)', () => {
     const auth: NotificationPolicyAuthContext = {
       address,
       publicKeyHex,
-      signDigest: (digest) => {
+      signDigest: digest => {
         expect(digest).toHaveLength(32)
         return secp256k1.sign(digest, privateKey).toCompactRawBytes()
       },
@@ -224,14 +224,14 @@ describe('notification-policy (#384, #1574)', () => {
       mockFetch,
     )
     expect(fetched).toEqual(storedPolicy)
-    expect(accepted.map((request) => request.method)).toEqual(['PUT', 'GET'])
+    expect(accepted.map(request => request.method)).toEqual(['PUT', 'GET'])
     // Each request answered its own challenge; no timestamp-only headers remain.
     expect(accepted[0].headers['x-frank-mailbox-nonce']).not.toBe(
       accepted[1].headers['x-frank-mailbox-nonce'],
     )
     for (const { headers } of accepted) {
       expect(
-        Object.keys(headers).some((name) => name.startsWith('x-cashweb-auth')),
+        Object.keys(headers).some(name => name.startsWith('x-cashweb-auth')),
       ).toBe(false)
     }
 

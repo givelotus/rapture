@@ -1,15 +1,7 @@
 import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
-import {
-  isChainAddress,
-  safeChainDisplayAddress,
-  toChainDisplayAddress,
-} from '../utils/chain-address'
+import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { activeChain, type WalletHandle } from '@frank/wallet/chain'
-import type {
-  Message,
-  OutgoingDelivery,
-  OutgoingFailureReason,
-} from '@frank/cashweb/types/messages'
+import type { Message } from '@frank/cashweb/types/messages'
 import {
   joinDeliveryStatus,
   toDeliveryStatus,
@@ -21,14 +13,7 @@ import {
 import { useSettingsStore } from './settings'
 import { sameCanonicalAddress } from '../utils/own-address'
 import type { Utxo } from '@frank/cashweb/types/utxo'
-import type {
-  ChatMessage,
-  Conversation,
-  ConversationEpoch,
-  ConversationMember,
-  DeliveryRecord,
-  LogicalMessageRecord,
-} from './chats'
+import type { ChatMessage, Conversation, LogicalMessageRecord } from './chats'
 
 export type ChatState = Conversation
 
@@ -174,8 +159,8 @@ export function byRelayTime(
     (a.payloadDigest < b.payloadDigest
       ? -1
       : a.payloadDigest > b.payloadDigest
-      ? 1
-      : 0)
+        ? 1
+        : 0)
   )
 }
 
@@ -262,8 +247,8 @@ export function recordLogicalMessage(
       (a.revisionDigest < b.revisionDigest
         ? -1
         : a.revisionDigest > b.revisionDigest
-        ? 1
-        : 0),
+          ? 1
+          : 0),
   )
   if (record.revisions.length > 0) {
     record.activeRevisionDigest =
@@ -303,8 +288,8 @@ export function recordLogicalMessage(
       (a.deliveryDigest < b.deliveryDigest
         ? -1
         : a.deliveryDigest > b.deliveryDigest
-        ? 1
-        : 0),
+          ? 1
+          : 0),
   )
 }
 
@@ -579,8 +564,8 @@ export function sortConversationsByReceivedValue(
       return a.conversation.id < b.conversation.id
         ? -1
         : a.conversation.id > b.conversation.id
-        ? 1
-        : 0
+          ? 1
+          : 0
     })
     .map(row => row.conversation)
 }

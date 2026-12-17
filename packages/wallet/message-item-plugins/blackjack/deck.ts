@@ -34,7 +34,21 @@ function cardValue(card: Card): number {
 export function cardLabel(card: Card): string {
   const rank = cardRank(card)
   const suit = ['♠', '♥', '♦', '♣'][Math.floor(card / 13)]
-  const rankLabel = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][rank]
+  const rankLabel = [
+    'A',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+    '10',
+    'J',
+    'Q',
+    'K',
+  ][rank]
   return `${rankLabel}${suit}`
 }
 

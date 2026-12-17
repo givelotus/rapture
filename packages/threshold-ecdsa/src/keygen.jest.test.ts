@@ -48,7 +48,6 @@ import {
   fromHex,
   hex,
   must,
-  peerAbort,
   recordedVectors,
   replace,
   type Trace,

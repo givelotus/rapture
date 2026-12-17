@@ -198,9 +198,8 @@ describe('one main pop-out window', () => {
     const b = makeBrowser()
     await focusOrOpenMainExtensionWindow({}, b.scope)
     // The main window may route to the approval screen; it is still the main window.
-    b.windows.get(
-      100,
-    )!.documentUrl = `${BASE}index.html?extMode=window#/dapp-bridge`
+    b.windows.get(100)!.documentUrl =
+      `${BASE}index.html?extMode=window#/dapp-bridge`
     expect(await findMainExtensionWindow(b.scope)).toBe(100)
   })
 

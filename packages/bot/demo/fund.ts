@@ -15,7 +15,11 @@ import { readFileSync } from 'fs'
 
 import { getAddress, isAddress, parseEther } from 'ethers'
 
-import { TEST_ACCOUNT_FLOAT_WEI, fundFromWallet, realStackEnv } from './real-stack'
+import {
+  TEST_ACCOUNT_FLOAT_WEI,
+  fundFromWallet,
+  realStackEnv,
+} from './real-stack'
 
 async function main(argv: string[]): Promise<void> {
   if (argv.length === 1 && argv[0] === '--info') {
@@ -23,12 +27,20 @@ async function main(argv: string[]): Promise<void> {
     // persistent test account keeps (the one constant, in real-stack.ts). Sends nothing.
     const path = realStackEnv().FRANK_TEST_WALLET_JSON
     if (!path) throw new Error('FRANK_TEST_WALLET_JSON is not set')
-    const address = getAddress((JSON.parse(readFileSync(path, 'utf8')) as { address: string }).address)
-    console.log(JSON.stringify({ address, floatWei: TEST_ACCOUNT_FLOAT_WEI.toString() }))
+    const address = getAddress(
+      (JSON.parse(readFileSync(path, 'utf8')) as { address: string }).address,
+    )
+    console.log(
+      JSON.stringify({ address, floatWei: TEST_ACCOUNT_FLOAT_WEI.toString() }),
+    )
     return
   }
   const [to, amount] = argv
-  if (argv.length !== 2 || !isAddress(to) || !/^[0-9]+(\.[0-9]+)?$/.test(amount)) {
+  if (
+    argv.length !== 2 ||
+    !isAddress(to) ||
+    !/^[0-9]+(\.[0-9]+)?$/.test(amount)
+  ) {
     throw new Error('Usage: fund.ts <0x address> <amount in MON, e.g. 0.2>')
   }
   const env = realStackEnv()
@@ -43,7 +55,9 @@ async function main(argv: string[]): Promise<void> {
     walletJsonPath,
     to,
     valueWei: parseEther(amount),
-    maxWei: env.FRANK_TEST_MAX_FUND_WEI ? BigInt(env.FRANK_TEST_MAX_FUND_WEI) : undefined,
+    maxWei: env.FRANK_TEST_MAX_FUND_WEI
+      ? BigInt(env.FRANK_TEST_MAX_FUND_WEI)
+      : undefined,
   })
   console.log(`sent ${amount} MON from ${from} to ${to}: ${txHash}`)
 }

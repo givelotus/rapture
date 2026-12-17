@@ -98,9 +98,11 @@ for (const phase of [
       if (message.id) {
         const handler = pending.get(message.id)
         pending.delete(message.id)
-        message.error
-          ? handler?.reject(new Error(message.error.message))
-          : handler?.resolve(message.result)
+        if (message.error) {
+          handler?.reject(new Error(message.error.message))
+        } else {
+          handler?.resolve(message.result)
+        }
       }
     }
     const evaluate = expression =>

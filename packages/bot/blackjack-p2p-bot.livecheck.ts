@@ -41,8 +41,8 @@ import { deriveDomainRoot } from '../domain-roots/src'
 import {
   installCanonicalDirectory,
   loadMonadChainConfigFromEnv,
-} from "@frank/wallet/chain/evm-chain";
-import type { EvmChainWalletHandle } from "@frank/wallet/evm-wallet-handle";
+} from '@frank/wallet/chain/evm-chain'
+import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 import { BET_MESSAGE_FEE_RESERVE_WEI } from '@frank/wallet/message-item-plugins/blackjack/game'
 import { installMessageItemRegistry } from '@frank/wallet/chain/canonical-dm'
 import { createDefaultMessageItemRegistry } from '@frank/wallet/message-item-plugins/default-registry'
@@ -58,7 +58,6 @@ import {
   openBotDirectory,
   publishBotDirectoryEntry,
 } from './bot-open-directory'
-import { requiredEnv } from './qwen-bot-common'
 
 function loadRootEnvIfPresent() {
   const candidates = [
@@ -218,9 +217,11 @@ export async function main(deps: LauncherDeps = {}) {
   console.log(
     `Blackjack bot funding address: ${(await wallet.getReceiveAddress()).raw}`,
   )
-  if (config.networkTag !== 'MONT' &&
+  if (
+    config.networkTag !== 'MONT' &&
     config.networkTag !== 'MON1' &&
-    config.networkTag !== 'MONR')
+    config.networkTag !== 'MONR'
+  )
     throw new Error('The blackjack bot needs a Monad network')
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
@@ -270,15 +271,18 @@ export async function main(deps: LauncherDeps = {}) {
   // The smallest stake every game takes (twice the payment floor), read from this wallet once
   // at start: the game-owned amount of each paid message.
   const stakeWei = stakeMinimumWei(
-    (await chain.directMessages.minimumStamp?.({ wallet: wallet as never })) ?? 0n,
+    (await chain.directMessages.minimumStamp?.({ wallet: wallet as never })) ??
+      0n,
   )
-  if (stakeWei === 0n) throw new Error('The payment floor could not be read; nothing to stake.')
+  if (stakeWei === 0n)
+    throw new Error('The payment floor could not be read; nothing to stake.')
   const bot = new BlackjackP2pBot(
     walletBotAccount(chain as never, wallet as never),
     new FileBotStore(join(stateDir, 'bot-state.json')),
     {
       maxBetWei: BigInt(process.env.BLACKJACK_P2P_MAX_BET_WEI ?? 10n ** 17n),
-      playerBetWei: optionalWei('BLACKJACK_P2P_PLAYER_BET_WEI') ?? 10n * stakeWei,
+      playerBetWei:
+        optionalWei('BLACKJACK_P2P_PLAYER_BET_WEI') ?? 10n * stakeWei,
       maxPlayerRiskWei: optionalWei('BLACKJACK_P2P_PLAYER_RISK_WEI'),
       maxOpenHands: process.env.BLACKJACK_P2P_MAX_OPEN_HANDS
         ? Number(process.env.BLACKJACK_P2P_MAX_OPEN_HANDS)

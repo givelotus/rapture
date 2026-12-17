@@ -10,10 +10,6 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { JsonRpcProvider, Wallet } from 'ethers'
-
-import { MonadTxSubmitter } from '@frank/wallet/evm-account-tx'
-
 // #703/#778: the canonical bot is an ordinary account on the open directory, composed only from
 // public producer/owner/directory APIs. These tests open real typed wallets through the chain
 // factory and the wallet's own canonical bridge, the shared open directory over real Node
@@ -25,27 +21,13 @@ import { MonadTxSubmitter } from '@frank/wallet/evm-account-tx'
 import { statSync } from 'fs'
 import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
-import { Transaction, Wallet as EthersWallet, getBytes } from 'ethers'
-import {
-  cborMap,
-  encodeFrame,
-  paymentCommitment,
-  recipientPayloadDigest,
-  toHex,
-} from '@frank/codec'
-import {
-  directMessageText,
-  openDirectMessage,
-  prepareDirectMessage,
-} from '@frank/cashweb/relay/canonical-dm'
-import type { CanonicalInboxRecord } from '@frank/cashweb/relay/mailbox-client'
+import { getBytes } from 'ethers'
+import { toHex } from '@frank/codec'
 import {
   createFakeRelay,
-  testAccount,
   type FakeRelay,
 } from '@frank/cashweb/relay/open-directory-fake-relay.testutil'
-import { createCanonicalMessageRoles } from "@frank/wallet/chain/evm-chain";
-import type { EvmChainConfig } from "@frank/wallet/chain/evm-chain-config";
+import type { EvmChainConfig } from '@frank/wallet/chain/evm-chain-config'
 import type { MonadRootBundle } from '@frank/wallet/evm-wallet-material'
 import domainVectors from '../domain-roots/vectors/domain-roots-v1.json'
 import {
@@ -69,9 +51,7 @@ describe('#703/#778 canonical Qwen composition on the open directory', () => {
     const outputs = domainVectors.vectors[index].outputs
     const one = <
       P extends
-        | 'evm-wallet'
-        | 'identity-authentication'
-        | 'messaging-encryption',
+        'evm-wallet' | 'identity-authentication' | 'messaging-encryption',
     >(
       purpose: P,
     ) => ({
@@ -130,7 +110,6 @@ describe('#703/#778 canonical Qwen composition on the open directory', () => {
     cleanup.push(close)
     return { wallet, directory, close }
   }
-  type Account = Awaited<ReturnType<typeof account>>
   const openBot = () => account(0, 'bot')
   /** A second, unrelated typed account. All it ever does is publish its own entry. */
   async function openSender() {

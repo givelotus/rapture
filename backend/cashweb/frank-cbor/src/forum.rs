@@ -154,18 +154,16 @@ pub fn verify_topic_post_author(
         crate::hash::topic_post_signature_digest(network, topic, body, parent_hash).ok()?;
     match from {
         TopicPostAuthor::Account(acc) => {
-            if acc.key_type == mf::key_type::SECP256K1 && acc.key_bytes.len() == 33 {
-                if crate::crypto::verify_algorithm_1(&digest, signature, &acc.key_bytes) {
-                    return crate::registration::address_from_compressed_pubkey(&acc.key_bytes)
-                        .ok();
-                }
+            if acc.key_type == mf::key_type::SECP256K1
+                && acc.key_bytes.len() == 33
+                && crate::crypto::verify_algorithm_1(&digest, signature, &acc.key_bytes)
+            {
+                return crate::registration::address_from_compressed_pubkey(&acc.key_bytes).ok();
             }
         }
         TopicPostAuthor::Bytes(b) => {
-            if b.len() == 33 {
-                if crate::crypto::verify_algorithm_1(&digest, signature, b) {
-                    return crate::registration::address_from_compressed_pubkey(b).ok();
-                }
+            if b.len() == 33 && crate::crypto::verify_algorithm_1(&digest, signature, b) {
+                return crate::registration::address_from_compressed_pubkey(b).ok();
             }
         }
     }

@@ -122,7 +122,6 @@ interface Device {
   toWrapper: (record: unknown) => Promise<unknown>
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const globals = global as any
 
 live('the active device, through the real relay', () => {
@@ -152,7 +151,6 @@ live('the active device, through the real relay', () => {
     let load: (() => Promise<Device>) | undefined
     delete globals.document
     jest.isolateModules(() => {
-      /* eslint-disable @typescript-eslint/no-var-requires */
       const {
         openRealWallet,
       } = require('../../../packages/bot/demo/real-stack')
@@ -165,7 +163,7 @@ live('the active device, through the real relay', () => {
       const games = require('../utils/automatic-game-steps')
       const { useContactStore } = require('./contacts')
       const { activeChain } = require('@frank/wallet/chain')
-      /* eslint-enable @typescript-eslint/no-var-requires */
+
       load = async () => {
         const wallet: RealWallet = await openRealWallet({
           label,
@@ -195,7 +193,7 @@ live('the active device, through the real relay', () => {
           if (typeof real[key] !== 'function') continue
           jest
             .spyOn(app as never, key as never)
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
             .mockImplementation(((params: any) => {
               const call = (real[key] as (p: unknown) => Promise<unknown>).call(
                 real,
@@ -349,13 +347,13 @@ live('the active device, through the real relay', () => {
     // Nothing here is funded: the claims and the step are free. Every account the run's keys
     // hold is still checked, and anything found goes back to the faucet. The key files are
     // deleted only when nothing is left in them; otherwise their directory is kept and named.
-    /* eslint-disable @typescript-eslint/no-var-requires */
+
     const { findWallets } = require('../../../packages/bot/demo/funds')
     const {
       sweepToFaucet,
     } = require('../../../packages/bot/demo/regtest/monad-regtest')
     const { JsonRpcProvider } = require('ethers')
-    /* eslint-enable @typescript-eslint/no-var-requires */
+
     const provider = new JsonRpcProvider(SOLONET)
     const seen = new Set<string>()
     let held = 0n
@@ -513,8 +511,7 @@ live('the active device, through the real relay', () => {
 
     const report = (target: Device) => {
       const conversation = target.chats.conversations[conversationId] as
-        | Conversation
-        | undefined
+        Conversation | undefined
       return (conversation?.messages ?? []).map(m => ({
         outbound: m.outbound,
         status: m.status,

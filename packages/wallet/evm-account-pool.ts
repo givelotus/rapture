@@ -61,19 +61,18 @@ import { recordWalletFailure } from './wallet-failure'
  * Likewise out of scope (ticket #34 non-goal): sweeping/reclaiming any leftover balance sitting on a
  * `'retired'` (failed/stuck) account — not attempted here.
  */
-import { Provider, Transaction, getAddress } from "ethers";
+import { Provider, Transaction, getAddress } from 'ethers'
 
-import { MonadHdKeyring } from "./secp256k1-hd-keyring";
+import { MonadHdKeyring } from './secp256k1-hd-keyring'
 import {
   MonadAccountTxSigner,
   MonadTxOverrides,
   MonadTxSubmitter,
   SignedMonadTx,
-} from "./evm-account-tx";
+} from './evm-account-tx'
 import {
   InMemorySubAccountPoolStore,
   assertSubAccountLifecycleMatrix,
-  assertSubAccountStatusTransition,
   SubAccountFundingAttempt,
   SubAccountPoolStore,
   SubAccountRecoveryDisposition,
@@ -81,12 +80,12 @@ import {
   SubAccountStatus,
   SubAccountTransactionCheckpoint,
   TerminalSubAccountCheckpoint,
-} from "./storage/sub-account-pool-storage";
-import type { MonadWalletOperationAdmission } from "./storage/evm-wallet-bundle";
+} from './storage/sub-account-pool-storage'
+import type { MonadWalletOperationAdmission } from './storage/evm-wallet-bundle'
 import {
   selectStampAccounts,
   type SelectedStampAccount,
-} from "./evm-stamp-account-selection";
+} from './evm-stamp-account-selection'
 
 export type {
   SubAccountPoolStore,
@@ -94,14 +93,14 @@ export type {
   SubAccountRecord,
   SubAccountStatus,
   TerminalSubAccountCheckpoint,
-} from "./storage/sub-account-pool-storage";
+} from './storage/sub-account-pool-storage'
 
 /** Default target number of pre-funded, unused (`'available'`) sub-accounts `topUpPool()` tries to
  * maintain ahead of demand when the caller doesn't specify its own `bufferSize` — see this file's
  * header ("Look-ahead funding buffer") for the tradeoff this default balances. */
-export const DEFAULT_TOPUP_BUFFER_SIZE = 5;
+export const DEFAULT_TOPUP_BUFFER_SIZE = 5
 
-export const CAPACITY_CACHE_TTL_MS = 30_000;
+export const CAPACITY_CACHE_TTL_MS = 30_000
 /**
  * A fixed pause between two funding transfers from one account, for a pool whose composition
  * attached no spacing wait (`attachFunderSpacing`). It predates that wait. Where the wait is
@@ -112,73 +111,73 @@ export const CAPACITY_CACHE_TTL_MS = 30_000;
  */
 export const INTER_TX_FUNDING_DELAY = {
   ms:
-    process.env.NODE_ENV === "test" || process.env.JEST_WORKER_ID !== undefined
+    process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined
       ? 0
       : 2000,
-};
+}
 
 export interface SubAccountCapacityCacheEntry {
-  capacityWei: bigint;
-  checkedAtMs: number;
-  balanceWei?: bigint;
+  capacityWei: bigint
+  checkedAtMs: number
+  balanceWei?: bigint
 }
 
 export type StampInventoryPreparationProgress =
-  | { stage: "checking" }
+  | { stage: 'checking' }
   | {
-      stage: "funding";
-      completed: number;
-      total: number;
-      feeReserveWei: bigint;
-      txHash?: string;
+      stage: 'funding'
+      completed: number
+      total: number
+      feeReserveWei: bigint
+      txHash?: string
     }
-  | { stage: "ready"; fundingTxHashes: string[] };
+  | { stage: 'ready'; fundingTxHashes: string[] }
 
 export interface StampInventoryPreparationResult {
   /** With `claimFor`: the accounts now claimed for that operation, and what each pays. */
-  claimed?: SelectedStampAccount[];
-  fundingTxHashes: string[];
-  selectedAccountCount: number;
+  claimed?: SelectedStampAccount[]
+  fundingTxHashes: string[]
+  selectedAccountCount: number
 }
 
 /** How many transfers one message's stamp accounts take: the 3/8 + 5/8 pair. */
-export const STAMP_PAIR_TRANSFERS = 2;
+export const STAMP_PAIR_TRANSFERS = 2
 
 /** The wallet cannot pay for this: its funded accounts do not cover the value and its main
  * account cannot fund more. Nothing was signed; nothing stays claimed. */
 export class InsufficientStampFundsError extends Error {
   constructor(message: string, diagnostic?: { readonly cause: unknown }) {
-    super(message);
-    this.name = "InsufficientStampFundsError";
-    recordWalletFailure(this, { diagnosis: 'insufficient-funds' }, diagnostic);
+    super(message)
+    this.name = 'InsufficientStampFundsError'
+    recordWalletFailure(this, { diagnosis: 'insufficient-funds' }, diagnostic)
   }
 }
 
 export interface BurnAccountPreparationResult {
   /** Pool index of the receipt-confirmed account to lease for the burn. */
-  index: number;
-  fundingTxHashes: string[];
+  index: number
+  fundingTxHashes: string[]
 }
 
 export interface FundingReceiptOptions {
-  intervalMs?: number;
-  maxAttempts?: number;
-  sleep?: (ms: number) => Promise<void>;
+  intervalMs?: number
+  maxAttempts?: number
+  sleep?: (ms: number) => Promise<void>
 }
 
 /** The native journal's bound on a signed transaction's hex string: its unsigned bound plus the
  * signature allowance (`storage/evm-native-operation-journal.ts`). */
-const MAX_SPEND_RAW_TX_LENGTH = 64 * 1024 + 256;
+const MAX_SPEND_RAW_TX_LENGTH = 64 * 1024 + 256
 
 /** `committed`: this call wrote the checkpoint and `spent`. `already-applied`: the row already
  * carries exactly this transaction. `no-row`: the pool has no row at that index. */
-export type SubAccountSpendOutcome = "committed" | "already-applied" | "no-row";
+export type SubAccountSpendOutcome = 'committed' | 'already-applied' | 'no-row'
 
 interface ClassifiedSubAccountSpend {
-  outcome: SubAccountSpendOutcome;
+  outcome: SubAccountSpendOutcome
   /** The transaction's own hash, derived from the bytes. */
-  txHash: string;
-  candidate?: SubAccountRecord;
+  txHash: string
+  candidate?: SubAccountRecord
 }
 
 /** Nothing was written. From `commitSpend`: the bytes are not an acceptable signed transaction
@@ -190,37 +189,37 @@ interface ClassifiedSubAccountSpend {
 export class SubAccountSpendRefusedError extends Error {
   constructor(
     readonly code:
-      | "invalid-transaction"
-      | "sender-mismatch"
-      | "held"
-      | "missing-transaction"
-      | "no-applier"
-      | "inconsistent-item",
+      | 'invalid-transaction'
+      | 'sender-mismatch'
+      | 'held'
+      | 'missing-transaction'
+      | 'no-applier'
+      | 'inconsistent-item',
     readonly index: number | undefined,
-    detail: string
+    detail: string,
   ) {
     super(
-      `Sub-account ${index === undefined ? "sync" : index} spend refused (${code}): ${detail}`
-    );
-    this.name = "SubAccountSpendRefusedError";
+      `Sub-account ${index === undefined ? 'sync' : index} spend refused (${code}): ${detail}`,
+    )
+    this.name = 'SubAccountSpendRefusedError'
   }
 }
 
 /** What a composition-attached spend applier reports (see `attachSpendApplier`). */
 export type SubAccountSpendApplication =
-  | { readonly kind: "committed"; readonly poolIndex: number }
-  | { readonly kind: "already-applied"; readonly poolIndex: number }
-  | { readonly kind: "no-pool-row" };
+  | { readonly kind: 'committed'; readonly poolIndex: number }
+  | { readonly kind: 'already-applied'; readonly poolIndex: number }
+  | { readonly kind: 'no-pool-row' }
 
 export type SubAccountSpendApplier = (
   rawTx: string,
-  chainIdentifier: string
-) => Promise<SubAccountSpendApplication>;
+  chainIdentifier: string,
+) => Promise<SubAccountSpendApplication>
 
 /** What `EvmSubAccountPool.onChange` reports. */
 export type PoolChange =
-  | { kind: "record"; record: SubAccountRecord }
-  | { kind: "released"; address: string; holder: string };
+  | { kind: 'record'; record: SubAccountRecord }
+  | { kind: 'released'; address: string; holder: string }
 
 /** `store`, telling `written` of every row put through it. */
 /**
@@ -233,50 +232,50 @@ export type PoolChange =
  * held or persisted by the pool itself — `getSigner()` re-derives one on demand from the keyring.
  */
 export class EvmSubAccountPool {
-  private readonly keyring: MonadHdKeyring;
-  private readonly store: SubAccountPoolStore;
+  private readonly keyring: MonadHdKeyring
+  private readonly store: SubAccountPoolStore
   /** Absolute sub-account index most recently returned by `selectForStamp()` (or `-1` before the
    * first call), so rotation resumes from where it left off rather than restarting at 0 — see
    * `selectForStamp()`. Intentionally in-memory only/not persisted: losing rotation position
    * across a restart just means the round-robin order restarts, which affects fairness, not
    * correctness (an account is never selected while unavailable). */
-  private lastSelectedIndex = -1;
+  private lastSelectedIndex = -1
   /** Serializes main-account funding so concurrent Sends cannot sign the same pending nonce. */
-  private preparationQueue: Promise<void> = Promise.resolve();
-  private readonly requireStampReconciliationPreflight: boolean;
-  private stampPreparationAuthorized = false;
-  private compactionCursor = -1;
-  readonly capacityCache = new Map<number, SubAccountCapacityCacheEntry>();
+  private preparationQueue: Promise<void> = Promise.resolve()
+  private readonly requireStampReconciliationPreflight: boolean
+  private stampPreparationAuthorized = false
+  private compactionCursor = -1
+  readonly capacityCache = new Map<number, SubAccountCapacityCacheEntry>()
   private readonly displayBalanceCache = new Map<
     number,
     { status: SubAccountStatus; balanceWei: bigint; checkedAtMs: number }
-  >();
+  >()
   private walletOperationGate?: <T>(
     operation: (admission: MonadWalletOperationAdmission) => Promise<T>,
-    admission?: MonadWalletOperationAdmission
-  ) => Promise<T>;
-  private spendReservation?: (index: number) => boolean;
+    admission?: MonadWalletOperationAdmission,
+  ) => Promise<T>
+  private spendReservation?: (index: number) => boolean
   /** Sub-account index -> the operation holding it. See `claim`. */
-  private readonly claims = new Map<number, string>();
+  private readonly claims = new Map<number, string>()
   /** Lower-case address of the main or identity account -> the operation holding it. */
-  private readonly accountClaims = new Map<string, string>();
-  private readonly accountGenerations = new Map<string, number>();
-  private readonly accountWaiters = new Map<string, Array<() => void>>();
-  private spendApplier?: SubAccountSpendApplier;
-  private mainAccountAddress?: string;
-  private readonly changeListeners = new Set<(event: PoolChange) => void>();
+  private readonly accountClaims = new Map<string, string>()
+  private readonly accountGenerations = new Map<string, number>()
+  private readonly accountWaiters = new Map<string, Array<() => void>>()
+  private spendApplier?: SubAccountSpendApplier
+  private mainAccountAddress?: string
+  private readonly changeListeners = new Set<(event: PoolChange) => void>()
 
   constructor(params: {
-    keyring: MonadHdKeyring;
-    store?: SubAccountPoolStore;
-    requireStampReconciliationPreflight?: boolean;
-    mainAccountAddress?: string;
+    keyring: MonadHdKeyring
+    store?: SubAccountPoolStore
+    requireStampReconciliationPreflight?: boolean
+    mainAccountAddress?: string
   }) {
-    this.keyring = params.keyring;
-    this.store = params.store ?? new InMemorySubAccountPoolStore();
+    this.keyring = params.keyring
+    this.store = params.store ?? new InMemorySubAccountPoolStore()
     this.requireStampReconciliationPreflight =
-      params.requireStampReconciliationPreflight ?? false;
-    this.mainAccountAddress = params.mainAccountAddress;
+      params.requireStampReconciliationPreflight ?? false
+    this.mainAccountAddress = params.mainAccountAddress
   }
 
   /**
@@ -286,55 +285,54 @@ export class EvmSubAccountPool {
    * Returns the unsubscribe.
    */
   onChange(listener: (event: PoolChange) => void): () => void {
-    this.changeListeners.add(listener);
-    return () => this.changeListeners.delete(listener);
+    this.changeListeners.add(listener)
+    return () => this.changeListeners.delete(listener)
   }
 
   private emit(event: PoolChange): void {
     for (const listener of this.changeListeners) {
       try {
-        listener(event);
+        listener(event)
       } catch (error) {
-        console.warn("[evm-account-pool] change listener failed:", error);
+        console.warn('[evm-account-pool] change listener failed:', error)
       }
     }
   }
   /** Every row write goes through here, so `onChange` listeners see it. */
   private write(record: SubAccountRecord): void {
-    this.store.put(record);
-    this.emit({ kind: "record", record });
+    this.store.put(record)
+    this.emit({ kind: 'record', record })
   }
 
   private writeMany(records: readonly SubAccountRecord[]): void {
-    this.store.putMany(records);
-    for (const record of records) this.emit({ kind: "record", record });
+    this.store.putMany(records)
+    for (const record of records) this.emit({ kind: 'record', record })
   }
-
 
   /** The private key of sub-account `index`, derived from the keyring. For the coin list, which
    * keeps it on the account's coin; nothing signs with a key looked up here. */
   privateKeyOf(index: number): string {
     if (this.store.getByIndex(index) === undefined) {
-      throw new Error(`No sub-account at index ${index} in the pool`);
+      throw new Error(`No sub-account at index ${index} in the pool`)
     }
-    return this.keyring.deriveSubAccount(index).privateKey;
+    return this.keyring.deriveSubAccount(index).privateKey
   }
 
   setMainAccountAddress(address: string): void {
-    this.mainAccountAddress = address;
+    this.mainAccountAddress = address
   }
 
   /** Bundle-owned lifecycle gate. Persistence factories attach this before exposing the pool. */
   attachWalletOperationGate(
     gate: <T>(
       operation: (admission: MonadWalletOperationAdmission) => Promise<T>,
-      admission?: MonadWalletOperationAdmission
-    ) => Promise<T>
+      admission?: MonadWalletOperationAdmission,
+    ) => Promise<T>,
   ): void {
     if (this.walletOperationGate !== undefined) {
-      throw new Error("Sub-account pool already has a wallet operation gate");
+      throw new Error('Sub-account pool already has a wallet operation gate')
     }
-    this.walletOperationGate = gate;
+    this.walletOperationGate = gate
   }
 
   /**
@@ -351,37 +349,38 @@ export class EvmSubAccountPool {
    */
   attachSpendReservation(isReserved: (index: number) => boolean): void {
     if (this.spendReservation !== undefined) {
-      throw new Error("Sub-account pool already has a spend reservation");
+      throw new Error('Sub-account pool already has a spend reservation')
     }
-    this.spendReservation = isReserved;
+    this.spendReservation = isReserved
   }
 
   private funderSpacing?: (
     address: string,
-    spendValueWei?: bigint
-  ) => Promise<void>;
+    spendValueWei?: bigint,
+  ) => Promise<void>
   /** Composition-attached: resolves when a transfer from `address` is safe under the chain's
    * spacing rule (`EvmChainConfig.spendSpacingBlocks`). Called before each funding transfer. */
   attachFunderSpacing(
-    wait: (address: string, spendValueWei?: bigint) => Promise<void>
+    wait: (address: string, spendValueWei?: bigint) => Promise<void>,
   ): void {
-    this.funderSpacing = wait;
+    this.funderSpacing = wait
   }
 
   /** Before the second and later funding transfers of one pass from one account: the fixed
    * pause, only when no spacing wait is attached (see `INTER_TX_FUNDING_DELAY`). */
   private async pauseBetweenFundingTransfers(): Promise<void> {
-    if (this.funderSpacing !== undefined || INTER_TX_FUNDING_DELAY.ms <= 0) return;
-    await new Promise((resolve) => setTimeout(resolve, INTER_TX_FUNDING_DELAY.ms));
+    if (this.funderSpacing !== undefined || INTER_TX_FUNDING_DELAY.ms <= 0)
+      return
+    await new Promise(resolve => setTimeout(resolve, INTER_TX_FUNDING_DELAY.ms))
   }
 
   /** True while sub-account `index` is not free for a new spender: an operation holds a claim on
    * it (see `claim`), or an attached reservation does (see `attachSpendReservation`). `holder`
    * names a claimant whose own claim does not count against it. */
   isSpendReserved(index: number, holder?: string): boolean {
-    const claimant = this.claims.get(index);
-    if (claimant !== undefined && claimant !== holder) return true;
-    return this.spendReservation?.(index) ?? false;
+    const claimant = this.claims.get(index)
+    if (claimant !== undefined && claimant !== holder) return true
+    return this.spendReservation?.(index) ?? false
   }
 
   /**
@@ -404,18 +403,18 @@ export class EvmSubAccountPool {
    */
   claim(
     holder: string,
-    pick: (free: readonly SubAccountRecord[]) => readonly number[] | undefined
+    pick: (free: readonly SubAccountRecord[]) => readonly number[] | undefined,
   ): number[] | undefined {
     const free = this.store
       .getAll()
-      .filter((record) => !this.isSpendReserved(record.index, holder));
-    const wanted = pick(free);
-    if (wanted === undefined) return undefined;
-    const offered = new Set(free.map((record) => record.index));
-    if (wanted.some((index) => !offered.has(index)))
-      throw new Error("A claim may only take accounts it was offered");
-    for (const index of wanted) this.claims.set(index, holder);
-    return [...wanted];
+      .filter(record => !this.isSpendReserved(record.index, holder))
+    const wanted = pick(free)
+    if (wanted === undefined) return undefined
+    const offered = new Set(free.map(record => record.index))
+    if (wanted.some(index => !offered.has(index)))
+      throw new Error('A claim may only take accounts it was offered')
+    for (const index of wanted) this.claims.set(index, holder)
+    return [...wanted]
   }
 
   /** Sets the claims a durable record of `holder` names: at open, for a stored message with a
@@ -424,12 +423,12 @@ export class EvmSubAccountPool {
    * the attached reservation (the caller is that owner), and it throws rather than share. */
   restoreClaim(holder: string, indices: readonly number[]): void {
     for (const index of indices) {
-      const claimant = this.claims.get(index);
+      const claimant = this.claims.get(index)
       if (claimant !== undefined && claimant !== holder)
         throw new Error(
-          `Sub-account ${index} is claimed by ${claimant} and by ${holder}`
-        );
-      this.claims.set(index, holder);
+          `Sub-account ${index} is claimed by ${claimant} and by ${holder}`,
+        )
+      this.claims.set(index, holder)
     }
   }
 
@@ -437,17 +436,23 @@ export class EvmSubAccountPool {
    * the account's new state from chain evidence, or never let a signature leave the wallet. */
   releaseClaim(holder: string, indices?: readonly number[]): void {
     for (const [index, claimant] of [...this.claims])
-      if (claimant === holder && (indices === undefined || indices.includes(index))) {
-        this.claims.delete(index);
-        const address = this.store.getByIndex(index)?.address.toLowerCase();
+      if (
+        claimant === holder &&
+        (indices === undefined || indices.includes(index))
+      ) {
+        this.claims.delete(index)
+        const address = this.store.getByIndex(index)?.address.toLowerCase()
         if (address !== undefined) {
-          this.accountGenerations.set(address, (this.accountGenerations.get(address) ?? 0) + 1);
-          this.emit({ kind: "released", address, holder });
+          this.accountGenerations.set(
+            address,
+            (this.accountGenerations.get(address) ?? 0) + 1,
+          )
+          this.emit({ kind: 'released', address, holder })
         }
       }
     if (indices === undefined)
       for (const [address, claimant] of [...this.accountClaims])
-        if (claimant === holder) this.releaseAccountClaim(holder, address);
+        if (claimant === holder) this.releaseAccountClaim(holder, address)
   }
 
   /**
@@ -459,85 +464,91 @@ export class EvmSubAccountPool {
    * in between, those reads are stale and the claim is refused, so a nonce is never signed twice.
    */
   claimAccount(holder: string, address: string, generation: number): boolean {
-    const key = address.toLowerCase();
+    const key = address.toLowerCase()
     if (
       this.accountClaims.has(key) ||
       (this.accountGenerations.get(key) ?? 0) !== generation
     )
-      return false;
-    this.accountClaims.set(key, holder);
-    return true;
+      return false
+    this.accountClaims.set(key, holder)
+    return true
   }
 
   /** Counts the times `address` has been released. See `claimAccount`. */
   accountGeneration(address: string): number {
-    return this.accountGenerations.get(address.toLowerCase()) ?? 0;
+    return this.accountGenerations.get(address.toLowerCase()) ?? 0
   }
 
   /** Every non-row account `holder` holds. */
   accountsClaimedBy(holder: string): string[] {
     return [...this.accountClaims]
       .filter(([, claimant]) => claimant === holder)
-      .map(([address]) => address);
+      .map(([address]) => address)
   }
 
   /** The operation holding the main or identity account at `address`, if any. */
   accountClaimedBy(address: string): string | undefined {
-    return this.accountClaims.get(address.toLowerCase());
+    return this.accountClaims.get(address.toLowerCase())
   }
 
   /** At open: the main or identity account a stored, unsettled payment of `holder` spends. */
   restoreAccountClaim(holder: string, address: string): void {
-    const key = address.toLowerCase();
-    const claimant = this.accountClaims.get(key);
+    const key = address.toLowerCase()
+    const claimant = this.accountClaims.get(key)
     if (claimant !== undefined && claimant !== holder)
-      throw new Error(`Account ${key} is claimed by ${claimant} and by ${holder}`);
-    this.accountClaims.set(key, holder);
+      throw new Error(
+        `Account ${key} is claimed by ${claimant} and by ${holder}`,
+      )
+    this.accountClaims.set(key, holder)
   }
 
   /** Ends `holder`'s claim on the account at `address`. */
   releaseAccountClaim(holder: string, address: string): void {
-    const key = address.toLowerCase();
-    if (this.accountClaims.get(key) !== holder) return;
-    this.accountClaims.delete(key);
-    this.accountGenerations.set(key, (this.accountGenerations.get(key) ?? 0) + 1);
-    this.emit({ kind: "released", address: key, holder });
-    const waiting = this.accountWaiters.get(key);
-    this.accountWaiters.delete(key);
-    for (const wake of waiting ?? []) wake();
+    const key = address.toLowerCase()
+    if (this.accountClaims.get(key) !== holder) return
+    this.accountClaims.delete(key)
+    this.accountGenerations.set(
+      key,
+      (this.accountGenerations.get(key) ?? 0) + 1,
+    )
+    this.emit({ kind: 'released', address: key, holder })
+    const waiting = this.accountWaiters.get(key)
+    this.accountWaiters.delete(key)
+    for (const wake of waiting ?? []) wake()
   }
 
   /** Resolves when the account at `address` is next released (at once if nobody holds it).
    * Operations waiting for the same account are woken in the order they began to wait. */
   accountReleased(address: string): Promise<void> {
-    const key = address.toLowerCase();
-    if (!this.accountClaims.has(key)) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const waiting = this.accountWaiters.get(key) ?? [];
-      waiting.push(resolve);
-      this.accountWaiters.set(key, waiting);
-    });
+    const key = address.toLowerCase()
+    if (!this.accountClaims.has(key)) return Promise.resolve()
+    return new Promise<void>(resolve => {
+      const waiting = this.accountWaiters.get(key) ?? []
+      waiting.push(resolve)
+      this.accountWaiters.set(key, waiting)
+    })
   }
 
   /** The operation holding sub-account `index`, if any. */
   claimedBy(index: number): string | undefined {
-    return this.claims.get(index);
+    return this.claims.get(index)
   }
 
   /** Live claims only: selection must not rescan historical inventory for each coin. */
   isAccountClaimed(address: string): boolean {
-    const key = address.toLowerCase();
-    if (this.accountClaims.has(key)) return true;
+    const key = address.toLowerCase()
+    if (this.accountClaims.has(key)) return true
     for (const index of this.claims.keys())
-      if (this.store.getByIndex(index)?.address.toLowerCase() === key) return true;
-    return false;
+      if (this.store.getByIndex(index)?.address.toLowerCase() === key)
+        return true
+    return false
   }
 
   /** The accounts `holder` holds. */
   claimsOf(holder: string): number[] {
     return [...this.claims]
       .filter(([, claimant]) => claimant === holder)
-      .map(([index]) => index);
+      .map(([index]) => index)
   }
 
   /**
@@ -552,13 +563,13 @@ export class EvmSubAccountPool {
     stampValueWei: bigint,
     feeReserveWei: bigint,
     /** Current-chain eligibility captured before this atomic claim, rechecked for stale reads. */
-    eligible?: (index: number, address: string) => boolean
+    eligible?: (index: number, address: string) => boolean,
   ): SelectedStampAccount[] | undefined {
-    let selected: SelectedStampAccount[] | undefined;
-    this.claim(holder, (free) => {
-      const accounts = free.flatMap((record) => {
-        const balanceWei = this.capacityCache.get(record.index)?.balanceWei;
-        return record.status === "available" &&
+    let selected: SelectedStampAccount[] | undefined
+    this.claim(holder, free => {
+      const accounts = free.flatMap(record => {
+        const balanceWei = this.capacityCache.get(record.index)?.balanceWei
+        return record.status === 'available' &&
           eligible?.(record.index, record.address) !== false &&
           balanceWei !== undefined &&
           balanceWei > feeReserveWei
@@ -569,20 +580,20 @@ export class EvmSubAccountPool {
                 capacityWei: balanceWei - feeReserveWei,
               },
             ]
-          : [];
-      });
+          : []
+      })
       try {
         selected = selectStampAccounts({
           amountWei: stampValueWei,
           accounts,
           maxTransactions: 64,
-        });
+        })
       } catch {
-        return undefined;
+        return undefined
       }
-      return selected.map((account) => account.index);
-    });
-    return selected;
+      return selected.map(account => account.index)
+    })
+    return selected
   }
 
   /**
@@ -597,9 +608,9 @@ export class EvmSubAccountPool {
    */
   attachSpendApplier(apply: SubAccountSpendApplier): void {
     if (this.spendApplier !== undefined) {
-      throw new Error("Sub-account pool already has a spend applier");
+      throw new Error('Sub-account pool already has a spend applier')
     }
-    this.spendApplier = apply;
+    this.spendApplier = apply
   }
 
   /**
@@ -612,99 +623,99 @@ export class EvmSubAccountPool {
    * untouched. Returns every record currently in the pool (not just the newly-added ones).
    */
   ensureSize(size: number): SubAccountRecord[] {
-    return this.ensureSizeWithStatus(size, "available");
+    return this.ensureSizeWithStatus(size, 'available')
   }
 
   /** Production derivation path: records new addresses without claiming they hold funds. */
   ensureUnfundedSize(size: number): SubAccountRecord[] {
-    return this.ensureSizeWithStatus(size, "unfunded");
+    return this.ensureSizeWithStatus(size, 'unfunded')
   }
 
   private ensureSizeWithStatus(
     size: number,
-    initialStatus: "available" | "unfunded"
+    initialStatus: 'available' | 'unfunded',
   ): SubAccountRecord[] {
     if (!Number.isInteger(size) || size < 0) {
-      throw new Error(`Pool size must be a non-negative integer, got ${size}`);
+      throw new Error(`Pool size must be a non-negative integer, got ${size}`)
     }
     for (let index = 0; index < size; index++) {
       if (this.store.getByIndex(index) === undefined) {
-        const derived = this.keyring.deriveSubAccount(index);
+        const derived = this.keyring.deriveSubAccount(index)
         this.write({
           index: derived.index,
           address: derived.address,
           status: initialStatus,
-        });
+        })
       }
     }
-    return this.store.getAll();
+    return this.store.getAll()
   }
 
   /** All sub-account records currently tracked by the pool, sorted by index. */
   records(): SubAccountRecord[] {
-    return this.store.getAll();
+    return this.store.getAll()
   }
 
   /** Wallet-recovery boundary: applies a fully prevalidated set in one component-store batch. */
   applyPrevalidatedRecoveryRecords(records: readonly SubAccountRecord[]): void {
-    this.writeMany(records);
+    this.writeMany(records)
   }
 
   getRecord(index: number): SubAccountRecord | undefined {
-    return this.store.getByIndex(index);
+    return this.store.getByIndex(index)
   }
 
   /** Persistent derivation high-water mark; unlike scanning history, this remains O(1) after
    * compaction and for long-lived wallets. */
   nextUnusedIndex(): number {
-    return this.store.getNextIndex();
+    return this.store.getNextIndex()
   }
 
   deriveNextUnfunded(): SubAccountRecord {
-    const index = this.nextFreshIndex();
-    const derived = this.keyring.deriveSubAccount(index);
+    const index = this.nextFreshIndex()
+    const derived = this.keyring.deriveSubAccount(index)
     const record: SubAccountRecord = {
       index,
       address: derived.address,
-      status: "unfunded",
-    };
-    this.write(record);
-    return record;
+      status: 'unfunded',
+    }
+    this.write(record)
+    return record
   }
 
   /** Reconstructs a locally-missing reservation only from an exact durable attempt whose signed
    * sender has already been validated against this derived index. */
   restoreJournaledInUse(index: number): SubAccountRecord {
-    const existing = this.store.getByIndex(index);
-    if (existing !== undefined) return existing;
-    const derived = this.keyring.deriveSubAccount(index);
+    const existing = this.store.getByIndex(index)
+    if (existing !== undefined) return existing
+    const derived = this.keyring.deriveSubAccount(index)
     const record: SubAccountRecord = {
       index,
       address: derived.address,
-      status: "in-use",
-    };
-    this.write(record);
-    return record;
+      status: 'in-use',
+    }
+    this.write(record)
+    return record
   }
 
   stageJournaledInUse(index: number): SubAccountRecord {
-    const existing = this.store.getByIndex(index);
-    if (existing !== undefined) return existing;
-    const derived = this.keyring.deriveSubAccount(index);
-    return { index, address: derived.address, status: "in-use" };
+    const existing = this.store.getByIndex(index)
+    if (existing !== undefined) return existing
+    const derived = this.keyring.deriveSubAccount(index)
+    return { index, address: derived.address, status: 'in-use' }
   }
 
   restoreTerminalEvidence(record: SubAccountRecord): void {
-    if (record.status !== "spent" && record.status !== "retired") {
-      throw new Error("Recovered sender evidence must be terminal");
+    if (record.status !== 'spent' && record.status !== 'retired') {
+      throw new Error('Recovered sender evidence must be terminal')
     }
     if (
       getAddress(record.address) !==
       this.keyring.deriveSubAccount(record.index).address
     ) {
-      throw new Error("Recovered sender evidence belongs to a different seed");
+      throw new Error('Recovered sender evidence belongs to a different seed')
     }
-    this.write(record);
+    this.write(record)
   }
 
   /** Directly persists a status transition for sub-account `index` — the mechanism ticket #18's
@@ -714,49 +725,49 @@ export class EvmSubAccountPool {
    * #18 has a slot to write through without needing to touch the storage layer directly. Throws if
    * `index` isn't a known sub-account. */
   setStatus(index: number, status: SubAccountStatus): SubAccountRecord {
-    const existing = this.store.getByIndex(index);
+    const existing = this.store.getByIndex(index)
     if (existing === undefined) {
-      throw new Error(`No sub-account at index ${index} in the pool`);
+      throw new Error(`No sub-account at index ${index} in the pool`)
     }
-    if (status === "funding") {
-      throw new Error("Use a durable funding attempt to enter funding state");
+    if (status === 'funding') {
+      throw new Error('Use a durable funding attempt to enter funding state')
     }
-    this.capacityCache.delete(index);
-    const { fundingAttempt: _fundingAttempt, ...base } = existing;
-    const updated: SubAccountRecord = { ...base, status };
-    this.write(updated);
-    return updated;
+    this.capacityCache.delete(index)
+    const { fundingAttempt: _fundingAttempt, ...base } = existing
+    const updated: SubAccountRecord = { ...base, status }
+    this.write(updated)
+    return updated
   }
 
   /** Retains confirmed funding bytes/value after the transient funding attempt is resolved. */
   recordFundingTransaction(
     index: number,
-    transaction: SubAccountTransactionCheckpoint
+    transaction: SubAccountTransactionCheckpoint,
   ): void {
-    const existing = this.store.getByIndex(index);
+    const existing = this.store.getByIndex(index)
     if (existing === undefined) {
-      throw new Error(`No sub-account at index ${index} in the pool`);
+      throw new Error(`No sub-account at index ${index} in the pool`)
     }
     this.write({
       ...existing,
       lifecycle: { ...existing.lifecycle, funding: { ...transaction } },
-    });
+    })
   }
 
   /** Retains the exact signed spend before it can become terminal/recoverable state. */
   recordSpendTransaction(
     index: number,
-    transaction: SubAccountTransactionCheckpoint
+    transaction: SubAccountTransactionCheckpoint,
   ): void {
-    const existing = this.store.getByIndex(index);
+    const existing = this.store.getByIndex(index)
     if (existing === undefined) {
-      throw new Error(`No sub-account at index ${index} in the pool`);
+      throw new Error(`No sub-account at index ${index} in the pool`)
     }
-    this.capacityCache.delete(index);
+    this.capacityCache.delete(index)
     this.write({
       ...existing,
       lifecycle: { ...existing.lifecycle, spend: { ...transaction } },
-    });
+    })
   }
 
   /**
@@ -783,64 +794,70 @@ export class EvmSubAccountPool {
    * accounts for that residual: it is reachable only as a native source at the next nonce.
    */
   commitSpend(index: number, rawTx: string): SubAccountSpendOutcome {
-    return this.applyClassifiedSpend(index, this.classifySpend(index, rawTx));
+    return this.applyClassifiedSpend(index, this.classifySpend(index, rawTx))
   }
 
   /** What `commitSpend(index, rawTx)` would do, without doing it: the same outcome, or the same
    * `SubAccountSpendRefusedError`. Read-only; it grants nothing, and `commitSpend` decides again. */
   classifySpendOutcome(index: number, rawTx: string): SubAccountSpendOutcome {
-    return this.classifySpend(index, rawTx).outcome;
+    return this.classifySpend(index, rawTx).outcome
   }
 
   private applyClassifiedSpend(
     index: number,
-    classified: ClassifiedSubAccountSpend
+    classified: ClassifiedSubAccountSpend,
   ): SubAccountSpendOutcome {
     if (classified.candidate !== undefined) {
-      this.write(classified.candidate);
-      this.capacityCache.delete(index);
+      this.write(classified.candidate)
+      this.capacityCache.delete(index)
     }
-    return classified.outcome;
+    return classified.outcome
   }
 
   /** Decides what `commitSpend` does with these bytes, without writing. `candidate` is the one
    * row to put when the outcome is `committed`. */
-  private classifySpend(index: number, rawTx: string): ClassifiedSubAccountSpend {
+  private classifySpend(
+    index: number,
+    rawTx: string,
+  ): ClassifiedSubAccountSpend {
     const refuse = (
-      code: SubAccountSpendRefusedError["code"],
-      detail: string
+      code: SubAccountSpendRefusedError['code'],
+      detail: string,
     ): never => {
-      throw new SubAccountSpendRefusedError(code, index, detail);
-    };
+      throw new SubAccountSpendRefusedError(code, index, detail)
+    }
     if (!Number.isSafeInteger(index) || index < 0) {
-      return refuse("invalid-transaction", "index is not a sub-account index");
+      return refuse('invalid-transaction', 'index is not a sub-account index')
     }
     // Same acceptance as the wallet-state validator's signed-transaction parse, plus the native
     // journal's size and envelope bounds, so nothing accepted here is rejected there.
     if (
-      typeof rawTx !== "string" ||
+      typeof rawTx !== 'string' ||
       rawTx.length > MAX_SPEND_RAW_TX_LENGTH ||
       !/^0x[0-9a-f]+$/.test(rawTx)
     ) {
-      return refuse("invalid-transaction", "raw transaction is not bounded hex");
+      return refuse('invalid-transaction', 'raw transaction is not bounded hex')
     }
-    let transaction: Transaction;
+    let transaction: Transaction
     try {
-      transaction = Transaction.from(rawTx);
+      transaction = Transaction.from(rawTx)
     } catch {
-      return refuse("invalid-transaction", "raw transaction does not parse");
+      return refuse('invalid-transaction', 'raw transaction does not parse')
     }
     // Reading the sender recovers the public key, which throws for a signature that recovers to
     // nothing: a refusal like any other unacceptable bytes, not an untyped failure.
-    let hash: string | null;
-    let from: string | null;
+    let hash: string | null
+    let from: string | null
     try {
-      ({ hash, from } = transaction);
+      ;({ hash, from } = transaction)
     } catch {
-      return refuse("invalid-transaction", "transaction signature does not recover");
+      return refuse(
+        'invalid-transaction',
+        'transaction signature does not recover',
+      )
     }
     if (hash === null || from === null) {
-      return refuse("invalid-transaction", "transaction is unsigned");
+      return refuse('invalid-transaction', 'transaction is unsigned')
     }
     if (
       transaction.serialized !== rawTx ||
@@ -849,74 +866,74 @@ export class EvmSubAccountPool {
         transaction.type !== 2)
     ) {
       return refuse(
-        "invalid-transaction",
-        "transaction is not a canonical legacy, access-list or fee-market encoding"
-      );
+        'invalid-transaction',
+        'transaction is not a canonical legacy, access-list or fee-market encoding',
+      )
     }
-    const derivedAddress = this.keyring.deriveSubAccount(index).address;
+    const derivedAddress = this.keyring.deriveSubAccount(index).address
     if (getAddress(from) !== getAddress(derivedAddress)) {
-      return refuse("sender-mismatch", "transaction was not signed by it");
+      return refuse('sender-mismatch', 'transaction was not signed by it')
     }
 
-    const row = this.store.getByIndex(index);
+    const row = this.store.getByIndex(index)
     if (row === undefined) {
-      if (this.store.getCheckpoints().some((entry) => entry.index === index)) {
-        return refuse("held", "only a compacted terminal checkpoint remains");
+      if (this.store.getCheckpoints().some(entry => entry.index === index)) {
+        return refuse('held', 'only a compacted terminal checkpoint remains')
       }
-      return { outcome: "no-row", txHash: hash };
+      return { outcome: 'no-row', txHash: hash }
     }
     if (getAddress(row.address) !== getAddress(derivedAddress)) {
-      return refuse("sender-mismatch", "stored address is not its derivation");
+      return refuse('sender-mismatch', 'stored address is not its derivation')
     }
     const spend: SubAccountTransactionCheckpoint = {
       rawTx,
       txHash: hash,
       valueWei: transaction.value.toString(),
-    };
-    const existing = row.lifecycle?.spend;
+    }
+    const existing = row.lifecycle?.spend
     if (
-      (row.status === "unfunded" || row.status === "available") &&
+      (row.status === 'unfunded' || row.status === 'available') &&
       existing === undefined
     ) {
       const candidate: SubAccountRecord = {
         ...row,
-        status: "spent",
+        status: 'spent',
         lifecycle: { ...row.lifecycle, spend },
-      };
-      try {
-        assertSubAccountLifecycleMatrix(candidate);
-      } catch {
-        return refuse("held", "its lifecycle cannot take a spend checkpoint");
       }
-      return { outcome: "committed", txHash: hash, candidate };
+      try {
+        assertSubAccountLifecycleMatrix(candidate)
+      } catch {
+        return refuse('held', 'its lifecycle cannot take a spend checkpoint')
+      }
+      return { outcome: 'committed', txHash: hash, candidate }
     }
     if (
-      row.status === "spent" &&
+      row.status === 'spent' &&
       existing !== undefined &&
       row.lifecycle?.legacyTerminal === undefined &&
       existing.rawTx === spend.rawTx &&
       existing.txHash === spend.txHash &&
       existing.valueWei === spend.valueWei
     ) {
-      return { outcome: "already-applied", txHash: hash };
+      return { outcome: 'already-applied', txHash: hash }
     }
     // The account was spent and keeps paying from its next nonces (the coin list stacks one
     // set's payment and change on one account). The row is already retired by the earlier
     // spend; a later nonce of the same account changes nothing here.
     if (
-      row.status === "spent" &&
+      row.status === 'spent' &&
       existing !== undefined &&
       row.lifecycle?.legacyTerminal === undefined &&
       transaction.nonce > Transaction.from(existing.rawTx).nonce
     ) {
-      return { outcome: "already-applied", txHash: hash };
+      return { outcome: 'already-applied', txHash: hash }
     }
     return refuse(
-      "held",
+      'held',
       `row is ${row.status}${
-        existing === undefined ? "" : " with another spend checkpoint"
-      }`
-    );
+        existing === undefined ? '' : ' with another spend checkpoint'
+      }`,
+    )
   }
 
   /**
@@ -939,165 +956,165 @@ export class EvmSubAccountPool {
    * affected index.
    */
   async processSyncTransaction(item: {
-    type?: string;
-    direction: "in" | "out";
-    chainIdentifier?: string;
-    txHash?: string;
-    rawTx?: string;
+    type?: string
+    direction: 'in' | 'out'
+    chainIdentifier?: string
+    txHash?: string
+    rawTx?: string
     spentInputs?: ReadonlyArray<{
-      address: string;
-      nonce?: number;
-      valueWei?: string | bigint;
-    }>;
+      address: string
+      nonce?: number
+      valueWei?: string | bigint
+    }>
     createdOutputs?: ReadonlyArray<{
-      address: string;
-      valueWei?: string | bigint;
-    }>;
-    timestamp?: number;
+      address: string
+      valueWei?: string | bigint
+    }>
+    timestamp?: number
   }): Promise<{ affectedIndices: number[] }> {
     // Check 1: only an outgoing wallet-sync item can spend a pool account.
-    if (item.type !== "wallet-sync" || item.direction !== "out") {
-      return { affectedIndices: [] };
+    if (item.type !== 'wallet-sync' || item.direction !== 'out') {
+      return { affectedIndices: [] }
     }
     const sameAddress = (left: unknown, right: string) =>
-      typeof left === "string" && left.toLowerCase() === right.toLowerCase();
+      typeof left === 'string' && left.toLowerCase() === right.toLowerCase()
     const spentInputs: ReadonlyArray<unknown> = Array.isArray(item.spentInputs)
       ? item.spentInputs
-      : [];
+      : []
     const named = this.store
       .getAll()
-      .filter((record) =>
-        spentInputs.some((input) =>
+      .filter(record =>
+        spentInputs.some(input =>
           sameAddress(
             (input as { address?: unknown } | null)?.address,
-            record.address
-          )
-        )
-      );
+            record.address,
+          ),
+        ),
+      )
     // Before any rejection: whatever the item turns out to be, an account it names is re-read.
-    for (const record of named) this.capacityCache.delete(record.index);
+    for (const record of named) this.capacityCache.delete(record.index)
     const refuse = (
-      code: SubAccountSpendRefusedError["code"],
+      code: SubAccountSpendRefusedError['code'],
       detail: string,
-      index: number | undefined = named.length === 1 ? named[0]!.index : undefined
+      index: number | undefined = named.length === 1
+        ? named[0]!.index
+        : undefined,
     ): never => {
-      throw new SubAccountSpendRefusedError(code, index, detail);
-    };
+      throw new SubAccountSpendRefusedError(code, index, detail)
+    }
 
     // Check 3 (presence): without the complete signed transaction there is nothing to record. An
     // item that carries none and names no row of this pool is not about the pool at all (a native
     // send from the main account, say): nothing to refuse, nothing to write.
-    const { rawTx, txHash } = item;
+    const { rawTx, txHash } = item
     if (rawTx === undefined || rawTx === null) {
-      if (named.length === 0) return { affectedIndices: [] };
+      if (named.length === 0) return { affectedIndices: [] }
       return refuse(
-        "missing-transaction",
-        "the sync item carries no signed transaction (rawTx)"
-      );
+        'missing-transaction',
+        'the sync item carries no signed transaction (rawTx)',
+      )
     }
     // No applier, no bytes: this pool cannot check the transaction's chain, so it commits nothing.
-    const apply = this.spendApplier;
+    const apply = this.spendApplier
     if (apply === undefined) {
       return refuse(
-        "no-applier",
-        "this pool has no spend applier to check a signed transaction"
-      );
+        'no-applier',
+        'this pool has no spend applier to check a signed transaction',
+      )
     }
     if (
-      typeof item.chainIdentifier !== "string" ||
+      typeof item.chainIdentifier !== 'string' ||
       item.chainIdentifier.length === 0
     ) {
-      return refuse("inconsistent-item", "the sync item names no chain");
+      return refuse('inconsistent-item', 'the sync item names no chain')
     }
     if (
-      typeof rawTx !== "string" ||
+      typeof rawTx !== 'string' ||
       rawTx.length > MAX_SPEND_RAW_TX_LENGTH ||
       !/^0x[0-9a-f]+$/.test(rawTx)
     ) {
-      return refuse("invalid-transaction", "raw transaction is not bounded hex");
+      return refuse('invalid-transaction', 'raw transaction is not bounded hex')
     }
-    let transaction: Transaction;
-    let hash: string | null;
-    let from: string | null;
+    let transaction: Transaction
+    let hash: string | null
+    let from: string | null
     try {
-      transaction = Transaction.from(rawTx);
-      ({ hash, from } = transaction);
+      transaction = Transaction.from(rawTx)
+      ;({ hash, from } = transaction)
     } catch {
       return refuse(
-        "invalid-transaction",
-        "raw transaction does not parse or its signature does not recover"
-      );
+        'invalid-transaction',
+        'raw transaction does not parse or its signature does not recover',
+      )
     }
     if (hash === null || from === null) {
-      return refuse("invalid-transaction", "transaction is unsigned");
+      return refuse('invalid-transaction', 'transaction is unsigned')
     }
-    const signer = from;
+    const signer = from
     // Check 5: the bytes are the transaction the item names.
-    const hashOf = (value: string) => value.toLowerCase().replace(/^0x/, "");
-    if (typeof txHash !== "string" || hashOf(txHash) !== hashOf(hash)) {
+    const hashOf = (value: string) => value.toLowerCase().replace(/^0x/, '')
+    if (typeof txHash !== 'string' || hashOf(txHash) !== hashOf(hash)) {
       return refuse(
-        "inconsistent-item",
-        "the signed transaction's hash is not the item's txHash"
-      );
+        'inconsistent-item',
+        "the signed transaction's hash is not the item's txHash",
+      )
     }
     // Check 6: a transaction no live row signed spends no pool account. An item that names a row
     // of this pool as its spent input while carrying some other key's transaction contradicts
     // itself, exactly as it would without bytes: refused, not skipped.
     const row = this.store
       .getAll()
-      .find((record) => sameAddress(record.address, signer));
+      .find(record => sameAddress(record.address, signer))
     if (row === undefined) {
-      if (named.length === 0) return { affectedIndices: [] };
+      if (named.length === 0) return { affectedIndices: [] }
       return refuse(
-        "inconsistent-item",
-        "the item names a pool row its transaction was not signed by"
-      );
+        'inconsistent-item',
+        'the item names a pool row its transaction was not signed by',
+      )
     }
-    this.capacityCache.delete(row.index);
+    this.capacityCache.delete(row.index)
     // Check 7: the item's own account of the spend agrees with the transaction.
     const amount = (value: unknown): bigint | undefined =>
-      typeof value === "bigint" && value >= 0n
+      typeof value === 'bigint' && value >= 0n
         ? value
-        : typeof value === "string" && /^[0-9]{1,78}$/.test(value)
-        ? BigInt(value)
-        : undefined;
+        : typeof value === 'string' && /^[0-9]{1,78}$/.test(value)
+          ? BigInt(value)
+          : undefined
     const inconsistent = (detail: string) =>
-      refuse("inconsistent-item", detail, row.index);
+      refuse('inconsistent-item', detail, row.index)
     const input = spentInputs[0] as
       | { address?: unknown; nonce?: unknown; valueWei?: unknown }
       | null
-      | undefined;
+      | undefined
     if (spentInputs.length !== 1 || !sameAddress(input?.address, signer)) {
       return inconsistent(
-        "spentInputs is not exactly one entry for the transaction's signer"
-      );
+        "spentInputs is not exactly one entry for the transaction's signer",
+      )
     }
     if (input!.nonce !== undefined && input!.nonce !== transaction.nonce) {
-      return inconsistent("the spent input's nonce is not the transaction's");
+      return inconsistent("the spent input's nonce is not the transaction's")
     }
     if (input!.valueWei !== undefined) {
-      const debit = amount(input!.valueWei);
+      const debit = amount(input!.valueWei)
       const maximumFee =
         transaction.gasLimit *
-        (transaction.maxFeePerGas ?? transaction.gasPrice ?? 0n);
+        (transaction.maxFeePerGas ?? transaction.gasPrice ?? 0n)
       if (
         debit === undefined ||
         debit < transaction.value ||
         debit > transaction.value + maximumFee
       ) {
         return inconsistent(
-          "the spent input's valueWei is not the transaction's value plus a fee it could have paid"
-        );
+          "the spent input's valueWei is not the transaction's value plus a fee it could have paid",
+        )
       }
     }
     if (item.createdOutputs !== undefined) {
       const outputs: ReadonlyArray<unknown> = Array.isArray(item.createdOutputs)
         ? item.createdOutputs
-        : [];
+        : []
       const output = outputs[0] as
-        | { address?: unknown; valueWei?: unknown }
-        | null
-        | undefined;
+        { address?: unknown; valueWei?: unknown } | null | undefined
       if (
         outputs.length !== 1 ||
         transaction.to === null ||
@@ -1105,72 +1122,72 @@ export class EvmSubAccountPool {
         amount(output?.valueWei) !== transaction.value
       ) {
         return inconsistent(
-          "createdOutputs is not exactly one entry to the transaction's recipient for its value"
-        );
+          "createdOutputs is not exactly one entry to the transaction's recipient for its value",
+        )
       }
     }
 
-    const applied = await apply(rawTx, item.chainIdentifier);
+    const applied = await apply(rawTx, item.chainIdentifier)
     return {
-      affectedIndices: applied.kind === "committed" ? [applied.poolIndex] : [],
-    };
+      affectedIndices: applied.kind === 'committed' ? [applied.poolIndex] : [],
+    }
   }
 
   recordRecoveryDisposition(
     index: number,
-    recovery: SubAccountRecoveryDisposition
+    recovery: SubAccountRecoveryDisposition,
   ): void {
-    const existing = this.store.getByIndex(index);
+    const existing = this.store.getByIndex(index)
     if (existing === undefined) {
-      throw new Error(`No sub-account at index ${index} in the pool`);
+      throw new Error(`No sub-account at index ${index} in the pool`)
     }
     this.write({
       ...existing,
       lifecycle: { ...existing.lifecycle, recovery: { ...recovery } },
-    });
+    })
   }
 
   terminalCheckpoints(): TerminalSubAccountCheckpoint[] {
-    return this.store.getCheckpoints();
+    return this.store.getCheckpoints()
   }
 
   /** Bounded compaction. A mutable row is replaced only when its complete recovery checkpoint is
    * available and no live attempt/recovery object still refers to the funding index. */
   async compactTerminalAccounts(params: {
-    limit: number;
-    referencedIndices?: ReadonlySet<number>;
-    isReferenced?: (index: number) => boolean;
-    now?: () => number;
+    limit: number
+    referencedIndices?: ReadonlySet<number>
+    isReferenced?: (index: number) => boolean
+    now?: () => number
   }): Promise<number> {
     if (!Number.isSafeInteger(params.limit) || params.limit < 0) {
-      throw new Error(`Compaction limit must be a non-negative safe integer`);
+      throw new Error(`Compaction limit must be a non-negative safe integer`)
     }
     // Settle all earlier row/high-water writes before issuing atomic row->checkpoint batches;
     // otherwise an older in-flight put could race the deletion and resurrect a terminal row.
-    await this.store.flush();
-    const referenced = params.referencedIndices ?? new Set<number>();
-    let records = this.store.scanRecords(this.compactionCursor, params.limit);
+    await this.store.flush()
+    const referenced = params.referencedIndices ?? new Set<number>()
+    let records = this.store.scanRecords(this.compactionCursor, params.limit)
     if (records.length === 0 && this.compactionCursor >= 0) {
-      this.compactionCursor = -1;
-      records = this.store.scanRecords(this.compactionCursor, params.limit);
+      this.compactionCursor = -1
+      records = this.store.scanRecords(this.compactionCursor, params.limit)
     }
-    let compacted = 0;
+    let compacted = 0
     for (const record of records) {
-      this.compactionCursor = record.index;
+      this.compactionCursor = record.index
       if (
-        (record.status !== "spent" && record.status !== "retired") ||
+        (record.status !== 'spent' && record.status !== 'retired') ||
         referenced.has(record.index) ||
         params.isReferenced?.(record.index) === true
       ) {
-        continue;
+        continue
       }
-      const { funding, spend, recovery } = record.lifecycle ?? {};
+      const { funding, spend, recovery } = record.lifecycle ?? {}
       if (
         funding === undefined ||
         spend === undefined ||
         recovery === undefined
       ) {
-        continue;
+        continue
       }
       this.store.replaceWithCheckpoint({
         version: 1,
@@ -1180,17 +1197,17 @@ export class EvmSubAccountPool {
         denominationWei: spend.valueWei,
         lifecycle: { funding, spend, recovery },
         compactedAt: (params.now ?? Date.now)(),
-      });
-      this.capacityCache.delete(record.index);
-      compacted++;
+      })
+      this.capacityCache.delete(record.index)
+      compacted++
     }
-    await this.store.flush();
-    return compacted;
+    await this.store.flush()
+    return compacted
   }
 
   /** Waits until all pool mutations made so far have reached persistent storage. */
   async flush(): Promise<void> {
-    await this.store.flush();
+    await this.store.flush()
   }
 
   /**
@@ -1200,68 +1217,66 @@ export class EvmSubAccountPool {
    * fallback when the value is too small or already-available inventory dictates it.
    */
   async prepareStampInventory(params: {
-    mainAccountSigner: MonadAccountTxSigner;
-    provider: Provider;
-    stampValueWei: bigint;
-    gasReserveWei: bigint;
-    fundingOverrides?: MonadTxOverrides;
-    onProgress?: (progress: StampInventoryPreparationProgress) => void;
-    receipt?: FundingReceiptOptions;
+    mainAccountSigner: MonadAccountTxSigner
+    provider: Provider
+    stampValueWei: bigint
+    gasReserveWei: bigint
+    fundingOverrides?: MonadTxOverrides
+    onProgress?: (progress: StampInventoryPreparationProgress) => void
+    receipt?: FundingReceiptOptions
     /** The smallest payment a message will make (the chain's fee for one transfer). When the
      * smaller account of a pair would hold less than this, a message could never pay from the
      * pair (it refuses a payment below its own fee), so ONE account is funded with the whole
      * stamp instead. The split exists to hide amounts, which a floor-sized stamp cannot. */
-    minimumPaymentWei?: () => Promise<bigint>;
+    minimumPaymentWei?: () => Promise<bigint>
     /** The operation this inventory is for. The accounts that pay its stamp are claimed for it
      * (`claim`) the moment they are chosen, the ones being funded included, and are returned as
      * `claimed`: no other operation can take them between their funding and their use. On a
      * rejection nothing stays claimed. Without it the inventory is left free for any message. */
-    claimFor?: string;
+    claimFor?: string
   }): Promise<StampInventoryPreparationResult> {
     const run = this.preparationQueue.then(async () => {
       try {
-        return await this.prepareStampInventoryExclusive(params);
+        return await this.prepareStampInventoryExclusive(params)
       } catch (error) {
-        if (params.claimFor !== undefined) this.releaseClaim(params.claimFor);
-        throw error;
+        if (params.claimFor !== undefined) this.releaseClaim(params.claimFor)
+        throw error
       }
-    });
+    })
     this.preparationQueue = run.then(
       () => undefined,
-      () => undefined
-    );
-    return run;
+      () => undefined,
+    )
+    return run
   }
 
-  private async prepareStampInventoryExclusive(
-    params: {
-      mainAccountSigner: MonadAccountTxSigner;
-      provider: Provider;
-      stampValueWei: bigint;
-      gasReserveWei: bigint;
-      minimumPaymentWei?: () => Promise<bigint>;
-      fundingOverrides?: MonadTxOverrides;
-      onProgress?: (progress: StampInventoryPreparationProgress) => void;
-      receipt?: FundingReceiptOptions;
-      claimFor?: string;
-    }
-  ): Promise<StampInventoryPreparationResult> {
-    const zero = BigInt(0);
+  private async prepareStampInventoryExclusive(params: {
+    mainAccountSigner: MonadAccountTxSigner
+    provider: Provider
+    stampValueWei: bigint
+    gasReserveWei: bigint
+    minimumPaymentWei?: () => Promise<bigint>
+    fundingOverrides?: MonadTxOverrides
+    onProgress?: (progress: StampInventoryPreparationProgress) => void
+    receipt?: FundingReceiptOptions
+    claimFor?: string
+  }): Promise<StampInventoryPreparationResult> {
+    const zero = BigInt(0)
     if (params.stampValueWei <= zero) {
       throw new Error(
-        `stampValueWei must be positive, got ${params.stampValueWei}`
-      );
+        `stampValueWei must be positive, got ${params.stampValueWei}`,
+      )
     }
     if (params.gasReserveWei < zero) {
       throw new Error(
-        `gasReserveWei must be non-negative, got ${params.gasReserveWei}`
-      );
+        `gasReserveWei must be non-negative, got ${params.gasReserveWei}`,
+      )
     }
-    params.onProgress?.({ stage: "checking" });
+    params.onProgress?.({ stage: 'checking' })
 
-    const fundingTxHashes = await this.reconcileBeforePreparation(params);
+    const fundingTxHashes = await this.reconcileBeforePreparation(params)
 
-    const holder = params.claimFor;
+    const holder = params.claimFor
     // With a holder, "ready" IS the claim: the same synchronous step decides and takes.
     const claimed = () =>
       holder === undefined
@@ -1269,88 +1284,88 @@ export class EvmSubAccountPool {
         : this.claimStampAccounts(
             holder,
             params.stampValueWei,
-            params.gasReserveWei
-          );
+            params.gasReserveWei,
+          )
     let accounts = await this.fundedCapacities(
       params.provider,
       params.gasReserveWei,
-      { holder, fromBalance: holder !== undefined }
-    );
-    let taken = claimed();
+      { holder, fromBalance: holder !== undefined },
+    )
+    let taken = claimed()
     let selection =
       holder !== undefined
-        ? taken ?? []
-        : this.selectFundedCapacity(params.stampValueWei, accounts);
+        ? (taken ?? [])
+        : this.selectFundedCapacity(params.stampValueWei, accounts)
     // Ready is what the payment intent accepts: any accounts that cover the value, one included.
     // Asking for a second account here when one already covers the stamp sent a wallet with
     // nothing left in its main account to fund a top-up it could not pay for.
     if (selection.length >= 1) {
-      params.onProgress?.({ stage: "ready", fundingTxHashes });
+      params.onProgress?.({ stage: 'ready', fundingTxHashes })
       return {
         fundingTxHashes,
         selectedAccountCount: selection.length,
         ...(taken === undefined ? {} : { claimed: taken }),
-      };
+      }
     }
     // What exists is part of this operation's payment from here on, with what is funded below.
     if (holder !== undefined)
-      this.claim(holder, (free) => {
-        const offered = new Set(free.map((record) => record.index));
+      this.claim(holder, free => {
+        const offered = new Set(free.map(record => record.index))
         return accounts
-          .filter((a) => a.capacityWei > zero && offered.has(a.index))
-          .map((a) => a.index);
-      });
+          .filter(a => a.capacityWei > zero && offered.has(a.index))
+          .map(a => a.index)
+      })
 
-    const firstCapacity = (params.stampValueWei * BigInt(3)) / BigInt(8);
+    const firstCapacity = (params.stampValueWei * BigInt(3)) / BigInt(8)
     const preferredFirstCapacity =
-      firstCapacity > zero ? firstCapacity : BigInt(1);
+      firstCapacity > zero ? firstCapacity : BigInt(1)
     const existingCapacity = accounts.reduce(
       (total, account) => total + account.capacityWei,
-      zero
-    );
+      zero,
+    )
     // Not ready, so what exists covers less than the value: fund the rest, or the whole pair.
     let capacities =
       existingCapacity > zero
         ? [params.stampValueWei - existingCapacity]
         : // A pair whose smaller account could not make a payment worth its fee is never
-        // paid from: one account with the whole stamp instead.
-        preferredFirstCapacity <
-          ((await params.minimumPaymentWei?.()) ?? zero)
-        ? [params.stampValueWei]
-        : [
-            preferredFirstCapacity,
-            params.stampValueWei - preferredFirstCapacity,
-          ].filter((capacity) => capacity > zero);
+          // paid from: one account with the whole stamp instead.
+          preferredFirstCapacity <
+            ((await params.minimumPaymentWei?.()) ?? zero)
+          ? [params.stampValueWei]
+          : [
+              preferredFirstCapacity,
+              params.stampValueWei - preferredFirstCapacity,
+            ].filter(capacity => capacity > zero)
 
     const unfunded = this.store
       .getAll()
       .filter(
-        (record) =>
-          record.status === "unfunded" &&
-          !this.isSpendReserved(record.index, holder)
-      );
+        record =>
+          record.status === 'unfunded' &&
+          !this.isSpendReserved(record.index, holder),
+      )
     while (unfunded.length < capacities.length) {
-      const index = this.nextFreshIndex();
-      const derived = this.keyring.deriveSubAccount(index);
+      const index = this.nextFreshIndex()
+      const derived = this.keyring.deriveSubAccount(index)
       const record: SubAccountRecord = {
         index,
         address: derived.address,
-        status: "unfunded",
-      };
-      this.write(record);
-      unfunded.push(record);
+        status: 'unfunded',
+      }
+      this.write(record)
+      unfunded.push(record)
     }
     if (holder !== undefined) {
-      const targets = unfunded.slice(0, capacities.length).map((r) => r.index);
+      const targets = unfunded.slice(0, capacities.length).map(r => r.index)
       if (this.claim(holder, () => targets) === undefined)
-        throw new Error("Funding targets could not be claimed");
+        throw new Error('Funding targets could not be claimed')
     }
-    await this.store.flush();
+    await this.store.flush()
 
     const availableMainBalance = await params.provider.getBalance(
       params.mainAccountSigner.address,
-      "pending"
-    );
+      'pending',
+    )
     let requiredMainBalance = await this.requiredFundingBalance({
       capacities,
       targets: unfunded,
@@ -1358,7 +1373,7 @@ export class EvmSubAccountPool {
       gasReserveWei: params.gasReserveWei,
       provider: params.provider,
       overrides: params.fundingOverrides,
-    });
+    })
     if (
       requiredMainBalance > availableMainBalance &&
       existingCapacity === zero &&
@@ -1367,7 +1382,7 @@ export class EvmSubAccountPool {
       // Two unequal payment accounts are preferred, but one remains protocol-valid. If the
       // identity account cannot afford two separate funding fees, try the smallest valid batch
       // before rejecting the Send. This is an inventory fallback, not an equal split.
-      const fallbackCapacities = [params.stampValueWei];
+      const fallbackCapacities = [params.stampValueWei]
       const fallbackRequired = await this.requiredFundingBalance({
         capacities: fallbackCapacities,
         targets: unfunded,
@@ -1375,24 +1390,24 @@ export class EvmSubAccountPool {
         gasReserveWei: params.gasReserveWei,
         provider: params.provider,
         overrides: params.fundingOverrides,
-      });
+      })
       if (fallbackRequired <= availableMainBalance) {
-        capacities = fallbackCapacities;
-        requiredMainBalance = fallbackRequired;
+        capacities = fallbackCapacities
+        requiredMainBalance = fallbackRequired
       } else {
-        requiredMainBalance = fallbackRequired;
+        requiredMainBalance = fallbackRequired
       }
     }
     if (requiredMainBalance > availableMainBalance) {
       throw new InsufficientStampFundsError(
-        "Insufficient main account balance to prepare stamp accounts: " +
-          `need up to ${requiredMainBalance} wei, have ${availableMainBalance} wei`
-      );
+        'Insufficient main account balance to prepare stamp accounts: ' +
+          `need up to ${requiredMainBalance} wei, have ${availableMainBalance} wei`,
+      )
     }
 
     for (const [offset, paymentCapacityWei] of capacities.entries()) {
-      if (offset > 0) await this.pauseBetweenFundingTransfers();
-      const target = unfunded[offset];
+      if (offset > 0) await this.pauseBetweenFundingTransfers()
+      const target = unfunded[offset]
       const result = await this.fundAccount({
         target,
         paymentCapacityWei,
@@ -1400,54 +1415,54 @@ export class EvmSubAccountPool {
         mainAccountSigner: params.mainAccountSigner,
         overrides: params.fundingOverrides,
         receipt: params.receipt,
-        onSigned: (signedTx) =>
+        onSigned: signedTx =>
           params.onProgress?.({
-            stage: "funding",
+            stage: 'funding',
             completed: offset,
             total: capacities.length,
             feeReserveWei: params.gasReserveWei,
             txHash: signedTx.txHash,
           }),
-      });
-      fundingTxHashes.push(result.txHash);
+      })
+      fundingTxHashes.push(result.txHash)
       params.onProgress?.({
-        stage: "funding",
+        stage: 'funding',
         completed: offset + 1,
         total: capacities.length,
         feeReserveWei: params.gasReserveWei,
         txHash: result.txHash,
-      });
+      })
     }
 
     accounts = await this.fundedCapacities(
       params.provider,
       params.gasReserveWei,
-      { holder, fromBalance: holder !== undefined }
-    );
-    taken = claimed();
+      { holder, fromBalance: holder !== undefined },
+    )
+    taken = claimed()
     selection =
       holder !== undefined
-        ? taken ?? []
-        : this.selectFundedCapacity(params.stampValueWei, accounts);
+        ? (taken ?? [])
+        : this.selectFundedCapacity(params.stampValueWei, accounts)
     if (selection.length === 0) {
       throw new Error(
-        "Receipt-confirmed stamp accounts do not have enough current fee-adjusted capacity"
-      );
+        'Receipt-confirmed stamp accounts do not have enough current fee-adjusted capacity',
+      )
     }
     if (holder !== undefined && taken !== undefined) {
       // Only what pays stays claimed; anything else this pass held goes back to being free.
-      const paying = new Set(taken.map((account) => account.index));
+      const paying = new Set(taken.map(account => account.index))
       this.releaseClaim(
         holder,
-        this.claimsOf(holder).filter((index) => !paying.has(index))
-      );
+        this.claimsOf(holder).filter(index => !paying.has(index)),
+      )
     }
-    params.onProgress?.({ stage: "ready", fundingTxHashes });
+    params.onProgress?.({ stage: 'ready', fundingTxHashes })
     return {
       fundingTxHashes,
       selectedAccountCount: selection.length,
       ...(taken === undefined ? {} : { claimed: taken }),
-    };
+    }
   }
 
   /**
@@ -1456,38 +1471,38 @@ export class EvmSubAccountPool {
    * hashes of the attempts that are now resolved; one that is not stays `funding`.
    */
   private async resumeFundingAttempts(params: {
-    mainAccountSigner: MonadAccountTxSigner;
-    receipt?: FundingReceiptOptions;
+    mainAccountSigner: MonadAccountTxSigner
+    receipt?: FundingReceiptOptions
     /** A pass no message waits on repeats; it does not log each look at a pending transfer. */
-    quiet?: boolean;
+    quiet?: boolean
   }): Promise<string[]> {
-    const fundingTxHashes: string[] = [];
+    const fundingTxHashes: string[] = []
     for (const record of this.store.getAll()) {
-      if (record.status === "funding") {
+      if (record.status === 'funding') {
         try {
           const txHash = await this.finishFundingAttempt(
             record,
             params.mainAccountSigner,
-            params.receipt
-          );
-          fundingTxHashes.push(txHash);
+            params.receipt,
+          )
+          fundingTxHashes.push(txHash)
         } catch (err) {
           if (params.quiet !== true) {
             console.warn(
               `[MonadSubAccountPool] Skipping unconfirmed/timed out funding attempt for sub-account ${record.index}:`,
-              err
-            );
+              err,
+            )
           }
         }
       }
     }
-    return fundingTxHashes;
+    return fundingTxHashes
   }
 
   /** Financial recovery only: replay exact legacy signed funding attempts recorded before the
    * shared transaction-set baseline. This method cannot construct a new funding attempt. */
   recoverLegacyFundingAttempts(params: {
-    mainAccountSigner: MonadAccountTxSigner;
+    mainAccountSigner: MonadAccountTxSigner
   }): Promise<string[]> {
     const run = this.preparationQueue.then(() =>
       this.resumeFundingAttempts({
@@ -1495,9 +1510,12 @@ export class EvmSubAccountPool {
         receipt: { maxAttempts: 0 },
         quiet: true,
       }),
-    );
-    this.preparationQueue = run.then(() => undefined, () => undefined);
-    return run;
+    )
+    this.preparationQueue = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
   }
 
   /**
@@ -1506,53 +1524,53 @@ export class EvmSubAccountPool {
    * `available` records that are empty or already used. Returns the hashes of resumed attempts.
    */
   private async reconcileBeforePreparation(params: {
-    mainAccountSigner: MonadAccountTxSigner;
-    provider: Provider;
-    gasReserveWei: bigint;
-    receipt?: FundingReceiptOptions;
+    mainAccountSigner: MonadAccountTxSigner
+    provider: Provider
+    gasReserveWei: bigint
+    receipt?: FundingReceiptOptions
     /** The caller already ran `resumeFundingAttempts`; only the `available` rows are checked. */
-    resumed?: boolean;
+    resumed?: boolean
   }): Promise<string[]> {
     const fundingTxHashes =
-      params.resumed === true ? [] : await this.resumeFundingAttempts(params);
-    const allRecords = this.store.getAll();
+      params.resumed === true ? [] : await this.resumeFundingAttempts(params)
+    const allRecords = this.store.getAll()
     // A reserved row belongs to the native operation that spends from it until that resolves.
     // Retiring it here (a status with no checkpoint) would be a second writer of the same
     // account's state: the input admission then holds the address for the pool against the
     // native claim and reports `conflicting-authorization` for the whole wallet, across reopen.
     const availableRecords = allRecords.filter(
-      (record) =>
-        record.status === "available" && !this.isSpendReserved(record.index)
-    );
+      record =>
+        record.status === 'available' && !this.isSpendReserved(record.index),
+    )
     if (availableRecords.length > 0) {
       await Promise.all(
-        availableRecords.map(async (record) => {
+        availableRecords.map(async record => {
           const [balance, transactionCount] = await Promise.all([
             params.provider.getBalance(record.address),
-            params.provider.getTransactionCount(record.address, "pending"),
-          ]);
+            params.provider.getTransactionCount(record.address, 'pending'),
+          ])
           // Claimed, leased or changed while the chain was being read: its holder owns it now.
           if (
             this.isSpendReserved(record.index) ||
-            this.store.getByIndex(record.index)?.status !== "available"
+            this.store.getByIndex(record.index)?.status !== 'available'
           )
-            return;
+            return
           if (transactionCount > 0 || balance <= params.gasReserveWei) {
-            const { fundingAttempt: _fundingAttempt, ...base } = record;
-            this.write({ ...base, status: "retired" });
-            this.capacityCache.delete(record.index);
+            const { fundingAttempt: _fundingAttempt, ...base } = record
+            this.write({ ...base, status: 'retired' })
+            this.capacityCache.delete(record.index)
           } else {
             this.capacityCache.set(record.index, {
               capacityWei: balance - params.gasReserveWei,
               checkedAtMs: Date.now(),
               balanceWei: balance,
-            });
+            })
           }
-        })
-      );
+        }),
+      )
     }
-    await this.store.flush();
-    return fundingTxHashes;
+    await this.store.flush()
+    return fundingTxHashes
   }
 
   /**
@@ -1572,133 +1590,133 @@ export class EvmSubAccountPool {
    * returned index (`SubAccountLeaseManager.acquireForIndex`).
    */
   async prepareBurnAccount(params: {
-    mainAccountSigner: MonadAccountTxSigner;
-    mainAccountAddress?: string;
+    mainAccountSigner: MonadAccountTxSigner
+    mainAccountAddress?: string
     funders?: Array<{
-      signer: MonadAccountTxSigner;
-      amountWei: bigint;
-      source?: "main" | "identity" | "coin";
-    }>;
-    provider: Provider;
-    burnValueWei: bigint;
-    gasReserveWei: bigint;
-    fundingOverrides?: MonadTxOverrides;
-    onProgress?: (progress: StampInventoryPreparationProgress) => void;
-    receipt?: FundingReceiptOptions;
+      signer: MonadAccountTxSigner
+      amountWei: bigint
+      source?: 'main' | 'identity' | 'coin'
+    }>
+    provider: Provider
+    burnValueWei: bigint
+    gasReserveWei: bigint
+    fundingOverrides?: MonadTxOverrides
+    onProgress?: (progress: StampInventoryPreparationProgress) => void
+    receipt?: FundingReceiptOptions
     /** The operation the burn account is for: the account is claimed for it (`claim`) when it is
      * chosen, before any funding, so nothing else takes it before the caller leases it. */
-    claimFor?: string;
+    claimFor?: string
   }): Promise<BurnAccountPreparationResult> {
     const run = this.preparationQueue.then(async () => {
       try {
-        return await this.prepareBurnAccountExclusive(params);
+        return await this.prepareBurnAccountExclusive(params)
       } catch (error) {
-        if (params.claimFor !== undefined) this.releaseClaim(params.claimFor);
-        throw error;
+        if (params.claimFor !== undefined) this.releaseClaim(params.claimFor)
+        throw error
       }
-    });
+    })
     this.preparationQueue = run.then(
       () => undefined,
-      () => undefined
-    );
-    return run;
+      () => undefined,
+    )
+    return run
   }
 
   private async prepareBurnAccountExclusive(params: {
-    mainAccountSigner: MonadAccountTxSigner;
-    mainAccountAddress?: string;
+    mainAccountSigner: MonadAccountTxSigner
+    mainAccountAddress?: string
     funders?: Array<{
-      signer: MonadAccountTxSigner;
-      amountWei: bigint;
-      source?: "main" | "identity" | "coin";
-    }>;
-    provider: Provider;
-    burnValueWei: bigint;
-    gasReserveWei: bigint;
-    fundingOverrides?: MonadTxOverrides;
-    onProgress?: (progress: StampInventoryPreparationProgress) => void;
-    receipt?: FundingReceiptOptions;
-    claimFor?: string;
+      signer: MonadAccountTxSigner
+      amountWei: bigint
+      source?: 'main' | 'identity' | 'coin'
+    }>
+    provider: Provider
+    burnValueWei: bigint
+    gasReserveWei: bigint
+    fundingOverrides?: MonadTxOverrides
+    onProgress?: (progress: StampInventoryPreparationProgress) => void
+    receipt?: FundingReceiptOptions
+    claimFor?: string
   }): Promise<BurnAccountPreparationResult> {
-    const holder = params.claimFor;
-    const zero = BigInt(0);
+    const holder = params.claimFor
+    const zero = BigInt(0)
     if (params.burnValueWei <= zero) {
       throw new Error(
-        `burnValueWei must be positive, got ${params.burnValueWei}`
-      );
+        `burnValueWei must be positive, got ${params.burnValueWei}`,
+      )
     }
     if (params.gasReserveWei < zero) {
       throw new Error(
-        `gasReserveWei must be non-negative, got ${params.gasReserveWei}`
-      );
+        `gasReserveWei must be non-negative, got ${params.gasReserveWei}`,
+      )
     }
-    params.onProgress?.({ stage: "checking" });
-    const fundingTxHashes = await this.reconcileBeforePreparation(params);
+    params.onProgress?.({ stage: 'checking' })
+    const fundingTxHashes = await this.reconcileBeforePreparation(params)
 
     const funded = await this.fundedCapacities(
       params.provider,
       params.gasReserveWei,
-      { holder }
-    );
+      { holder },
+    )
     // Chosen and claimed in one synchronous step.
-    let reusable: { index: number } | undefined;
+    let reusable: { index: number } | undefined
     const choose = (free?: readonly SubAccountRecord[]) => {
-      const offered = free && new Set(free.map((record) => record.index));
+      const offered = free && new Set(free.map(record => record.index))
       return funded
-      .filter((account) => offered?.has(account.index) !== false)
-      .filter(
-        (account) =>
-          account.capacityWei >= params.burnValueWei &&
-          account.capacityWei <= params.burnValueWei + params.gasReserveWei
-      )
-      .sort((a, b) =>
-        a.capacityWei === b.capacityWei
-          ? a.index - b.index
-          : a.capacityWei < b.capacityWei
-          ? -1
-          : 1
-      )[0];
-    };
-    if (holder === undefined) reusable = choose();
+        .filter(account => offered?.has(account.index) !== false)
+        .filter(
+          account =>
+            account.capacityWei >= params.burnValueWei &&
+            account.capacityWei <= params.burnValueWei + params.gasReserveWei,
+        )
+        .sort((a, b) =>
+          a.capacityWei === b.capacityWei
+            ? a.index - b.index
+            : a.capacityWei < b.capacityWei
+              ? -1
+              : 1,
+        )[0]
+    }
+    if (holder === undefined) reusable = choose()
     else
-      this.claim(holder, (free) => {
-        reusable = choose(free);
-        return reusable === undefined ? undefined : [reusable.index];
-      });
+      this.claim(holder, free => {
+        reusable = choose(free)
+        return reusable === undefined ? undefined : [reusable.index]
+      })
     if (reusable !== undefined) {
-      params.onProgress?.({ stage: "ready", fundingTxHashes });
-      return { index: reusable.index, fundingTxHashes };
+      params.onProgress?.({ stage: 'ready', fundingTxHashes })
+      return { index: reusable.index, fundingTxHashes }
     }
 
     let target = this.store
       .getAll()
       .find(
-        (record) =>
-          record.status === "unfunded" &&
-          !this.isSpendReserved(record.index, holder)
-      );
+        record =>
+          record.status === 'unfunded' &&
+          !this.isSpendReserved(record.index, holder),
+      )
     if (holder !== undefined && target !== undefined) {
-      const index = target.index;
-      this.claim(holder, () => [index]);
+      const index = target.index
+      this.claim(holder, () => [index])
     }
     if (target === undefined) {
-      const index = this.nextFreshIndex();
+      const index = this.nextFreshIndex()
       target = {
         index,
         address: this.keyring.deriveSubAccount(index).address,
-        status: "unfunded",
-      };
-      this.write(target);
-      if (holder !== undefined) this.claim(holder, () => [index]);
-      await this.store.flush();
+        status: 'unfunded',
+      }
+      this.write(target)
+      if (holder !== undefined) this.claim(holder, () => [index])
+      await this.store.flush()
     }
 
     if (params.funders && params.funders.length > 1) {
       for (const funder of params.funders) {
         const available = await params.provider.getBalance(
           funder.signer.address,
-          "pending"
-        );
+          'pending',
+        )
         const required = await this.requiredFundingBalance({
           capacities: [funder.amountWei],
           targets: [target],
@@ -1706,78 +1724,82 @@ export class EvmSubAccountPool {
           gasReserveWei: 0n,
           provider: params.provider,
           overrides: params.fundingOverrides,
-        });
+        })
         if (required > available) {
           const isMain =
-            (params.mainAccountAddress ?? this.mainAccountAddress) === undefined ||
-            (params.mainAccountAddress ?? this.mainAccountAddress)!.toLowerCase() ===
-              funder.signer.address.toLowerCase();
+            (params.mainAccountAddress ?? this.mainAccountAddress) ===
+              undefined ||
+            (params.mainAccountAddress ??
+              this.mainAccountAddress)!.toLowerCase() ===
+              funder.signer.address.toLowerCase()
           const prefix = isMain
-            ? "Insufficient main account balance to prepare a burn account: "
-            : "Insufficient balance to prepare a burn account: ";
+            ? 'Insufficient main account balance to prepare a burn account: '
+            : 'Insufficient balance to prepare a burn account: '
           throw new InsufficientStampFundsError(
-            `${prefix}need up to ${required} wei, have ${available} wei`
-          );
+            `${prefix}need up to ${required} wei, have ${available} wei`,
+          )
         }
       }
 
       for (const [offset, funder] of params.funders.entries()) {
-        if (offset > 0) await this.pauseBetweenFundingTransfers();
+        if (offset > 0) await this.pauseBetweenFundingTransfers()
         await this.funderSpacing?.(
           funder.signer.address,
-          funder.amountWei + params.gasReserveWei
-        );
+          funder.amountWei + params.gasReserveWei,
+        )
         const signedTx = await funder.signer.buildAndSignTransfer(
           target.address,
           funder.amountWei,
-          params.fundingOverrides
-        );
-        const currentTarget = this.store.getByIndex(target.index) as SubAccountRecord;
+          params.fundingOverrides,
+        )
+        const currentTarget = this.store.getByIndex(
+          target.index,
+        ) as SubAccountRecord
         this.write({
           ...currentTarget,
-          status: "funding",
+          status: 'funding',
           fundingAttempt: { rawTx: signedTx.rawTx, txHash: signedTx.txHash },
-        });
-        await this.store.flush();
+        })
+        await this.store.flush()
         params.onProgress?.({
-          stage: "funding",
+          stage: 'funding',
           completed: offset,
           total: params.funders.length,
           feeReserveWei: params.gasReserveWei,
           txHash: signedTx.txHash,
-        });
-        await funder.signer.submit(signedTx);
+        })
+        await funder.signer.submit(signedTx)
         const txHash = await this.finishFundingAttempt(
           this.store.getByIndex(target.index) as SubAccountRecord,
           funder.signer,
           params.receipt,
-          false
-        );
-        fundingTxHashes.push(txHash);
+          false,
+        )
+        fundingTxHashes.push(txHash)
         params.onProgress?.({
-          stage: "funding",
+          stage: 'funding',
           completed: offset + 1,
           total: params.funders.length,
           feeReserveWei: params.gasReserveWei,
           txHash,
-        });
+        })
       }
 
-      const totalFunded = params.burnValueWei + params.gasReserveWei;
+      const totalFunded = params.burnValueWei + params.gasReserveWei
       this.capacityCache.set(target.index, {
         capacityWei: params.burnValueWei,
         checkedAtMs: Date.now(),
         balanceWei: totalFunded,
-      });
-      params.onProgress?.({ stage: "ready", fundingTxHashes });
-      return { index: target.index, fundingTxHashes };
+      })
+      params.onProgress?.({ stage: 'ready', fundingTxHashes })
+      return { index: target.index, fundingTxHashes }
     }
 
-    const funderSigner = params.funders?.[0]?.signer ?? params.mainAccountSigner;
+    const funderSigner = params.funders?.[0]?.signer ?? params.mainAccountSigner
     const availableMainBalance = await params.provider.getBalance(
       funderSigner.address,
-      "pending"
-    );
+      'pending',
+    )
     const requiredMainBalance = await this.requiredFundingBalance({
       capacities: [params.burnValueWei],
       targets: [target],
@@ -1785,18 +1807,19 @@ export class EvmSubAccountPool {
       gasReserveWei: params.gasReserveWei,
       provider: params.provider,
       overrides: params.fundingOverrides,
-    });
+    })
     if (requiredMainBalance > availableMainBalance) {
       const isMain =
         (params.mainAccountAddress ?? this.mainAccountAddress) === undefined ||
-        (params.mainAccountAddress ?? this.mainAccountAddress)!.toLowerCase() ===
-          funderSigner.address.toLowerCase();
+        (params.mainAccountAddress ??
+          this.mainAccountAddress)!.toLowerCase() ===
+          funderSigner.address.toLowerCase()
       const prefix = isMain
-        ? "Insufficient main account balance to prepare a burn account: "
-        : "Insufficient balance to prepare a burn account: ";
+        ? 'Insufficient main account balance to prepare a burn account: '
+        : 'Insufficient balance to prepare a burn account: '
       throw new InsufficientStampFundsError(
-        `${prefix}need up to ${requiredMainBalance} wei, have ${availableMainBalance} wei`
-      );
+        `${prefix}need up to ${requiredMainBalance} wei, have ${availableMainBalance} wei`,
+      )
     }
 
     const result = await this.fundAccount({
@@ -1806,42 +1829,42 @@ export class EvmSubAccountPool {
       mainAccountSigner: funderSigner,
       overrides: params.fundingOverrides,
       receipt: params.receipt,
-      onSigned: (signedTx) =>
+      onSigned: signedTx =>
         params.onProgress?.({
-          stage: "funding",
+          stage: 'funding',
           completed: 0,
           total: 1,
           feeReserveWei: params.gasReserveWei,
           txHash: signedTx.txHash,
         }),
-    });
-    fundingTxHashes.push(result.txHash);
+    })
+    fundingTxHashes.push(result.txHash)
     params.onProgress?.({
-      stage: "funding",
+      stage: 'funding',
       completed: 1,
       total: 1,
       feeReserveWei: params.gasReserveWei,
       txHash: result.txHash,
-    });
-    params.onProgress?.({ stage: "ready", fundingTxHashes });
-    return { index: result.index, fundingTxHashes };
+    })
+    params.onProgress?.({ stage: 'ready', fundingTxHashes })
+    return { index: result.index, fundingTxHashes }
   }
 
   private async requiredFundingBalance(params: {
-    capacities: bigint[];
-    targets: Array<Pick<SubAccountRecord, "address">>;
-    fromAddress: string;
-    gasReserveWei: bigint;
-    provider: Provider;
-    overrides?: MonadTxOverrides;
+    capacities: bigint[]
+    targets: Array<Pick<SubAccountRecord, 'address'>>
+    fromAddress: string
+    gasReserveWei: bigint
+    provider: Provider
+    overrides?: MonadTxOverrides
   }): Promise<bigint> {
-    let total = BigInt(0);
+    let total = BigInt(0)
     for (const [offset, capacityWei] of params.capacities.entries()) {
-      const target = params.targets[offset];
+      const target = params.targets[offset]
       if (target === undefined) {
-        throw new Error("Missing derived target for stamp-account funding");
+        throw new Error('Missing derived target for stamp-account funding')
       }
-      const fundedValue = capacityWei + params.gasReserveWei;
+      const fundedValue = capacityWei + params.gasReserveWei
       const gasLimit =
         params.overrides?.gasLimit ??
         (await params.provider
@@ -1850,19 +1873,19 @@ export class EvmSubAccountPool {
             to: target.address,
             value: fundedValue,
           })
-          .catch(() => BigInt(21_000)));
+          .catch(() => BigInt(21_000)))
       let feePerGas =
-        params.overrides?.gasPrice ?? params.overrides?.maxFeePerGas;
+        params.overrides?.gasPrice ?? params.overrides?.maxFeePerGas
       if (feePerGas === undefined) {
-        const feeData = await params.provider.getFeeData();
-        feePerGas = feeData.maxFeePerGas ?? feeData.gasPrice ?? undefined;
+        const feeData = await params.provider.getFeeData()
+        feePerGas = feeData.maxFeePerGas ?? feeData.gasPrice ?? undefined
       }
       if (feePerGas === undefined) {
-        throw new Error("Unable to quote a fee cap for stamp-account funding");
+        throw new Error('Unable to quote a fee cap for stamp-account funding')
       }
-      total += fundedValue + gasLimit * feePerGas;
+      total += fundedValue + gasLimit * feePerGas
     }
-    return total;
+    return total
   }
 
   /**
@@ -1879,67 +1902,67 @@ export class EvmSubAccountPool {
     provider: Provider,
     gasReserveWei: bigint,
     options: {
-      fromBalance?: boolean;
-      maxCacheAgeMs?: number;
+      fromBalance?: boolean
+      maxCacheAgeMs?: number
       /** Also count the accounts this operation has claimed. */
-      holder?: string;
-    } = {}
+      holder?: string
+    } = {},
   ): Promise<Array<{ index: number; address: string; capacityWei: bigint }>> {
-    const maxCacheAgeMs = options.maxCacheAgeMs ?? CAPACITY_CACHE_TTL_MS;
+    const maxCacheAgeMs = options.maxCacheAgeMs ?? CAPACITY_CACHE_TTL_MS
     const availableRecords = this.store
       .getAll()
       .filter(
-        (record) =>
-          record.status === "available" &&
-          !this.isSpendReserved(record.index, options.holder)
-      );
+        record =>
+          record.status === 'available' &&
+          !this.isSpendReserved(record.index, options.holder),
+      )
     if (availableRecords.length === 0) {
-      return [];
+      return []
     }
 
-    const now = Date.now();
-    const uncachedRecords: SubAccountRecord[] = [];
+    const now = Date.now()
+    const uncachedRecords: SubAccountRecord[] = []
 
     for (const record of availableRecords) {
-      const cached = this.capacityCache.get(record.index);
+      const cached = this.capacityCache.get(record.index)
       if (
         cached === undefined ||
         now - cached.checkedAtMs >= maxCacheAgeMs ||
         (options.fromBalance === true && cached.balanceWei === undefined)
       ) {
-        uncachedRecords.push(record);
+        uncachedRecords.push(record)
       }
     }
 
-    const CHUNK_SIZE = 6;
+    const CHUNK_SIZE = 6
     for (let i = 0; i < uncachedRecords.length; i += CHUNK_SIZE) {
-      const chunk = uncachedRecords.slice(i, i + CHUNK_SIZE);
+      const chunk = uncachedRecords.slice(i, i + CHUNK_SIZE)
       const balances = await Promise.all(
-        chunk.map((record) => provider.getBalance(record.address))
-      );
-      const checkedAtMs = Date.now();
+        chunk.map(record => provider.getBalance(record.address)),
+      )
+      const checkedAtMs = Date.now()
       for (let j = 0; j < chunk.length; j++) {
-        const record = chunk[j];
-        const balance = balances[j];
+        const record = chunk[j]
+        const balance = balances[j]
         const capacityWei =
-          balance > gasReserveWei ? balance - gasReserveWei : BigInt(0);
+          balance > gasReserveWei ? balance - gasReserveWei : BigInt(0)
         this.capacityCache.set(record.index, {
           capacityWei,
           checkedAtMs,
           balanceWei: balance,
-        });
+        })
       }
     }
 
     const accounts: Array<{
-      index: number;
-      address: string;
-      capacityWei: bigint;
-    }> = [];
+      index: number
+      address: string
+      capacityWei: bigint
+    }> = []
     for (const record of availableRecords) {
-      const cached = this.capacityCache.get(record.index);
+      const cached = this.capacityCache.get(record.index)
       const balanceWei =
-        options.fromBalance === true ? cached?.balanceWei : undefined;
+        options.fromBalance === true ? cached?.balanceWei : undefined
       accounts.push({
         index: record.index,
         address: record.address,
@@ -1949,11 +1972,11 @@ export class EvmSubAccountPool {
               ? balanceWei - gasReserveWei
               : BigInt(0)
             : cached !== undefined
-            ? cached.capacityWei
-            : BigInt(0),
-      });
+              ? cached.capacityWei
+              : BigInt(0),
+      })
     }
-    return accounts;
+    return accounts
   }
 
   /**
@@ -1964,58 +1987,58 @@ export class EvmSubAccountPool {
    */
   async availableBalanceTotal(
     provider: Provider,
-    maxCacheAgeMs: number
+    maxCacheAgeMs: number,
   ): Promise<bigint> {
-    const now = Date.now();
+    const now = Date.now()
     // Non-dust threshold (0.01 MON = 10^16 wei): well above the ~0.004242 MON gas + MIP-4
     // reserve left behind on normal spent stamp accounts, recovering real MONT held on
     // spent/retired sub-accounts while ignoring tiny gas-reserve leftovers.
-    const TERMINAL_SPENDABLE_THRESHOLD_WEI = BigInt("10000000000000000");
+    const TERMINAL_SPENDABLE_THRESHOLD_WEI = BigInt('10000000000000000')
     const candidates = this.store
       .getAll()
       .filter(
-        (record) =>
-          (record.status === "available" ||
-            record.status === "spent" ||
-            record.status === "retired") &&
-          !this.isSpendReserved(record.index)
-      );
+        record =>
+          (record.status === 'available' ||
+            record.status === 'spent' ||
+            record.status === 'retired') &&
+          !this.isSpendReserved(record.index),
+      )
     const balances = await Promise.all(
-      candidates.map(async (record) => {
-        const cached = this.capacityCache.get(record.index);
+      candidates.map(async record => {
+        const cached = this.capacityCache.get(record.index)
         if (
           cached?.balanceWei !== undefined &&
           now - cached.checkedAtMs < maxCacheAgeMs
         ) {
-          return record.status === "available" ||
+          return record.status === 'available' ||
             cached.balanceWei > TERMINAL_SPENDABLE_THRESHOLD_WEI
             ? cached.balanceWei
-            : BigInt(0);
+            : BigInt(0)
         }
-        const displayCached = this.displayBalanceCache.get(record.index);
+        const displayCached = this.displayBalanceCache.get(record.index)
         if (
           displayCached !== undefined &&
           displayCached.status === record.status &&
           now - displayCached.checkedAtMs < maxCacheAgeMs
         ) {
-          return record.status === "available" ||
+          return record.status === 'available' ||
             displayCached.balanceWei > TERMINAL_SPENDABLE_THRESHOLD_WEI
             ? displayCached.balanceWei
-            : BigInt(0);
+            : BigInt(0)
         }
-        const balance = await provider.getBalance(record.address);
+        const balance = await provider.getBalance(record.address)
         this.displayBalanceCache.set(record.index, {
           status: record.status,
           balanceWei: balance,
           checkedAtMs: Date.now(),
-        });
-        return record.status === "available" ||
+        })
+        return record.status === 'available' ||
           balance > TERMINAL_SPENDABLE_THRESHOLD_WEI
           ? balance
-          : BigInt(0);
-      })
-    );
-    return balances.reduce((sum, balance) => sum + balance, BigInt(0));
+          : BigInt(0)
+      }),
+    )
+    return balances.reduce((sum, balance) => sum + balance, BigInt(0))
   }
 
   /**
@@ -2026,33 +2049,33 @@ export class EvmSubAccountPool {
    * Makes no request for an account whose balance is remembered (see `fundedCapacities`).
    */
   async hasStampInventory(params: {
-    provider: Provider;
-    stampValueWei: bigint;
-    feeReserveWei: bigint;
+    provider: Provider
+    stampValueWei: bigint
+    feeReserveWei: bigint
     /** Accounts another operation holds although their row still reads `available`. */
-    heldIndices?: ReadonlySet<number>;
-    maxCacheAgeMs?: number;
+    heldIndices?: ReadonlySet<number>
+    maxCacheAgeMs?: number
   }): Promise<boolean> {
     const accounts = (
       await this.fundedCapacities(params.provider, params.feeReserveWei, {
         fromBalance: true,
         maxCacheAgeMs: params.maxCacheAgeMs,
       })
-    ).filter((account) => params.heldIndices?.has(account.index) !== true);
+    ).filter(account => params.heldIndices?.has(account.index) !== true)
     return (
       accounts.reduce((sum, account) => sum + account.capacityWei, BigInt(0)) >=
       params.stampValueWei
-    );
+    )
   }
 
   private selectFundedCapacity(
     stampValueWei: bigint,
-    accounts: Array<{ index: number; address: string; capacityWei: bigint }>
+    accounts: Array<{ index: number; address: string; capacityWei: bigint }>,
   ) {
     try {
-      return selectStampAccounts({ amountWei: stampValueWei, accounts });
+      return selectStampAccounts({ amountWei: stampValueWei, accounts })
     } catch {
-      return [];
+      return []
     }
   }
 
@@ -2067,162 +2090,166 @@ export class EvmSubAccountPool {
    */
   private async persistFundingAttemptBeforeResubmit(
     index: number,
-    attempt: SubAccountFundingAttempt
+    attempt: SubAccountFundingAttempt,
   ): Promise<void> {
-    const current = this.store.getByIndex(index);
+    const current = this.store.getByIndex(index)
     if (
-      current?.status !== "funding" ||
+      current?.status !== 'funding' ||
       current.fundingAttempt?.rawTx !== attempt.rawTx
     ) {
       throw new Error(
-        `Sub-account ${index} no longer records funding transaction ${attempt.txHash}`
-      );
+        `Sub-account ${index} no longer records funding transaction ${attempt.txHash}`,
+      )
     }
-    this.write(current);
-    await this.store.flush();
+    this.write(current)
+    await this.store.flush()
   }
 
   private async finishFundingAttempt(
     record: SubAccountRecord,
     signer: MonadAccountTxSigner,
     options?: FundingReceiptOptions,
-    resubmit = true
+    resubmit = true,
   ): Promise<string> {
-    const attempt = record.fundingAttempt;
-    if (record.status !== "funding" || attempt === undefined) {
+    const attempt = record.fundingAttempt
+    if (record.status !== 'funding' || attempt === undefined) {
       throw new Error(
-        `Sub-account ${record.index} has no durable funding attempt`
-      );
+        `Sub-account ${record.index} has no durable funding attempt`,
+      )
     }
-    let status = await signer.getStatus(attempt.txHash);
-    if (status === "pending" && resubmit) {
-      await this.persistFundingAttemptBeforeResubmit(record.index, attempt);
+    let status = await signer.getStatus(attempt.txHash)
+    if (status === 'pending' && resubmit) {
+      await this.persistFundingAttemptBeforeResubmit(record.index, attempt)
       // An already-known/nonce-too-low response is compatible with a prior successful broadcast;
       // the receipt, never the resend response, decides eligibility.
       await signer
         .submitRaw(attempt.rawTx, attempt.txHash)
-        .catch(() => undefined);
+        .catch(() => undefined)
     }
     // Monad confirms substantially faster than the two-second cadence inherited from the
     // original EVM bring-up. A Send commonly prepares two accounts, so that cadence added several
     // seconds of avoidable UI latency. Poll four times per second while retaining the same
     // one-minute default timeout budget for congested or unhealthy RPCs.
-    const maxAttempts = options?.maxAttempts ?? 240;
-    const intervalMs = options?.intervalMs ?? 250;
+    const maxAttempts = options?.maxAttempts ?? 240
+    const intervalMs = options?.intervalMs ?? 250
     const sleep =
       options?.sleep ??
-      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+      ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
     for (
       let attemptNumber = 0;
-      status === "pending" && attemptNumber < maxAttempts;
+      status === 'pending' && attemptNumber < maxAttempts;
       attemptNumber++
     ) {
-      if (attemptNumber > 0 || resubmit) await sleep(intervalMs);
-      status = await signer.getStatus(attempt.txHash);
+      if (attemptNumber > 0 || resubmit) await sleep(intervalMs)
+      status = await signer.getStatus(attempt.txHash)
     }
-    if (status === "pending") {
+    if (status === 'pending') {
       // No receipt. A failed read proves nothing, so each one leaves the row `funding`. The nonce
       // is read before the balance: a balance read that follows an advanced nonce cannot predate
       // the transfer that advanced it.
-      let isSuperceded = false;
+      let isSuperceded = false
       try {
-        const parsed = Transaction.from(attempt.rawTx);
-        if (parsed.from && typeof signer.getTransactionCount === "function") {
-          const currentNonce = await signer.getTransactionCount(parsed.from);
+        const parsed = Transaction.from(attempt.rawTx)
+        if (parsed.from && typeof signer.getTransactionCount === 'function') {
+          const currentNonce = await signer.getTransactionCount(parsed.from)
           if (currentNonce > BigInt(parsed.nonce)) {
-            isSuperceded = true;
+            isSuperceded = true
           }
         }
-      } catch {}
+      } catch {
+        // Nonce lookup is best-effort during funding recovery; fall back to balance check.
+      }
 
-      let balance: bigint | undefined;
+      let balance: bigint | undefined
       try {
-        balance = await signer.getBalance(record.address);
-      } catch {}
-      const { fundingAttempt: _fundingAttempt, ...base } = record;
+        balance = await signer.getBalance(record.address)
+      } catch {
+        // Balance lookup is best-effort during funding recovery; handled when balance is undefined.
+      }
+      const { fundingAttempt: _fundingAttempt, ...base } = record
       if (balance !== undefined && balance > 0n) {
-        this.write({ ...base, status: "available" });
-        await this.store.flush();
-        return attempt.txHash;
+        this.write({ ...base, status: 'available' })
+        await this.store.flush()
+        return attempt.txHash
       }
       if (!isSuperceded || balance === undefined) {
         throw new Error(
-          `Funding transaction ${attempt.txHash} is still pending`
-        );
+          `Funding transaction ${attempt.txHash} is still pending`,
+        )
       }
       // The nonce and the receipt come from different backends, so the receipt may only have
       // lagged the nonce: read it once more, and let a receipt that has arrived decide below.
-      status = await signer.getStatus(attempt.txHash);
-      if (status === "pending") {
-        this.write({ ...base, status: "retired" });
-        this.capacityCache.delete(record.index);
-        await this.store.flush();
+      status = await signer.getStatus(attempt.txHash)
+      if (status === 'pending') {
+        this.write({ ...base, status: 'retired' })
+        this.capacityCache.delete(record.index)
+        await this.store.flush()
         throw new Error(
-          `Funding transaction ${attempt.txHash} was superceded by a later nonce and sub-account ${record.index} was retired`
-        );
+          `Funding transaction ${attempt.txHash} was superceded by a later nonce and sub-account ${record.index} was retired`,
+        )
       }
     }
-    if (status === "failed") {
-      const { fundingAttempt: _fundingAttempt, ...base } = record;
-      this.write({ ...base, status: "retired" });
-      this.capacityCache.delete(record.index);
-      await this.store.flush();
-      throw new Error(`Funding transaction ${attempt.txHash} failed`);
+    if (status === 'failed') {
+      const { fundingAttempt: _fundingAttempt, ...base } = record
+      this.write({ ...base, status: 'retired' })
+      this.capacityCache.delete(record.index)
+      await this.store.flush()
+      throw new Error(`Funding transaction ${attempt.txHash} failed`)
     }
-    const { fundingAttempt: _fundingAttempt, ...base } = record;
-    this.write({ ...base, status: "available" });
-    await this.store.flush();
-    return attempt.txHash;
+    const { fundingAttempt: _fundingAttempt, ...base } = record
+    this.write({ ...base, status: 'available' })
+    await this.store.flush()
+    return attempt.txHash
   }
 
   private async fundAccount(params: {
-    target: Pick<SubAccountRecord, "index" | "address">;
-    paymentCapacityWei: bigint;
-    gasReserveWei: bigint;
-    mainAccountSigner: MonadAccountTxSigner;
-    overrides?: MonadTxOverrides;
-    receipt?: FundingReceiptOptions;
-    onSigned?: (signedTx: SignedMonadTx) => void;
+    target: Pick<SubAccountRecord, 'index' | 'address'>
+    paymentCapacityWei: bigint
+    gasReserveWei: bigint
+    mainAccountSigner: MonadAccountTxSigner
+    overrides?: MonadTxOverrides
+    receipt?: FundingReceiptOptions
+    onSigned?: (signedTx: SignedMonadTx) => void
   }): Promise<FanOutFundingResult> {
-    const fundedValue = params.paymentCapacityWei + params.gasReserveWei;
+    const fundedValue = params.paymentCapacityWei + params.gasReserveWei
     // Two funding transfers in a row come from one account: the chain's spacing rule between
     // them (Monad reverts the second otherwise) is waited out before each is signed.
     await this.funderSpacing?.(
       params.mainAccountSigner.address,
-      fundedValue + params.gasReserveWei
-    );
+      fundedValue + params.gasReserveWei,
+    )
     const signedTx = await params.mainAccountSigner.buildAndSignTransfer(
       params.target.address,
       fundedValue,
-      params.overrides
-    );
+      params.overrides,
+    )
     this.write({
       ...params.target,
-      status: "funding",
+      status: 'funding',
       fundingAttempt: { rawTx: signedTx.rawTx, txHash: signedTx.txHash },
-    });
+    })
     // The exact signed transaction is durable before it can reach the RPC.
-    await this.store.flush();
-    params.onSigned?.(signedTx);
-    await params.mainAccountSigner.submit(signedTx);
+    await this.store.flush()
+    params.onSigned?.(signedTx)
+    await params.mainAccountSigner.submit(signedTx)
     const txHash = await this.finishFundingAttempt(
       this.store.getByIndex(params.target.index) as SubAccountRecord,
       params.mainAccountSigner,
       params.receipt,
-      false
-    );
+      false,
+    )
     this.capacityCache.set(params.target.index, {
       capacityWei: params.paymentCapacityWei,
       checkedAtMs: Date.now(),
       balanceWei: fundedValue,
-    });
+    })
     return {
       index: params.target.index,
       address: params.target.address,
       fundedValue,
       signedTx,
       txHash,
-    };
+    }
   }
 
   /** Re-derives the private key for sub-account `index` (deterministically, from the keyring —
@@ -2231,17 +2258,17 @@ export class EvmSubAccountPool {
    * to catch accidentally signing for an index the pool was never sized to include. */
   getSigner(
     index: number,
-    params: { provider: Provider; httpClient: MonadTxSubmitter }
+    params: { provider: Provider; httpClient: MonadTxSubmitter },
   ): MonadAccountTxSigner {
     if (this.store.getByIndex(index) === undefined) {
-      throw new Error(`No sub-account at index ${index} in the pool`);
+      throw new Error(`No sub-account at index ${index} in the pool`)
     }
-    const derived = this.keyring.deriveSubAccount(index);
+    const derived = this.keyring.deriveSubAccount(index)
     return new MonadAccountTxSigner({
       privateKey: derived.privateKey,
       provider: params.provider,
       httpClient: params.httpClient,
-    });
+    })
   }
 
   /**
@@ -2260,22 +2287,22 @@ export class EvmSubAccountPool {
    * header) rather than by anything selection itself does.
    */
   selectForStamp(): SubAccountRecord | undefined {
-    const all = this.store.getAll();
-    if (all.length === 0) return undefined;
+    const all = this.store.getAll()
+    if (all.length === 0) return undefined
     for (let step = 1; step <= all.length; step++) {
       const candidatePosition =
         (((this.lastSelectedIndex + step) % all.length) + all.length) %
-        all.length;
-      const candidate = all[candidatePosition];
+        all.length
+      const candidate = all[candidatePosition]
       if (
-        candidate.status === "available" &&
+        candidate.status === 'available' &&
         !this.isSpendReserved(candidate.index)
       ) {
-        this.lastSelectedIndex = candidatePosition;
-        return candidate;
+        this.lastSelectedIndex = candidatePosition
+        return candidate
       }
     }
-    return undefined;
+    return undefined
   }
 
   /** The next sub-account index that has never been derived/persisted into this pool yet — i.e.
@@ -2283,9 +2310,9 @@ export class EvmSubAccountPool {
    * growth mechanism (`topUpPool`) derives from here rather than from any fixed `ensureSize()`
    * bound, so the pool can keep extending indefinitely as accounts get spent. */
   private nextFreshIndex(): number {
-    const all = this.store.getAll();
-    if (all.length === 0) return 0;
-    return Math.max(...all.map((record) => record.index)) + 1;
+    const all = this.store.getAll()
+    if (all.length === 0) return 0
+    return Math.max(...all.map(record => record.index)) + 1
   }
 
   /**
@@ -2304,67 +2331,67 @@ export class EvmSubAccountPool {
    * already full).
    */
   async topUpPool(params: {
-    mainAccountSigner: MonadAccountTxSigner;
-    burnValue: bigint;
-    gasReserve: bigint;
-    bufferSize?: number;
-    overrides?: MonadTxOverrides;
-    receipt?: FundingReceiptOptions;
+    mainAccountSigner: MonadAccountTxSigner
+    burnValue: bigint
+    gasReserve: bigint
+    bufferSize?: number
+    overrides?: MonadTxOverrides
+    receipt?: FundingReceiptOptions
   }): Promise<FanOutFundingResult[]> {
-    const bufferSize = params.bufferSize ?? DEFAULT_TOPUP_BUFFER_SIZE;
+    const bufferSize = params.bufferSize ?? DEFAULT_TOPUP_BUFFER_SIZE
     if (!Number.isInteger(bufferSize) || bufferSize < 0) {
       throw new Error(
-        `bufferSize must be a non-negative integer, got ${bufferSize}`
-      );
+        `bufferSize must be a non-negative integer, got ${bufferSize}`,
+      )
     }
     if (params.burnValue < BigInt(0)) {
-      throw new Error(`burnValue must be >= 0, got ${params.burnValue}`);
+      throw new Error(`burnValue must be >= 0, got ${params.burnValue}`)
     }
     if (params.gasReserve < BigInt(0)) {
-      throw new Error(`gasReserve must be >= 0, got ${params.gasReserve}`);
+      throw new Error(`gasReserve must be >= 0, got ${params.gasReserve}`)
     }
     for (const record of this.store.getAll()) {
-      if (record.status === "funding") {
+      if (record.status === 'funding') {
         await this.finishFundingAttempt(
           record,
           params.mainAccountSigner,
-          params.receipt
-        );
+          params.receipt,
+        )
       }
     }
 
     const currentlyAvailable = this.store
       .getAll()
       .filter(
-        (record) =>
-          record.status === "available" && !this.isSpendReserved(record.index)
-      ).length;
-    const deficit = bufferSize - currentlyAvailable;
-    if (deficit <= 0) return [];
+        record =>
+          record.status === 'available' && !this.isSpendReserved(record.index),
+      ).length
+    const deficit = bufferSize - currentlyAvailable
+    if (deficit <= 0) return []
 
     const targets = this.store
       .getAll()
       .filter(
-        (record) =>
-          record.status === "unfunded" && !this.isSpendReserved(record.index)
+        record =>
+          record.status === 'unfunded' && !this.isSpendReserved(record.index),
       )
-      .slice(0, deficit);
+      .slice(0, deficit)
     while (targets.length < deficit) {
-      const index = this.nextFreshIndex();
-      const derived = this.keyring.deriveSubAccount(index);
+      const index = this.nextFreshIndex()
+      const derived = this.keyring.deriveSubAccount(index)
       const target: SubAccountRecord = {
         index,
         address: derived.address,
-        status: "unfunded",
-      };
-      this.write(target);
-      targets.push(target);
+        status: 'unfunded',
+      }
+      this.write(target)
+      targets.push(target)
     }
-    await this.store.flush();
+    await this.store.flush()
 
-    const results: FanOutFundingResult[] = [];
+    const results: FanOutFundingResult[] = []
     for (const [offset, target] of targets.entries()) {
-      if (offset > 0) await this.pauseBetweenFundingTransfers();
+      if (offset > 0) await this.pauseBetweenFundingTransfers()
       results.push(
         await this.fundAccount({
           target,
@@ -2373,29 +2400,29 @@ export class EvmSubAccountPool {
           mainAccountSigner: params.mainAccountSigner,
           overrides: params.overrides,
           receipt: params.receipt,
-        })
-      );
+        }),
+      )
     }
-    return results;
+    return results
   }
 
   /** Invalidates cached capacity entries for a single sub-account or all sub-accounts. */
   invalidateCapacityCache(index?: number): void {
     if (index !== undefined) {
-      this.capacityCache.delete(index);
-      this.displayBalanceCache.delete(index);
+      this.capacityCache.delete(index)
+      this.displayBalanceCache.delete(index)
     } else {
-      this.capacityCache.clear();
-      this.displayBalanceCache.clear();
+      this.capacityCache.clear()
+      this.displayBalanceCache.clear()
     }
   }
 
   /** Invalidates cached display-only sub-account balances without clearing payment capacities. */
   invalidateDisplayBalanceCache(index?: number): void {
     if (index !== undefined) {
-      this.displayBalanceCache.delete(index);
+      this.displayBalanceCache.delete(index)
     } else {
-      this.displayBalanceCache.clear();
+      this.displayBalanceCache.clear()
     }
   }
 
@@ -2404,22 +2431,21 @@ export class EvmSubAccountPool {
     index: number,
     capacityWei: bigint,
     checkedAtMs = Date.now(),
-    balanceWei?: bigint
+    balanceWei?: bigint,
   ): void {
-    this.capacityCache.set(index, { capacityWei, checkedAtMs, balanceWei });
+    this.capacityCache.set(index, { capacityWei, checkedAtMs, balanceWei })
   }
 }
 
 /** Result of funding one sub-account through the recorded path (`fundAccount`). */
 export interface FanOutFundingResult {
-  index: number;
-  address: string;
+  index: number
+  address: string
   /** Payment capacity plus fee reserve: the one value the funding transfer carries. Everywhere
    * else the two figures travel as separate, explicit parameters. */
-  fundedValue: bigint;
-  signedTx: SignedMonadTx;
-  txHash: string;
+  fundedValue: bigint
+  signedTx: SignedMonadTx
+  txHash: string
 }
 
-export { EvmSubAccountPool as MonadSubAccountPool };
-
+export { EvmSubAccountPool as MonadSubAccountPool }

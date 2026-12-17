@@ -52,12 +52,7 @@ export interface StampedMessage {
  * it at this wallet's account. */
 export interface StampReceipt {
   status:
-    | 'none'
-    | 'pending'
-    | 'received'
-    | 'not-received'
-    | 'unverifiable'
-    | 'failed'
+    'none' | 'pending' | 'received' | 'not-received' | 'unverifiable' | 'failed'
   receivedWei: bigint
 }
 
@@ -79,8 +74,10 @@ export function useStampReceipt(
   let verifiedDigest: string | undefined
 
   async function readLotus(target: StampedMessage, network: string) {
-    const wallet = peekOpenedUtxoWallets().find(opened =>
-      opened.wallet instanceof LotusWallet && opened.wallet.chainIdentifier === network,
+    const wallet = peekOpenedUtxoWallets().find(
+      opened =>
+        opened.wallet instanceof LotusWallet &&
+        opened.wallet.chainIdentifier === network,
     )?.wallet
     if (!(wallet instanceof LotusWallet)) return
     const payments = target.stampPayments ?? []
@@ -93,15 +90,24 @@ export function useStampReceipt(
       const outpoint = `${txid}:${vout}`
       if (checked.has(outpoint)) continue
       checked.add(outpoint)
-      if (!await wallet.confirmedStampOutput({
-        branchRoot: payment.destinationAddress.replace(/^0x/i, '').toLowerCase(),
-        txid,
-        vout,
-        value: payment.valueWei,
-      })) return
+      if (
+        !(await wallet.confirmedStampOutput({
+          branchRoot: payment.destinationAddress
+            .replace(/^0x/i, '')
+            .toLowerCase(),
+          txid,
+          vout,
+          value: payment.valueWei,
+        }))
+      )
+        return
       receivedWei += payment.valueWei
     }
-    if (!disposed && message()?.payloadDigest === target.payloadDigest && receivedWei > 0n) {
+    if (
+      !disposed &&
+      message()?.payloadDigest === target.payloadDigest &&
+      receivedWei > 0n
+    ) {
       verifiedDigest = target.payloadDigest
       receipt.value = { status: 'received', receivedWei }
     }
@@ -119,11 +125,14 @@ export function useStampReceipt(
       payment => payment.network && isLotusPaymentNetwork(payment.network),
     )?.network
     if (lotusNetwork) {
-      if (target.payloadDigest === verifiedDigest || Date.now() >= noneUntilMs) return true
+      if (target.payloadDigest === verifiedDigest || Date.now() >= noneUntilMs)
+        return true
       if (!lotusCheck) {
-        lotusCheck = readLotus(target, lotusNetwork).catch(() => undefined).finally(() => {
-          lotusCheck = undefined
-        })
+        lotusCheck = readLotus(target, lotusNetwork)
+          .catch(() => undefined)
+          .finally(() => {
+            lotusCheck = undefined
+          })
       }
       return false
     }

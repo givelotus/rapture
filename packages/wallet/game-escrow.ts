@@ -22,8 +22,7 @@ import {
   deriveEvmStealthPrivateKey,
   type EvmStealthDestination,
 } from './evm-stealth'
-import type { EvmChainWalletHandle } from "./evm-wallet-handle";
-import { parseAddressWithOptionalRelay } from './chain/active-chain'
+import type { EvmChainWalletHandle } from './evm-wallet-handle'
 import { evmHtlcInterface } from './swap-escrow'
 import { fromHex, toHex } from '@frank/codec'
 
@@ -244,7 +243,16 @@ export function buildStateChannelCloseDigest(params: {
   const dest1 = params.payout1 || '0x0000000000000000000000000000000000000000'
 
   const innerPayload = abiCoder.encode(
-    ['bytes32', 'uint256', 'uint256[2]', 'address', 'address', 'bool', 'address', 'uint256'],
+    [
+      'bytes32',
+      'uint256',
+      'uint256[2]',
+      'address',
+      'address',
+      'bool',
+      'address',
+      'uint256',
+    ],
     [
       params.channelId,
       BigInt(params.seq),
@@ -313,13 +321,17 @@ export function encodeBatchDistributeCall(params: {
   preimage: Uint8Array | string
 }): string {
   const preimage =
-    params.preimage instanceof Uint8Array ? hexlify(params.preimage) : params.preimage
+    params.preimage instanceof Uint8Array
+      ? hexlify(params.preimage)
+      : params.preimage
   if (typeof preimage !== 'string' || !BYTES32.test(preimage)) {
     throw new Error('batchDistribute needs a 32-byte preimage')
   }
   for (const lockId of params.lockIds) {
     if (typeof lockId !== 'string' || !BYTES32.test(lockId)) {
-      throw new Error('batchDistribute lock ids must be 32 bytes of 0x-prefixed hex')
+      throw new Error(
+        'batchDistribute lock ids must be 32 bytes of 0x-prefixed hex',
+      )
     }
   }
 

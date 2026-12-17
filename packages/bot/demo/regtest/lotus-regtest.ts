@@ -18,7 +18,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 
-import { ChronikClient, type LotusOutputRecord } from '@givelotus/chronik-client'
+import {
+  ChronikClient,
+  type LotusOutputRecord,
+} from '@givelotus/chronik-client'
 import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
 import {
   keyhashPaymentFee,
@@ -61,7 +64,10 @@ export interface LotusRegtest extends RegtestChain {
 function faucet() {
   const secret = new Uint8Array(32)
   secret[31] = 7
-  return { secret, ...lotusKeyhashDestination('regtest', lotusXOnlyKey(secret)) }
+  return {
+    secret,
+    ...lotusKeyhashDestination('regtest', lotusXOnlyKey(secret)),
+  }
 }
 
 export function lotusRpc(rpcUrl: string) {
@@ -70,24 +76,41 @@ export function lotusRpc(rpcUrl: string) {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: `Basic ${Buffer.from(`${RPC_USER}:${RPC_PASSWORD}`).toString('base64')}`,
+        'authorization': `Basic ${Buffer.from(`${RPC_USER}:${RPC_PASSWORD}`).toString('base64')}`,
       },
-      body: JSON.stringify({ jsonrpc: '1.0', id: 'frank-regtest', method, params }),
+      body: JSON.stringify({
+        jsonrpc: '1.0',
+        id: 'frank-regtest',
+        method,
+        params,
+      }),
     })
-    const body = (await response.json()) as { result: T; error: { message: string } | null }
-    if (body.error) throw new Error(`lotus-regtest ${method}: ${body.error.message}`)
+    const body = (await response.json()) as {
+      result: T
+      error: { message: string } | null
+    }
+    if (body.error)
+      throw new Error(`lotus-regtest ${method}: ${body.error.message}`)
     return body.result
   }
 }
 
-async function waitForChronikHeight(chronik: ChronikClient, height: number): Promise<void> {
+async function waitForChronikHeight(
+  chronik: ChronikClient,
+  height: number,
+): Promise<void> {
   for (let i = 0; i < 300; i++) {
     const status = await chronik.status()
     const indexedHeight =
       status.indexedAnchor?.height ??
       status.authoritativeAnchor?.height ??
       status.coverage?.throughHeight
-    if (status.ready && indexedHeight !== undefined && Number(indexedHeight) >= height) return
+    if (
+      status.ready &&
+      indexedHeight !== undefined &&
+      Number(indexedHeight) >= height
+    )
+      return
     await sleep(100)
   }
   throw new Error('lotus-regtest: Chronik did not index the tip in time')
@@ -103,22 +126,38 @@ export async function readLotusRegtestCheckpoint(
     chronik.block(CHECKPOINT_HEIGHT),
     rpc<string>('getblockhash', [CHECKPOINT_HEIGHT]),
   ])
-  if (blockInfo?.height !== CHECKPOINT_HEIGHT || !/^[0-9a-f]{64}$/i.test(blockInfo.hash)) {
-    throw new Error('lotus-regtest: Chronik did not return the checkpoint block')
+  if (
+    blockInfo?.height !== CHECKPOINT_HEIGHT ||
+    !/^[0-9a-f]{64}$/i.test(blockInfo.hash)
+  ) {
+    throw new Error(
+      'lotus-regtest: Chronik did not return the checkpoint block',
+    )
   }
   // The installed Chronik SDK projects the block's protobuf digest as conventional hex.
   const hash = blockInfo.hash.toLowerCase()
   const digest = legacyChronikTxid(hash)
   const checkpoint = { height: CHECKPOINT_HEIGHT, hash }
-  if (hash === digest) throw new Error('lotus-regtest: checkpoint cannot distinguish RPC hash order')
-  const normalizedRpcHash = typeof rpcHash === 'string' ? rpcHash.toLowerCase() : undefined
-  if (normalizedRpcHash === hash) return { checkpoint, formatRpcHash: legacyChronikTxid }
-  if (normalizedRpcHash === digest) return { checkpoint, formatRpcHash: (id: string) => id }
-  throw new Error('lotus-regtest: RPC and Chronik disagree on the checkpoint block')
+  if (hash === digest)
+    throw new Error(
+      'lotus-regtest: checkpoint cannot distinguish RPC hash order',
+    )
+  const normalizedRpcHash =
+    typeof rpcHash === 'string' ? rpcHash.toLowerCase() : undefined
+  if (normalizedRpcHash === hash)
+    return { checkpoint, formatRpcHash: legacyChronikTxid }
+  if (normalizedRpcHash === digest)
+    return { checkpoint, formatRpcHash: (id: string) => id }
+  throw new Error(
+    'lotus-regtest: RPC and Chronik disagree on the checkpoint block',
+  )
 }
 
 /** Mines `blocks` to the faucet and waits until Chronik's confirmed index has them. */
-export async function lotusMine(node: LotusNodeEndpoints, blocks: number): Promise<void> {
+export async function lotusMine(
+  node: LotusNodeEndpoints,
+  blocks: number,
+): Promise<void> {
   const rpc = lotusRpc(node.rpcUrl)
   const chronik = new ChronikClient({ baseUrl: node.chronikUrl })
   await rpc('generatetoaddress', [blocks, faucet().address])
@@ -151,10 +190,13 @@ export async function faucetPay(
     records.push(...page.items.map(output => output.record))
     cursor = page.exhausted ? '' : page.nextCursor
   } while (cursor)
-  const quote = await requireLotusFeeRate(chronikLotusIndexer({ url: node.chronikUrl }))
+  const quote = await requireLotusFeeRate(
+    chronikLotusIndexer({ url: node.chronikUrl }),
+  )
   const fee = keyhashPaymentFee(1, 2, quote)
   const minimum = minimumPayment(quote)
-  if (atoms < minimum) throw new Error(`The faucet payment must be at least ${minimum} atoms`)
+  if (atoms < minimum)
+    throw new Error(`The faucet payment must be at least ${minimum} atoms`)
   const coin = records.find(
     record =>
       record.creation?.txIndex === 0 &&
@@ -162,10 +204,15 @@ export async function faucetPay(
       !skip.has(`${record.txid}:${record.outIdx}`) &&
       record.value >= atoms + fee + minimum,
   )
-  if (!coin) throw new Error(`The faucet has no matured coinbase of at least ${atoms} atoms left`)
+  if (!coin)
+    throw new Error(
+      `The faucet has no matured coinbase of at least ${atoms} atoms left`,
+    )
   const tx = signKeyhashPayment({
     network: 'regtest',
-    inputs: [{ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret }],
+    inputs: [
+      { txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret },
+    ],
     outputs: [
       { value: atoms, root: lotusAddressRoot('regtest', address.trim()) },
       { value: coin.value - atoms - fee, root },
@@ -173,7 +220,8 @@ export async function faucetPay(
   })
   skip.add(`${coin.txid}:${coin.outIdx}`)
   const accepted = await rpc<string>('sendrawtransaction', [tx.raw])
-  if (accepted !== formatRpcHash(tx.txid)) throw new Error('lotusd reported another txid')
+  if (accepted !== formatRpcHash(tx.txid))
+    throw new Error('lotusd reported another txid')
   await lotusMine(node, 1)
   return tx.txid
 }
@@ -189,12 +237,21 @@ export async function startLotusRegtest(options: {
     throw new Error(
       'lotus-regtest needs LOTUSD_BIN set to a Chronik-enabled lotusd executable',
     )
-  const help = execFileSync(lotusd, ['-help-debug'], { encoding: 'utf8', timeout: 10_000 })
-  const launchArgs = /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help) ? ['-regtestlaunchissuance=1'] : []
+  const help = execFileSync(lotusd, ['-help-debug'], {
+    encoding: 'utf8',
+    timeout: 10_000,
+  })
+  const launchArgs = /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help)
+    ? ['-regtestlaunchissuance=1']
+    : []
   const dataDir = join(options.stateDir, LOTUS_REGTEST_CHAIN)
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   const logPath = join(options.stateDir, 'logs', `${LOTUS_REGTEST_CHAIN}.log`)
-  const [rpcPort, chronikPort, p2pPort] = [await freePort(), await freePort(), await freePort()]
+  const [rpcPort, chronikPort, p2pPort] = [
+    await freePort(),
+    await freePort(),
+    await freePort(),
+  ]
   const supervisor = new Supervisor(env, () => {})
   const killNow = () => supervisor.killAllNow()
   process.prependListener('exit', killNow)
@@ -250,18 +307,23 @@ export async function startLotusRegtest(options: {
       await supervisor.stopAll()
       process.off('exit', killNow)
       for (const port of [rpcPort, chronikPort])
-        if (await isListening(port)) throw new Error(`${LOTUS_REGTEST_CHAIN}: port ${port} is still open after stop`)
+        if (await isListening(port))
+          throw new Error(
+            `${LOTUS_REGTEST_CHAIN}: port ${port} is still open after stop`,
+          )
     })())
 
   try {
     const deadline = Date.now() + 60_000
     for (;;) {
-      if (node.hasExited()) throw new Error(`lotusd exited during startup; see ${logPath}`)
+      if (node.hasExited())
+        throw new Error(`lotusd exited during startup; see ${logPath}`)
       try {
         await rpc('getblockcount')
         break
       } catch {
-        if (Date.now() > deadline) throw new Error(`lotusd did not answer in time; see ${logPath}`)
+        if (Date.now() > deadline)
+          throw new Error(`lotusd did not answer in time; see ${logPath}`)
         await sleep(250)
       }
     }
@@ -292,7 +354,8 @@ export async function startLotusRegtest(options: {
       ...endpoints,
       logPath,
       rpc,
-      fund: (address, atoms) => exclusive(() => faucetPay(endpoints, address, atoms, spent)),
+      fund: (address, atoms) =>
+        exclusive(() => faucetPay(endpoints, address, atoms, spent)),
       mine: (blocks = 1) => exclusive(() => lotusMine(endpoints, blocks)),
       stop,
     }

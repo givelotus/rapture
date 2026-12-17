@@ -1,25 +1,30 @@
-import { evmWalletStateOwner, walletStateLocation } from '../storage/wallet-state-location'
+import {
+  evmWalletStateOwner,
+  walletStateLocation,
+} from '../storage/wallet-state-location'
 import { evmPaymentFloorWei } from './payment-floor'
 import { LevelRecordStore, EVM_COIN_NAMESPACE } from '../storage/evm-coin-store'
-import { NegotiationRecovery, type NegotiationScan } from '../../swap-protocol/src/runtime'
+import {
+  NegotiationRecovery,
+  type NegotiationScan,
+} from '../../swap-protocol/src/runtime'
 import { createNativeNegotiationJournalStore } from '../../swap-protocol/src/storage/negotiation-native'
 import { createNegotiationMessagePlugin } from '../../swap-protocol/src/message-plugin'
-import { buildNegotiationOffer, TESTNET_NEGOTIATION_POLICY } from '../../swap-protocol/src/negotiation'
+import {
+  buildNegotiationOffer,
+  TESTNET_NEGOTIATION_POLICY,
+} from '../../swap-protocol/src/negotiation'
 import { fixtureOfferFields } from '../../swap-protocol/src/negotiation-fixtures.testutil'
 import { encodeSignedSwapEvent } from '../../swap-protocol/src/index'
 import { encodeItemFrames } from '../message-item-plugins/wire'
 import { DefaultStampUnavailableError } from '../oracle/stamp-policy'
 import { ChainUnreachableError } from '../evm-block-watcher'
 import { EvmStampPayer } from '../evm-stamp-payer'
-import { EvmTransactionSetPreparer } from '../evm-transaction-set'
 import { evmWalletInternals } from '../evm-wallet'
 import { fixedStampDefault } from '../oracle/stamp-policy.testutil'
 import { setEventLoopYieldForTesting } from './event-loop-yield'
-import * as canonicalOpen from "@frank/cashweb/relay/canonical-dm";
-import * as syncDispatch from "@frank/cashweb/sync-dispatcher";
-import * as legacyEnvelope from "@frank/cashweb/relay/message-envelope";
-import * as legacyProfile from "../evm-identity";
-import * as legacyStamp from "../evm-stamp-client";
+import * as canonicalOpen from '@frank/cashweb/relay/canonical-dm'
+import * as syncDispatch from '@frank/cashweb/sync-dispatcher'
 /**
  * #778: typed wallets created through the normal `createEvmChain().createWallet` composition send
  * and receive direct messages only through the canonical wallet client. Real typed custody, real
@@ -29,12 +34,7 @@ import * as legacyStamp from "../evm-stamp-client";
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  Transaction,
-  Wallet,
-  computeAddress,
-  getBytes,
-} from 'ethers'
+import { Transaction, Wallet, computeAddress, getBytes } from 'ethers'
 import {
   channelStateDigest,
   decodeDiceGamePayload,
@@ -85,16 +85,18 @@ import {
   CanonicalRelayCannotForwardError,
   createEvmChain,
   installCanonicalDirectory,
-  canonicalMonadStampClient,
   createCanonicalMessageRoles,
   prepareMonadRevisionZeroExport,
   prepareMonadNextRevisionExport,
   type CanonicalDirectory,
-} from "./evm-chain";
-import type { EvmChainConfig } from "./evm-chain-config";
-import { EVM_TRANSACTION_SET_SOURCE_ORDER, type EvmTransactionSetPolicy } from '../evm-transaction-set-types'
+} from './evm-chain'
+import type { EvmChainConfig } from './evm-chain-config'
+import {
+  EVM_TRANSACTION_SET_SOURCE_ORDER,
+  type EvmTransactionSetPolicy,
+} from '../evm-transaction-set-types'
 import { withDefaultMessageItems } from './message-items.testutil'
-import type { EvmChainWalletHandle } from "../evm-wallet-handle";
+import type { EvmChainWalletHandle } from '../evm-wallet-handle'
 import { InMemoryNativeTransactionAttemptStore } from './chain-wallet'
 import {
   CanonicalRecipientUndeliverableError,
@@ -143,7 +145,7 @@ function mockChainReset() {
 }
 jest.mock('../evm-provider', () => {
   const actual = jest.requireActual('../evm-provider')
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const ethers = require('ethers')
   return {
     ...actual,
@@ -226,7 +228,6 @@ jest.mock('../evm-provider', () => {
 })
 // Offline chain: a submitted transfer is mined at once and moves its value.
 jest.mock('../evm-http', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const ethers = require('ethers')
   const mined = new Set<string>()
   return {
@@ -305,11 +306,14 @@ function roots(index: number): MonadRootBundle {
 }
 
 /** Test deposits establish owned inventory without invoking a funding workflow. */
-async function depositStampAccounts(wallet: EvmChainWalletHandle, amount: bigint) {
+async function depositStampAccounts(
+  wallet: EvmChainWalletHandle,
+  amount: bigint,
+) {
   const before = wallet.pool.records().length
   const records = wallet.pool.ensureSize(before + 2).slice(before)
   for (const [index, record] of records.entries()) {
-    const value = index === 0 ? amount * 3n / 8n : amount - amount * 3n / 8n
+    const value = index === 0 ? (amount * 3n) / 8n : amount - (amount * 3n) / 8n
     mockBalances.set(record.address.toLowerCase(), value + 63_000n)
     wallet.pool.setStatus(record.index, 'available')
   }
@@ -418,14 +422,15 @@ async function fixture(funded = true) {
     | 'sender_unpublished' = 'delivered'
   const fetch: CanonicalFetch = async (url, init) => {
     if (
-      (url !== RELAY + '/api/v1/message') ||
+      url !== RELAY + '/api/v1/message' ||
       (init.method !== 'POST' && init.method !== 'PUT')
     )
       throw new Error(`unexpected relay request ${init.method} ${url}`)
     if (phase === 'fail') throw new Error('relay unreachable')
     const body = new Uint8Array(init.body!)
     requests.push({ body, contentType: init.headers['Content-Type'] })
-    if (phase === 'lost') throw new Error('relay response lost after acceptance')
+    if (phase === 'lost')
+      throw new Error('relay response lost after acceptance')
     const identity = restoreCanonicalRequest({
       body,
       contentType: init.headers['Content-Type'],
@@ -440,20 +445,20 @@ async function fixture(funded = true) {
               mailbox_committed_at_ms: 1234,
             }
           : phase === 'undeliverable'
-          ? {
-              version: 1,
-              phase: 'dead',
-              identity,
-              reason: 'undeliverable',
-            }
-          : phase === 'sender_unpublished'
-          ? {
-              version: 1,
-              phase: 'dead',
-              identity,
-              reason: 'sender_unpublished',
-            }
-          : { version: 1, phase, identity },
+            ? {
+                version: 1,
+                phase: 'dead',
+                identity,
+                reason: 'undeliverable',
+              }
+            : phase === 'sender_unpublished'
+              ? {
+                  version: 1,
+                  phase: 'dead',
+                  identity,
+                  reason: 'sender_unpublished',
+                }
+              : { version: 1, phase, identity },
       ),
     )
     let read = false
@@ -492,9 +497,9 @@ async function fixture(funded = true) {
           'subject' in wanted
             ? wanted.subject
             : computeAddress('0x' + other.subject).toLowerCase() ===
-              wanted.address.toLowerCase()
-            ? other.subject
-            : undefined
+                wanted.address.toLowerCase()
+              ? other.subject
+              : undefined
         return subject === other.subject
           ? { subject, endpoint: RELAY + '/', current: await other.current() }
           : undefined
@@ -569,7 +574,9 @@ function relayMailbox(
     } else {
       expect(input.method).toBe('GET')
       reads.push(url)
-      const combined = new URL(url).pathname.startsWith('/api/v1/message/mailbox/')
+      const combined = new URL(url).pathname.startsWith(
+        '/api/v1/message/mailbox/',
+      )
       const line = (value: string) => Buffer.from(value)
       const page = Buffer.concat([
         ...records
@@ -646,14 +653,15 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
   })
   afterEach(() => f.close())
   /** The open wallet's sent-message rows, as its own store holds them. */
-  async function rowsOf(wallet: EvmChainWalletHandle): Promise<StoredMessage[]> {
+  async function rowsOf(
+    wallet: EvmChainWalletHandle,
+  ): Promise<StoredMessage[]> {
     const address = (await wallet.getReceiveAddress()).raw.toLowerCase()
     const index = openMessages.mock.calls
       .map(call => String(call[0]).endsWith(`-evm-${address}`))
       .lastIndexOf(true)
-    const store: LevelOutgoingMessageStore = await openMessages.mock.results[
-      index
-    ].value
+    const store: LevelOutgoingMessageStore =
+      await openMessages.mock.results[index].value
     return store.all()
   }
   /** Pool accounts an operation holds right now. */
@@ -717,10 +725,15 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
       stored.transactionSetOperationId!,
     )!
     const nonces = set.members
-      .filter(member => member.source.address.toLowerCase() === prior.address.toLowerCase())
+      .filter(
+        member =>
+          member.source.address.toLowerCase() === prior.address.toLowerCase(),
+      )
       .map(member => Transaction.from(member.signed!.rawTransaction).nonce)
       .sort((a, b) => a - b)
-    expect(nonces).toEqual(Array.from({ length: nonces.length }, (_, index) => index + 1))
+    expect(nonces).toEqual(
+      Array.from({ length: nonces.length }, (_, index) => index + 1),
+    )
     expect(nonces).toContain(payment.nonce)
     expect(payment.hash).not.toBe(burn.txHash)
     expect(mockMined.has(payment.hash!)).toBe(true)
@@ -728,37 +741,93 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
   })
 
   it('shares the host quote with new implicit sends, while free and explicit sends need no oracle', async () => {
-    installCanonicalDirectory(f.alice, await f.directoryFor('alice', f.alice, f.bob))
+    installCanonicalDirectory(
+      f.alice,
+      await f.directoryFor('alice', f.alice, f.bob),
+    )
     const resolver = jest.fn(fixedStampDefault(500_000n))
     f.config.resolveDefaultStamp = resolver
-    expect(await f.chain.directMessages.defaultStampQuote!({ wallet: f.alice })).toMatchObject({ status: 'available', amount: 500_000n, minimumStamp: DEFAULT_STAMP })
-    const sent = await f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('quoted default') })
+    expect(
+      await f.chain.directMessages.defaultStampQuote!({ wallet: f.alice }),
+    ).toMatchObject({
+      status: 'available',
+      amount: 500_000n,
+      minimumStamp: DEFAULT_STAMP,
+    })
+    const sent = await f.chain.directMessages.send({
+      wallet: f.alice,
+      recipient: f.bob.identity.address,
+      items: text('quoted default'),
+    })
     expect(sent.stampValueWei).toBe(500_000n)
-    expect(resolver).toHaveBeenLastCalledWith({ chainIdentifier: 'monad-testnet', minimumStamp: DEFAULT_STAMP })
-    const offline = jest.fn(async () => ({ status: 'unavailable' as const, chainIdentifier: 'monad-testnet', reason: 'missing-rate' as const }))
+    expect(resolver).toHaveBeenLastCalledWith({
+      chainIdentifier: 'monad-testnet',
+      minimumStamp: DEFAULT_STAMP,
+    })
+    const offline = jest.fn(async () => ({
+      status: 'unavailable' as const,
+      chainIdentifier: 'monad-testnet',
+      reason: 'missing-rate' as const,
+    }))
     f.config.resolveDefaultStamp = offline
     const claims = structuredClone(f.alice.pool.records())
-    await expect(f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('no quote') })).rejects.toBeInstanceOf(DefaultStampUnavailableError)
+    await expect(
+      f.chain.directMessages.send({
+        wallet: f.alice,
+        recipient: f.bob.identity.address,
+        items: text('no quote'),
+      }),
+    ).rejects.toBeInstanceOf(DefaultStampUnavailableError)
     expect(f.alice.pool.records()).toEqual(claims)
     expect(f.requests).toHaveLength(1)
     offline.mockClear()
-    await f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('free'), stampValue: 0n })
-    await f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('explicit'), stampValue: DEFAULT_STAMP })
+    await f.chain.directMessages.send({
+      wallet: f.alice,
+      recipient: f.bob.identity.address,
+      items: text('free'),
+      stampValue: 0n,
+    })
+    await f.chain.directMessages.send({
+      wallet: f.alice,
+      recipient: f.bob.identity.address,
+      items: text('explicit'),
+      stampValue: DEFAULT_STAMP,
+    })
     expect(offline).not.toHaveBeenCalled()
   })
 
   it('reports unavailable fees for a new implicit default before claiming or signing', async () => {
-    installCanonicalDirectory(f.alice, await f.directoryFor('alice', f.alice, f.bob))
-    const floor = jest.spyOn(EvmStampPayer.prototype, 'minimumPaymentWei').mockRejectedValue(new ChainUnreachableError(new Error('offline')))
+    installCanonicalDirectory(
+      f.alice,
+      await f.directoryFor('alice', f.alice, f.bob),
+    )
+    const floor = jest
+      .spyOn(EvmStampPayer.prototype, 'minimumPaymentWei')
+      .mockRejectedValue(new ChainUnreachableError(new Error('offline')))
     const claim = jest.spyOn(EvmStampPayer.prototype, 'claim')
-    const prepare = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+    const prepare = jest.spyOn(
+      f.alice.transactionSetPreparer!,
+      'constructTransactionSet',
+    )
     try {
-      expect(await f.chain.directMessages.defaultStampQuote!({ wallet: f.alice })).toMatchObject({ status: 'unavailable', reason: 'missing-fee' })
-      await expect(f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('no fee') })).rejects.toMatchObject({ quote: { reason: 'missing-fee' } })
+      expect(
+        await f.chain.directMessages.defaultStampQuote!({ wallet: f.alice }),
+      ).toMatchObject({ status: 'unavailable', reason: 'missing-fee' })
+      await expect(
+        f.chain.directMessages.send({
+          wallet: f.alice,
+          recipient: f.bob.identity.address,
+          items: text('no fee'),
+        }),
+      ).rejects.toMatchObject({ quote: { reason: 'missing-fee' } })
       expect(claim).not.toHaveBeenCalled()
       expect(prepare).not.toHaveBeenCalled()
       expect(f.requests).toHaveLength(0)
-    } finally { floor.mockRestore(); claim.mockRestore(); prepare.mockRestore() }
+    } finally {
+      floor.mockRestore()
+      claim.mockRestore()
+      prepare.mockRestore()
+    }
   })
 
   it('reopens an existing attempt and reconciles it with the default oracle offline', async () => {
@@ -767,17 +836,39 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     f.setPhase('retained')
     const messageId = '00000000-0000-4000-8000-0000000000fa'
     let digest = ''
-    await expect(f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('original'), messageId,
-      onAttemptCreated: value => { digest = value } })).rejects.toBeInstanceOf(MonadStampPendingAttemptError)
+    await expect(
+      f.chain.directMessages.send({
+        wallet: f.alice,
+        recipient: f.bob.identity.address,
+        items: text('original'),
+        messageId,
+        onAttemptCreated: value => {
+          digest = value
+        },
+      }),
+    ).rejects.toBeInstanceOf(MonadStampPendingAttemptError)
     await f.alice.close()
-    const offline = jest.fn(async () => { throw new Error('oracle offline') })
+    const offline = jest.fn(async () => {
+      throw new Error('oracle offline')
+    })
     f.config.resolveDefaultStamp = offline
     f.alice = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
     installCanonicalDirectory(f.alice, directory)
-    await expect(f.chain.directMessages.send({ wallet: f.alice, recipient: f.bob.identity.address, items: text('original'), messageId }))
-      .rejects.toMatchObject({ payloadDigest: digest })
+    await expect(
+      f.chain.directMessages.send({
+        wallet: f.alice,
+        recipient: f.bob.identity.address,
+        items: text('original'),
+        messageId,
+      }),
+    ).rejects.toMatchObject({ payloadDigest: digest })
     f.setPhase('delivered')
-    expect(await f.chain.directMessages.reconcileAttempts({ wallet: f.alice, payloadDigests: [digest] })).toEqual({ [digest]: 'delivered' })
+    expect(
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: f.alice,
+        payloadDigests: [digest],
+      }),
+    ).toEqual({ [digest]: 'delivered' })
     expect(offline).not.toHaveBeenCalled()
   })
 
@@ -822,7 +913,10 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     expect(request.identity.payload_hash).toBe(sent.payloadDigest)
     expect(created).toEqual([sent.payloadDigest])
     const delivery = parseFrame(request.parts.delivery)
-    if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+    if (
+      delivery.kind !== 'parsed' ||
+      delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+    )
       throw new Error('type10 delivery expected')
     const payload = delivery.typed.payloadFrame
     expect(payload.typed?.type).toBe(TYPE_RECIPIENT_ENCRYPTED_PAYLOAD)
@@ -961,7 +1055,9 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     // Reading the same message again changes nothing.
     await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 0 })
     expect(
-      f.bob.getReceivedPayments!().map(coin => coin.address).sort(),
+      f.bob.getReceivedPayments!()
+        .map(coin => coin.address)
+        .sort(),
     ).toEqual(all.map(coin => coin.address).sort())
   })
 
@@ -1129,14 +1225,19 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     }
     inboxPage.mockResolvedValue({ records: [record] })
     expect(
-      await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 0, onIncompleteTimestamp: () => {} }),
+      await f.chain.directMessages.fetchSince({
+        wallet: f.bob,
+        sinceMs: 0,
+        onIncompleteTimestamp: () => {},
+      }),
     ).toEqual([])
     // Same exact bytes, but the relay currently serves no sender entry.
     installCanonicalDirectory(f.bob, {
       ...bobDirectory,
       peerCurrent: async () => undefined,
     })
-    const quarantined: number[] = [], incomplete: number[] = []
+    const quarantined: number[] = [],
+      incomplete: number[] = []
     inboxPage.mockResolvedValue({
       records: [{ ...record, context: request.parts.context }],
     })
@@ -1180,32 +1281,32 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     ).toEqual([])
   })
 
-  it.each(["wallet-sync", "payment-transfer"])(
-    "still refuses outgoing %s before preparation or submission",
-    async (type) => {
+  it.each(['wallet-sync', 'payment-transfer'])(
+    'still refuses outgoing %s before preparation or submission',
+    async type => {
       installCanonicalDirectory(
         f.alice,
-        await f.directoryFor("alice", f.alice, f.bob)
-      );
-      const prepare = jest.spyOn(EvmStampPayer.prototype, "claim");
-      const finish = jest.spyOn(EvmStampPayer.prototype, "sign");
+        await f.directoryFor('alice', f.alice, f.bob),
+      )
+      const prepare = jest.spyOn(EvmStampPayer.prototype, 'claim')
+      const finish = jest.spyOn(EvmStampPayer.prototype, 'sign')
       try {
         await expect(
           f.chain.directMessages.send({
             wallet: f.alice,
             recipient: f.bob.identity.address,
             items: [{ type } as never],
-          })
-        ).rejects.toThrow(`cannot carry '${type}' items`);
-        expect(prepare).not.toHaveBeenCalled();
-        expect(finish).not.toHaveBeenCalled();
-        expect(f.requests).toHaveLength(0);
+          }),
+        ).rejects.toThrow(`cannot carry '${type}' items`)
+        expect(prepare).not.toHaveBeenCalled()
+        expect(finish).not.toHaveBeenCalled()
+        expect(f.requests).toHaveLength(0)
       } finally {
-        prepare.mockRestore();
-        finish.mockRestore();
+        prepare.mockRestore()
+        finish.mockRestore()
       }
-    }
-  );
+    },
+  )
 
   it("says a message waits for its own payment's funding transfer, not for another attempt", async () => {
     installCanonicalDirectory(
@@ -1231,7 +1332,9 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
         reason: 'awaiting-funding',
         payloadHashes: [digest],
       })
-      expect((pending as Error).message).toMatch(/waiting for its funding transfer/)
+      expect((pending as Error).message).toMatch(
+        /waiting for its funding transfer/,
+      )
       expect((pending as Error).message).not.toMatch(/another|prior attempt/i)
       // Not handed to the relay while it waits.
       expect(f.requests).toHaveLength(0)
@@ -1246,7 +1349,10 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
       f.alice,
       await f.directoryFor('alice', f.alice, f.bob),
     )
-    const prepare = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+    const prepare = jest.spyOn(
+      f.alice.transactionSetPreparer!,
+      'constructTransactionSet',
+    )
     f.setPhase('lost')
     let digest = ''
     const pending = await f.chain.directMessages
@@ -1269,12 +1375,19 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     expect(f.requests).toHaveLength(1)
     // The relay's answer was lost, so the wallet does not know it stored the message: it has
     // not broadcast the payments, which stay pending and held.
-    const storedPending = (await rowsOf(f.alice)).find(row => row.digest === digest)!
-    expect(storedPending.payments.some(payment => mockWalletBroadcasts.includes(payment.rawTx))).toBe(false)
+    const storedPending = (await rowsOf(f.alice)).find(
+      row => row.digest === digest,
+    )!
+    expect(
+      storedPending.payments.some(payment =>
+        mockWalletBroadcasts.includes(payment.rawTx),
+      ),
+    ).toBe(false)
     expect(paymentStates(f.alice, digest)).toEqual(['pending'])
     const operationId = storedPending.transactionSetOperationId!
-    expect(evmWalletInternals(f.alice).coinList!.heldBy(operationId).length)
-      .toBeGreaterThan(0)
+    expect(
+      evmWalletInternals(f.alice).coinList!.heldBy(operationId).length,
+    ).toBeGreaterThan(0)
     // A second Send while the first is unresolved is its own message: it is not refused for the
     // first one's sake, pays from another account, and does not re-send the first.
     f.setPhase('delivered')
@@ -1343,10 +1456,8 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     installCanonicalDirectory(wallet, directory)
     return wallet
   }
-  const orphans = (
-    wallet: EvmChainWalletHandle,
-    knownDigests: string[] = [],
-  ) => f.chain.directMessages.unattributedAttempts({ wallet, knownDigests })
+  const orphans = (wallet: EvmChainWalletHandle, knownDigests: string[] = []) =>
+    f.chain.directMessages.unattributedAttempts({ wallet, knownDigests })
 
   // The wallet's own stored row proves that the exact request, the signed payments and the
   // accounts they hold survive. A stamp of 400,000 wei needs both funded accounts.
@@ -1357,15 +1468,15 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     )
     const directory = await f.directoryFor('alice', f.alice, f.bob)
     installCanonicalDirectory(f.alice, directory)
-    const peer = (await directory.peerCurrent({
-      address: f.bob.identity.address.raw,
-    }))!
     // Two deposits (750,000 and 1,250,000 wei) pay it as two payments,
     // each above the payment floor.
     await depositStampAccounts(f.alice, 2_000_000n)
     await f.alice.refreshTransactionSetInventory?.()
     f.setPhase('lost')
-    const prepare = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+    const prepare = jest.spyOn(
+      f.alice.transactionSetPreparer!,
+      'constructTransactionSet',
+    )
     let digest = ''
     try {
       await expect(
@@ -1387,7 +1498,9 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     expect(row.digest).toBe(digest)
     expect(row.outcome).toBeUndefined()
     expect(row.payments.length).toBeGreaterThan(1)
-    expect(row.payments.every(payment => payment.state === 'pending')).toBe(true)
+    expect(row.payments.every(payment => payment.state === 'pending')).toBe(
+      true,
+    )
     // What the relay was handed is exactly what is stored.
     expect(row.request).toEqual({
       body: toHex(f.requests[0].body),
@@ -1415,7 +1528,11 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     expect(found.consumerId).toBe(original.consumerId)
     expect(found.recipientSubject).toBe(original.recipientSubject)
     expect(
-      found.payments.map(({ index, address, rawTx }) => [index, address, rawTx]),
+      found.payments.map(({ index, address, rawTx }) => [
+        index,
+        address,
+        rawTx,
+      ]),
     ).toEqual(
       original.payments.map(({ index, address, rawTx }) => [
         index,
@@ -1428,8 +1545,13 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     else expect(found.request).toBeUndefined()
     const operationId = found.transactionSetOperationId!
     const operation = wallet.transactionSetPreparer!.getOperation(operationId)!
-    expect(operation.members.map(member => member.signed!.rawTransaction).sort())
-      .toEqual([...found.payments, ...found.otherTransactions].map(payment => payment.rawTx).sort())
+    expect(
+      operation.members.map(member => member.signed!.rawTransaction).sort(),
+    ).toEqual(
+      [...found.payments, ...found.otherTransactions]
+        .map(payment => payment.rawTx)
+        .sort(),
+    )
     for (const payment of found.payments.filter(p => p.state === 'pending')) {
       const member = operation.members.find(
         candidate => candidate.signed?.rawTransaction === payment.rawTx,
@@ -1487,21 +1609,27 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
       // Delivering a message does not let the simulated chain skip that nonce.
       for (const change of row.otherTransactions) {
         const tx = Transaction.from(change.rawTx)
-        if (row.payments.some(payment => {
-          const recipientTx = Transaction.from(payment.rawTx)
-          return recipientTx.from === tx.from && recipientTx.nonce > tx.nonce
-        })) mockMine(change.rawTx)
+        if (
+          row.payments.some(payment => {
+            const recipientTx = Transaction.from(payment.rawTx)
+            return recipientTx.from === tx.from && recipientTx.nonce > tx.nonce
+          })
+        )
+          mockMine(change.rawTx)
       }
       // The recipient can broadcast the remaining original bytes after exhaustion/discard.
       f.broadcast(0)
       f.broadcast(0)
-      expect([...f.broadcastPayments.values()].reduce((a, b) => a + b, 0n)).toBe(
-        2_000_000n,
-      )
+      expect(
+        [...f.broadcastPayments.values()].reduce((a, b) => a + b, 0n),
+      ).toBe(2_000_000n)
       // The node now includes retries of the original owned-change transactions too.
       mockMineWalletBroadcasts = true
       f.setPhase('delivered')
-      const prepare = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+      const prepare = jest.spyOn(
+        f.alice.transactionSetPreparer!,
+        'constructTransactionSet',
+      )
       try {
         for (let pass = 0; pass < 2; pass++)
           expect(
@@ -1548,8 +1676,6 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
       )
     },
   )
-
-
 
   it('keeps reporting a delivered attempt no message recorded across wallet reopens, and never pays for it twice', async () => {
     const { directory, digest } = await interruptedSend('orphan')
@@ -1700,7 +1826,10 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     expect(inventory.length).toBeGreaterThan(0)
     const directory = await f.directoryFor('alice', f.alice, f.bob)
     installCanonicalDirectory(f.alice, directory)
-    const prepare = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+    const prepare = jest.spyOn(
+      f.alice.transactionSetPreparer!,
+      'constructTransactionSet',
+    )
     const result = await f.chain.directMessages.send({
       wallet: f.alice,
       recipient: f.bob.identity.address,
@@ -1790,14 +1919,17 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
         expect(request.parts.transactions).toEqual([])
         expect(request.identity.payload_hash).toBe(sent.payloadDigest)
         const delivery = parseFrame(request.parts.delivery)
-        if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+        if (
+          delivery.kind !== 'parsed' ||
+          delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+        )
           throw new Error('not a delivery')
         expect(delivery.schemaVersion).toBe(2)
         expect(delivery.minReaderVersion).toBe(1)
         expect(delivery.typed.payments).toEqual([])
-        expect([...(delivery.payload as Map<bigint, FrankValue>).keys()]).toEqual(
-          [0n, 1n, 2n, 3n, 4n, 5n, 6n],
-        )
+        expect([
+          ...(delivery.payload as Map<bigint, FrankValue>).keys(),
+        ]).toEqual([0n, 1n, 2n, 3n, 4n, 5n, 6n])
         // Nothing for the attempt machinery to know or do.
         expect(
           await f.chain.directMessages.unattributedAttempts({
@@ -1889,22 +2021,24 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
         recipient: f.bob.identity.address,
         items: text('paid after unpaid'),
       })
-      const matching = f.requests.map(restoreCanonicalRequest).filter(request =>
-        request.identity.payload_hash === paid.payloadDigest,
-      )
+      const matching = f.requests
+        .map(restoreCanonicalRequest)
+        .filter(request => request.identity.payload_hash === paid.payloadDigest)
       expect(matching).toHaveLength(1)
       const last = matching[0]!
       const exactFee = last.parts.transactions.reduce((total, raw) => {
         const transaction = Transaction.from('0x' + toHex(raw))
         return total + transaction.gasLimit * (transaction.gasPrice ?? 0n)
       }, 0n)
-      expect(paid.stampPayments.reduce((n, p) => n + p.valueWei, 0n)).toBeGreaterThanOrEqual(
-        exactFee,
-      )
+      expect(
+        paid.stampPayments.reduce((n, p) => n + p.valueWei, 0n),
+      ).toBeGreaterThanOrEqual(exactFee)
       expect(last.identity.payload_hash).toBe(paid.payloadDigest)
       expect(last.parts.transactions.length).toBeGreaterThan(0)
       const paidDelivery = parseFrame(last.parts.delivery)
-      expect(paidDelivery.kind === 'parsed' && paidDelivery.schemaVersion).toBe(1)
+      expect(paidDelivery.kind === 'parsed' && paidDelivery.schemaVersion).toBe(
+        1,
+      )
     })
 
     it.each([
@@ -2047,7 +2181,10 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
         })
       // What the transport handed to fetch, as the relay would compare it.
       const handed = () =>
-        f.requests.map(r => ({ contentType: r.contentType, body: toHex(r.body) }))
+        f.requests.map(r => ({
+          contentType: r.contentType,
+          body: toHex(r.body),
+        }))
       // The relay stores the message and its answer never arrives.
       f.setPhase('lost')
       await expect(unpaid(f.alice)).rejects.toThrow('outcome is unknown')
@@ -2073,7 +2210,11 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
 
     it('an unpaid envelope kept by earlier code, without its boundary, is not used: the message is sealed again', async () => {
       const address = (await f.alice.getReceiveAddress()).raw.toLowerCase()
-      const storageLocation = walletStateLocation({ base: join(f.root, 'wallet'), chainIdentifier: 'monad-testnet', owner: evmWalletStateOwner(address) })
+      const storageLocation = walletStateLocation({
+        base: join(f.root, 'wallet'),
+        chainIdentifier: 'monad-testnet',
+        owner: evmWalletStateOwner(address),
+      })
       const directory = await f.directoryFor('alice', f.alice, f.bob)
       installCanonicalDirectory(f.alice, directory)
       const messageId = '00000000-0000-4000-8000-0000000000ad'
@@ -2151,7 +2292,10 @@ describe('typed wallet direct messages use the canonical path (#778)', () => {
     /** One refused send from Alice to Bob, with what it left behind. */
     async function refusal(overrides: Partial<Send> = {}) {
       // One call signs one message's payment set.
-      const prepare = jest.spyOn(f.alice.transactionSetPreparer!, 'constructTransactionSet')
+      const prepare = jest.spyOn(
+        f.alice.transactionSetPreparer!,
+        'constructTransactionSet',
+      )
       const pool = structuredClone(f.alice.pool.records())
       const claimedBefore = claimedIndices(f.alice)
       const funded = mockFunded.length
@@ -2532,7 +2676,9 @@ describe('two typed wallets on the open directory', () => {
   /** Select the intended message, not an interleaved wallet self-sync submission. */
   const inboxRecordForMessage = (digest: string, timestampMs: number) => {
     const indexes = f.requests.flatMap((request, index) =>
-      restoreCanonicalRequest(request).identity.payload_hash === digest ? [index] : [],
+      restoreCanonicalRequest(request).identity.payload_hash === digest
+        ? [index]
+        : [],
     )
     expect(indexes).toHaveLength(1)
     return inboxRecord(indexes[0]!, timestampMs)
@@ -2578,9 +2724,16 @@ describe('two typed wallets on the open directory', () => {
         stampValue: 0n,
       })
     }
-    it.each(['empty', 'idle', 'missing', 'prefix', 'paging', 'terminal'] as const)(
+    it.each([
+      'empty',
+      'idle',
+      'missing',
+      'prefix',
+      'paging',
+      'terminal',
+    ] as const)(
       'reconciles production scanner completeness with durable readiness: %s',
-      async (kind) => {
+      async kind => {
         // Fresh empty mailbox requires a published local directory, but no sent message.
         if (kind === 'empty') await online('bob', f.bob)
         else await sent()
@@ -2592,7 +2745,7 @@ describe('two typed wallets on the open directory', () => {
           installCanonicalDirectory(f.bob, {
             ...directory,
             fetch: f.fetch,
-            peerCurrent: async (params) =>
+            peerCurrent: async params =>
               ++calls === (kind === 'prefix' ? 2 : 1)
                 ? undefined
                 : peerCurrent(params),
@@ -2605,21 +2758,29 @@ describe('two typed wallets on the open directory', () => {
           mailboxPage.mockResolvedValueOnce({
             records: [
               ...(kind === 'prefix' ? [inboxRecord(0, 5)] : []),
-              inboxRecord(0, 7), inboxRecord(0, 7), inboxRecord(0, 9),
+              inboxRecord(0, 7),
+              inboxRecord(0, 7),
+              inboxRecord(0, 9),
             ],
           })
         if (kind === 'paging')
           for (let n = 0; n < 8; n++)
             mailboxPage.mockResolvedValueOnce({
-              records: [inboxRecord(0, 7)], nextCursor: String(n),
+              records: [inboxRecord(0, 7)],
+              nextCursor: String(n),
             })
         if (kind === 'terminal')
           mailboxPage.mockResolvedValueOnce({
-            records: [], unreadable: [{ submissionIdentity: 'bad', timestampMs: 9 }],
+            records: [],
+            unreadable: [{ submissionIdentity: 'bad', timestampMs: 9 }],
           })
         const location = mkdtempSync(join(tmpdir(), 'scanner-readiness-'))
         const reads: NegotiationScan[] = []
-        const scheduled: { work: () => void; delay: number; canceled: boolean }[] = []
+        const scheduled: {
+          work: () => void
+          delay: number
+          canceled: boolean
+        }[] = []
         const owner = {
           accountIncarnation: 'scanner-readiness',
           localPublicKey: f.bob.identity.compressedPubKey,
@@ -2628,10 +2789,13 @@ describe('two typed wallets on the open directory', () => {
         const runtime = new NegotiationRecovery({
           owner,
           policy: TESTNET_NEGOTIATION_POLICY,
-          openStore: () => createNativeNegotiationJournalStore({
-            ...owner, hostDiscriminator: 'bot', rootLocation: location,
-          }),
-          scan: async (since) => {
+          openStore: () =>
+            createNativeNegotiationJournalStore({
+              ...owner,
+              hostDiscriminator: 'bot',
+              rootLocation: location,
+            }),
+          scan: async since => {
             const result = await scan(f.bob, since)
             reads.push(result)
             return result
@@ -2639,13 +2803,16 @@ describe('two typed wallets on the open directory', () => {
           schedule: (work, delay) => {
             const task = { work, delay, canceled: false }
             scheduled.push(task)
-            return () => { task.canceled = true }
+            return () => {
+              task.canceled = true
+            }
           },
           publish: () => undefined,
         })
         const waitForPass = async (count: number) => {
           for (let i = 0; i < 200; i++) {
-            if (scheduled.filter(task => task.delay === 3000).length === count) return
+            if (scheduled.filter(task => task.delay === 3000).length === count)
+              return
             await new Promise(resolve => setTimeout(resolve, 5))
           }
           throw new Error('Recovery pass did not finish')
@@ -2653,15 +2820,26 @@ describe('two typed wallets on the open directory', () => {
         try {
           runtime.start()
           await waitForPass(1)
-          const position = kind === 'idle' || kind === 'prefix' ? 6 : kind === 'terminal' ? 10 : 0
+          const position =
+            kind === 'idle' || kind === 'prefix'
+              ? 6
+              : kind === 'terminal'
+                ? 10
+                : 0
           expect(reads[0].resumeFromInclusive).toBe(position)
           expect(reads[0].truncated).toBe(missing || kind === 'paging')
-          expect(runtime.snapshot.state).toBe(missing || kind === 'paging' ? 'incomplete' : 'ready')
+          expect(runtime.snapshot.state).toBe(
+            missing || kind === 'paging' ? 'incomplete' : 'ready',
+          )
           expect(runtime.snapshot.coverage).toBe(position)
           if (missing) {
             expect(reads[0].records).toHaveLength(kind === 'prefix' ? 1 : 0)
             mailboxPage.mockResolvedValueOnce({
-              records: [inboxRecord(0, 7), inboxRecord(0, 7), inboxRecord(0, 9)],
+              records: [
+                inboxRecord(0, 7),
+                inboxRecord(0, 7),
+                inboxRecord(0, 9),
+              ],
             })
           }
           scheduled.find(task => task.delay === 3000 && !task.canceled)!.work()
@@ -2679,7 +2857,7 @@ describe('two typed wallets on the open directory', () => {
     )
     it.each(['in', 'out'] as const)(
       'retains authenticated original identities (%s) without wallet effects',
-      async (direction) => {
+      async direction => {
         const result = await sent()
         const wallet = direction === 'in' ? f.bob : f.alice
         const before = wallet.pool.records()
@@ -2742,7 +2920,7 @@ describe('two typed wallets on the open directory', () => {
           policy: TESTNET_NEGOTIATION_POLICY,
         },
         fixtureOfferFields({ evmPrincipal: 10n ** 18n }),
-        async (digest) => f.alice.identity.signHash(Buffer.from(digest)),
+        async digest => f.alice.identity.signHash(Buffer.from(digest)),
       )
       if (!offer.ok) throw new Error(offer.error.code)
       const event = encodeSignedSwapEvent(offer.value)
@@ -2796,13 +2974,17 @@ describe('two typed wallets on the open directory', () => {
         items: noteItems,
         stampValue: 0n,
       })
-      mailboxPage.mockResolvedValueOnce({ records: [inboxRecordForMessage(note.payloadDigest, 9)] })
+      mailboxPage.mockResolvedValueOnce({
+        records: [inboxRecordForMessage(note.payloadDigest, 9)],
+      })
       const scanned = await scan(f.alice)
       expect(scanned.records[0].items).toEqual(noteItems)
       expect(scanned.records[0].payloadDigest).toBe(note.payloadDigest)
       expect(scanned.records[0].messageId).not.toBe(noteItems[0].messageId)
       // The ordinary consumer still deliberately reconstructs the original presentation.
-      mailboxPage.mockResolvedValueOnce({ records: [inboxRecordForMessage(note.payloadDigest, 9)] })
+      mailboxPage.mockResolvedValueOnce({
+        records: [inboxRecordForMessage(note.payloadDigest, 9)],
+      })
       const ordinary = await f.chain.directMessages.fetchSince({
         wallet: f.alice,
         sinceMs: 0,
@@ -2941,7 +3123,7 @@ describe('two typed wallets on the open directory', () => {
       expect(f.bob.getReceivedPayments!()).toEqual(before)
       await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 0 })
       expect(
-        f.bob.getReceivedPayments!().filter((coin) => coin.origin === 'stealth'),
+        f.bob.getReceivedPayments!().filter(coin => coin.origin === 'stealth'),
       ).toHaveLength(1)
     })
     it('never falls back to inbox-only coverage', async () => {
@@ -2977,7 +3159,7 @@ describe('two typed wallets on the open directory', () => {
       installCanonicalDirectory(f.bob, {
         ...bobDirectory,
         fetch: f.fetch,
-        peerCurrent: async (params) =>
+        peerCurrent: async params =>
           ++calls === 2 ? undefined : peerCurrent(params),
       })
       mailboxPage.mockResolvedValueOnce({
@@ -2989,7 +3171,7 @@ describe('two typed wallets on the open directory', () => {
         ],
       })
       const read = await scan()
-      expect(read.records.map((record) => record.receivedTime)).toEqual([5])
+      expect(read.records.map(record => record.receivedTime)).toEqual([5])
       expect(read.resumeFromInclusive).toBe(6)
     })
     it('keeps the last cutoff group for retry and exposes an oversized group', async () => {
@@ -3000,7 +3182,7 @@ describe('two typed wallets on the open directory', () => {
           nextCursor: String(n),
         })
       const read = await scan()
-      expect(read.records.map((record) => record.receivedTime)).toEqual([
+      expect(read.records.map(record => record.receivedTime)).toEqual([
         5, 6, 7, 8, 9, 10, 11,
       ])
       expect(read.resumeFromInclusive).toBe(12)
@@ -3025,14 +3207,16 @@ describe('two typed wallets on the open directory', () => {
       mailboxPage.mockRejectedValueOnce(new Error('page unavailable'))
       inboxPage.mockClear()
       const read = await scan()
-      expect(read.records.map((record) => record.receivedTime)).toEqual([5])
+      expect(read.records.map(record => record.receivedTime)).toEqual([5])
       expect(read.resumeFromInclusive).toBe(6)
       expect(read.truncated).toBe(true)
       expect(inboxPage).not.toHaveBeenCalled()
     })
     it('rejects unsafe positions and raw timestamp overflow', async () => {
       await sent()
-      await expect(scan(f.bob, -1)).rejects.toThrow('invalid inclusive position')
+      await expect(scan(f.bob, -1)).rejects.toThrow(
+        'invalid inclusive position',
+      )
       mailboxPage.mockResolvedValueOnce({
         records: [inboxRecord(0, Number.MAX_SAFE_INTEGER)],
       })
@@ -3069,16 +3253,18 @@ describe('two typed wallets on the open directory', () => {
     })
     it('keeps the captured wallet and inclusive position when the caller mutates its request during a read', async () => {
       await sent()
-      let finish!: (value: { records: ReturnType<typeof inboxRecord>[] }) => void
+      let finish!: (value: {
+        records: ReturnType<typeof inboxRecord>[]
+      }) => void
       mailboxPage.mockImplementationOnce(
         () =>
-          new Promise((resolve) => {
+          new Promise(resolve => {
             finish = resolve
           }),
       )
       const params = { wallet: f.bob, sinceMs: 0 }
       const pending = f.chain.directMessages.scanAuthenticatedMailbox!(params)
-      while (!finish) await new Promise((resolve) => setImmediate(resolve))
+      while (!finish) await new Promise(resolve => setImmediate(resolve))
       params.wallet = f.alice
       params.sinceMs = 99
       finish({ records: [inboxRecord(0, 7)] })
@@ -3090,15 +3276,17 @@ describe('two typed wallets on the open directory', () => {
     })
     it('rejects a scan completed after account stop', async () => {
       await sent()
-      let finish!: (value: { records: ReturnType<typeof inboxRecord>[] }) => void
+      let finish!: (value: {
+        records: ReturnType<typeof inboxRecord>[]
+      }) => void
       mailboxPage.mockImplementationOnce(
         () =>
-          new Promise((resolve) => {
+          new Promise(resolve => {
             finish = resolve
           }),
       )
       const pending = scan()
-      while (!finish) await new Promise((resolve) => setImmediate(resolve))
+      while (!finish) await new Promise(resolve => setImmediate(resolve))
       await f.bob.close!()
       finish({ records: [] })
       await expect(pending).rejects.toThrow()
@@ -3125,98 +3313,97 @@ describe('two typed wallets on the open directory', () => {
     })
   })
 
-  it.each(["in", "out"] as const)(
-    "keeps inert decoded text exact through fetch and stream (%s)",
-    async (direction) => {
-      await online("alice", f.alice);
-      await online("bob", f.bob);
+  it.each(['in', 'out'] as const)(
+    'keeps inert decoded text exact through fetch and stream (%s)',
+    async direction => {
+      await online('alice', f.alice)
+      await online('bob', f.bob)
       // Seal only an ordinary control message. Synthetic decoded items are injected below;
       // no command-bearing envelope is created or sent, and the dispatcher is an inert spy.
       const sent = await f.chain.directMessages.send({
         wallet: f.alice,
         recipient: f.bob.identity.address,
-        items: text("projection control"),
-      });
+        items: text('projection control'),
+      })
       const texts = [
-        "ordinary text",
+        'ordinary text',
         '{"note":"fixture"}',
-        "[]",
-        "{invalid JSON",
+        '[]',
+        '{invalid JSON',
         '{"type":"digital-goods"}',
         '{"type":"wallet-sync"}',
         '[{"type":"payment-transfer"}]',
-      ];
-      const decoded = texts.map((value) =>
-        parseFrame(directMessageText(value))
-      );
-      const originalIn = canonicalOpen.openDirectMessage;
-      const originalOwn = canonicalOpen.openOwnDirectMessage;
+      ]
+      const decoded = texts.map(value => parseFrame(directMessageText(value)))
+      const originalIn = canonicalOpen.openDirectMessage
+      const originalOwn = canonicalOpen.openOwnDirectMessage
       const inSpy = jest
-        .spyOn(canonicalOpen, "openDirectMessage")
-        .mockImplementation((params) => ({
+        .spyOn(canonicalOpen, 'openDirectMessage')
+        .mockImplementation(params => ({
           ...originalIn(params),
           items: decoded,
-        }));
+        }))
       const ownSpy = jest
-        .spyOn(canonicalOpen, "openOwnDirectMessage")
-        .mockImplementation((params) => ({
+        .spyOn(canonicalOpen, 'openOwnDirectMessage')
+        .mockImplementation(params => ({
           ...originalOwn(params),
           items: decoded,
-        }));
+        }))
       const dispatch = jest
-        .spyOn(syncDispatch, "applyWalletSyncItem")
-        .mockResolvedValue({});
-      const wallet = direction === "out" ? f.alice : f.bob;
+        .spyOn(syncDispatch, 'applyWalletSyncItem')
+        .mockResolvedValue({})
+      const wallet = direction === 'out' ? f.alice : f.bob
       const record =
-        direction === "out"
+        direction === 'out'
           ? outboundRecordForMessage(sent.payloadDigest, 10)
-          : { ...inboxRecordForMessage(sent.payloadDigest, 10), direction: "in" as const };
-      const before = wallet.pool.records().map((row) => ({ ...row }));
-      let close: (() => void) | undefined;
+          : {
+              ...inboxRecordForMessage(sent.payloadDigest, 10),
+              direction: 'in' as const,
+            }
+      const before = wallet.pool.records().map(row => ({ ...row }))
+      let close: (() => void) | undefined
       try {
-        mailboxPage.mockResolvedValueOnce({ records: [record] });
+        mailboxPage.mockResolvedValueOnce({ records: [record] })
         const fetched = await f.chain.directMessages.fetchSince({
           wallet,
           sinceMs: 0,
-        });
+        })
         expect(fetched[0].items).toEqual(
-          texts.map((text) => ({ type: "text", text }))
-        );
-        let streamed: unknown;
-        mockStreamRecordHandler = undefined;
+          texts.map(text => ({ type: 'text', text })),
+        )
+        let streamed: unknown
+        mockStreamRecordHandler = undefined
         close = f.chain.directMessages.subscribeMailboxStream!({
           wallet,
-          onRecord: (value) => {
-            streamed = value;
+          onRecord: value => {
+            streamed = value
           },
-        });
+        })
         // The stream connects once the wallet's own directory entry is read (disk): wait for
         // that, bounded by time. (A fixed count of 20 event-loop turns was measured to be
         // too few for the receiving wallet: 26 turns, 15 ms.)
         for (
           const deadline = Date.now() + 2_000;
           !mockStreamRecordHandler && Date.now() < deadline;
-
         )
-          await new Promise((resolve) => setImmediate(resolve));
-        expect(mockStreamRecordHandler).toBeDefined();
-        await mockStreamRecordHandler!(record);
+          await new Promise(resolve => setImmediate(resolve))
+        expect(mockStreamRecordHandler).toBeDefined()
+        await mockStreamRecordHandler!(record)
         expect(streamed).toEqual(
           expect.objectContaining({
-            items: texts.map((text) => ({ type: "text", text })),
-          })
-        );
-        expect(dispatch).not.toHaveBeenCalled();
-        expect(wallet.pool.records()).toEqual(before);
+            items: texts.map(text => ({ type: 'text', text })),
+          }),
+        )
+        expect(dispatch).not.toHaveBeenCalled()
+        expect(wallet.pool.records()).toEqual(before)
       } finally {
-        close?.();
-        inSpy.mockRestore();
-        ownSpy.mockRestore();
-        dispatch.mockRestore();
+        close?.()
+        inSpy.mockRestore()
+        ownSpy.mockRestore()
+        dispatch.mockRestore()
       }
-    }
-  );
-
+    },
+  )
 
   it('message each other in both directions knowing only an address', async () => {
     await online('alice', f.alice)
@@ -3231,7 +3418,9 @@ describe('two typed wallets on the open directory', () => {
       recipient: f.bob.identity.address,
       items: text('hello bob'),
     })
-    inboxPage.mockResolvedValue({ records: [inboxRecordForMessage(sent.payloadDigest, 7)] })
+    inboxPage.mockResolvedValue({
+      records: [inboxRecordForMessage(sent.payloadDigest, 7)],
+    })
     // Bob has never looked Alice up: her entry is fetched and verified from the sending key.
     const atBob = await f.chain.directMessages.fetchSince({
       wallet: f.bob,
@@ -3293,7 +3482,10 @@ describe('two typed wallets on the open directory', () => {
         }
         const records = sent.map((message, n) =>
           direction === 'in'
-            ? { ...inboxRecordForMessage(message.payloadDigest, 100 + n), direction }
+            ? {
+                ...inboxRecordForMessage(message.payloadDigest, 100 + n),
+                direction,
+              }
             : outboundRecordForMessage(message.payloadDigest, 100 + n),
         )
         const wallet = direction === 'in' ? f.bob : f.alice
@@ -3333,7 +3525,6 @@ describe('two typed wallets on the open directory', () => {
         for (
           const deadline = Date.now() + 2_000;
           !mockStreamRecordHandler && Date.now() < deadline;
-
         )
           await new Promise(resolve => setImmediate(resolve))
         expect(mockStreamRecordHandler).toBeDefined()
@@ -3469,13 +3660,13 @@ describe('two typed wallets on the open directory', () => {
         wallet: f.bob,
         onRecord: record => void streamed.push(record),
         onError: error => void errors.push(error),
-        onQuarantinedTimestamp: (time, digest) => void passed.push([time, digest]),
+        onQuarantinedTimestamp: (time, digest) =>
+          void passed.push([time, digest]),
       })
       try {
         for (
           const deadline = Date.now() + 2_000;
           !mockStreamRecordHandler && Date.now() < deadline;
-
         )
           await new Promise(resolve => setImmediate(resolve))
         expect(mockStreamRecordHandler).toBeDefined()
@@ -3488,7 +3679,6 @@ describe('two typed wallets on the open directory', () => {
         for (
           const deadline = Date.now() + 2_000;
           streamed.length === 0 && Date.now() < deadline;
-
         )
           await new Promise(resolve => setImmediate(resolve))
         expect(streamed).toEqual([
@@ -3687,9 +3877,13 @@ describe('two typed wallets on the open directory', () => {
     expect(projected.sentTime).toBe(50)
     const future = {
       ...rest,
-      items: rest.items.map(item => (item.type === 'outbox-message' ? { ...item, sentAt: 500 } : item)),
+      items: rest.items.map(item =>
+        item.type === 'outbox-message' ? { ...item, sentAt: 500 } : item,
+      ),
     }
-    expect(projectOutboxMessageRecord(future, registry)).not.toHaveProperty('sentTime')
+    expect(projectOutboxMessageRecord(future, registry)).not.toHaveProperty(
+      'sentTime',
+    )
   })
 
   it('bounces sent messages back to sender mailbox and decrypts own message via salt', async () => {
@@ -3705,7 +3899,9 @@ describe('two typed wallets on the open directory', () => {
     })
 
     // Outbound message is echoed back to Alice's mailbox with direction: 'out'
-    mailboxPage.mockResolvedValueOnce({ records: [outboundRecordForMessage(sent.payloadDigest, 10)] })
+    mailboxPage.mockResolvedValueOnce({
+      records: [outboundRecordForMessage(sent.payloadDigest, 10)],
+    })
     const atAlice = await f.chain.directMessages.fetchSince({
       wallet: f.alice,
       sinceMs: 0,
@@ -3737,7 +3933,9 @@ describe('two typed wallets on the open directory', () => {
     // Give async connect time to resolve
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(mockStreamRecordHandler).toBeDefined()
-    await mockStreamRecordHandler!(outboundRecordForMessage(sent.payloadDigest, 11))
+    await mockStreamRecordHandler!(
+      outboundRecordForMessage(sent.payloadDigest, 11),
+    )
     expect(streamedRecord).toBeDefined()
     expect(streamedRecord.outbound).toBe(true)
     expect(streamedRecord.items).toEqual(text('hello bob from alice'))
@@ -3758,7 +3956,10 @@ describe('two typed wallets on the open directory', () => {
         await new Promise(resolve => setTimeout(resolve, 5))
       expect(condition()).toBe(true)
     }
-    for (const subscribe of ['subscribeMailboxStream', 'subscribeMailboxWake'] as const) {
+    for (const subscribe of [
+      'subscribeMailboxStream',
+      'subscribeMailboxWake',
+    ] as const) {
       connectSpy.mockClear()
       const socket = { close: jest.fn() }
       let onClose: (() => void) | undefined
@@ -3802,9 +4003,19 @@ describe('two typed wallets on the open directory', () => {
       await new Promise(resolve => setTimeout(resolve, 5))
     expect(ready).toHaveBeenCalledTimes(1)
     // Not a decodable delivery: the wake still fires, because the poll does the reading.
-    await mockStreamRecordHandler!({ direction: 'out', delivery: new Uint8Array(), context: new Uint8Array(), timestampMs: 1 })
+    await mockStreamRecordHandler!({
+      direction: 'out',
+      delivery: new Uint8Array(),
+      context: new Uint8Array(),
+      timestampMs: 1,
+    })
     expect(inbound).not.toHaveBeenCalled()
-    await mockStreamRecordHandler!({ direction: 'in', delivery: new Uint8Array(), context: new Uint8Array(), timestampMs: 2 })
+    await mockStreamRecordHandler!({
+      direction: 'in',
+      delivery: new Uint8Array(),
+      context: new Uint8Array(),
+      timestampMs: 2,
+    })
     expect(inbound).toHaveBeenCalledTimes(1)
     close()
   })
@@ -3837,7 +4048,6 @@ describe('two typed wallets on the open directory', () => {
     unsub()
   })
 
-
   it('decrypts own outbound message and recipient inbox message across directory statement rotation', async () => {
     const aliceDir = await online('alice', f.alice)
     const bobDir = await online('bob', f.bob)
@@ -3859,7 +4069,9 @@ describe('two typed wallets on the open directory', () => {
 
     // Alice fetches her mailbox: Bob's statement has rotated, so Alice resolves Bob's
     // revision 0 statement via peerHistorical and decrypts her own outbound message
-    mailboxPage.mockResolvedValueOnce({ records: [outboundRecordForMessage(sent.payloadDigest, 20)] })
+    mailboxPage.mockResolvedValueOnce({
+      records: [outboundRecordForMessage(sent.payloadDigest, 20)],
+    })
     const atAliceOwn = await f.chain.directMessages.fetchSince({
       wallet: f.alice,
       sinceMs: 0,
@@ -3870,7 +4082,9 @@ describe('two typed wallets on the open directory', () => {
 
     // Bob fetches his inbox: Bob's own statement has rotated, so Bob resolves his
     // revision 0 statement via peerHistorical and decrypts Alice's incoming message
-    mailboxPage.mockResolvedValueOnce({ records: [inboxRecordForMessage(sent.payloadDigest, 20)] })
+    mailboxPage.mockResolvedValueOnce({
+      records: [inboxRecordForMessage(sent.payloadDigest, 20)],
+    })
     const atBob = await f.chain.directMessages.fetchSince({
       wallet: f.bob,
       sinceMs: 0,
@@ -3885,7 +4099,9 @@ describe('two typed wallets on the open directory', () => {
 
     // Now BOTH Alice and Bob have rotated. Alice fetches her mailbox again:
     // Alice resolves BOTH Alice and Bob revision 0 statements and decrypts
-    mailboxPage.mockResolvedValueOnce({ records: [outboundRecordForMessage(sent.payloadDigest, 25)] })
+    mailboxPage.mockResolvedValueOnce({
+      records: [outboundRecordForMessage(sent.payloadDigest, 25)],
+    })
     const atAliceBothRotated = await f.chain.directMessages.fetchSince({
       wallet: f.alice,
       sinceMs: 0,
@@ -3895,63 +4111,85 @@ describe('two typed wallets on the open directory', () => {
     expect(atAliceBothRotated[0].items).toEqual(text('pre-rotation message'))
   })
 
-  it.each(['missing', 'unreachable'] as const)('retains the original message while historical evidence is %s and recovers it', async failure => {
-    await online('alice', f.alice)
-    const bobDir = await online('bob', f.bob)
-    await fund(f.alice)
-    // Self-addressed control traffic legitimately shares this relay request stream.
-    // Put it first deterministically so request index zero cannot stand for Bob's message.
-    const control = await f.chain.directMessages.send({
-      wallet: f.alice,
-      recipient: f.alice.identity.address,
-      items: text('own mailbox control'),
-      stampValue: 0n,
-    })
-    expect(restoreCanonicalRequest(f.requests[0]).identity.payload_hash).toBe(control.payloadDigest)
-    expect(restoreCanonicalRequest(f.requests[0]).identity.recipient).toBe(
-      f.alice.identity.address.raw.toLowerCase(),
-    )
-    const sent = await f.chain.directMessages.send({
-      wallet: f.alice,
-      recipient: f.bob.identity.address,
-      items: text('recover original'),
-    })
-    expect(sent.payloadDigest).not.toBe(control.payloadDigest)
-    clock += 345n * 24n * 3600n * SECOND
-    await bobDir.publish()
-    const original = inboxRecordForMessage(sent.payloadDigest, 20)
-    inboxPage.mockResolvedValue({ records: [original] })
-    installCanonicalDirectory(f.bob, {
-      ...bobDir,
-      fetch: f.fetch,
-      peerHistorical: async () => {
-        if (failure === 'unreachable') throw new OpenDirectoryError('unreachable')
-        return undefined
-      },
-    })
-    await expect(f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 20 }))
-      .rejects.toThrow('Canonical mailbox read is incomplete at timestamp 20')
-    for (let retry = 0; retry < 2; retry++) {
-      const incomplete: number[] = [], quarantined: number[] = []
-      expect(await f.chain.directMessages.fetchSince({
-        wallet: f.bob, sinceMs: 0,
-        onIncompleteTimestamp: time => void incomplete.push(time),
-        onQuarantinedTimestamp: time => void quarantined.push(time),
-      })).toEqual([])
-      expect(incomplete).toEqual([20])
-      expect(quarantined).toEqual([])
-    }
-    installCanonicalDirectory(f.bob, { ...bobDir, fetch: f.fetch })
-    const recovered = await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 20 })
-    expect(recovered).toHaveLength(1)
-    expect(recovered[0].items).toEqual(text('recover original'))
-    const parsed = parseFrame(original.delivery)
-    if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY) throw new Error('fixture')
-    expect(recovered[0].payloadDigest).toBe(toHex(parsed.typed.payloadDigest))
-    expect(recovered[0].stampPayments?.map(payment => payment.txHash)).toEqual(
-      parsed.typed.payments.map(payment => '0x' + toHex(payment.transactionId)),
-    )
-  })
+  it.each(['missing', 'unreachable'] as const)(
+    'retains the original message while historical evidence is %s and recovers it',
+    async failure => {
+      await online('alice', f.alice)
+      const bobDir = await online('bob', f.bob)
+      await fund(f.alice)
+      // Self-addressed control traffic legitimately shares this relay request stream.
+      // Put it first deterministically so request index zero cannot stand for Bob's message.
+      const control = await f.chain.directMessages.send({
+        wallet: f.alice,
+        recipient: f.alice.identity.address,
+        items: text('own mailbox control'),
+        stampValue: 0n,
+      })
+      expect(restoreCanonicalRequest(f.requests[0]).identity.payload_hash).toBe(
+        control.payloadDigest,
+      )
+      expect(restoreCanonicalRequest(f.requests[0]).identity.recipient).toBe(
+        f.alice.identity.address.raw.toLowerCase(),
+      )
+      const sent = await f.chain.directMessages.send({
+        wallet: f.alice,
+        recipient: f.bob.identity.address,
+        items: text('recover original'),
+      })
+      expect(sent.payloadDigest).not.toBe(control.payloadDigest)
+      clock += 345n * 24n * 3600n * SECOND
+      await bobDir.publish()
+      const original = inboxRecordForMessage(sent.payloadDigest, 20)
+      inboxPage.mockResolvedValue({ records: [original] })
+      installCanonicalDirectory(f.bob, {
+        ...bobDir,
+        fetch: f.fetch,
+        peerHistorical: async () => {
+          if (failure === 'unreachable')
+            throw new OpenDirectoryError('unreachable')
+          return undefined
+        },
+      })
+      await expect(
+        f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 20 }),
+      ).rejects.toThrow('Canonical mailbox read is incomplete at timestamp 20')
+      for (let retry = 0; retry < 2; retry++) {
+        const incomplete: number[] = [],
+          quarantined: number[] = []
+        expect(
+          await f.chain.directMessages.fetchSince({
+            wallet: f.bob,
+            sinceMs: 0,
+            onIncompleteTimestamp: time => void incomplete.push(time),
+            onQuarantinedTimestamp: time => void quarantined.push(time),
+          }),
+        ).toEqual([])
+        expect(incomplete).toEqual([20])
+        expect(quarantined).toEqual([])
+      }
+      installCanonicalDirectory(f.bob, { ...bobDir, fetch: f.fetch })
+      const recovered = await f.chain.directMessages.fetchSince({
+        wallet: f.bob,
+        sinceMs: 20,
+      })
+      expect(recovered).toHaveLength(1)
+      expect(recovered[0].items).toEqual(text('recover original'))
+      const parsed = parseFrame(original.delivery)
+      if (
+        parsed.kind !== 'parsed' ||
+        parsed.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+      )
+        throw new Error('fixture')
+      expect(recovered[0].payloadDigest).toBe(toHex(parsed.typed.payloadDigest))
+      expect(
+        recovered[0].stampPayments?.map(payment => payment.txHash),
+      ).toEqual(
+        parsed.typed.payments.map(
+          payment => '0x' + toHex(payment.transactionId),
+        ),
+      )
+    },
+  )
 
   it('gives a typed "not published" error for an unknown address and pays nothing', async () => {
     await online('alice', f.alice)
@@ -4079,7 +4317,9 @@ describe('two typed wallets on the open directory', () => {
     })
     relay.tamper = path =>
       path.endsWith(`/${aliceSubject}/head`) ? forged : undefined
-    inboxPage.mockResolvedValue({ records: [inboxRecordForMessage(sent.payloadDigest, 7)] })
+    inboxPage.mockResolvedValue({
+      records: [inboxRecordForMessage(sent.payloadDigest, 7)],
+    })
     const quarantined: number[] = []
     expect(
       await f.chain.directMessages.fetchSince({
@@ -4140,7 +4380,9 @@ describe('two typed wallets on the open directory', () => {
       })
       // The read did not fail; the good sender's message arrived; the other is kept for later.
       expect(received.map(m => m.receivedTime)).toEqual([9])
-      expect(received[0].conversationId).toBe('00000000-0000-4000-8000-000000000002')
+      expect(received[0].conversationId).toBe(
+        '00000000-0000-4000-8000-000000000002',
+      )
       expect(incomplete).toEqual([5])
       expect(quarantined).toEqual([])
       // The wallet's own note about the stamp it received looks itself up in the directory:
@@ -4172,24 +4414,40 @@ describe('two typed wallets on the open directory', () => {
     await online('alice', f.alice)
     const bobDirectory = await online('bob', f.bob)
     const sent = await f.chain.directMessages.send({
-      wallet: f.alice, recipient: f.bob.identity.address, items: text('withheld head'),
+      wallet: f.alice,
+      recipient: f.bob.identity.address,
+      items: text('withheld head'),
     })
     const original = inboxRecordForMessage(sent.payloadDigest, 5)
     inboxPage.mockResolvedValue({ records: [original] })
-    installCanonicalDirectory(f.bob, { ...bobDirectory, fetch: f.fetch, peerCurrent: async () => undefined })
-    await expect(f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 5 }))
-      .rejects.toThrow('Canonical mailbox read is incomplete at timestamp 5')
-    const incomplete: number[] = [], quarantined: number[] = []
-    expect(await f.chain.directMessages.fetchSince({
-      wallet: f.bob, sinceMs: 0,
-      onIncompleteTimestamp: time => void incomplete.push(time),
-      onQuarantinedTimestamp: time => void quarantined.push(time),
-    })).toEqual([])
+    installCanonicalDirectory(f.bob, {
+      ...bobDirectory,
+      fetch: f.fetch,
+      peerCurrent: async () => undefined,
+    })
+    await expect(
+      f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 5 }),
+    ).rejects.toThrow('Canonical mailbox read is incomplete at timestamp 5')
+    const incomplete: number[] = [],
+      quarantined: number[] = []
+    expect(
+      await f.chain.directMessages.fetchSince({
+        wallet: f.bob,
+        sinceMs: 0,
+        onIncompleteTimestamp: time => void incomplete.push(time),
+        onQuarantinedTimestamp: time => void quarantined.push(time),
+      }),
+    ).toEqual([])
     expect(incomplete).toEqual([5])
     expect(quarantined).toEqual([])
     installCanonicalDirectory(f.bob, { ...bobDirectory, fetch: f.fetch })
-    const recovered = await f.chain.directMessages.fetchSince({ wallet: f.bob, sinceMs: 5 })
-    expect(recovered.map(message => message.items)).toEqual([text('withheld head')])
+    const recovered = await f.chain.directMessages.fetchSince({
+      wallet: f.bob,
+      sinceMs: 5,
+    })
+    expect(recovered.map(message => message.items)).toEqual([
+      text('withheld head'),
+    ])
     expect(recovered[0].receivedTime).toBe(5)
   })
 
@@ -4211,7 +4469,11 @@ describe('two typed wallets on the open directory', () => {
     const unpaid = {
       ...paid,
       delivery: encodeFrame(
-        { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 2, minReaderVersion: 1 },
+        {
+          typeId: TYPE_DIRECT_MESSAGE_DELIVERY,
+          schemaVersion: 2,
+          minReaderVersion: 1,
+        },
         payload,
       ),
       submissionIdentity: 'cd'.repeat(32),
@@ -4262,14 +4524,21 @@ describe('two typed wallets on the open directory', () => {
     // ciphertext is not what the key holders sealed, so it cannot be opened now or later.
     const original = inboxRecordForMessage(messages[0]!, 5)
     const delivery = parseFrame(original.delivery)
-    if (delivery.kind !== 'parsed' || delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+    if (
+      delivery.kind !== 'parsed' ||
+      delivery.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+    )
       throw new Error('fixture')
     const sealed = delivery.typed.payloadFrame
     if (!(sealed.payload instanceof Map)) throw new Error('fixture')
     const box = new Uint8Array(sealed.payload.get(4n) as Uint8Array)
     box[box.length - 1] ^= 1
     const forgedPayload = encodeFrame(
-      { typeId: TYPE_RECIPIENT_ENCRYPTED_PAYLOAD, schemaVersion: 2, minReaderVersion: 2 },
+      {
+        typeId: TYPE_RECIPIENT_ENCRYPTED_PAYLOAD,
+        schemaVersion: 2,
+        minReaderVersion: 2,
+      },
       new Map(sealed.payload).set(4n, box),
     )
     const forgedDigest = recipientPayloadDigest(
@@ -4279,7 +4548,11 @@ describe('two typed wallets on the open directory', () => {
     const forged = {
       ...original,
       delivery: encodeFrame(
-        { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 1, minReaderVersion: 1 },
+        {
+          typeId: TYPE_DIRECT_MESSAGE_DELIVERY,
+          schemaVersion: 1,
+          minReaderVersion: 1,
+        },
         new Map(delivery.payload as Map<bigint, FrankValue>)
           .set(2n, forgedPayload)
           .set(3n, forgedDigest),
@@ -4290,9 +4563,14 @@ describe('two typed wallets on the open directory', () => {
     const context = new Uint8Array(mismatched.context)
     context[context.length - 1] ^= 1
     inboxPage.mockResolvedValue({
-      records: [forged, { ...mismatched, context }, inboxRecordForMessage(messages[1]!, 9)],
+      records: [
+        forged,
+        { ...mismatched, context },
+        inboxRecordForMessage(messages[1]!, 9),
+      ],
     })
-    const quarantined: [number, string][] = [], incomplete: number[] = []
+    const quarantined: [number, string][] = [],
+      incomplete: number[] = []
     const received = await f.chain.directMessages.fetchSince({
       wallet: f.bob,
       sinceMs: 0,
@@ -4328,11 +4606,18 @@ describe('two typed wallets on the open directory', () => {
       }
       const original = inboxRecordForMessage(messages[1]!, 7)
       const delivered = parseFrame(original.delivery)
-      if (delivered.kind !== 'parsed' || delivered.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY)
+      if (
+        delivered.kind !== 'parsed' ||
+        delivered.typed?.type !== TYPE_DIRECT_MESSAGE_DELIVERY
+      )
         throw new Error('fixture')
       const records: ServedRecord[] = [
         inboxRecordForMessage(messages[0]!, 5),
-        { ...original, ...spoil(original), submissionIdentity: 'ab'.repeat(32) },
+        {
+          ...original,
+          ...spoil(original),
+          submissionIdentity: 'ab'.repeat(32),
+        },
         inboxRecordForMessage(messages[2]!, 9),
       ]
       return {
@@ -4490,8 +4775,13 @@ describe('two typed wallets on the open directory', () => {
       // The wallet-sync notes go out from the consolidator's own transport queue, which runs
       // after the send has resolved: wait for them rather than assume the send outlasts it.
       const isSync = (request: (typeof f.requests)[number]) =>
-        restoreCanonicalRequest(request).identity.payload_hash !== sent.payloadDigest
-      for (let waited = 0; !f.requests.some(isSync) && waited < 5_000; waited += 10)
+        restoreCanonicalRequest(request).identity.payload_hash !==
+        sent.payloadDigest
+      for (
+        let waited = 0;
+        !f.requests.some(isSync) && waited < 5_000;
+        waited += 10
+      )
         await new Promise(resolve => setTimeout(resolve, 10))
       const submissions = f.requests.map(request =>
         restoreCanonicalRequest(request),
@@ -4521,8 +4811,10 @@ describe('two typed wallets on the open directory', () => {
           timestampMs: index + 2,
         })),
       })
-      const scanned = await f.chain.directMessages
-        .scanAuthenticatedMailbox!({ wallet: f.alice, sinceMs: 0 })
+      const scanned = await f.chain.directMessages.scanAuthenticatedMailbox!({
+        wallet: f.alice,
+        sinceMs: 0,
+      })
       expect(scanned.records).toHaveLength(sync.length)
       expect(
         scanned.records.every(
@@ -4530,8 +4822,7 @@ describe('two typed wallets on the open directory', () => {
             record.items.length > 0 &&
             record.items.every(
               item =>
-                item.type === 'wallet-sync' ||
-                item.type === 'outbox-message',
+                item.type === 'wallet-sync' || item.type === 'outbox-message',
             ),
         ),
       ).toBe(true)
@@ -4542,7 +4833,6 @@ describe('two typed wallets on the open directory', () => {
       ).toBe(true)
       expect(userSubmission.parts.transactions.length).toBeGreaterThan(0)
     })
-
   })
 })
 
@@ -4587,7 +4877,8 @@ describe('a stamp account a coin-list Send spends from (#1235)', () => {
 
   /** Alice's admission snapshot: the fixture opens Alice then Bob; a reopen of Alice is last. */
   const admission = () => {
-    const bundle = bundles.length > 2 ? bundles[bundles.length - 1]! : bundles[0]!
+    const bundle =
+      bundles.length > 2 ? bundles[bundles.length - 1]! : bundles[0]!
     return bundle.runLifetime(lifetime =>
       Promise.resolve(bundle.inputAdmission.inspect(lifetime)),
     )
@@ -4678,7 +4969,12 @@ describe('a stamp account a coin-list Send spends from (#1235)', () => {
     mockBalances.set(main, 0n)
     replyLost = window === 'pending'
     // At the payment floor: a Send below it is refused.
-    const send = f.alice.sendLegacy!({ recipient, value: evmPaymentFloorWei(f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei) })
+    const send = f.alice.sendLegacy!({
+      recipient,
+      value: evmPaymentFloorWei(
+        f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+      ),
+    })
     if (window === 'pending') await expect(send).rejects.toThrow()
     else await send
     replyLost = false
@@ -4779,8 +5075,15 @@ describe('a stamp account a coin-list Send spends from (#1235)', () => {
       })
       r.broadcasts.length = 0
       // At the payment floor: a Send below it is refused.
-      await f.alice.sendLegacy!({ recipient: r.recipient, value: evmPaymentFloorWei(f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei) })
-      expect(r.broadcasts.map(tx => tx.from!.toLowerCase())).not.toContain(r.xAddress)
+      await f.alice.sendLegacy!({
+        recipient: r.recipient,
+        value: evmPaymentFloorWei(
+          f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+        ),
+      })
+      expect(r.broadcasts.map(tx => tx.from!.toLowerCase())).not.toContain(
+        r.xAddress,
+      )
       expect(await admission()).toMatchObject({ status: 'ready' })
 
       await f.alice.close()
@@ -4799,9 +5102,9 @@ describe('a stamp account a coin-list Send spends from (#1235)', () => {
       // Pending: the coin list still holds X's coin for its Send. Included: that coin is spent and
       // X is free again at its next nonce.
       expect(f.alice.pool.isSpendReserved(r.x.index)).toBe(window === 'pending')
-      const independent = f.alice.pool.ensureSize(
-        f.alice.pool.records().length + 1,
-      ).at(-1)!
+      const independent = f.alice.pool
+        .ensureSize(f.alice.pool.records().length + 1)
+        .at(-1)!
       mockBalances.set(independent.address.toLowerCase(), 5n * STAMP)
       evmWalletInternals(f.alice).coinListSync!.markDirty(independent.address)
       await f.alice.refreshTransactionSetInventory?.()
@@ -4816,13 +5119,19 @@ describe('a stamp account a coin-list Send spends from (#1235)', () => {
       })
       r.broadcasts.length = 0
       // At the payment floor: a Send below it is refused.
-      await f.alice.sendLegacy!({ recipient: r.recipient, value: evmPaymentFloorWei(f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei) })
-      expect(r.broadcasts.map(tx => tx.from!.toLowerCase())).not.toContain(r.xAddress)
+      await f.alice.sendLegacy!({
+        recipient: r.recipient,
+        value: evmPaymentFloorWei(
+          f.alice.transactionSetPreparer!.transactionSetPolicy().gasPriceWei,
+        ),
+      })
+      expect(r.broadcasts.map(tx => tx.from!.toLowerCase())).not.toContain(
+        r.xAddress,
+      )
       expect(await admission()).toMatchObject({ status: 'ready' })
     },
   )
 })
-
 
 describe('stamp quote and send share chain-authoritative legacy inventory', () => {
   let f: Awaited<ReturnType<typeof fixture>> | undefined
@@ -4839,98 +5148,161 @@ describe('stamp quote and send share chain-authoritative legacy inventory', () =
 
   // A received coin the wallet has not verified on chain (pending or failed) is a sender's claim,
   // never an input: money at its address is not listed, quoted or spent.
-  it.each(['failed', 'pending'] as const)('never lists, quotes or spends money at the address of a received %s coin', async status => {
-    const key = new Wallet('0x' + '47'.repeat(32))
-    let seeded = false
-    const open = LevelRecordStore.open
-    jest.spyOn(LevelRecordStore, 'open').mockImplementation(async (location, namespace) => {
-      const store = await open(location, namespace)
-      if (namespace === EVM_COIN_NAMESPACE && !seeded) {
-        seeded = true
-        await store.put(key.address.toLowerCase(), {
-          address: key.address.toLowerCase(), privateKey: key.privateKey,
-          origin: 'stealth', state: status, amountWei: '0', claimedAmountWei: '0',
-          transactions: [], discoveredAtMs: 1,
+  it.each(['failed', 'pending'] as const)(
+    'never lists, quotes or spends money at the address of a received %s coin',
+    async status => {
+      const key = new Wallet('0x' + '47'.repeat(32))
+      let seeded = false
+      const open = LevelRecordStore.open
+      jest
+        .spyOn(LevelRecordStore, 'open')
+        .mockImplementation(async (location, namespace) => {
+          const store = await open(location, namespace)
+          if (namespace === EVM_COIN_NAMESPACE && !seeded) {
+            seeded = true
+            await store.put(key.address.toLowerCase(), {
+              address: key.address.toLowerCase(),
+              privateKey: key.privateKey,
+              origin: 'stealth',
+              state: status,
+              amountWei: '0',
+              claimedAmountWei: '0',
+              transactions: [],
+              discoveredAtMs: 1,
+            })
+            mockBalances.set(key.address.toLowerCase(), 1_000_000n)
+          }
+          return store
         })
-        mockBalances.set(key.address.toLowerCase(), 1_000_000n)
-      }
-      return store
-    })
-    f = await fixture(false)
-    const account = key.address.toLowerCase()
-    await f.alice.refreshTransactionSetInventory!()
-    expect(evmWalletInternals(f.alice).coinList!.all().filter(coin => coin.account === account)).toEqual([])
-    const quote = await f.chain.directMessages.quoteStamp!({ wallet: f.alice, stampValue: 500_000n })
-    expect(quote.status).toBe('insufficient')
-    expect(mockWalletBroadcasts).toHaveLength(0)
-    expect(mockBalances.get(account)).toBe(1_000_000n)
-  })
+      f = await fixture(false)
+      const account = key.address.toLowerCase()
+      await f.alice.refreshTransactionSetInventory!()
+      expect(
+        evmWalletInternals(f.alice)
+          .coinList!.all()
+          .filter(coin => coin.account === account),
+      ).toEqual([])
+      const quote = await f.chain.directMessages.quoteStamp!({
+        wallet: f.alice,
+        stampValue: 500_000n,
+      })
+      expect(quote.status).toBe('insufficient')
+      expect(mockWalletBroadcasts).toHaveLength(0)
+      expect(mockBalances.get(account)).toBe(1_000_000n)
+    },
+  )
 
   it.each([
     ['received', 'spent'],
-    ['pool', 'spent'], ['pool', 'retired'], ['pool', 'unfunded'],
-  ] as const)('quotes and spends confirmed %s %s funds without rewriting legacy status', async (kind, status) => {
-    const key = new Wallet('0x' + '47'.repeat(32))
-    let seeded = false
-    const open = LevelRecordStore.open
-    if (kind === 'received') {
-      jest.spyOn(LevelRecordStore, 'open').mockImplementation(async (location, namespace) => {
-        const store = await open(location, namespace)
-        if (namespace === EVM_COIN_NAMESPACE && !seeded) {
-          seeded = true
-          await store.put(key.address.toLowerCase(), {
-            address: key.address.toLowerCase(), privateKey: key.privateKey,
-            origin: 'stealth', state: status, amountWei: '0', claimedAmountWei: '0',
-            transactions: [], discoveredAtMs: 1,
+    ['pool', 'spent'],
+    ['pool', 'retired'],
+    ['pool', 'unfunded'],
+  ] as const)(
+    'quotes and spends confirmed %s %s funds without rewriting legacy status',
+    async (kind, status) => {
+      const key = new Wallet('0x' + '47'.repeat(32))
+      let seeded = false
+      const open = LevelRecordStore.open
+      if (kind === 'received') {
+        jest
+          .spyOn(LevelRecordStore, 'open')
+          .mockImplementation(async (location, namespace) => {
+            const store = await open(location, namespace)
+            if (namespace === EVM_COIN_NAMESPACE && !seeded) {
+              seeded = true
+              await store.put(key.address.toLowerCase(), {
+                address: key.address.toLowerCase(),
+                privateKey: key.privateKey,
+                origin: 'stealth',
+                state: status,
+                amountWei: '0',
+                claimedAmountWei: '0',
+                transactions: [],
+                discoveredAtMs: 1,
+              })
+              mockBalances.set(key.address.toLowerCase(), 1_000_000n)
+            }
+            return store
           })
-          mockBalances.set(key.address.toLowerCase(), 1_000_000n)
-        }
-        return store
-      })
-    }
-    f = await fixture(false)
-    let account = key.address.toLowerCase()
-    if (kind === 'pool') {
-      const record = f.alice.pool.ensureSize(1)[0]!
-      account = record.address.toLowerCase()
-      if (status === 'spent' || status === 'retired') {
-        const prior = await new Wallet(f.alice.pool.privateKeyOf(record.index)).signTransaction({
-          type: 2, chainId: 10143, nonce: 0, to: key.address, value: 1n,
-          gasLimit: 21_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n,
-        })
-        mockBalances.set(account, 1_000_001n)
-        mockMine(prior)
-        f.alice.pool.commitSpend(record.index, prior)
       }
-      f.alice.pool.setStatus(record.index, status as 'spent' | 'retired' | 'unfunded')
-      await f.alice.pool.flush()
-      mockBalances.set(account, 1_000_000n)
-    }
-    await f.alice.refreshTransactionSetInventory!()
-    let list = evmWalletInternals(f.alice).coinList!
-    const before = list.all().filter(coin => coin.account === account)
-    expect(before).toHaveLength(1)
-    expect(before[0]).toMatchObject({ state: 'unspent', nonce: kind === 'pool' && status !== 'unfunded' ? 1 : 0, valueWei: 1_000_000n })
-    await f.alice.refreshTransactionSetInventory!()
-    expect(list.all().filter(coin => coin.account === account)).toEqual(before)
-    await f.alice.close()
-    f.alice = await f.chain.createWallet(roots(0)) as EvmChainWalletHandle
-    await f.alice.refreshTransactionSetInventory!()
-    list = evmWalletInternals(f.alice).coinList!
-    expect(list.all().filter(coin => coin.account === account)).toEqual(before)
-    const quote = await f.chain.directMessages.quoteStamp!({ wallet: f.alice, stampValue: 500_000n })
-    expect(quote.status).toBe('available')
-    if (kind === 'pool') expect(f.alice.pool.getRecord(0)!.status).toBe(status)
-    expect(mockWalletBroadcasts).toHaveLength(0)
-    installCanonicalDirectory(f.alice, await f.directoryFor('alice', f.alice, f.bob))
-    await f.chain.directMessages.send({
-      wallet: f.alice, recipient: f.bob.identity.address,
-      stampValue: 500_000n, items: text('chain-confirmed inventory'),
-    })
-    const payments = restoreCanonicalRequest(f.requests[0]!).parts.transactions
-    expect(payments.length).toBeGreaterThan(0)
-    expect(payments.every(raw => Transaction.from('0x' + toHex(raw)).from!.toLowerCase() === account)).toBe(true)
-  })
+      f = await fixture(false)
+      let account = key.address.toLowerCase()
+      if (kind === 'pool') {
+        const record = f.alice.pool.ensureSize(1)[0]!
+        account = record.address.toLowerCase()
+        if (status === 'spent' || status === 'retired') {
+          const prior = await new Wallet(
+            f.alice.pool.privateKeyOf(record.index),
+          ).signTransaction({
+            type: 2,
+            chainId: 10143,
+            nonce: 0,
+            to: key.address,
+            value: 1n,
+            gasLimit: 21_000n,
+            maxFeePerGas: 1n,
+            maxPriorityFeePerGas: 1n,
+          })
+          mockBalances.set(account, 1_000_001n)
+          mockMine(prior)
+          f.alice.pool.commitSpend(record.index, prior)
+        }
+        f.alice.pool.setStatus(
+          record.index,
+          status as 'spent' | 'retired' | 'unfunded',
+        )
+        await f.alice.pool.flush()
+        mockBalances.set(account, 1_000_000n)
+      }
+      await f.alice.refreshTransactionSetInventory!()
+      let list = evmWalletInternals(f.alice).coinList!
+      const before = list.all().filter(coin => coin.account === account)
+      expect(before).toHaveLength(1)
+      expect(before[0]).toMatchObject({
+        state: 'unspent',
+        nonce: kind === 'pool' && status !== 'unfunded' ? 1 : 0,
+        valueWei: 1_000_000n,
+      })
+      await f.alice.refreshTransactionSetInventory!()
+      expect(list.all().filter(coin => coin.account === account)).toEqual(
+        before,
+      )
+      await f.alice.close()
+      f.alice = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+      await f.alice.refreshTransactionSetInventory!()
+      list = evmWalletInternals(f.alice).coinList!
+      expect(list.all().filter(coin => coin.account === account)).toEqual(
+        before,
+      )
+      const quote = await f.chain.directMessages.quoteStamp!({
+        wallet: f.alice,
+        stampValue: 500_000n,
+      })
+      expect(quote.status).toBe('available')
+      if (kind === 'pool')
+        expect(f.alice.pool.getRecord(0)!.status).toBe(status)
+      expect(mockWalletBroadcasts).toHaveLength(0)
+      installCanonicalDirectory(
+        f.alice,
+        await f.directoryFor('alice', f.alice, f.bob),
+      )
+      await f.chain.directMessages.send({
+        wallet: f.alice,
+        recipient: f.bob.identity.address,
+        stampValue: 500_000n,
+        items: text('chain-confirmed inventory'),
+      })
+      const payments = restoreCanonicalRequest(f.requests[0]!).parts
+        .transactions
+      expect(payments.length).toBeGreaterThan(0)
+      expect(
+        payments.every(
+          raw =>
+            Transaction.from('0x' + toHex(raw)).from!.toLowerCase() === account,
+        ),
+      ).toBe(true)
+    },
+  )
 
   it('does not quote chain-confirmed legacy inventory claimed by another operation', async () => {
     f = await fixture(false)
@@ -4938,11 +5310,15 @@ describe('stamp quote and send share chain-authoritative legacy inventory', () =
     mockBalances.set(record.address.toLowerCase(), 1_000_000n)
     await f.alice.pool.flush()
     await f.alice.refreshTransactionSetInventory!()
-    expect(f.alice.pool.claim('other-operation', () => [record.index])).toEqual([record.index])
-    const quote = await f.chain.directMessages.quoteStamp!({ wallet: f.alice, stampValue: 500_000n })
+    expect(f.alice.pool.claim('other-operation', () => [record.index])).toEqual(
+      [record.index],
+    )
+    const quote = await f.chain.directMessages.quoteStamp!({
+      wallet: f.alice,
+      stampValue: 500_000n,
+    })
     expect(quote.status).toBe('insufficient')
     expect(f.alice.pool.claimedBy(record.index)).toBe('other-operation')
     expect(mockWalletBroadcasts).toHaveLength(0)
   })
-
 })

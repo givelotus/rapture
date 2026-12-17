@@ -224,7 +224,10 @@ describe('executing a swap', () => {
     const s = setup({ funds: { otherBalance: 10n ** 18n } })
     const plan = await s.plan('token-in')
     expect(plan.approvals.length).toBeGreaterThan(0)
-    s.node.tokenBalance.set(USDC.address!.toLowerCase(), plan.quote.amountIn - 1n)
+    s.node.tokenBalance.set(
+      USDC.address!.toLowerCase(),
+      plan.quote.amountIn - 1n,
+    )
     const refusal = await executeSwap({
       reader: s.reader,
       wallet: s.wallet,
@@ -245,7 +248,9 @@ describe('executing a swap', () => {
     const plan = await s.plan('native-in')
     const transferFromFailed =
       '0x08c379a0' +
-      AbiCoder.defaultAbiCoder().encode(['string'], ['TRANSFER_FROM_FAILED']).slice(2)
+      AbiCoder.defaultAbiCoder()
+        .encode(['string'], ['TRANSFER_FROM_FAILED'])
+        .slice(2)
     s.node.gasEstimate = callRevert(transferFromFailed)
     const refusal = await executeSwap({
       reader: s.reader,
@@ -723,7 +728,11 @@ describe('reading what a recorded swap did', () => {
     const s = setup()
     const own = receiptOf(vectors.swapNativeIn)
     const router = deployment.universalRouter
-    s.receipts.set('0xmine', { ...own, from: account.toLowerCase(), to: router })
+    s.receipts.set('0xmine', {
+      ...own,
+      from: account.toLowerCase(),
+      to: router,
+    })
     s.receipts.set('0xtheirs', {
       ...own,
       from: '0x00000000000000000000000000000000000000aa',

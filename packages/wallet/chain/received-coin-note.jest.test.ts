@@ -59,12 +59,12 @@ describe("a received coin's note to self", () => {
     const address = f.alice.identity.address.raw.toLowerCase()
     return {
       ...base,
-      peerCurrent: async (
-        wanted: { address: string } | { subject: string },
-      ) =>
-        ('subject' in wanted
-          ? wanted.subject === subject
-          : wanted.address.toLowerCase() === address)
+      peerCurrent: async (wanted: { address: string } | { subject: string }) =>
+        (
+          'subject' in wanted
+            ? wanted.subject === subject
+            : wanted.address.toLowerCase() === address
+        )
           ? {
               subject,
               endpoint: base.homeEndpoint,
@@ -76,7 +76,10 @@ describe("a received coin's note to self", () => {
   async function device(): Promise<Fixture> {
     const f = await fixture()
     installCanonicalDirectory(f.alice, await selfAware(f))
-    installCanonicalDirectory(f.bob, await f.directoryFor('bob', f.bob, f.alice))
+    installCanonicalDirectory(
+      f.bob,
+      await f.directoryFor('bob', f.bob, f.alice),
+    )
     // Every message of this suite is for the account under test.
     f.setMailbox(mailbox)
     return f

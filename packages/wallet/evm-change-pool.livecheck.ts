@@ -355,9 +355,7 @@ async function main() {
   await checkLeaseReleaseWiring()
   await checkLevelStorePersistsAcrossRestart()
   await checkSetNextUnusedIndexGuard()
-  console.log(
-    '\nAll monad-change-pool livecheck assertions passed.',
-  )
+  console.log('\nAll monad-change-pool livecheck assertions passed.')
 }
 
 main().catch(err => {

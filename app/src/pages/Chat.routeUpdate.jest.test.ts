@@ -40,7 +40,7 @@ import { setConversationIdSalt as installTestConversationIdSalt } from '../store
 import { conversationIdSalt as testConversationIdSalt } from '@frank/cashweb/relay/conversation-id'
 
 Object.assign(globalThis, { TextEncoder, TextDecoder })
-/* eslint-disable @typescript-eslint/no-var-requires */
+
 const ChatPage = require('./Chat.vue').default
 const { useChatStore } = require('../stores/chats')
 

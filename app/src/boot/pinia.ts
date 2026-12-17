@@ -1,7 +1,7 @@
 import { createPinia } from 'pinia'
 import { nextTick } from 'vue'
 import type { BootContext } from './types'
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 import type {
   PiniaPlugin,
   StateTree,

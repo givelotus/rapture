@@ -42,7 +42,11 @@ import { toHex } from '@frank/codec'
 import { restoreCanonicalRequest } from '@frank/cashweb/relay/canonical-dm-transport'
 
 import type { EvmChainWalletHandle } from '../evm-wallet-handle'
-import { ContactPaymentPendingError, ContactPaymentNotSettledError, type ReceivedPayment } from './chain-wallet'
+import {
+  ContactPaymentPendingError,
+  ContactPaymentNotSettledError,
+  type ReceivedPayment,
+} from './chain-wallet'
 import {
   fixture,
   mailboxes,
@@ -92,7 +96,7 @@ jest.mock('../evm-http', () => {
   }
 })
 jest.mock('@frank/cashweb/relay/mailbox-client', () =>
-  require('./canonical-two-wallets.testutil').offlineMailboxModule(),
+  jest.requireActual('./canonical-two-wallets.testutil').offlineMailboxModule(),
 )
 
 jest.setTimeout(300_000)
@@ -117,7 +121,7 @@ const TOKEN_ABI = [
 ]
 const tokenAbi = new Interface(TOKEN_ABI)
 const configuredToken = getEvmDexDeployment('monad-testnet')!.tokens.find(
-  (token) => token.symbol === 'USDC',
+  token => token.symbol === 'USDC',
 )!
 let syntheticToken: Contract
 
@@ -135,7 +139,8 @@ async function freePort(): Promise<number> {
     })
   })
 }
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, ms))
 async function until<T>(
   what: string,
   read: () => Promise<T>,
@@ -170,12 +175,25 @@ beforeAll(async () => {
     bin,
     // A quarter-stamp spend below is above the real payment floor at this fixed gas price.
     // Default Anvil base fees made that same fixture fail admission even on unchanged main.
-    ['--port', String(port), '--chain-id', String(CHAIN_ID), '--base-fee', '0', '--gas-price', '1000000000', '--silent'],
+    [
+      '--port',
+      String(port),
+      '--chain-id',
+      String(CHAIN_ID),
+      '--base-fee',
+      '0',
+      '--gas-price',
+      '1000000000',
+      '--silent',
+    ],
     { stdio: 'ignore' },
   )
   const url = `http://127.0.0.1:${port}`
   process.env.FRANK_TEST_NODE_RPC_URL = url
-  node = new JsonRpcProvider(url, CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  node = new JsonRpcProvider(url, CHAIN_ID, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+  })
   await until(
     'the node to answer',
     () => node.getBlockNumber().catch(() => -1),
@@ -232,21 +250,26 @@ const mainOf = async (wallet: EvmChainWalletHandle) =>
   (await wallet.getReceiveAddress()).raw.toLowerCase()
 const stealthOf = (wallet: EvmChainWalletHandle): ReceivedPayment[] =>
   wallet.getReceivedPayments!().filter(coin => coin.origin === 'stealth')
-const stampsOf = (wallet: EvmChainWalletHandle, digest?: string): ReceivedPayment[] =>
-  wallet
-    .getReceivedPayments!()
-    .filter(
-      coin =>
-        coin.origin === 'stamp' &&
-        (digest === undefined || coin.payloadDigest === digest),
-    )
+const stampsOf = (
+  wallet: EvmChainWalletHandle,
+  digest?: string,
+): ReceivedPayment[] =>
+  wallet.getReceivedPayments!().filter(
+    coin =>
+      coin.origin === 'stamp' &&
+      (digest === undefined || coin.payloadDigest === digest),
+  )
 /** The nonce at which the transaction set carrying `txHash` starts on `account`: the transfer
  * travels with the change it splits off, so nothing of the set on the chain leaves the
  * account's nonce here. */
-const setStartNonce = (wallet: EvmChainWalletHandle, txHash: string, account: string) => {
-  const operation = wallet
-    .getNativeOperations!()
-    .find(row => row.members.some(member => member.signed?.transactionHash === txHash))!
+const setStartNonce = (
+  wallet: EvmChainWalletHandle,
+  txHash: string,
+  account: string,
+) => {
+  const operation = wallet.getNativeOperations!().find(row =>
+    row.members.some(member => member.signed?.transactionHash === txHash),
+  )!
   return Math.min(
     ...operation.members
       .filter(member => member.source.address === account && member.signed)
@@ -308,7 +331,10 @@ describe('payments between two wallets on a real EVM node', () => {
     try {
       digest = (await sending).payloadDigest
     } catch (error) {
-      if (!(error instanceof MonadStampPendingAttemptError) || error.reason !== 'awaiting-funding')
+      if (
+        !(error instanceof MonadStampPendingAttemptError) ||
+        error.reason !== 'awaiting-funding'
+      )
         throw error
       digest = error.payloadHashes[0]!
       for (let pass = 0; ; pass++) {
@@ -325,10 +351,21 @@ describe('payments between two wallets on a real EVM node', () => {
     // With `paid`, also until its payments are on the chain: the tick after delivery hands a
     // payment not yet seen there to the node again, the same bytes.
     for (let pass = 0; paid; pass++) {
-      const states = f.chain.directMessages.paymentsOf!({ wallet, payloadDigest: digest })
-      if (states && states.length > 0 && states.every(state => state === 'spent')) break
+      const states = f.chain.directMessages.paymentsOf!({
+        wallet,
+        payloadDigest: digest,
+      })
+      if (
+        states &&
+        states.length > 0 &&
+        states.every(state => state === 'spent')
+      )
+        break
       if (pass === 50) throw new Error('message payments did not land')
-      await f.chain.directMessages.reconcileAttempts({ wallet, payloadDigests: [digest] })
+      await f.chain.directMessages.reconcileAttempts({
+        wallet,
+        payloadDigests: [digest],
+      })
       await node.send('evm_mine', [])
     }
     return { payloadDigest: digest }
@@ -341,7 +378,9 @@ describe('payments between two wallets on a real EVM node', () => {
       // The recipient's wallet may have put it on the chain already: a second broadcast of a
       // mined transaction is refused by the node and changes nothing.
       await node.broadcastTransaction(hex).catch(() => undefined)
-      expect((await node.waitForTransaction(Transaction.from(hex).hash!))!.status).toBe(1)
+      expect(
+        (await node.waitForTransaction(Transaction.from(hex).hash!))!.status,
+      ).toBe(1)
     }
   }
   const toHexString = (bytes: Uint8Array) => '0x' + toHex(bytes)
@@ -375,181 +414,424 @@ describe('payments between two wallets on a real EVM node', () => {
   afterEach(async () => {
     jest.restoreAllMocks()
     await f?.close().catch(() => undefined)
-    for (const root of extraRoots) rmSync(root, { recursive: true, force: true })
+    for (const root of extraRoots)
+      rmSync(root, { recursive: true, force: true })
   })
 
-  it.each(['fragmented', 'many-contact', 'partial-contact', 'single', 'durable-reopen', 'partial-reopen'] as const)('a normal pooled contact and stamp preserve the quoted amount, fees and original bytes (%s)', async variant => {
-    let sender = bob
-    const recipient = alice
-    let reopened: EvmChainWalletHandle | undefined
-    try {
-      const value = parseEther(variant === 'many-contact' || variant === 'partial-contact' ? '0.02' : '0.005')
-      const stamp = parseEther(variant === 'many-contact' || variant === 'partial-contact' ? '0.005' : '0.015')
-      const sources = sender.pool.ensureSize(variant === 'single' ? 0 : 3)
-      await sender.pool.flush()
-      if (variant === 'single') await fund((await sender.getReceiveAddress()).raw, parseEther('0.03'))
-      else for (const source of sources) await fund(source.address, parseEther('0.01'))
-      for (let index = 0; index < 5; index++) await node.send('evm_mine', [])
-      await sender.refreshTransactionSetInventory!()
-      const beforeQuote = sender.getNativeOperations!()
-      const quote = await sender.quoteContactPayment!({ recipient: recipient.identity.address, value, stampValue: stamp })
-      expect(quote.totalWei).toBeLessThan(await sender.getSpendableBalance!())
-      expect(sender.getNativeOperations!()).toEqual(beforeQuote)
-      const prepared = await sender.prepareContactPayment!({ recipient: recipient.identity.address,
-        value, stampValue: quote.stampWei, maxFeeWei: quote.networkFeeWei })
-      const original = sender.getNativeOperations!().find(row => row.members.some(member => member.signed?.transactionHash === prepared.txHash))!
-      const operationId = original.preparationId!.slice('evm-transaction-set:'.length)
-      expect(original!.members.filter(member => member.transactionSet?.role === 'funding')).toHaveLength(0)
-      if (variant === 'many-contact' || variant === 'partial-contact') expect(original.members.filter(member => member.transactionSet?.role === 'payment').length).toBeGreaterThan(1)
-      const originalBytes = original!.members.map(member => member.signed!.rawTransaction)
-      const received = mailboxes.get(subjectOf(recipient))!
-      f.setMailbox(received)
-      let digest: string
-      const blocked = new Set<string>()
-      const broadcast = sender.provider.broadcastTransaction.bind(sender.provider)
-      const transport = variant === 'partial-reopen' || variant === 'partial-contact' ? jest.spyOn(sender.provider, 'broadcastTransaction')
-        .mockImplementation(async raw => {
-          if (blocked.has(Transaction.from(raw).hash!)) throw new Error('isolated multipart stamp transport cut')
-          return broadcast(raw)
-        }) : undefined
-      const recipientBroadcast = recipient.provider.broadcastTransaction.bind(recipient.provider)
-      const recipientTransport = variant === 'partial-contact' ? jest.spyOn(recipient.provider, 'broadcastTransaction')
-        .mockImplementation(async raw => {
-          if (blocked.has(Transaction.from(raw).hash!)) throw new Error('isolated partial contact transport cut')
-          return recipientBroadcast(raw)
-        }) : undefined
-      const onAttemptCreated = async () => {
-        if (variant !== 'partial-reopen' && variant !== 'partial-contact') return
-        const signed = (await sender.transactionSetPreparer!.readOperation(operationId))!.members
-          .filter(member => member.transactionSet?.role === 'payment' && (variant === 'partial-contact'
-            ? member.transactionSet.stageId === undefined : member.transactionSet.stageId !== undefined))
-          .sort((a, b) => a.transactionSet!.logicalIndex - b.transactionSet!.logicalIndex)
-        for (const member of signed.slice(1)) blocked.add(member.signed!.transactionHash)
-      }
-      if (variant === 'durable-reopen') {
-        f.setPhase('fail')
-        const pending = await f.chain.directMessages.send({ wallet: sender,
-          recipient: recipient.identity.address, items: [prepared.item], stampValue: prepared.stampValue })
-          .catch(error => error)
-        expect(pending).toBeInstanceOf(MonadStampPendingAttemptError)
-        digest = pending.payloadHashes[0]
-        // The failed relay is reached only after the complete signed stamp stage and sealed
-        // request are durable. The stand-in intentionally records no request on network failure.
-        expect(received).toHaveLength(0)
-        const saved = await sender.transactionSetPreparer!.readOperation(operationId)
-        const signed = saved!.members.map(member => member.signed!.rawTransaction)
-        await sender.close()
-        reopened = (await f.chain.createWallet(roots(1))) as EvmChainWalletHandle
-        sender = reopened
-        installCanonicalDirectory(sender, await f.directoryFor('fragmented-reopened', sender, recipient))
-        expect((await sender.transactionSetPreparer!.readOperation(operationId))!.members.map(member => member.signed!.rawTransaction)).toEqual(signed)
-        f.setPhase('delivered')
-        await until('original fragmented message delivery after reopen', async () => {
-          await node.send('evm_mine', [])
-          return (await f.chain.directMessages.reconcileAttempts({wallet: sender, payloadDigests: [digest]}))[digest]
-        }, status => status === 'delivered')
-      } else {
-        digest = (await delivered(sender, f.chain.directMessages.send({ wallet: sender,
-          recipient: recipient.identity.address, items: [prepared.item], stampValue: prepared.stampValue,
-          onAttemptCreated }))).payloadDigest
-      }
-      const request = restoreCanonicalRequest(f.requests.at(-1)!)
-      if (variant === 'single' || variant === 'many-contact' || variant === 'partial-contact') expect(request.parts.transactions).toHaveLength(1)
-      else expect(request.parts.transactions.length).toBeGreaterThanOrEqual(2)
-      if (variant === 'partial-contact') {
-        const contacts = (await sender.transactionSetPreparer!.readOperation(operationId))!.members
-          .filter(member => member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined)
-          .sort((a, b) => a.transactionSet!.logicalIndex - b.transactionSet!.logicalIndex)
-        const primary = contacts[0]!
-        if (!(await node.getTransactionReceipt(primary.signed!.transactionHash)))
-          await (await node.broadcastTransaction(primary.signed!.rawTransaction)).wait()
-        for (const member of contacts.slice(1)) expect(await node.getTransactionReceipt(member.signed!.transactionHash)).toBeNull()
-        await sender.resumeContactPayments!()
-        expect(sender.getContactPayments!().find(payment => payment.txHash === prepared.txHash)!.state).not.toBe('paid')
-        expect(sourceIsHeld(sender, primary.source.address)).toBe(false)
-        for (const member of contacts.slice(1)) expect(sourceIsHeld(sender, member.source.address)).toBe(true)
-        expect(await sender.settleContactPayment!(prepared.item.ephemeralPubKey!).catch(error => {
-          expect(error).toBeInstanceOf(ContactPaymentNotSettledError)
-          return 'still-pending'
-        })).not.toBe('released')
-        for (const member of contacts.slice(1)) expect(sourceIsHeld(sender, member.source.address)).toBe(true)
-        await poll(recipient)
-        await recipient.checkMessagePayment!(digest).catch(error => expect(String(error)).toContain('transport cut'))
-        const partial = recipient.getMessagePayment!(digest)
-        expect(partial.contentStatedWei).toBe(value)
-        expect(partial.contentReceivedWei).toBeGreaterThan(0n)
-        expect(partial.contentReceivedWei).toBeLessThan(value)
-        expect(partial.partial).toBe(true)
-        expect(partial.contentStatus).not.toBe('received')
-        const saved = (await sender.transactionSetPreparer!.readOperation(operationId))!.members.map(member => member.signed!.rawTransaction)
-        transport!.mockRestore()
-        recipientTransport!.mockRestore()
-        await sender.close()
-        reopened = (await f.chain.createWallet(roots(1))) as EvmChainWalletHandle
-        sender = reopened
-        installCanonicalDirectory(sender, await f.directoryFor('fragmented-contact-reopened', sender, recipient))
-        expect((await sender.transactionSetPreparer!.readOperation(operationId))!.members.map(member => member.signed!.rawTransaction)).toEqual(saved)
-      }
-      if (variant === 'partial-reopen') {
-        const first = '0x' + toHex(request.parts.transactions[0])
-        const firstHash = Transaction.from(first).hash!
-        if (!(await node.getTransactionReceipt(firstHash))) await (await node.broadcastTransaction(first)).wait()
-        expect((await node.getTransactionReceipt(firstHash))!.status).toBe(1)
-        for (const raw of request.parts.transactions.slice(1)) {
-          const tx = Transaction.from('0x' + toHex(raw))
-          expect(await node.getTransactionReceipt(tx.hash!)).toBeNull()
-          expect(await node.getBalance(tx.from!)).toBeGreaterThanOrEqual(tx.value + tx.gasLimit * tx.gasPrice!)
+  it.each([
+    'fragmented',
+    'many-contact',
+    'partial-contact',
+    'single',
+    'durable-reopen',
+    'partial-reopen',
+  ] as const)(
+    'a normal pooled contact and stamp preserve the quoted amount, fees and original bytes (%s)',
+    async variant => {
+      let sender = bob
+      const recipient = alice
+      let reopened: EvmChainWalletHandle | undefined
+      try {
+        const value = parseEther(
+          variant === 'many-contact' || variant === 'partial-contact'
+            ? '0.02'
+            : '0.005',
+        )
+        const stamp = parseEther(
+          variant === 'many-contact' || variant === 'partial-contact'
+            ? '0.005'
+            : '0.015',
+        )
+        const sources = sender.pool.ensureSize(variant === 'single' ? 0 : 3)
+        await sender.pool.flush()
+        if (variant === 'single')
+          await fund((await sender.getReceiveAddress()).raw, parseEther('0.03'))
+        else
+          for (const source of sources)
+            await fund(source.address, parseEther('0.01'))
+        for (let index = 0; index < 5; index++) await node.send('evm_mine', [])
+        await sender.refreshTransactionSetInventory!()
+        const beforeQuote = sender.getNativeOperations!()
+        const quote = await sender.quoteContactPayment!({
+          recipient: recipient.identity.address,
+          value,
+          stampValue: stamp,
+        })
+        expect(quote.totalWei).toBeLessThan(await sender.getSpendableBalance!())
+        expect(sender.getNativeOperations!()).toEqual(beforeQuote)
+        const prepared = await sender.prepareContactPayment!({
+          recipient: recipient.identity.address,
+          value,
+          stampValue: quote.stampWei,
+          maxFeeWei: quote.networkFeeWei,
+        })
+        const original = sender.getNativeOperations!().find(row =>
+          row.members.some(
+            member => member.signed?.transactionHash === prepared.txHash,
+          ),
+        )!
+        const operationId = original.preparationId!.slice(
+          'evm-transaction-set:'.length,
+        )
+        expect(
+          original!.members.filter(
+            member => member.transactionSet?.role === 'funding',
+          ),
+        ).toHaveLength(0)
+        if (variant === 'many-contact' || variant === 'partial-contact')
+          expect(
+            original.members.filter(
+              member => member.transactionSet?.role === 'payment',
+            ).length,
+          ).toBeGreaterThan(1)
+        const originalBytes = original!.members.map(
+          member => member.signed!.rawTransaction,
+        )
+        const received = mailboxes.get(subjectOf(recipient))!
+        f.setMailbox(received)
+        let digest: string
+        const blocked = new Set<string>()
+        const broadcast = sender.provider.broadcastTransaction.bind(
+          sender.provider,
+        )
+        const transport =
+          variant === 'partial-reopen' || variant === 'partial-contact'
+            ? jest
+                .spyOn(sender.provider, 'broadcastTransaction')
+                .mockImplementation(async raw => {
+                  if (blocked.has(Transaction.from(raw).hash!))
+                    throw new Error('isolated multipart stamp transport cut')
+                  return broadcast(raw)
+                })
+            : undefined
+        const recipientBroadcast = recipient.provider.broadcastTransaction.bind(
+          recipient.provider,
+        )
+        const recipientTransport =
+          variant === 'partial-contact'
+            ? jest
+                .spyOn(recipient.provider, 'broadcastTransaction')
+                .mockImplementation(async raw => {
+                  if (blocked.has(Transaction.from(raw).hash!))
+                    throw new Error('isolated partial contact transport cut')
+                  return recipientBroadcast(raw)
+                })
+            : undefined
+        const onAttemptCreated = async () => {
+          if (variant !== 'partial-reopen' && variant !== 'partial-contact')
+            return
+          const signed = (await sender.transactionSetPreparer!.readOperation(
+            operationId,
+          ))!.members
+            .filter(
+              member =>
+                member.transactionSet?.role === 'payment' &&
+                (variant === 'partial-contact'
+                  ? member.transactionSet.stageId === undefined
+                  : member.transactionSet.stageId !== undefined),
+            )
+            .sort(
+              (a, b) =>
+                a.transactionSet!.logicalIndex - b.transactionSet!.logicalIndex,
+            )
+          for (const member of signed.slice(1))
+            blocked.add(member.signed!.transactionHash)
         }
-        const saved = (await sender.transactionSetPreparer!.readOperation(operationId))!.members.map(member => member.signed!.rawTransaction)
-        transport!.mockRestore()
-        await sender.close()
-        reopened = (await f.chain.createWallet(roots(1))) as EvmChainWalletHandle
-        sender = reopened
-        installCanonicalDirectory(sender, await f.directoryFor('fragmented-partial-reopened', sender, recipient))
-        expect((await sender.transactionSetPreparer!.readOperation(operationId))!.members.map(member => member.signed!.rawTransaction)).toEqual(saved)
+        if (variant === 'durable-reopen') {
+          f.setPhase('fail')
+          const pending = await f.chain.directMessages
+            .send({
+              wallet: sender,
+              recipient: recipient.identity.address,
+              items: [prepared.item],
+              stampValue: prepared.stampValue,
+            })
+            .catch(error => error)
+          expect(pending).toBeInstanceOf(MonadStampPendingAttemptError)
+          digest = pending.payloadHashes[0]
+          // The failed relay is reached only after the complete signed stamp stage and sealed
+          // request are durable. The stand-in intentionally records no request on network failure.
+          expect(received).toHaveLength(0)
+          const saved =
+            await sender.transactionSetPreparer!.readOperation(operationId)
+          const signed = saved!.members.map(
+            member => member.signed!.rawTransaction,
+          )
+          await sender.close()
+          reopened = (await f.chain.createWallet(
+            roots(1),
+          )) as EvmChainWalletHandle
+          sender = reopened
+          installCanonicalDirectory(
+            sender,
+            await f.directoryFor('fragmented-reopened', sender, recipient),
+          )
+          expect(
+            (await sender.transactionSetPreparer!.readOperation(
+              operationId,
+            ))!.members.map(member => member.signed!.rawTransaction),
+          ).toEqual(signed)
+          f.setPhase('delivered')
+          await until(
+            'original fragmented message delivery after reopen',
+            async () => {
+              await node.send('evm_mine', [])
+              return (
+                await f.chain.directMessages.reconcileAttempts({
+                  wallet: sender,
+                  payloadDigests: [digest],
+                })
+              )[digest]
+            },
+            status => status === 'delivered',
+          )
+        } else {
+          digest = (
+            await delivered(
+              sender,
+              f.chain.directMessages.send({
+                wallet: sender,
+                recipient: recipient.identity.address,
+                items: [prepared.item],
+                stampValue: prepared.stampValue,
+                onAttemptCreated,
+              }),
+            )
+          ).payloadDigest
+        }
+        const request = restoreCanonicalRequest(f.requests.at(-1)!)
+        if (
+          variant === 'single' ||
+          variant === 'many-contact' ||
+          variant === 'partial-contact'
+        )
+          expect(request.parts.transactions).toHaveLength(1)
+        else expect(request.parts.transactions.length).toBeGreaterThanOrEqual(2)
+        if (variant === 'partial-contact') {
+          const contacts = (await sender.transactionSetPreparer!.readOperation(
+            operationId,
+          ))!.members
+            .filter(
+              member =>
+                member.transactionSet?.role === 'payment' &&
+                member.transactionSet.stageId === undefined,
+            )
+            .sort(
+              (a, b) =>
+                a.transactionSet!.logicalIndex - b.transactionSet!.logicalIndex,
+            )
+          const primary = contacts[0]!
+          if (
+            !(await node.getTransactionReceipt(primary.signed!.transactionHash))
+          )
+            await (
+              await node.broadcastTransaction(primary.signed!.rawTransaction)
+            ).wait()
+          for (const member of contacts.slice(1))
+            expect(
+              await node.getTransactionReceipt(member.signed!.transactionHash),
+            ).toBeNull()
+          await sender.resumeContactPayments!()
+          expect(
+            sender.getContactPayments!().find(
+              payment => payment.txHash === prepared.txHash,
+            )!.state,
+          ).not.toBe('paid')
+          expect(sourceIsHeld(sender, primary.source.address)).toBe(false)
+          for (const member of contacts.slice(1))
+            expect(sourceIsHeld(sender, member.source.address)).toBe(true)
+          expect(
+            await sender.settleContactPayment!(
+              prepared.item.ephemeralPubKey!,
+            ).catch(error => {
+              expect(error).toBeInstanceOf(ContactPaymentNotSettledError)
+              return 'still-pending'
+            }),
+          ).not.toBe('released')
+          for (const member of contacts.slice(1))
+            expect(sourceIsHeld(sender, member.source.address)).toBe(true)
+          await poll(recipient)
+          await recipient.checkMessagePayment!(digest).catch(error =>
+            expect(String(error)).toContain('transport cut'),
+          )
+          const partial = recipient.getMessagePayment!(digest)
+          expect(partial.contentStatedWei).toBe(value)
+          expect(partial.contentReceivedWei).toBeGreaterThan(0n)
+          expect(partial.contentReceivedWei).toBeLessThan(value)
+          expect(partial.partial).toBe(true)
+          expect(partial.contentStatus).not.toBe('received')
+          const saved = (await sender.transactionSetPreparer!.readOperation(
+            operationId,
+          ))!.members.map(member => member.signed!.rawTransaction)
+          transport!.mockRestore()
+          recipientTransport!.mockRestore()
+          await sender.close()
+          reopened = (await f.chain.createWallet(
+            roots(1),
+          )) as EvmChainWalletHandle
+          sender = reopened
+          installCanonicalDirectory(
+            sender,
+            await f.directoryFor(
+              'fragmented-contact-reopened',
+              sender,
+              recipient,
+            ),
+          )
+          expect(
+            (await sender.transactionSetPreparer!.readOperation(
+              operationId,
+            ))!.members.map(member => member.signed!.rawTransaction),
+          ).toEqual(saved)
+        }
+        if (variant === 'partial-reopen') {
+          const first = '0x' + toHex(request.parts.transactions[0])
+          const firstHash = Transaction.from(first).hash!
+          if (!(await node.getTransactionReceipt(firstHash)))
+            await (await node.broadcastTransaction(first)).wait()
+          expect((await node.getTransactionReceipt(firstHash))!.status).toBe(1)
+          for (const raw of request.parts.transactions.slice(1)) {
+            const tx = Transaction.from('0x' + toHex(raw))
+            expect(await node.getTransactionReceipt(tx.hash!)).toBeNull()
+            expect(await node.getBalance(tx.from!)).toBeGreaterThanOrEqual(
+              tx.value + tx.gasLimit * tx.gasPrice!,
+            )
+          }
+          const saved = (await sender.transactionSetPreparer!.readOperation(
+            operationId,
+          ))!.members.map(member => member.signed!.rawTransaction)
+          transport!.mockRestore()
+          await sender.close()
+          reopened = (await f.chain.createWallet(
+            roots(1),
+          )) as EvmChainWalletHandle
+          sender = reopened
+          installCanonicalDirectory(
+            sender,
+            await f.directoryFor(
+              'fragmented-partial-reopened',
+              sender,
+              recipient,
+            ),
+          )
+          expect(
+            (await sender.transactionSetPreparer!.readOperation(
+              operationId,
+            ))!.members.map(member => member.signed!.rawTransaction),
+          ).toEqual(saved)
+        }
+        await relayBroadcasts(f.requests.length - 1)
+        await poll(recipient)
+        await until(
+          'all original contact parts verified',
+          async () => {
+            await recipient.checkMessagePayment!(digest)
+            return recipient.getMessagePayment!(digest)
+          },
+          status => status.contentStatus === 'received',
+        )
+        await settled(recipient)
+        const complete =
+          (await sender.transactionSetPreparer!.readOperation(operationId))!
+        expect(
+          complete.members
+            .slice(0, originalBytes.length)
+            .map(member => member.signed!.rawTransaction),
+        ).toEqual(originalBytes)
+        const stampMembers = complete.members.filter(
+          member =>
+            member.transactionSet?.stageId !== undefined &&
+            member.transactionSet.role === 'payment',
+        )
+        if (
+          variant === 'single' ||
+          variant === 'many-contact' ||
+          variant === 'partial-contact'
+        )
+          expect(stampMembers).toHaveLength(1)
+        else expect(stampMembers.length).toBeGreaterThanOrEqual(2)
+        expect(
+          stampMembers.reduce(
+            (sum, member) =>
+              sum + Transaction.from(member.signed!.rawTransaction).value,
+            0n,
+          ),
+        ).toBe(stamp)
+        expect(
+          stampMembers.every(
+            member =>
+              Transaction.from(member.signed!.rawTransaction).value >=
+              quote.floorWei,
+          ),
+        ).toBe(true)
+        const verifiedStamps = stampsOf(recipient, digest)
+        expect(
+          verifiedStamps.every(
+            coin => coin.status === 'received' && coin.spendable,
+          ),
+        ).toBe(true)
+        expect(
+          verifiedStamps.reduce((sum, coin) => sum + coin.amountWei, 0n),
+        ).toBe(stamp)
+        expect(
+          verifiedStamps.map(coin => coin.address.toLowerCase()).sort(),
+        ).toEqual(
+          stampMembers
+            .map(member =>
+              Transaction.from(member.signed!.rawTransaction).to!.toLowerCase(),
+            )
+            .sort(),
+        )
+        expect(await node.getBalance(prepared.stealthAddress)).toBe(value)
+        expect(
+          stealthOf(recipient).find(
+            payment =>
+              payment.address === prepared.stealthAddress.toLowerCase(),
+          ),
+        ).toMatchObject({
+          status: 'received',
+          amountWei: value,
+          spendable: true,
+        })
+        expect(recipient.getMessagePayment!(digest)).toMatchObject({
+          contentStatus: 'received',
+          contentReceivedWei: value,
+          contentStatedWei: value,
+        })
+        expect(received).toHaveLength(1)
+        await sender.resumeContactPayments!()
+        expect(
+          sender.getContactPayments!().find(
+            payment => payment.txHash === prepared.txHash,
+          )!.state,
+        ).toBe('paid')
+        const fees = complete.members.reduce((sum, member) => {
+          const tx = Transaction.from(member.signed!.rawTransaction)
+          return sum + tx.gasLimit * tx.gasPrice!
+        }, 0n)
+        expect(fees).toBe(quote.networkFeeWei)
+        const receipts = await Promise.all(
+          complete.members.map(member =>
+            node.getTransactionReceipt(member.signed!.transactionHash),
+          ),
+        )
+        expect(receipts.every(receipt => receipt?.status === 1)).toBe(true)
+        expect(receipts.reduce((sum, receipt) => sum + receipt!.fee, 0n)).toBe(
+          fees,
+        )
+        sender.invalidateBalanceCache!()
+        expect(await sender.getBalance()).toBe(
+          parseEther('0.03') - value - stamp - fees,
+        )
+        const seen = recipient.getReceivedPayments!()
+        await poll(recipient)
+        await settled(recipient)
+        expect(recipient.getReceivedPayments!()).toEqual(seen)
+      } finally {
+        await reopened?.close()
       }
-      await relayBroadcasts(f.requests.length - 1)
-      await poll(recipient)
-      await until('all original contact parts verified', async () => {
-        await recipient.checkMessagePayment!(digest)
-        return recipient.getMessagePayment!(digest)
-      }, status => status.contentStatus === 'received')
-      await settled(recipient)
-      const complete = (await sender.transactionSetPreparer!.readOperation(operationId))!
-      expect(complete.members.slice(0, originalBytes.length).map(member => member.signed!.rawTransaction)).toEqual(originalBytes)
-      const stampMembers = complete.members.filter(member => member.transactionSet?.stageId !== undefined && member.transactionSet.role === 'payment')
-      if (variant === 'single' || variant === 'many-contact' || variant === 'partial-contact') expect(stampMembers).toHaveLength(1)
-      else expect(stampMembers.length).toBeGreaterThanOrEqual(2)
-      expect(stampMembers.reduce((sum, member) => sum + Transaction.from(member.signed!.rawTransaction).value, 0n)).toBe(stamp)
-      expect(stampMembers.every(member => Transaction.from(member.signed!.rawTransaction).value >= quote.floorWei)).toBe(true)
-      const verifiedStamps = stampsOf(recipient, digest)
-      expect(verifiedStamps.every(coin => coin.status === 'received' && coin.spendable)).toBe(true)
-      expect(verifiedStamps.reduce((sum, coin) => sum + coin.amountWei, 0n)).toBe(stamp)
-      expect(verifiedStamps.map(coin => coin.address.toLowerCase()).sort()).toEqual(stampMembers
-        .map(member => Transaction.from(member.signed!.rawTransaction).to!.toLowerCase()).sort())
-      expect(await node.getBalance(prepared.stealthAddress)).toBe(value)
-      expect(stealthOf(recipient).find(payment => payment.address === prepared.stealthAddress.toLowerCase()))
-        .toMatchObject({ status: 'received', amountWei: value, spendable: true })
-      expect(recipient.getMessagePayment!(digest)).toMatchObject({contentStatus: 'received', contentReceivedWei: value, contentStatedWei: value})
-      expect(received).toHaveLength(1)
-      await sender.resumeContactPayments!()
-      expect(sender.getContactPayments!().find(payment => payment.txHash === prepared.txHash)!.state).toBe('paid')
-      const fees = complete.members.reduce((sum, member) => {
-        const tx = Transaction.from(member.signed!.rawTransaction)
-        return sum + tx.gasLimit * tx.gasPrice!
-      }, 0n)
-      expect(fees).toBe(quote.networkFeeWei)
-      const receipts = await Promise.all(complete.members.map(member => node.getTransactionReceipt(member.signed!.transactionHash)))
-      expect(receipts.every(receipt => receipt?.status === 1)).toBe(true)
-      expect(receipts.reduce((sum, receipt) => sum + receipt!.fee, 0n)).toBe(fees)
-      sender.invalidateBalanceCache!()
-      expect(await sender.getBalance()).toBe(parseEther('0.03') - value - stamp - fees)
-      const seen = recipient.getReceivedPayments!()
-      await poll(recipient)
-      await settled(recipient)
-      expect(recipient.getReceivedPayments!()).toEqual(seen)
-    } finally { await reopened?.close() }
-  })
+    },
+  )
 
   it('a synthetic configured ERC20 contact payment is verified in token units after reopen and fresh restore, without native substitution', async () => {
     const contractAddress = configuredToken.address!.toLowerCase()
@@ -599,7 +881,7 @@ describe('payments between two wallets on a real EVM node', () => {
         messageId: '00000000-0000-4000-8000-000000000124',
         items: [recipientAssetPaymentFromPrepared(prepared)],
         stampValue: STAMP,
-        onEnvelopeDurable: (payloadDigest) =>
+        onEnvelopeDurable: payloadDigest =>
           alice.stealthPayments!.expose({
             operationId: intent.operationId,
             payloadDigest,
@@ -623,7 +905,7 @@ describe('payments between two wallets on a real EVM node', () => {
       recipientDestination: prepared.recipientDestination,
       ephemeralPublicKey: prepared.ephemeralPublicKey,
       amountAtomic,
-      rawTransactions: prepared.members.map((member) =>
+      rawTransactions: prepared.members.map(member =>
         member.rawTransaction.replace(/^0x/, ''),
       ),
       payloadDigest: sent.payloadDigest,
@@ -640,7 +922,7 @@ describe('payments between two wallets on a real EVM node', () => {
     expect(receipt.fee).toBeGreaterThan(0n)
     expect(receipt.fee).toBeLessThanOrEqual(quote.estimatedNativeFeeAtomic)
     const logs = receipt.logs.filter(
-      (log) => log.address.toLowerCase() === contractAddress,
+      log => log.address.toLowerCase() === contractAddress,
     )
     expect(logs).toHaveLength(1)
     expect(
@@ -658,15 +940,15 @@ describe('payments between two wallets on a real EVM node', () => {
     await until(
       'this token message stamp to be verified on the chain',
       () => bob.refreshReceivedPayments!(),
-      (coins) => {
+      coins => {
         const stamps = coins.filter(
-          (coin) =>
+          coin =>
             coin.origin === 'stamp' &&
             coin.payloadDigest === sent.payloadDigest,
         )
         return (
           stamps.length > 0 &&
-          stamps.every((coin) => coin.status === 'received') &&
+          stamps.every(coin => coin.status === 'received') &&
           stamps.reduce((sum, coin) => sum + coin.amountWei, 0n) === STAMP
         )
       },
@@ -725,108 +1007,235 @@ describe('payments between two wallets on a real EVM node', () => {
   })
 
   it('a fragmented native stealth quote captures the aggregate stamp fee used by its original prepared operation', async () => {
-    const sender = bob, recipient = alice
-    const amountAtomic = parseEther('0.005'), stamp = parseEther('0.015')
+    const sender = bob,
+      recipient = alice
+    const amountAtomic = parseEther('0.005'),
+      stamp = parseEther('0.015')
     const sources = sender.pool.ensureSize(3)
     await sender.pool.flush()
     for (const source of sources) await fund(source.address, parseEther('0.01'))
     for (let index = 0; index < 5; index++) await node.send('evm_mine', [])
     await sender.refreshTransactionSetInventory!()
-    const intent = { operationId: 'fragmented-native-quote', chainIdentifier: 'monad-testnet',
-      asset: { kind: 'native' as const }, recipientSpendPublicKey: recipient.identity.compressedPubKey, amountAtomic }
-    const quote = await sender.stealthPayments!.quote!({ ...intent, messageStamp: { amountAtomic: stamp } })
-    const fee = sender.transactionSetPreparer!.transactionSetPolicy().paymentGasLimit('0x') *
+    const intent = {
+      operationId: 'fragmented-native-quote',
+      chainIdentifier: 'monad-testnet',
+      asset: { kind: 'native' as const },
+      recipientSpendPublicKey: recipient.identity.compressedPubKey,
+      amountAtomic,
+    }
+    const quote = await sender.stealthPayments!.quote!({
+      ...intent,
+      messageStamp: { amountAtomic: stamp },
+    })
+    const fee =
+      sender
+        .transactionSetPreparer!.transactionSetPolicy()
+        .paymentGasLimit('0x') *
       sender.transactionSetPreparer!.transactionSetPolicy().gasPriceWei
     expect(quote.messageStampFeeAtomic!).toBeGreaterThan(fee)
     expect(sender.getNativeOperations!()).toHaveLength(0)
-    const prepared = await sender.stealthPayments!.prepare({ ...intent, maxNativeFeeAtomic: quote.estimatedNativeFeeAtomic,
-      messageStamp: { amountAtomic: stamp, maxNativeFeeAtomic: quote.messageStampFeeAtomic! } })
+    const prepared = await sender.stealthPayments!.prepare({
+      ...intent,
+      maxNativeFeeAtomic: quote.estimatedNativeFeeAtomic,
+      messageStamp: {
+        amountAtomic: stamp,
+        maxNativeFeeAtomic: quote.messageStampFeeAtomic!,
+      },
+    })
     const operationId = evmStealthTransactionSetOperationId(intent.operationId)
-    const original = (await sender.transactionSetPreparer!.readOperation(operationId))!
-    const originalBytes = original.members.map(member => member.signed!.rawTransaction)
+    const original =
+      (await sender.transactionSetPreparer!.readOperation(operationId))!
+    const originalBytes = original.members.map(
+      member => member.signed!.rawTransaction,
+    )
     f.setMailbox(mailboxes.get(subjectOf(recipient)))
-    const sent = await delivered(sender, f.chain.directMessages.send({ wallet: sender,
-      recipient: recipient.identity.address, paymentOperationId: intent.operationId,
-      messageId: '00000000-0000-4000-8000-000000000123',
-      items: [recipientAssetPaymentFromPrepared(prepared)], stampValue: stamp,
-      onEnvelopeDurable: payloadDigest => sender.stealthPayments!.expose({operationId: intent.operationId, payloadDigest}) }))
+    const sent = await delivered(
+      sender,
+      f.chain.directMessages.send({
+        wallet: sender,
+        recipient: recipient.identity.address,
+        paymentOperationId: intent.operationId,
+        messageId: '00000000-0000-4000-8000-000000000123',
+        items: [recipientAssetPaymentFromPrepared(prepared)],
+        stampValue: stamp,
+        onEnvelopeDurable: payloadDigest =>
+          sender.stealthPayments!.expose({
+            operationId: intent.operationId,
+            payloadDigest,
+          }),
+      }),
+    )
     await relayBroadcasts(f.requests.length - 1)
     await poll(recipient)
     await settled(recipient)
-    const complete = (await sender.transactionSetPreparer!.readOperation(operationId))!
-    expect(complete.members.slice(0, originalBytes.length).map(member => member.signed!.rawTransaction)).toEqual(originalBytes)
-    const stampPayments = complete.members.filter(member => member.transactionSet?.stageId !== undefined && member.transactionSet.role === 'payment')
+    const complete =
+      (await sender.transactionSetPreparer!.readOperation(operationId))!
+    expect(
+      complete.members
+        .slice(0, originalBytes.length)
+        .map(member => member.signed!.rawTransaction),
+    ).toEqual(originalBytes)
+    const stampPayments = complete.members.filter(
+      member =>
+        member.transactionSet?.stageId !== undefined &&
+        member.transactionSet.role === 'payment',
+    )
     expect(stampPayments.length).toBeGreaterThan(1)
     expect(BigInt(stampPayments.length) * fee).toBe(quote.messageStampFeeAtomic)
-    const receipts = await Promise.all(complete.members.map(member => node.getTransactionReceipt(member.signed!.transactionHash)))
+    const receipts = await Promise.all(
+      complete.members.map(member =>
+        node.getTransactionReceipt(member.signed!.transactionHash),
+      ),
+    )
     expect(receipts.every(receipt => receipt?.status === 1)).toBe(true)
-    expect(receipts.reduce((sum, receipt) => sum + receipt!.fee, 0n)).toBe(quote.estimatedNativeFeeAtomic + quote.messageStampFeeAtomic!)
+    expect(receipts.reduce((sum, receipt) => sum + receipt!.fee, 0n)).toBe(
+      quote.estimatedNativeFeeAtomic + quote.messageStampFeeAtomic!,
+    )
     expect(await node.getBalance(prepared.recipientAddress)).toBe(amountAtomic)
-    expect(stampsOf(recipient, sent.payloadDigest).reduce((sum, payment) => sum + payment.amountWei, 0n)).toBe(stamp)
-    expect((await sender.stealthPayments!.reconcile(intent.operationId)).verifiedReceivedAmountAtomic).toBe(amountAtomic)
+    expect(
+      stampsOf(recipient, sent.payloadDigest).reduce(
+        (sum, payment) => sum + payment.amountWei,
+        0n,
+      ),
+    ).toBe(stamp)
+    expect(
+      (await sender.stealthPayments!.reconcile(intent.operationId))
+        .verifiedReceivedAmountAtomic,
+    ).toBe(amountAtomic)
   })
 
   it('an ended primary contact part does not erase other paid parts or hold its now-free successor', async () => {
-    const sender = bob, recipient = alice
-    const value = parseEther('0.02'), stamp = parseEther('0.005')
+    const sender = bob,
+      recipient = alice
+    const value = parseEther('0.02'),
+      stamp = parseEther('0.005')
     const sources = sender.pool.ensureSize(3)
     await sender.pool.flush()
     for (const source of sources) await fund(source.address, parseEther('0.01'))
     for (let index = 0; index < 5; index++) await node.send('evm_mine', [])
     await sender.refreshTransactionSetInventory!()
-    const quote = await sender.quoteContactPayment!({recipient: recipient.identity.address, value, stampValue: stamp})
-    const prepared = await sender.prepareContactPayment!({recipient: recipient.identity.address, value,
-      stampValue: stamp, maxFeeWei: quote.networkFeeWei})
-    const original = sender.getNativeOperations!().find(row => row.members.some(member => member.signed?.transactionHash === prepared.txHash))!
-    const operationId = original.preparationId!.slice('evm-transaction-set:'.length)
-    const contacts = original.members.filter(member => member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined)
-      .sort((a, b) => a.transactionSet!.logicalIndex - b.transactionSet!.logicalIndex)
+    const quote = await sender.quoteContactPayment!({
+      recipient: recipient.identity.address,
+      value,
+      stampValue: stamp,
+    })
+    const prepared = await sender.prepareContactPayment!({
+      recipient: recipient.identity.address,
+      value,
+      stampValue: stamp,
+      maxFeeWei: quote.networkFeeWei,
+    })
+    const original = sender.getNativeOperations!().find(row =>
+      row.members.some(
+        member => member.signed?.transactionHash === prepared.txHash,
+      ),
+    )!
+    const operationId = original.preparationId!.slice(
+      'evm-transaction-set:'.length,
+    )
+    const contacts = original.members
+      .filter(
+        member =>
+          member.transactionSet?.role === 'payment' &&
+          member.transactionSet.stageId === undefined,
+      )
+      .sort(
+        (a, b) =>
+          a.transactionSet!.logicalIndex - b.transactionSet!.logicalIndex,
+      )
     expect(contacts.length).toBeGreaterThan(1)
-    const blocked = new Set(contacts.map(member => member.signed!.transactionHash))
+    const blocked = new Set(
+      contacts.map(member => member.signed!.transactionHash),
+    )
     const cut = (wallet: EvmChainWalletHandle) => {
-      const broadcast = wallet.provider.broadcastTransaction.bind(wallet.provider)
-      return jest.spyOn(wallet.provider, 'broadcastTransaction').mockImplementation(async raw => {
-        if (blocked.has(Transaction.from(raw).hash!)) throw new Error('isolated ended-primary transport cut')
-        return broadcast(raw)
-      })
+      const broadcast = wallet.provider.broadcastTransaction.bind(
+        wallet.provider,
+      )
+      return jest
+        .spyOn(wallet.provider, 'broadcastTransaction')
+        .mockImplementation(async raw => {
+          if (blocked.has(Transaction.from(raw).hash!))
+            throw new Error('isolated ended-primary transport cut')
+          return broadcast(raw)
+        })
     }
     cut(sender)
     cut(recipient)
     f.setMailbox(mailboxes.get(subjectOf(recipient)))
-    const sent = await delivered(sender, f.chain.directMessages.send({wallet: sender, recipient: recipient.identity.address,
-      items: [prepared.item], stampValue: stamp}))
-    const signedBefore = (await sender.transactionSetPreparer!.readOperation(operationId))!.members.map(member => member.signed!.rawTransaction)
+    const sent = await delivered(
+      sender,
+      f.chain.directMessages.send({
+        wallet: sender,
+        recipient: recipient.identity.address,
+        items: [prepared.item],
+        stampValue: stamp,
+      }),
+    )
+    const signedBefore = (await sender.transactionSetPreparer!.readOperation(
+      operationId,
+    ))!.members.map(member => member.signed!.rawTransaction)
     const primary = contacts[0]!
-    const source = sources.find(record => record.address.toLowerCase() === primary.source.address)!
+    const source = sources.find(
+      record => record.address.toLowerCase() === primary.source.address,
+    )!
     // A different frontend's valid transaction consumes the primary's exact original nonce.
     // These are only the fixture's deterministic test keys; no source/inventory is mutated.
-    const key = evmWalletInternals(sender).material!.keyring.deriveSubAccount(source.index)
-    const foreign = await new Wallet(key.privateKey, node).sendTransaction({to: Wallet.createRandom().address,
-      value: 1n, nonce: Transaction.from(primary.unsignedTransaction).nonce, gasLimit: 21000n, gasPrice: 2_000_000_000n})
+    const key = evmWalletInternals(sender).material!.keyring.deriveSubAccount(
+      source.index,
+    )
+    const foreign = await new Wallet(key.privateKey, node).sendTransaction({
+      to: Wallet.createRandom().address,
+      value: 1n,
+      nonce: Transaction.from(primary.unsignedTransaction).nonce,
+      gasLimit: 21000n,
+      gasPrice: 2_000_000_000n,
+    })
     expect((await foreign.wait())!.status).toBe(1)
-    for (const member of contacts.slice(1)) blocked.delete(member.signed!.transactionHash)
+    for (const member of contacts.slice(1))
+      blocked.delete(member.signed!.transactionHash)
     await relayBroadcasts(f.requests.length - 1)
     await poll(recipient)
-    await recipient.checkMessagePayment!(sent.payloadDigest).catch(error => expect(String(error)).toContain('transport cut'))
+    await recipient.checkMessagePayment!(sent.payloadDigest).catch(error =>
+      expect(String(error)).toContain('transport cut'),
+    )
     for (let index = 0; index < 5; index++) await node.send('evm_mine', [])
     await sender.reobserveNativeOperations!()
     await sender.resumeContactPayments!()
-    const observed = (await sender.transactionSetPreparer!.readOperation(operationId))!
-    const observedContacts = observed.members.filter(member => member.transactionSet?.role === 'payment' && member.transactionSet.stageId === undefined)
+    const observed =
+      (await sender.transactionSetPreparer!.readOperation(operationId))!
+    const observedContacts = observed.members.filter(
+      member =>
+        member.transactionSet?.role === 'payment' &&
+        member.transactionSet.stageId === undefined,
+    )
     expect(nativeMemberSuperseded(observedContacts[0]!)).toBe(true)
-    expect(observedContacts.slice(1).every(member => member.observation.state === 'included-success')).toBe(true)
-    expect(observed.members.map(member => member.signed!.rawTransaction)).toEqual(signedBefore)
-    const projected = sender.getContactPayments!().find(payment => payment.txHash === prepared.txHash)!
+    expect(
+      observedContacts
+        .slice(1)
+        .every(member => member.observation.state === 'included-success'),
+    ).toBe(true)
+    expect(
+      observed.members.map(member => member.signed!.rawTransaction),
+    ).toEqual(signedBefore)
+    const projected = sender.getContactPayments!().find(
+      payment => payment.txHash === prepared.txHash,
+    )!
     expect(projected.state).toBe('delivered')
     expect(sourceIsHeld(sender, primary.source.address)).toBe(false)
     expect(await sender.getSpendableBalance!()).toBeGreaterThan(0n)
     const partial = recipient.getMessagePayment!(sent.payloadDigest)
     expect(partial.contentStatedWei).toBe(value)
-    expect(partial.contentReceivedWei).toBe(value - Transaction.from(primary.unsignedTransaction).value)
+    expect(partial.contentReceivedWei).toBe(
+      value - Transaction.from(primary.unsignedTransaction).value,
+    )
     expect(partial.partial).toBe(true)
     expect(partial.contentStatus).not.toBe('received')
-    expect(await node.getTransactionReceipt(primary.signed!.transactionHash)).toBeNull()
-    expect(await node.getBalance(prepared.stealthAddress)).toBe(partial.contentReceivedWei)
+    expect(
+      await node.getTransactionReceipt(primary.signed!.transactionHash),
+    ).toBeNull()
+    expect(await node.getBalance(prepared.stealthAddress)).toBe(
+      partial.contentReceivedWei,
+    )
   })
 
   it('A pays B: B sees it pending, then received from the chain, spends it, still has it after a reload, and finds it again on a fresh restore', async () => {
@@ -866,16 +1275,22 @@ describe('payments between two wallets on a real EVM node', () => {
     expect(await node.getBalance(oneTime)).toBe(VALUE)
     // The stamp of that message is B's money too (the relay stand-in broadcast nothing: B's
     // wallet put the carried stamp payments on the chain itself).
-    const stampTotal = stampsOf(bob).reduce((sum, coin) => sum + coin.amountWei, 0n)
+    const stampTotal = stampsOf(bob).reduce(
+      (sum, coin) => sum + coin.amountWei,
+      0n,
+    )
     expect(stampTotal).toBe(STAMP)
     expect(await bob.getBalance()).toBe(VALUE + STAMP)
 
     // B spends it in an ordinary send. He has no other money.
     const carol = Wallet.createRandom().address
-    const spent = await finished(bob, bob.sendLegacy!({
-      recipient: { raw: carol },
-      value: VALUE / 2n,
-    }))
+    const spent = await finished(
+      bob,
+      bob.sendLegacy!({
+        recipient: { raw: carol },
+        value: VALUE / 2n,
+      }),
+    )
     const spend = await node.waitForTransaction(spent.txHash)
     expect(spend!.status).toBe(1)
     expect(spend!.from.toLowerCase()).toBe(oneTime)
@@ -888,16 +1303,25 @@ describe('payments between two wallets on a real EVM node', () => {
     const held = await bob.getBalance()
     expect(held).toBeGreaterThan(STAMP)
     expect(held).toBeLessThan(VALUE + STAMP - VALUE / 2n)
-    const known = bob.getReceivedPayments!().map(coin => coin.address).sort()
+    const known = bob.getReceivedPayments!()
+      .map(coin => coin.address)
+      .sort()
     await bob.close()
-    const reloaded = (await f.chain.createWallet(roots(1))) as EvmChainWalletHandle
+    const reloaded = (await f.chain.createWallet(
+      roots(1),
+    )) as EvmChainWalletHandle
     try {
-      expect(reloaded.getReceivedPayments!().map(coin => coin.address).sort()).toEqual(
-        known,
-      )
+      expect(
+        reloaded.getReceivedPayments!()
+          .map(coin => coin.address)
+          .sort(),
+      ).toEqual(known)
       await settled(reloaded)
       const left = await node.getBalance(oneTime)
-      expect(stealthOf(reloaded)[0]).toMatchObject({ address: oneTime, amountWei: left })
+      expect(stealthOf(reloaded)[0]).toMatchObject({
+        address: oneTime,
+        amountWei: left,
+      })
       expect(await reloaded.getBalance()).toBe(held)
     } finally {
       await reloaded.close()
@@ -908,9 +1332,14 @@ describe('payments between two wallets on a real EVM node', () => {
     const root = mkdtempSync(join(tmpdir(), 'received-payments-restore-'))
     extraRoots.push(root)
     const freshChain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     )
-    const restored = (await freshChain.createWallet(roots(1))) as EvmChainWalletHandle
+    const restored = (await freshChain.createWallet(
+      roots(1),
+    )) as EvmChainWalletHandle
     try {
       installCanonicalDirectory(
         restored,
@@ -919,10 +1348,15 @@ describe('payments between two wallets on a real EVM node', () => {
       expect(restored.getReceivedPayments!()).toEqual([])
       await poll(restored, freshChain)
       await settled(restored)
-      expect(restored.getReceivedPayments!().map(coin => coin.address).sort()).toEqual(
-        known,
-      )
-      expect(stealthOf(restored)[0]).toMatchObject({ address: oneTime, status: 'received' })
+      expect(
+        restored.getReceivedPayments!()
+          .map(coin => coin.address)
+          .sort(),
+      ).toEqual(known)
+      expect(stealthOf(restored)[0]).toMatchObject({
+        address: oneTime,
+        status: 'received',
+      })
       const again = restored.getReceivedPayments!()
       await poll(restored, freshChain)
       expect(restored.getReceivedPayments!()).toEqual(again)
@@ -935,7 +1369,10 @@ describe('payments between two wallets on a real EVM node', () => {
     const aliceMain = await mainOf(alice)
     const bobMain = await mainOf(bob)
     // A payment to a contact: a Frank payment from alice's main account to bob's one-time account.
-    const sent = await alice.sendToContact!({ recipient: bob.identity.address, value: VALUE })
+    const sent = await alice.sendToContact!({
+      recipient: bob.identity.address,
+      value: VALUE,
+    })
     await until(
       'the contact payment to be in a block',
       () => node.getTransactionReceipt(sent.txHash),
@@ -944,7 +1381,9 @@ describe('payments between two wallets on a real EVM node', () => {
     await poll(bob)
     await settled(bob)
     // A plain transfer from outside Frank to bob's receive address.
-    const outside = await (await dev.sendTransaction({ to: bobMain, value: parseEther('0.3') })).wait()
+    const outside = await (
+      await dev.sendTransaction({ to: bobMain, value: parseEther('0.3') })
+    ).wait()
     await node.send('evm_mine', [])
 
     await bob.refreshExternalDeposits!()
@@ -966,7 +1405,9 @@ describe('payments between two wallets on a real EVM node', () => {
     await alice.refreshExternalDeposits!()
     expect(
       alice.getExternalDeposits!().map(row => [row.to, row.from, row.amount]),
-    ).toEqual([[aliceMain, dev.address.toLowerCase(), parseEther('1').toString()]])
+    ).toEqual([
+      [aliceMain, dev.address.toLowerCase(), parseEther('1').toString()],
+    ])
 
     // The balance counts what the chain shows at the receive address, and that is the deposit;
     // the received payment is counted once, from the coin list.
@@ -974,18 +1415,25 @@ describe('payments between two wallets on a real EVM node', () => {
     const parts = await bob.getBalanceParts!()
     expect(parts.main).toBe(await node.getBalance(bobMain))
     expect(parts.main).toBe(BigInt(deposit!.amount))
-    expect(stealthOf(bob)[0]).toMatchObject({ status: 'received', amountWei: VALUE })
+    expect(stealthOf(bob)[0]).toMatchObject({
+      status: 'received',
+      amountWei: VALUE,
+    })
 
     // A reload reads no block again and lists nothing twice; another device (fresh storage,
     // same seed) lists the same rows from the chain alone.
     const listed = bob.getExternalDeposits!()
     await bob.close()
-    const reloaded = (await f.chain.createWallet(roots(1))) as EvmChainWalletHandle
+    const reloaded = (await f.chain.createWallet(
+      roots(1),
+    )) as EvmChainWalletHandle
     try {
       expect(reloaded.getExternalDeposits!()).toEqual(listed)
       const reads = jest.spyOn(reloaded.provider as JsonRpcProvider, 'send')
       await reloaded.refreshExternalDeposits!()
-      expect(reads.mock.calls.map(([method]) => method)).not.toContain('eth_getBlockByNumber')
+      expect(reads.mock.calls.map(([method]) => method)).not.toContain(
+        'eth_getBlockByNumber',
+      )
       expect(reloaded.getExternalDeposits!()).toEqual(listed)
     } finally {
       await reloaded.close()
@@ -993,7 +1441,10 @@ describe('payments between two wallets on a real EVM node', () => {
     const root = mkdtempSync(join(tmpdir(), 'received-payments-deposits-'))
     extraRoots.push(root)
     const device = (await withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     ).createWallet(roots(1))) as EvmChainWalletHandle
     try {
       await device.refreshExternalDeposits!()
@@ -1006,18 +1457,21 @@ describe('payments between two wallets on a real EVM node', () => {
   it('the relay cannot be reached: no transfer reaches the node and the source stays claimed; after a restart the same message is delivered and the transfer is broadcast once', async () => {
     const aliceMain = await mainOf(alice)
     f.setPhase('fail')
-    const refused = await alice
-      .sendToContact!({ recipient: bob.identity.address, value: VALUE })
-      .catch(error => error)
+    const refused = await alice.sendToContact!({
+      recipient: bob.identity.address,
+      value: VALUE,
+    }).catch(error => error)
     expect(refused).toBeInstanceOf(ContactPaymentPendingError)
     const [saved] = alice.getContactPayments!()
     expect(saved.state).toBe('prepared')
     // Nothing of the transfer reached the node: it is unknown there and its nonce is unused.
     expect(await node.getTransaction(saved.txHash!)).toBeNull()
     // The transfer is one member of its transaction set (beside the change it splits off).
-    const operation = alice
-      .getNativeOperations!()
-      .find(row => row.members.some(member => member.signed?.transactionHash === saved.txHash))!
+    const operation = alice.getNativeOperations!().find(row =>
+      row.members.some(
+        member => member.signed?.transactionHash === saved.txHash,
+      ),
+    )!
     const transfer = operation.members.find(
       member => member.signed?.transactionHash === saved.txHash,
     )!
@@ -1032,22 +1486,29 @@ describe('payments between two wallets on a real EVM node', () => {
     // be pushed out by hand.
     let elsewhere = 0n
     for (const member of operation.members)
-      if (member.transactionSet?.role === 'change' && member.observation.state === 'included-success')
-        elsewhere += await node.getBalance(Transaction.from(member.signed!.rawTransaction).to!)
+      if (
+        member.transactionSet?.role === 'change' &&
+        member.observation.state === 'included-success'
+      )
+        elsewhere += await node.getBalance(
+          Transaction.from(member.signed!.rawTransaction).to!,
+        )
     await expect(
       alice.sendLegacy!({
         recipient: { raw: Wallet.createRandom().address },
         value: elsewhere + 1n,
       }),
     ).rejects.toThrow('Insufficient available EVM coins')
-    await expect(alice.resumeNativeOperation!(operation.operationId)).rejects.toThrow(
-      'is broadcast once its message is delivered',
-    )
+    await expect(
+      alice.resumeNativeOperation!(operation.operationId),
+    ).rejects.toThrow('is broadcast once its message is delivered')
     expect(await node.getTransactionCount(aliceMain)).toBe(heldNonce)
     expect(await node.getTransaction(saved.txHash!)).toBeNull()
     await alice.close()
 
-    const restarted = (await f.chain.createWallet(roots(0))) as EvmChainWalletHandle
+    const restarted = (await f.chain.createWallet(
+      roots(0),
+    )) as EvmChainWalletHandle
     try {
       installCanonicalDirectory(
         restarted,
@@ -1079,15 +1540,18 @@ describe('payments between two wallets on a real EVM node', () => {
       expect(await node.getBalance(oneTime)).toBe(VALUE)
       expect((await node.getTransaction(saved.txHash!))!.nonce).toBe(heldNonce)
       expect(
-        restarted
-          .getNativeOperations!()
-          .filter(row => row.recipient === oneTime && !row.cancelled),
+        restarted.getNativeOperations!().filter(
+          row => row.recipient === oneTime && !row.cancelled,
+        ),
       ).toHaveLength(1)
 
       const [message] = await poll(bob)
       expect(message.messageId).toBe(saved.messageId)
       await settled(bob)
-      expect(stealthOf(bob)[0]).toMatchObject({ status: 'received', amountWei: VALUE })
+      expect(stealthOf(bob)[0]).toMatchObject({
+        status: 'received',
+        amountWei: VALUE,
+      })
     } finally {
       await restarted.close()
     }
@@ -1100,15 +1564,17 @@ describe('payments between two wallets on a real EVM node', () => {
     const transferAttempts: { raw: string; afterStored: boolean }[] = []
     let transferHash: string | undefined
     const real = alice.provider.broadcastTransaction.bind(alice.provider)
-    jest.spyOn(alice.provider, 'broadcastTransaction').mockImplementation(async raw => {
-      const hash = Transaction.from(raw).hash
-      transferHash ??= alice.getContactPayments!()[0]?.txHash
-      if (hash === transferHash)
-        transferAttempts.push({ raw, afterStored: bobMailbox.length === 1 })
-      // Alice's device is gone once the relay has the message: no broadcast after that.
-      if (bobMailbox.length === 1) throw new Error('device stopped')
-      return real(raw)
-    })
+    jest
+      .spyOn(alice.provider, 'broadcastTransaction')
+      .mockImplementation(async raw => {
+        const hash = Transaction.from(raw).hash
+        transferHash ??= alice.getContactPayments!()[0]?.txHash
+        if (hash === transferHash)
+          transferAttempts.push({ raw, afterStored: bobMailbox.length === 1 })
+        // Alice's device is gone once the relay has the message: no broadcast after that.
+        if (bobMailbox.length === 1) throw new Error('device stopped')
+        return real(raw)
+      })
     const sent = await alice.sendToContact!({
       recipient: bob.identity.address,
       value: VALUE,
@@ -1218,12 +1684,19 @@ describe('payments between two wallets on a real EVM node', () => {
     // Every broadcast of alice's wallet, and whether the relay had stored the message by then.
     const broadcasts: { hash: string; afterStored: boolean }[] = []
     const real = alice.provider.broadcastTransaction.bind(alice.provider)
-    jest.spyOn(alice.provider, 'broadcastTransaction').mockImplementation(async raw => {
-      broadcasts.push({ hash: Transaction.from(raw).hash!, afterStored: bobMailbox.length === 1 })
-      return real(raw)
-    })
-    const sending = alice.sendToContact!({ recipient: bob.identity.address, value: VALUE })
-      .catch(error => error)
+    jest
+      .spyOn(alice.provider, 'broadcastTransaction')
+      .mockImplementation(async raw => {
+        broadcasts.push({
+          hash: Transaction.from(raw).hash!,
+          afterStored: bobMailbox.length === 1,
+        })
+        return real(raw)
+      })
+    const sending = alice.sendToContact!({
+      recipient: bob.identity.address,
+      value: VALUE,
+    }).catch(error => error)
     // A real chain keeps making blocks while the host's tick finishes the same payment.
     let mining = true
     const miner = (async () => {
@@ -1234,7 +1707,10 @@ describe('payments between two wallets on a real EVM node', () => {
     })()
     try {
       const outcome = await sending
-      if (!(outcome && 'txHash' in outcome) && !(outcome instanceof ContactPaymentPendingError))
+      if (
+        !(outcome && 'txHash' in outcome) &&
+        !(outcome instanceof ContactPaymentPendingError)
+      )
         throw outcome
       await until(
         'the contact payment to be paid',
@@ -1249,38 +1725,61 @@ describe('payments between two wallets on a real EVM node', () => {
       await miner
     }
     const [payment] = alice.getContactPayments!()
-    const operation = alice
-      .getNativeOperations!()
-      .find(row => row.members.some(member => member.signed?.transactionHash === payment.txHash))!
+    const operation = alice.getNativeOperations!().find(row =>
+      row.members.some(
+        member => member.signed?.transactionHash === payment.txHash,
+      ),
+    )!
     const nonceOf = (member: (typeof operation.members)[number]) =>
       Transaction.from(member.signed!.rawTransaction).nonce
-    const transfer = operation.members.find(member => member.signed?.transactionHash === payment.txHash)!
-    const stampPayment = operation.members.find(member =>
-      member.transactionSet?.role === 'payment' && member.transactionSet.stageId !== undefined)!
+    const transfer = operation.members.find(
+      member => member.signed?.transactionHash === payment.txHash,
+    )!
+    const stampPayment = operation.members.find(
+      member =>
+        member.transactionSet?.role === 'payment' &&
+        member.transactionSet.stageId !== undefined,
+    )!
     const funding = operation.members[stampPayment.dependencies[0]!]!
     // The stamp is funded from the one coin at its lowest nonce; the transfer is the next one.
     expect(funding.source.address).toBe(aliceMain)
     expect(nonceOf(funding)).toBe(startNonce)
     expect(transfer.source.address).toBe(aliceMain)
     expect(nonceOf(transfer)).toBe(startNonce + 1)
-    const fundingReceipt = await node.getTransactionReceipt(funding.signed!.transactionHash)
+    const fundingReceipt = await node.getTransactionReceipt(
+      funding.signed!.transactionHash,
+    )
     const transferReceipt = await node.getTransactionReceipt(payment.txHash!)
     expect(fundingReceipt!.status).toBe(1)
     expect(transferReceipt!.status).toBe(1)
     // The funding went out before the relay had the message; no payment it carries did.
-    expect(broadcasts.find(item => item.hash === funding.signed!.transactionHash)?.afterStored).toBe(false)
-    const carried = new Set(operation.members
-      .filter(member => member.transactionSet?.role === 'payment')
-      .map(member => member.signed!.transactionHash))
-    expect(broadcasts.filter(item => carried.has(item.hash) && !item.afterStored)).toEqual([])
-    expect(broadcasts.some(item => item.hash === payment.txHash && item.afterStored)).toBe(true)
+    expect(
+      broadcasts.find(item => item.hash === funding.signed!.transactionHash)
+        ?.afterStored,
+    ).toBe(false)
+    const carried = new Set(
+      operation.members
+        .filter(member => member.transactionSet?.role === 'payment')
+        .map(member => member.signed!.transactionHash),
+    )
+    expect(
+      broadcasts.filter(item => carried.has(item.hash) && !item.afterStored),
+    ).toEqual([])
+    expect(
+      broadcasts.some(item => item.hash === payment.txHash && item.afterStored),
+    ).toBe(true)
     // The transfer waited out the account's quiet window after the funding landed.
-    expect(transferReceipt!.blockNumber).toBeGreaterThanOrEqual(fundingReceipt!.blockNumber + 3)
+    expect(transferReceipt!.blockNumber).toBeGreaterThanOrEqual(
+      fundingReceipt!.blockNumber + 3,
+    )
     expect(await node.getBalance(transferReceipt!.to!)).toBe(VALUE)
     expect(bobMailbox).toHaveLength(1)
     await poll(bob)
     await settled(bob)
-    expect(stealthOf(bob)[0]).toMatchObject({ status: 'received', amountWei: VALUE })
+    expect(stealthOf(bob)[0]).toMatchObject({
+      status: 'received',
+      amountWei: VALUE,
+    })
   })
 
   it('a payment nothing of which was ever sent is released: its account is free at the same nonce, and its transfer can never land', async () => {
@@ -1302,19 +1801,22 @@ describe('payments between two wallets on a real EVM node', () => {
     ).rejects.toThrow('Insufficient available EVM coins')
 
     // The outgoing message is deleted before it was ever sent.
-    expect(await alice.settleContactPayment!(prepared.item.ephemeralPubKey!)).toBe(
-      'released',
-    )
+    expect(
+      await alice.settleContactPayment!(prepared.item.ephemeralPubKey!),
+    ).toBe('released')
     expect(alice.getContactPayments!()[0]).toMatchObject({
       state: 'released',
       holdsFunds: false,
     })
     // The account is free: an ordinary send goes out at the nonce the cancelled transfer had.
     const carol = Wallet.createRandom().address
-    const spent = await finished(alice, alice.sendLegacy!({
-      recipient: { raw: carol },
-      value: parseEther('0.5'),
-    }))
+    const spent = await finished(
+      alice,
+      alice.sendLegacy!({
+        recipient: { raw: carol },
+        value: parseEther('0.5'),
+      }),
+    )
     const landed = await node.waitForTransaction(spent.txHash)
     expect(landed!.status).toBe(1)
     expect(setStartNonce(alice, spent.txHash, aliceMain)).toBe(heldNonce)
@@ -1337,20 +1839,24 @@ describe('payments between two wallets on a real EVM node', () => {
   it('a released payment never reaches the contact, even with its nonce still free: its message is refused, and later messages carry nothing of it', async () => {
     const aliceMain = await mainOf(alice)
     const broadcastHashes: string[] = []
-    const realBroadcast = alice.provider.broadcastTransaction.bind(alice.provider)
-    jest.spyOn(alice.provider, 'broadcastTransaction').mockImplementation(async raw => {
-      broadcastHashes.push(Transaction.from(raw).hash!)
-      return realBroadcast(raw)
-    })
+    const realBroadcast = alice.provider.broadcastTransaction.bind(
+      alice.provider,
+    )
+    jest
+      .spyOn(alice.provider, 'broadcastTransaction')
+      .mockImplementation(async raw => {
+        broadcastHashes.push(Transaction.from(raw).hash!)
+        return realBroadcast(raw)
+      })
     const prepared = await alice.prepareContactPayment!({
       recipient: bob.identity.address,
       value: VALUE,
     })
     const signed = Transaction.from('0x' + prepared.item.transactions![0])
     const heldNonce = setStartNonce(alice, prepared.txHash, aliceMain)
-    expect(await alice.settleContactPayment!(prepared.item.ephemeralPubKey!)).toBe(
-      'released',
-    )
+    expect(
+      await alice.settleContactPayment!(prepared.item.ephemeralPubKey!),
+    ).toBe('released')
     // The nonce is NOT consumed here: if those bytes left the device they would land.
     expect(await node.getTransactionCount(aliceMain)).toBe(heldNonce)
     const requests = f.requests.length
@@ -1370,14 +1876,16 @@ describe('payments between two wallets on a real EVM node', () => {
       items: [{ type: 'text', text: 'hello' }],
     })
     const received = await poll(bob)
-    expect(received.flatMap(message => message.items.map(item => item.type))).toEqual([
-      'text',
-    ])
+    expect(
+      received.flatMap(message => message.items.map(item => item.type)),
+    ).toEqual(['text'])
     await settled(bob)
     expect(stealthOf(bob)).toEqual([])
     expect(await node.getTransaction(signed.hash!)).toBeNull()
     expect(await node.getBalance(prepared.stealthAddress)).toBe(0n)
-    expect(await node.getTransactionCount(aliceMain)).toBeGreaterThanOrEqual(signed.nonce)
+    expect(await node.getTransactionCount(aliceMain)).toBeGreaterThanOrEqual(
+      signed.nonce,
+    )
     // The wallet no longer holds the signed bytes anywhere.
     expect(alice.getContactPayments!()[0]).toMatchObject({ state: 'released' })
     expect(alice.getContactPayments!()[0].txHash).toBeUndefined()
@@ -1391,8 +1899,7 @@ describe('payments between two wallets on a real EVM node', () => {
     )
     expect(handed).not.toContain(signed.hash)
     expect(
-      alice
-        .getNativeOperations!()
+      alice.getNativeOperations!()
         .flatMap(row => row.members)
         .filter(member => member.signed?.transactionHash === signed.hash),
     ).toEqual([])
@@ -1440,7 +1947,10 @@ describe('payments between two wallets on a real EVM node', () => {
     const root = mkdtempSync(join(tmpdir(), 'received-payments-claim-'))
     extraRoots.push(root)
     const chain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     )
     const fresh = (await chain.createWallet(roots(1))) as EvmChainWalletHandle
     // The forged claims come from alice's account on another device, which never made that
@@ -1449,14 +1959,25 @@ describe('payments between two wallets on a real EVM node', () => {
     const forgerRoot = mkdtempSync(join(tmpdir(), 'received-payments-forger-'))
     extraRoots.push(forgerRoot)
     const forgerChain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(forgerRoot, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(forgerRoot, 'wallet'),
+      }),
     )
-    installCanonicalDirectory(fresh, await f.directoryFor('bob-claim', fresh, alice))
+    installCanonicalDirectory(
+      fresh,
+      await f.directoryFor('bob-claim', fresh, alice),
+    )
     await alice.close()
     let forger: EvmChainWalletHandle | undefined
     try {
-      forger = (await forgerChain.createWallet(roots(0))) as EvmChainWalletHandle
-      installCanonicalDirectory(forger, await f.directoryFor('alice-forger', forger, fresh))
+      forger = (await forgerChain.createWallet(
+        roots(0),
+      )) as EvmChainWalletHandle
+      installCanonicalDirectory(
+        forger,
+        await f.directoryFor('alice-forger', forger, fresh),
+      )
       // The same real transfer, under a claim a thousand times larger.
       await forgerChain.directMessages.send({
         wallet: forger,
@@ -1511,7 +2032,9 @@ describe('payments between two wallets on a real EVM node', () => {
       )!
       expect(never).toMatchObject({ amountWei: 0n, spendable: false })
       expect(['pending', 'not-received']).toContain(never.status)
-      expect(fresh.getMessagePayment!(empty.payloadDigest).status).not.toBe('received')
+      expect(fresh.getMessagePayment!(empty.payloadDigest).status).not.toBe(
+        'received',
+      )
       // The balance is the real transfer and the two messages' stamps: the empty claim adds 0.
       expect(await fresh.getBalance()).toBe(VALUE + 2n * STAMP)
       // Even real money parked at that address by someone else is not this claim arriving.
@@ -1519,11 +2042,15 @@ describe('payments between two wallets on a real EVM node', () => {
       await fresh.refreshReceivedPayments!()
       fresh.invalidateBalanceCache!()
       expect(await node.getBalance(never.address)).toBe(VALUE)
-      expect(stealthOf(fresh).find(coin => coin.address === never.address)).toMatchObject({
+      expect(
+        stealthOf(fresh).find(coin => coin.address === never.address),
+      ).toMatchObject({
         amountWei: 0n,
         spendable: false,
       })
-      expect(fresh.getMessagePayment!(empty.payloadDigest).status).not.toBe('received')
+      expect(fresh.getMessagePayment!(empty.payloadDigest).status).not.toBe(
+        'received',
+      )
       // This independently funded derived address belongs to this wallet, even though its
       // funds do not verify the forged claim. Gross owned balance includes both transfers.
       expect(await fresh.getBalance()).toBe(2n * VALUE + 2n * STAMP)
@@ -1593,8 +2120,12 @@ describe('payments between two wallets on a real EVM node', () => {
       expect(coin).toMatchObject({ amountWei: 0n, spendable: false })
       expect(coin.receivedAmountWei).toBeUndefined()
     }
-    expect(stealthOf(bob).map(coin => coin.address)).toContain(target.toLowerCase())
-    expect(stealthOf(bob).every(coin => coin.claimedAmountWei === parseEther('10'))).toBe(true)
+    expect(stealthOf(bob).map(coin => coin.address)).toContain(
+      target.toLowerCase(),
+    )
+    expect(
+      stealthOf(bob).every(coin => coin.claimedAmountWei === parseEther('10')),
+    ).toBe(true)
     for (const sent of [byHash, byZero]) {
       const payment = await bob.checkMessagePayment!(sent.payloadDigest)
       expect(payment.status).not.toBe('received')
@@ -1606,7 +2137,8 @@ describe('payments between two wallets on a real EVM node', () => {
         await bob.refreshReceivedPayments!()
         return stampsOf(bob)
       },
-      stamps => stamps.length > 0 && stamps.every(stamp => stamp.status === 'received'),
+      stamps =>
+        stamps.length > 0 && stamps.every(stamp => stamp.status === 'received'),
     )
     bob.invalidateBalanceCache!()
     expect(await bob.getBalance()).toBe(2n * STAMP)
@@ -1615,7 +2147,9 @@ describe('payments between two wallets on a real EVM node', () => {
   it('a payment whose nonce another transaction took is failed and never counted', async () => {
     // Alice signs and delivers, and her own broadcast of what the message carries does not
     // reach the node (her self-sends before the relay has the message do).
-    const realBroadcast = alice.provider.broadcastTransaction.bind(alice.provider)
+    const realBroadcast = alice.provider.broadcastTransaction.bind(
+      alice.provider,
+    )
     const aliceBroadcast = jest
       .spyOn(alice.provider, 'broadcastTransaction')
       .mockImplementation(async raw => {
@@ -1638,7 +2172,10 @@ describe('payments between two wallets on a real EVM node', () => {
     await until(
       'the wallet to learn the payment can never land',
       () => bob.refreshReceivedPayments!(),
-      coins => coins.some(coin => coin.origin === 'stealth' && coin.status === 'failed'),
+      coins =>
+        coins.some(
+          coin => coin.origin === 'stealth' && coin.status === 'failed',
+        ),
     )
     bob.invalidateBalanceCache!()
     expect(stealthOf(bob)).toEqual([
@@ -1669,11 +2206,16 @@ describe('payments between two wallets on a real EVM node', () => {
           ),
         ),
       )
-    const realBroadcast = alice.provider.broadcastTransaction.bind(alice.provider)
-    jest.spyOn(alice.provider, 'broadcastTransaction').mockImplementation(async raw => {
-      if (carriedHashes().has(Transaction.from(raw).hash)) throw new Error('node unreachable')
-      return realBroadcast(raw)
-    })
+    const realBroadcast = alice.provider.broadcastTransaction.bind(
+      alice.provider,
+    )
+    jest
+      .spyOn(alice.provider, 'broadcastTransaction')
+      .mockImplementation(async raw => {
+        if (carriedHashes().has(Transaction.from(raw).hash))
+          throw new Error('node unreachable')
+        return realBroadcast(raw)
+      })
     const send = (text: string) =>
       delivered(
         alice,
@@ -1688,15 +2230,18 @@ describe('payments between two wallets on a real EVM node', () => {
     // that stood behind its payment on the same account (they wait for it, in nonce order) go
     // out once it landed, so her next message has that money.
     const tick = async (digest: string) => {
-      await f.chain.directMessages.reconcileAttempts({ wallet: alice, payloadDigests: [digest] })
+      await f.chain.directMessages.reconcileAttempts({
+        wallet: alice,
+        payloadDigests: [digest],
+      })
       await settled(alice)
     }
     const first = await send('one')
     // The relay stand-in delivered and broadcast nothing: the node has never heard of the
     // stamp payments, and no stamp account holds anything.
-    const carried = restoreCanonicalRequest(f.requests[0]).parts.transactions.map(raw =>
-      Transaction.from(toHexString(raw)),
-    )
+    const carried = restoreCanonicalRequest(
+      f.requests[0],
+    ).parts.transactions.map(raw => Transaction.from(toHexString(raw)))
     expect(carried.length).toBeGreaterThan(0)
     for (const tx of carried) {
       expect(await node.getTransaction(tx.hash!)).toBeNull()
@@ -1717,7 +2262,9 @@ describe('payments between two wallets on a real EVM node', () => {
       receivedWei: STAMP,
     })
     for (const payment of message.stampPayments)
-      expect(await node.getBalance(payment.destinationAddress)).toBe(payment.valueWei)
+      expect(await node.getBalance(payment.destinationAddress)).toBe(
+        payment.valueWei,
+      )
     await tick(first.payloadDigest)
 
     // For the second message the relay does broadcast: the wallet's own broadcast of what is
@@ -1729,14 +2276,19 @@ describe('payments between two wallets on a real EVM node', () => {
     const third = await send('three')
     expect(f.requests).toHaveLength(3)
     for (const raw of restoreCanonicalRequest(f.requests[2]).parts.transactions)
-      expect(await node.getTransaction(Transaction.from(toHexString(raw)).hash!)).toBeNull()
+      expect(
+        await node.getTransaction(Transaction.from(toHexString(raw)).hash!),
+      ).toBeNull()
     await poll(bob)
     await settled(bob)
     expect(await bob.getBalance()).toBe(3n * STAMP)
 
     // Spent by an ordinary send (B has no other money).
     const carol = Wallet.createRandom().address
-    const spent = await finished(bob, bob.sendLegacy!({ recipient: { raw: carol }, value: STAMP / 4n }))
+    const spent = await finished(
+      bob,
+      bob.sendLegacy!({ recipient: { raw: carol }, value: STAMP / 4n }),
+    )
     expect((await node.waitForTransaction(spent.txHash))!.status).toBe(1)
     expect(await node.getBalance(carol)).toBe(STAMP / 4n)
     await settled(bob)
@@ -1748,7 +2300,8 @@ describe('payments between two wallets on a real EVM node', () => {
     const thirdStamps = stampsOf(bob, third.payloadDigest)
     const thirdHeld = async () => {
       let total = 0n
-      for (const coin of thirdStamps) total += await node.getBalance(coin.address)
+      for (const coin of thirdStamps)
+        total += await node.getBalance(coin.address)
       return total
     }
     // (The send above took its money from whichever stamp account was largest, so part of
@@ -1781,7 +2334,8 @@ describe('payments between two wallets on a real EVM node', () => {
     const all = [first.payloadDigest, second.payloadDigest, third.payloadDigest]
     const stampCoins = stampsOf(bob)
     let leftInStamps = 0n
-    for (const coin of stampCoins) leftInStamps += await node.getBalance(coin.address)
+    for (const coin of stampCoins)
+      leftInStamps += await node.getBalance(coin.address)
     const mainBeforeAll = await node.getBalance(bobMain)
     const answers = await bob.sweepReceivedCoins!({ payloadDigests: all })
     for (const digest of all)
@@ -1806,11 +2360,19 @@ describe('payments between two wallets on a real EVM node', () => {
       const address = self.identity.address.raw.toLowerCase()
       return {
         ...base,
-        peerCurrent: async (wanted: { address: string } | { subject: string }) =>
-          ('subject' in wanted
-            ? wanted.subject === subject
-            : wanted.address.toLowerCase() === address)
-            ? { subject, endpoint: base.homeEndpoint, current: await base.selfCurrent() }
+        peerCurrent: async (
+          wanted: { address: string } | { subject: string },
+        ) =>
+          (
+            'subject' in wanted
+              ? wanted.subject === subject
+              : wanted.address.toLowerCase() === address
+          )
+            ? {
+                subject,
+                endpoint: base.homeEndpoint,
+                current: await base.selfCurrent(),
+              }
             : base.peerCurrent(wanted),
       }
     }
@@ -1861,7 +2423,10 @@ describe('payments between two wallets on a real EVM node', () => {
 
     // The deleted message's coin is spent by an ordinary send (B has no other money).
     const carol = Wallet.createRandom().address
-    const spent = await finished(bob, bob.sendLegacy!({ recipient: { raw: carol }, value: STAMP / 4n }))
+    const spent = await finished(
+      bob,
+      bob.sendLegacy!({ recipient: { raw: carol }, value: STAMP / 4n }),
+    )
     const spend = await node.waitForTransaction(spent.txHash)
     expect(spend!.status).toBe(1)
     expect(addresses).toContain(spend!.from.toLowerCase())
@@ -1874,18 +2439,28 @@ describe('payments between two wallets on a real EVM node', () => {
     const root = mkdtempSync(join(tmpdir(), 'received-payments-second-device-'))
     extraRoots.push(root)
     const secondChain = withDefaultMessageItems(
-      createEvmChain({ ...f.config, walletStorageLocation: join(root, 'wallet') }),
+      createEvmChain({
+        ...f.config,
+        walletStorageLocation: join(root, 'wallet'),
+      }),
     )
-    const secondDevice = (await secondChain.createWallet(roots(1))) as EvmChainWalletHandle
+    const secondDevice = (await secondChain.createWallet(
+      roots(1),
+    )) as EvmChainWalletHandle
     try {
-      installCanonicalDirectory(secondDevice, await selfAware('bob-second', secondDevice))
+      installCanonicalDirectory(
+        secondDevice,
+        await selfAware('bob-second', secondDevice),
+      )
       expect(secondDevice.getReceivedPayments!()).toEqual([])
       const requests = f.requests.length
       // The notes are the wallet's: none is handed on as a message.
       expect(await poll(secondDevice, secondChain)).toEqual([])
       expect(f.requests).toHaveLength(requests)
       expect(
-        secondDevice.getReceivedPayments!().map(coin => coin.address).sort(),
+        secondDevice.getReceivedPayments!()
+          .map(coin => coin.address)
+          .sort(),
       ).toEqual(addresses)
       // Claims until the chain is read; then exactly what the chain holds.
       await settled(secondDevice)
@@ -1900,15 +2475,19 @@ describe('payments between two wallets on a real EVM node', () => {
       // amount is more than all of the earlier send's change together (under 3/4 of a stamp),
       // so the noted, untouched coin must pay it.
       const dave = Wallet.createRandom().address
-      const again = await finished(secondDevice, secondDevice.sendLegacy!({
-        recipient: { raw: dave },
-        value: (STAMP * 8n) / 10n,
-      }))
+      const again = await finished(
+        secondDevice,
+        secondDevice.sendLegacy!({
+          recipient: { raw: dave },
+          value: (STAMP * 8n) / 10n,
+        }),
+      )
       const moved = await node.waitForTransaction(again.txHash)
       expect(moved!.status).toBe(1)
       // The money left the noted coin (directly, or through the account it funded first).
       let leftAfter = 0n
-      for (const address of addresses) leftAfter += await node.getBalance(address)
+      for (const address of addresses)
+        leftAfter += await node.getBalance(address)
       expect(leftAfter).toBeLessThanOrEqual(left - (STAMP * 8n) / 10n)
       expect(await node.getBalance(dave)).toBe((STAMP * 8n) / 10n)
       // It read the notes from the mailbox, so it wrote none itself. (The send above noted

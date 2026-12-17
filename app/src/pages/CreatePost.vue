@@ -367,7 +367,6 @@ import {
   getActiveStampChain,
   useStampChain,
 } from 'src/composables/useStampChain'
-import { activeChain } from '@frank/wallet/chain'
 import type { WalletHandle } from '@frank/wallet/chain'
 import { displayToRawAmount } from 'src/utils/chain-amount'
 import { accountStatus } from '../accounts/session'
@@ -410,7 +409,8 @@ export default defineComponent({
         walletRevision.value += 1
       },
     )
-    const { topics, getMessage, selectedTopic, historicalForum } = storeToRefs(forum)
+    const { topics, getMessage, selectedTopic, historicalForum } =
+      storeToRefs(forum)
     const { stampChain } = useStampChain()
     return {
       topicStore: useTopicStore(),
@@ -467,7 +467,7 @@ export default defineComponent({
         chain.toDisplayAmount(chain.defaultTopicVoteAtomic),
       offeringEdited: Boolean(savedDraft?.offering),
       topic: parentDigest
-        ? forum.getMessage(parentDigest)?.topic ?? ''
+        ? (forum.getMessage(parentDigest)?.topic ?? '')
         : topLevelTopic,
       topLevelTopic,
       topLevelTopicWasEdited: Boolean(
@@ -577,9 +577,7 @@ export default defineComponent({
     'parentMessage'(nextParent: { topic: string } | undefined) {
       if (this.parentDigest && nextParent) {
         const retryButton = this.$refs.retryParentButton as
-          | { $el?: HTMLElement }
-          | HTMLElement
-          | undefined
+          { $el?: HTMLElement } | HTMLElement | undefined
         const retryElement =
           retryButton instanceof HTMLElement ? retryButton : retryButton?.$el
         const retryOwnedFocus = retryElement?.contains(document.activeElement)
@@ -832,9 +830,7 @@ export default defineComponent({
       this.parentFocusHandoffId = null
       this.activeParentRequestId = requestId
       const retryButton = this.$refs.retryParentButton as
-        | { $el?: HTMLElement }
-        | HTMLElement
-        | undefined
+        { $el?: HTMLElement } | HTMLElement | undefined
       const retryElement =
         retryButton instanceof HTMLElement ? retryButton : retryButton?.$el
       const retryOwnedFocus = retryElement?.contains(document.activeElement)
@@ -914,9 +910,7 @@ export default defineComponent({
         activeElement.isConnected
       if (!hasConnectedFocus) {
         const focusTarget = this.$refs.composeFocusTarget as
-          | { $el?: HTMLElement }
-          | HTMLElement
-          | undefined
+          { $el?: HTMLElement } | HTMLElement | undefined
         const targetElement =
           focusTarget instanceof HTMLElement ? focusTarget : focusTarget?.$el
         targetElement?.focus()

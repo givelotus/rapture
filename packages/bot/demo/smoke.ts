@@ -32,7 +32,10 @@ const REPO_ROOT = resolve(__dirname, '..', '..', '..')
 
 /** The relay's authenticated chain proxy, as the app uses it: a registered account obtains a
  * capability and reads a balance from the real chain through the relay. */
-export async function checkProtectedRelayRpc(handle: DemoHandle, user: RealWallet): Promise<SmokeCheck> {
+export async function checkProtectedRelayRpc(
+  handle: DemoHandle,
+  user: RealWallet,
+): Promise<SmokeCheck> {
   const name = 'protected-relay-rpc'
   const identity = user.handle.identity
   const provider = createMonadJsonRpcProvider({
@@ -48,20 +51,32 @@ export async function checkProtectedRelayRpc(handle: DemoHandle, user: RealWalle
   })
   try {
     const viaRelay = await provider.getBalance(handle.fundingAddress)
-    return { name, ok: true, detail: `the funding wallet's balance (${viaRelay} wei) was read from the chain through the relay proxy` }
+    return {
+      name,
+      ok: true,
+      detail: `the funding wallet's balance (${viaRelay} wei) was read from the chain through the relay proxy`,
+    }
   } catch (err) {
-    return { name, ok: false, detail: err instanceof Error ? err.message : String(err) }
+    return {
+      name,
+      ok: false,
+      detail: err instanceof Error ? err.message : String(err),
+    }
   } finally {
     provider.destroy()
   }
 }
 
-export async function runSmoke(env: Record<string, string | undefined>): Promise<boolean> {
+export async function runSmoke(
+  env: Record<string, string | undefined>,
+): Promise<boolean> {
   let handle: DemoHandle | undefined
   let createdState: string | undefined
   let ok = false
   const reportError = (phase: string, err: unknown) =>
-    console.error(`FAIL  smoke ${phase}: ${redact(err instanceof Error ? err.message : 'unknown error', [])}`)
+    console.error(
+      `FAIL  smoke ${phase}: ${redact(err instanceof Error ? err.message : 'unknown error', [])}`,
+    )
   try {
     const envFilePath = env.FRANK_DEMO_ENV_FILE
       ? resolve(env.INIT_CWD ?? process.cwd(), env.FRANK_DEMO_ENV_FILE)
@@ -76,11 +91,17 @@ export async function runSmoke(env: Record<string, string | undefined>): Promise
     // A state directory this run creates is this run's to return: everything it places there
     // (the bots' accounts included) goes back when the run ends. A standing demo state, whose
     // bots stay funded between runs, is never swept: only the test user's top-up is returned.
-    createdState = !existsSync(config.botProcess.hostStateDir) ? config.stateDir : undefined
+    createdState = !existsSync(config.botProcess.hostStateDir)
+      ? config.stateDir
+      : undefined
     handle = await startDemo(config, { env, print: l => console.log(l) })
     // The proxy check runs as the same test user, while that user's wallet is open.
     const started = handle
-    let proxy: SmokeCheck = { name: 'protected-relay-rpc', ok: false, detail: 'not reached: the test user could not be opened' }
+    let proxy: SmokeCheck = {
+      name: 'protected-relay-rpc',
+      ok: false,
+      detail: 'not reached: the test user could not be opened',
+    }
     const results: SmokeCheck[] = await runSmokeChecks(handle, {
       timeoutMs: 180_000,
       env,
@@ -92,7 +113,10 @@ export async function runSmoke(env: Record<string, string | undefined>): Promise
     for (const r of results) {
       // Only the configured secrets are removed: the general scrubber reads a long plain sentence
       // as a recovery phrase and would blank the detail.
-      const detail = config.secrets.reduce((text, secret) => text.split(secret).join('<redacted>'), r.detail)
+      const detail = config.secrets.reduce(
+        (text, secret) => text.split(secret).join('<redacted>'),
+        r.detail,
+      )
       console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}: ${detail}`)
     }
     ok = results.length > 0 && results.every(r => r.ok)
@@ -110,17 +134,29 @@ export async function runSmoke(env: Record<string, string | undefined>): Promise
     const unhealthy = handle?.unhealthy() ?? []
     if (unhealthy.length) {
       ok = false
-      console.log(`FAIL  supervised children exited unexpectedly: ${unhealthy.join(', ')}`)
+      console.log(
+        `FAIL  supervised children exited unexpectedly: ${unhealthy.join(', ')}`,
+      )
     }
     if (handle) console.log(`\nstate and logs: ${handle.config.stateDir}`)
     if (createdState && existsSync(createdState)) {
-      console.log(`[funds] this run created the demo state ${createdState}: returning everything in it to the funding wallet`)
+      console.log(
+        `[funds] this run created the demo state ${createdState}: returning everything in it to the funding wallet`,
+      )
       try {
         // After the demo has stopped: nothing has the state open any more.
-        const code = await sweepFunds(['sweep', '--demo', '--abandoned', '--send', createdState], l => console.log(l))
-        if (code !== 0) console.log(`[funds] not everything in ${createdState} was returned (see above); its keys are kept there`)
+        const code = await sweepFunds(
+          ['sweep', '--demo', '--abandoned', '--send', createdState],
+          l => console.log(l),
+        )
+        if (code !== 0)
+          console.log(
+            `[funds] not everything in ${createdState} was returned (see above); its keys are kept there`,
+          )
       } catch (err) {
-        console.log(`[funds] the state ${createdState} was NOT returned (${redact(err instanceof Error ? err.message : 'error', [])}); its keys are kept there`)
+        console.log(
+          `[funds] the state ${createdState} was NOT returned (${redact(err instanceof Error ? err.message : 'error', [])}); its keys are kept there`,
+        )
       }
     }
   }
@@ -132,7 +168,10 @@ if (require.main === module) {
   runSmoke(process.env).then(
     ok => process.exit(ok ? 0 : 1),
     err => {
-      console.error('smoke test error:', err instanceof Error ? err.message : err)
+      console.error(
+        'smoke test error:',
+        err instanceof Error ? err.message : err,
+      )
       process.exit(1)
     },
   )

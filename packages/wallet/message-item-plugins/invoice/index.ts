@@ -9,7 +9,6 @@ import { formatBaseUnit, parseBaseUnit } from '../../chain/base-unit'
 import type {
   ApplicationItemPlugin,
   MessageItemDecodeContext,
-  MessageItemPlugin,
   MessageItemPluginCapabilities,
   MessageItemRegistry,
 } from '@frank/cashweb/message-items/registry'
@@ -411,7 +410,11 @@ function decodeInvoiceCborMap(decoded: FrankValue): InvoicePayload {
 
   if (action === 'request') {
     const rawDecimals = decoded.get(BigInt(CBOR_KEY_NATIVE_DECIMALS))
-    if (typeof rawDecimals !== 'bigint' || rawDecimals < 0n || rawDecimals > 18n) {
+    if (
+      typeof rawDecimals !== 'bigint' ||
+      rawDecimals < 0n ||
+      rawDecimals > 18n
+    ) {
       throw new TypeError('invoice-v1 nativeDecimals must be 0..18')
     }
     candidate.payeeIdentity = decoded.get(BigInt(CBOR_KEY_PAYEE_IDENTITY))

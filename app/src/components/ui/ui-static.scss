@@ -53,7 +53,9 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition: background-color 120ms ease, border-color 120ms ease,
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
     opacity 120ms ease;
 
   &:focus-visible {
@@ -430,7 +432,9 @@
     border: 1px solid color-mix(in srgb, var(--q-color-text) 22%, transparent);
     border-radius: 8px;
     background: var(--q-color-bg-surface, var(--q-color-background));
-    transition: border-color 120ms ease, box-shadow 120ms ease;
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
     box-sizing: border-box;
   }
 

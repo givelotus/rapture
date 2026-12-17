@@ -878,22 +878,30 @@ pub struct ForumConf {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct HourlyQuotasConf {
+    /// Storage driver used for hourly admission quotas.
     #[serde(default)]
     pub driver: HourlyQuotaDriver,
+    /// Environment variable name holding the Redis connection URL.
     #[serde(default = "default_quota_redis_env")]
     pub redis_url_env: String,
+    /// Optional Redis key prefix for hourly quota counters.
     #[serde(default)]
     pub key_prefix: Option<String>,
+    /// Timeout in milliseconds for Redis quota operations.
     #[serde(default = "default_quota_timeout")]
     pub timeout_ms: u64,
+    /// Maximum concurrent in-flight quota operations.
     #[serde(default = "default_quota_inflight")]
     pub max_in_flight: usize,
 }
+/// Storage backend driver for hourly admission quotas.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum HourlyQuotaDriver {
+    /// Process-local in-memory quota accounting.
     #[default]
     Local,
+    /// Shared Redis-backed quota accounting.
     Redis,
 }
 fn default_quota_redis_env() -> String {
@@ -917,6 +925,7 @@ impl Default for HourlyQuotasConf {
     }
 }
 impl HourlyQuotasConf {
+    /// Validate hourly quota bounds and driver-specific settings.
     pub fn validate(&self) -> Result<(), &'static str> {
         if !(1..=5000).contains(&self.timeout_ms) || !(1..=1024).contains(&self.max_in_flight) {
             return Err("invalid hourly quota timeout/concurrency bounds");
@@ -1028,7 +1037,7 @@ impl ClusterConf {
         if let Some(nats) = &self.nats {
             nats.enabled && !nats.url.is_empty()
         } else if self.enabled {
-            self.nats_url.as_ref().map_or(false, |url| !url.is_empty())
+            self.nats_url.as_ref().is_some_and(|url| !url.is_empty())
         } else {
             false
         }
@@ -1158,7 +1167,7 @@ impl RegistryConf {
             None => None,
         };
         if let Some(raw) = enabled_url {
-            let valid = url::Url::parse(raw).ok().map_or(false, |url| {
+            let valid = url::Url::parse(raw).ok().is_some_and(|url| {
                 matches!(url.scheme(), "nats" | "tls") && url.host_str().is_some()
             });
             if !valid {
@@ -1202,7 +1211,7 @@ impl RegistryConf {
 
     /// Whether Core NATS notification bus is enabled.
     pub fn is_nats_enabled(&self) -> bool {
-        self.cluster.as_ref().map_or(false, |c| c.is_nats_enabled())
+        self.cluster.as_ref().is_some_and(|c| c.is_nats_enabled())
     }
 
     /// Return the configured NATS URL if NATS is enabled.
@@ -1732,7 +1741,7 @@ impl RegistryConf {
         if evm
             .and_then(|evm| bitcoin.and_then(|bitcoin| evm.checked_add(bitcoin)))
             .and_then(|sum| solana.and_then(|solana| sum.checked_add(solana)))
-            .map_or(true, |bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
+            .is_none_or(|bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
         {
             return Err(RegistryConfigError::InvalidLimit(
                 "aggregate RPC response bytes",
@@ -1957,7 +1966,7 @@ impl EvmRpcConf {
         if self
             .max_response_bytes
             .checked_mul(self.max_concurrency)
-            .map_or(true, |bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
+            .is_none_or(|bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
         {
             return Err(EvmRpcConfigError::InvalidLimit("aggregate response bytes"));
         }
@@ -2271,7 +2280,7 @@ impl BitcoinProxyConf {
         if self
             .max_response_bytes
             .checked_mul(self.max_concurrency)
-            .map_or(true, |bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
+            .is_none_or(|bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
         {
             return Err(BitcoinProxyConfigError::InvalidLimit(
                 "aggregate response bytes",
@@ -2452,7 +2461,7 @@ impl SolanaProxyConf {
         if self
             .max_response_bytes
             .checked_mul(self.max_concurrency)
-            .map_or(true, |bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
+            .is_none_or(|bytes| bytes > MAX_AGGREGATE_RPC_RESPONSE_BYTES)
         {
             return Err(SolanaProxyConfigError::InvalidLimit(
                 "aggregate response bytes",
@@ -4066,10 +4075,9 @@ continuity_file = "/var/lib/frank/continuity"
             S3Credentials::parse("access_key_id = \"id\"\nsecret_access_key = \"hunter2\"\n")
                 .unwrap();
         assert!(!format!("{credentials:?}").contains("hunter2"));
-        assert!(S3Credentials::parse("access_key_id = \"hunter2\"\n")
+        assert!(!S3Credentials::parse("access_key_id = \"hunter2\"\n")
             .unwrap_err()
-            .find("hunter2")
-            .is_none());
+            .contains("hunter2"));
     }
 
     #[test]

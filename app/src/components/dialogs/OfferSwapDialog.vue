@@ -150,8 +150,7 @@
                 network: xec.name,
                 unit: xec.unit,
               })
-            }}</span
-            >:
+            }}</span>:
             <strong class="swap-review-value">{{ xecAmount }}</strong>
           </p>
         </div>
@@ -162,8 +161,7 @@
                 network: evm.name,
                 unit: evm.unit,
               })
-            }}</span
-            >:
+            }}</span>:
             <strong class="swap-review-value">{{ evmAmount }}</strong>
           </p>
         </div>
@@ -171,8 +169,7 @@
           <p class="swap-review-line">
             <span class="swap-review-label">{{
               $t('signedSwap.expiry', { timezone })
-            }}</span
-            >:
+            }}</span>:
             <strong class="swap-review-value">{{ expiryDisplay }}</strong>
           </p>
         </div>
@@ -184,8 +181,7 @@
           <p class="swap-review-line">
             <span class="swap-review-label">{{
               $t('signedSwap.deadlines.lockExpires', { unit: evm.unit })
-            }}</span
-            >:
+            }}</span>:
             <strong class="swap-review-value">{{
               reviewedDeadlines.evmExpiry
             }}</strong>
@@ -199,8 +195,7 @@
           <p class="swap-review-line">
             <span class="swap-review-label">{{
               $t('signedSwap.deadlines.lockExpires', { unit: xec.unit })
-            }}</span
-            >:
+            }}</span>:
             <strong class="swap-review-value">{{
               reviewedDeadlines.xecRefundTime
             }}</strong>
@@ -208,8 +203,7 @@
         </div>
         <div class="swap-review-row swap-review-row--muted">
           <p class="swap-review-line">
-            <span class="swap-review-label">{{ $t('signedSwap.stamp') }}</span
-            >:
+            <span class="swap-review-label">{{ $t('signedSwap.stamp') }}</span>:
             <span class="swap-review-mono">
               {{ reviewed.capture.stampValueWei }}
               {{ $t('signedSwap.baseUnits') }}
@@ -530,8 +524,8 @@ export default defineComponent({
           intent.action === 'offer'
             ? intent
             : decoded?.ok && decoded.value.kind === 'offer'
-            ? decoded.value.terms
-            : null
+              ? decoded.value.terms
+              : null
         if (!terms) return this.$t('signedSwap.errors.invalidIntent')
         return `${this.$t(
           `signedSwap.actions.${intent.action}`,
@@ -870,7 +864,9 @@ export default defineComponent({
   border: 1px solid rgba(234, 88, 12, 0.24);
   cursor: pointer;
   user-select: none;
-  transition: background 0.15s ease, transform 0.1s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
 }
 
 .swap-preset-chip:hover {

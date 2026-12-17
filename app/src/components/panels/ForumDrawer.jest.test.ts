@@ -6,7 +6,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import ForumDrawer from './ForumDrawer.vue'
 import { useForumStore } from 'src/stores/forum'
-import { useTopicStore } from 'src/stores/topics'
 
 const mockRoute = { path: '/forum' }
 const mockRouterPush = jest.fn()

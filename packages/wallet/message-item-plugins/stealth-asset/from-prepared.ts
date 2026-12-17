@@ -72,11 +72,11 @@ export function recipientAssetPaymentFromPrepared(
     prepared.asset.kind === 'native'
       ? { kind: 'native' as const }
       : prepared.asset.kind === 'erc20' && chain.family === 'evm'
-      ? {
-          kind: 'token' as const,
-          identifier: normalizedHex(prepared.asset.contractAddress, 20, 20),
-        }
-      : undefined
+        ? {
+            kind: 'token' as const,
+            identifier: normalizedHex(prepared.asset.contractAddress, 20, 20),
+          }
+        : undefined
   if (!asset) throw new Error('Unsupported prepared payment asset/family')
   let total = 0n
   const transfers = prepared.members.map(member => {

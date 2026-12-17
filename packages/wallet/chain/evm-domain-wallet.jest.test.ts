@@ -41,9 +41,9 @@ import {
   canonicalMonadStampClient,
   createEvmChain,
   prepareMonadRevisionZeroExport,
-} from "./evm-chain";
-import type { EvmChainConfig } from "./evm-chain-config";
-import type { EvmChainWalletHandle } from "../evm-wallet-handle";
+} from './evm-chain'
+import type { EvmChainConfig } from './evm-chain-config'
+import type { EvmChainWalletHandle } from '../evm-wallet-handle'
 import type { MonadRootBundle } from './active-chain'
 import {
   ContactPaymentBelowFloorError,
@@ -322,7 +322,9 @@ test.each([0, 1])(
       )
       expect(mnemonic).not.toHaveBeenCalled()
       stubBalanceHead(wallet)
-      const funded = [expected[index].main, expected[index].auth].map(a => a.toLowerCase())
+      const funded = [expected[index].main, expected[index].auth].map(a =>
+        a.toLowerCase(),
+      )
       const balance = jest
         .spyOn(wallet.provider, 'getBalance')
         .mockImplementation(async address =>
@@ -332,9 +334,18 @@ test.each([0, 1])(
       // (the pool's accounts are read too and hold none). Each is read at the one head the
       // observation is taken at.
       expect(await chain.nativeTransfers.getBalance({ wallet })).toBe(246n)
-      expect(balance).toHaveBeenCalledWith(expected[index].pool.toLowerCase(), 1)
-      expect(balance).toHaveBeenCalledWith(expected[index].main.toLowerCase(), 1)
-      expect(balance).toHaveBeenCalledWith(expected[index].auth.toLowerCase(), 1)
+      expect(balance).toHaveBeenCalledWith(
+        expected[index].pool.toLowerCase(),
+        1,
+      )
+      expect(balance).toHaveBeenCalledWith(
+        expected[index].main.toLowerCase(),
+        1,
+      )
+      expect(balance).toHaveBeenCalledWith(
+        expected[index].auth.toLowerCase(),
+        1,
+      )
     } finally {
       await wallet.close()
     }
@@ -345,104 +356,112 @@ test.each([0, 1])(
  * accounts hold `value` each and every other owned account (the pool's) holds nothing. */
 function heldBalanceReads(wallet: EvmChainWalletHandle) {
   const primary = new Set(
-    [wallet.mainAccount!.address, wallet.identity.address.raw].map((a) => a.toLowerCase())
-  );
-  const pending: Array<{ address: string; resolve: (value: bigint) => void }> = [];
-  const read = jest.spyOn(wallet.provider, "getBalance").mockImplementation(
-    (address) =>
-      new Promise<bigint>((resolve) => {
-        pending.push({ address: String(address).toLowerCase(), resolve });
-      })
-  );
+    [wallet.mainAccount!.address, wallet.identity.address.raw].map(a =>
+      a.toLowerCase(),
+    ),
+  )
+  const pending: Array<{ address: string; resolve: (value: bigint) => void }> =
+    []
+  const read = jest.spyOn(wallet.provider, 'getBalance').mockImplementation(
+    address =>
+      new Promise<bigint>(resolve => {
+        pending.push({ address: String(address).toLowerCase(), resolve })
+      }),
+  )
   const answer = (address: string, value: bigint) =>
-    primary.has(address) ? value : 0n;
+    primary.has(address) ? value : 0n
   // Releases the first `count` reads still waiting, or with a negative count the last ones.
   const release = (value: bigint, count = pending.length) =>
-    (count < 0 ? pending.splice(count) : pending.splice(0, count)).forEach((p) =>
-      p.resolve(answer(p.address, value))
-    );
+    (count < 0 ? pending.splice(count) : pending.splice(0, count)).forEach(p =>
+      p.resolve(answer(p.address, value)),
+    )
   // Every account the balance observes: main, identity and the pool's (`subAccountPoolSize`).
-  const owned = 2 + wallet.pool.records().length;
-  return { read, pending, release, answer, owned };
+  const owned = 2 + wallet.pool.records().length
+  return { read, pending, release, answer, owned }
 }
 
 test.each([
-  { networkId: "monad-testnet", chainId: 10143 },
-  { networkId: "ethereum-sepolia", chainId: 11155111 },
-  { networkId: "hyperliquid-testnet", chainId: 998 },
+  { networkId: 'monad-testnet', chainId: 10143 },
+  { networkId: 'ethereum-sepolia', chainId: 11155111 },
+  { networkId: 'hyperliquid-testnet', chainId: 998 },
 ])(
-  "coalesces balance refreshes and starts owned address reads together on $networkId",
-  async (network) => {
-    const entry = getChainRegistryEntry(network.networkId)!;
+  'coalesces balance refreshes and starts owned address reads together on $networkId',
+  async network => {
+    const entry = getChainRegistryEntry(network.networkId)!
     const wallet = (await createEvmChain({
       ...config,
       ...network,
       networkTag: entry.networkTag,
       rpcChain: entry.id,
-    }).createWallet(roots())) as EvmChainWalletHandle;
-    stubBalanceHead(wallet);
-    const { read, release, answer, owned } = heldBalanceReads(wallet);
+    }).createWallet(roots())) as EvmChainWalletHandle
+    stubBalanceHead(wallet)
+    const { read, release, answer, owned } = heldBalanceReads(wallet)
     try {
-      expect(owned).toBe(4);
-      const first = wallet.getBalance();
-      const second = wallet.getBalance();
+      expect(owned).toBe(4)
+      const first = wallet.getBalance()
+      const second = wallet.getBalance()
       // Every owned address begins before any response arrives, once for both callers.
-      await untilCalled(read, owned);
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(read).toHaveBeenCalledTimes(owned);
-      release(123n);
-      expect(await first).toBe(246n);
-      expect(await second).toBe(246n);
+      await untilCalled(read, owned)
+      await new Promise(resolve => setImmediate(resolve))
+      expect(read).toHaveBeenCalledTimes(owned)
+      release(123n)
+      expect(await first).toBe(246n)
+      expect(await second).toBe(246n)
       // Concurrent complete reads share one request per address.
-      expect(read).toHaveBeenCalledTimes(owned);
-      wallet.invalidateBalanceCache();
+      expect(read).toHaveBeenCalledTimes(owned)
+      wallet.invalidateBalanceCache()
       // One address failing fails the whole observation: never a partial total.
-      read.mockImplementation(async (address) => {
-        if (String(address).toLowerCase() === wallet.mainAccount!.address.toLowerCase())
-          throw new Error("offline");
-        return answer(String(address).toLowerCase(), 0n);
-      });
-      await expect(wallet.getBalance()).rejects.toThrow("offline");
-      read.mockImplementation(async (address) => answer(String(address).toLowerCase(), 234n));
-      expect(await wallet.getBalance()).toBe(468n);
+      read.mockImplementation(async address => {
+        if (
+          String(address).toLowerCase() ===
+          wallet.mainAccount!.address.toLowerCase()
+        )
+          throw new Error('offline')
+        return answer(String(address).toLowerCase(), 0n)
+      })
+      await expect(wallet.getBalance()).rejects.toThrow('offline')
+      read.mockImplementation(async address =>
+        answer(String(address).toLowerCase(), 234n),
+      )
+      expect(await wallet.getBalance()).toBe(468n)
     } finally {
-      release(0n);
-      await wallet.close();
+      release(0n)
+      await wallet.close()
     }
-  }
-);
+  },
+)
 
-test("authority invalidation starts a fresh balance read while the previous one is pending", async () => {
+test('authority invalidation starts a fresh balance read while the previous one is pending', async () => {
   const wallet = (await createEvmChain(config).createWallet(
-    roots()
-  )) as EvmChainWalletHandle;
-  stubBalanceHead(wallet);
-  const { read, release, owned } = heldBalanceReads(wallet);
+    roots(),
+  )) as EvmChainWalletHandle
+  stubBalanceHead(wallet)
+  const { read, release, owned } = heldBalanceReads(wallet)
   try {
-    const previous = wallet.getBalance();
-    await untilCalled(read, owned);
-    wallet.invalidateBalanceCache();
-    const current = wallet.getBalance();
-    await untilCalled(read, 2 * owned);
-    expect(read).toHaveBeenCalledTimes(2 * owned);
-    const joining = wallet.getBalance();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(read).toHaveBeenCalledTimes(2 * owned);
+    const previous = wallet.getBalance()
+    await untilCalled(read, owned)
+    wallet.invalidateBalanceCache()
+    const current = wallet.getBalance()
+    await untilCalled(read, 2 * owned)
+    expect(read).toHaveBeenCalledTimes(2 * owned)
+    const joining = wallet.getBalance()
+    await new Promise(resolve => setImmediate(resolve))
+    expect(read).toHaveBeenCalledTimes(2 * owned)
     // The current read (the later requests) answers first, then the one it overtook.
-    release(234n, -owned);
-    expect(await current).toBe(468n);
-    expect(await joining).toBe(468n);
-    release(123n);
+    release(234n, -owned)
+    expect(await current).toBe(468n)
+    expect(await joining).toBe(468n)
+    release(123n)
     // The read the invalidation overtook is refused rather than reported: a caller reads again.
-    await expect(previous).rejects.toThrow("observation changed");
+    await expect(previous).rejects.toThrow('observation changed')
     // An older read completing last must not replace the current cached observation.
-    expect(await wallet.getBalance()).toBe(468n);
-    expect(read).toHaveBeenCalledTimes(2 * owned);
+    expect(await wallet.getBalance()).toBe(468n)
+    expect(read).toHaveBeenCalledTimes(2 * owned)
   } finally {
-    release(0n);
-    await wallet.close();
+    release(0n)
+    await wallet.close()
   }
-});
+})
 
 test.each(['evm', 'authentication', 'messaging'] as const)(
   'changing only %s changes only its role',
@@ -695,96 +714,99 @@ function mockNativeRpc(
   return { broadcast, balances, nonces, transactions, receipts }
 }
 
-test.each(["included", "pending", "uncertain"] as const)(
-  "native resume refreshes the balance after an %s outcome without replacing the payment",
-  async (outcome) => {
-    const chain = createEvmChain(config);
-    const wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle;
-    const rpc = mockNativeRpc(wallet, { [expected[0].main]: 100_000_000n });
+test.each(['included', 'pending', 'uncertain'] as const)(
+  'native resume refreshes the balance after an %s outcome without replacing the payment',
+  async outcome => {
+    const chain = createEvmChain(config)
+    const wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle
+    const rpc = mockNativeRpc(wallet, { [expected[0].main]: 100_000_000n })
     jest
-      .spyOn(chain.directMessages, "send")
-      .mockResolvedValue({ payloadDigest: "aa" } as never);
-    const broadcast = rpc.broadcast.getMockImplementation()!;
+      .spyOn(chain.directMessages, 'send')
+      .mockResolvedValue({ payloadDigest: 'aa' } as never)
+    const broadcast = rpc.broadcast.getMockImplementation()!
     try {
-      rpc.broadcast.mockRejectedValueOnce(new Error("node unavailable"));
+      rpc.broadcast.mockRejectedValueOnce(new Error('node unavailable'))
       await expect(
         wallet.sendLegacy!({
           recipient: { raw: expected[1].main },
           value: 1_000_000n,
-        })
-      ).rejects.toThrow();
-      const operation = wallet.getNativeOperations!()[0]!;
-      const original = operation.members[0].signed!.rawTransaction;
-      expect(operation.kind).toBe("transaction-set");
+        }),
+      ).rejects.toThrow()
+      const operation = wallet.getNativeOperations!()[0]!
+      const original = operation.members[0].signed!.rawTransaction
+      expect(operation.kind).toBe('transaction-set')
       // Not on chain yet: the balance is what the chain holds.
-      expect(await wallet.getBalance()).toBe(100_000_000n);
+      expect(await wallet.getBalance()).toBe(100_000_000n)
 
-      if (outcome === "pending") {
+      if (outcome === 'pending') {
         rpc.broadcast.mockImplementation(
-          async () => ({ hash: keccak256(original) } as TransactionResponse)
-        );
-      } else if (outcome === "uncertain") {
-        rpc.broadcast.mockImplementation(async (raw) => {
-          await broadcast(raw);
+          async () => ({ hash: keccak256(original) }) as TransactionResponse,
+        )
+      } else if (outcome === 'uncertain') {
+        rpc.broadcast.mockImplementation(async raw => {
+          await broadcast(raw)
           // The original landed, but submission and receipt observations fail for this call.
           jest
             .mocked(wallet.provider.getTransaction)
-            .mockRejectedValue(new Error("offline"));
+            .mockRejectedValue(new Error('offline'))
           jest
             .mocked(wallet.provider.getTransactionReceipt)
-            .mockRejectedValue(new Error("offline"));
-          throw new Error("connection reset after broadcast");
-        });
+            .mockRejectedValue(new Error('offline'))
+          throw new Error('connection reset after broadcast')
+        })
       }
 
       // An uncertain answer may be reported or kept as pending: either way the original
       // operation stays the only one, with its original bytes.
-      const resumed = await wallet
-        .resumeNativeOperation!(operation.operationId)
-        .then(() => undefined, (error: unknown) => error);
-      if (outcome !== "uncertain") expect(resumed).toBeUndefined();
+      const resumed = await wallet.resumeNativeOperation!(
+        operation.operationId,
+      ).then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+      if (outcome !== 'uncertain') expect(resumed).toBeUndefined()
 
       const balanceReads = jest.mocked(wallet.provider.getBalance).mock.calls
-        .length;
+        .length
       expect(await wallet.getBalance()).toBe(
-        outcome === "pending" ? 100_000_000n : 98_979_000n
-      );
+        outcome === 'pending' ? 100_000_000n : 98_979_000n,
+      )
       expect(
-        jest.mocked(wallet.provider.getBalance).mock.calls.length
-      ).toBeGreaterThan(balanceReads);
+        jest.mocked(wallet.provider.getBalance).mock.calls.length,
+      ).toBeGreaterThan(balanceReads)
       expect(rpc.broadcast.mock.calls.every(([raw]) => raw === original)).toBe(
-        true
-      );
-      if (outcome === "included") {
+        true,
+      )
+      if (outcome === 'included') {
         // Complete: the journal archives it, and nothing is left to resume.
-        expect(wallet.getNativeOperations!()).toEqual([]);
-        expect(rpc.transactions.size).toBe(1);
-        return;
+        expect(wallet.getNativeOperations!()).toEqual([])
+        expect(rpc.transactions.size).toBe(1)
+        return
       }
-      expect(wallet.getNativeOperations!()).toHaveLength(1);
+      expect(wallet.getNativeOperations!()).toHaveLength(1)
       expect(
-        wallet.getNativeOperations!()[0].members[0].signed!.rawTransaction
-      ).toBe(original);
-      expect(wallet.getNativeOperations!()[0].cancelled).toBeFalsy();
+        wallet.getNativeOperations!()[0].members[0].signed!.rawTransaction,
+      ).toBe(original)
+      expect(wallet.getNativeOperations!()[0].cancelled).toBeFalsy()
       // A later retry finishes this same operation, including when the earlier answer was lost.
-      rpc.broadcast.mockImplementation(broadcast);
+      rpc.broadcast.mockImplementation(broadcast)
       jest
         .mocked(wallet.provider.getTransaction)
-        .mockImplementation(async (hash) => rpc.transactions.get(hash) ?? null);
+        .mockImplementation(async hash => rpc.transactions.get(hash) ?? null)
       jest
         .mocked(wallet.provider.getTransactionReceipt)
-        .mockImplementation(async (hash) => rpc.receipts.get(hash) ?? null);
-      await wallet.resumeNativeOperation!(operation.operationId);
-      expect(await wallet.getBalance()).toBe(98_979_000n);
-      expect(rpc.transactions.size).toBe(1);
+        .mockImplementation(async hash => rpc.receipts.get(hash) ?? null)
+      await wallet.resumeNativeOperation!(operation.operationId)
+      expect(await wallet.getBalance()).toBe(98_979_000n)
+      expect(rpc.transactions.size).toBe(1)
       expect(rpc.broadcast.mock.calls.every(([raw]) => raw === original)).toBe(
-        true
-      );
+        true,
+      )
     } finally {
-      await wallet.close();
+      await wallet.close()
     }
-  }
-);
+  },
+)
 
 test('native signed bytes survive restart and authentication changes without an EVM hash-only writer', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frank-native-composition-'))
@@ -802,7 +824,10 @@ test('native signed bytes survive restart and authentication changes without an 
     const rpc = mockNativeRpc(first, { [expected[0].main]: 100_000_000n })
     rpc.broadcast.mockRejectedValueOnce(new Error('reply lost'))
     await expect(
-      first.sendLegacy!({ recipient: { raw: expected[1].main }, value: 1_000_000n }),
+      first.sendLegacy!({
+        recipient: { raw: expected[1].main },
+        value: 1_000_000n,
+      }),
     ).rejects.toThrow('retained pending')
     const row = first.getNativeOperations!()[0]!
     expect(Transaction.from(row.members[0]!.signed!.rawTransaction).from).toBe(
@@ -862,7 +887,8 @@ test('a real Sepolia owner retries the original sync event without signing or br
   let wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle
   try {
     const rpc = mockNativeRpc(wallet, { [expected[0].main]: 100_000_000n })
-    jest.spyOn(wallet.provider, 'getNetwork')
+    jest
+      .spyOn(wallet.provider, 'getNetwork')
       .mockResolvedValue(Network.from(11155111))
     const notesSettled = watchNotes()
     const sent = await wallet.sendLegacy!({
@@ -874,15 +900,21 @@ test('a real Sepolia owner retries the original sync event without signing or br
     await wallet.resumeNativeOperation!(operationId)
     await notesSettled()
     expect(rpc.broadcast).toHaveBeenCalledTimes(1)
-    expect(wallet.getNativeOperations!()[0]!.members[0]!.observation.state)
-      .toBe('included-success')
+    expect(
+      wallet.getNativeOperations!()[0]!.members[0]!.observation.state,
+    ).toBe('included-success')
     const failedNotes = emitWalletSync.mock.calls.length
     expect(failedNotes).toBeGreaterThanOrEqual(1)
-    expect(wallet.getNativeOperations!()[0]!.members[0]!.syncApplied).toBe(false)
+    expect(wallet.getNativeOperations!()[0]!.members[0]!.syncApplied).toBe(
+      false,
+    )
     await wallet.close()
     mailboxUp = true
     wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle
-    const restartedBroadcast = jest.spyOn(wallet.provider, 'broadcastTransaction')
+    const restartedBroadcast = jest.spyOn(
+      wallet.provider,
+      'broadcastTransaction',
+    )
     const remaining = await wallet.flushNativeSync!()
     await notesSettled()
     expect(remaining).toEqual([])
@@ -890,20 +922,23 @@ test('a real Sepolia owner retries the original sync event without signing or br
     expect(rpc.broadcast).toHaveBeenCalledTimes(1)
     // Delivered once after the restart, as the same note: same item, same message identity.
     expect(emitWalletSync).toHaveBeenCalledTimes(failedNotes + 1)
-    const [item, swapRecord, messageId] = emitWalletSync.mock.calls[0]! as unknown as [
-      WalletSyncItem,
-      unknown,
-      Uint8Array,
-    ]
+    const [item, swapRecord, messageId] = emitWalletSync.mock
+      .calls[0]! as unknown as [WalletSyncItem, unknown, Uint8Array]
     expect(item).toMatchObject({
       type: 'wallet-sync',
       chainIdentifier: 'ethereum-sepolia',
       txHash: sent.txHash,
     })
     expect(swapRecord).toBeUndefined()
-    expect(messageId).toEqual(getBytes(keccak256(Buffer.from(
-      `frank-wallet-sync:ethereum-sepolia:${sent.txHash}:${item.spentInputs![0]!.valueWei}`,
-    ))).slice(0, 16))
+    expect(messageId).toEqual(
+      getBytes(
+        keccak256(
+          Buffer.from(
+            `frank-wallet-sync:ethereum-sepolia:${sent.txHash}:${item.spentInputs![0]!.valueWei}`,
+          ),
+        ),
+      ).slice(0, 16),
+    )
     const delivered = emitWalletSync.mock.calls[failedNotes]! as unknown as [
       WalletSyncItem,
       unknown,
@@ -993,60 +1028,63 @@ test('secondary EVM RPC auth uses the captured home directory tag while retainin
 })
 
 test('close drains an in-flight native operation and rejects further work', async () => {
-    const chain = createEvmChain({
-      ...config,
-      nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),
-    })
-    const wallet = await chain.createWallet(roots())
-    const destroyHttp = jest.spyOn(MonadHttpClient.prototype, 'destroy')
-    const rpc = mockNativeRpc(wallet as EvmChainWalletHandle, {
-      [expected[0].main]: 100_000_000n,
-    })
-    let signedHash = ''
-    let release!: () => void
-    let started!: () => void
-    const signing = new Promise<void>(resolve => (started = resolve))
-    const wait = new Promise<void>(resolve => (release = resolve))
-    const send = wallet.sendLegacy!({
+  const chain = createEvmChain({
+    ...config,
+    nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),
+  })
+  const wallet = await chain.createWallet(roots())
+  const destroyHttp = jest.spyOn(MonadHttpClient.prototype, 'destroy')
+  const rpc = mockNativeRpc(wallet as EvmChainWalletHandle, {
+    [expected[0].main]: 100_000_000n,
+  })
+  let signedHash = ''
+  let release!: () => void
+  let started!: () => void
+  const signing = new Promise<void>(resolve => (started = resolve))
+  const wait = new Promise<void>(resolve => (release = resolve))
+  const send = wallet.sendLegacy!({
+    recipient: { raw: expected[1].main },
+    value: 1_000_000n,
+    onSigned: async signed => {
+      signedHash = signed.txHash
+      started()
+      await wait
+    },
+  })
+  await signing
+  const close = wallet.close()
+  await expect(chain.createWallet(roots())).rejects.toThrow('closed')
+  await expect(
+    wallet.sendLegacy!({
       recipient: { raw: expected[1].main },
       value: 1_000_000n,
-      onSigned: async signed => {
-        signedHash = signed.txHash
-        started()
-        await wait
-      },
-    })
-    await signing
-    const close = wallet.close()
-    await expect(chain.createWallet(roots())).rejects.toThrow('closed')
-    await expect(
-      wallet.sendLegacy!({ recipient: { raw: expected[1].main }, value: 1_000_000n }),
-    ).rejects.toThrow('closed')
-    expect(rpc.broadcast).not.toHaveBeenCalled()
-    expect(destroyHttp).not.toHaveBeenCalled()
-    release()
-    // The Send was signed and recorded before close; a closing wallet hands it to nobody. It
-    // stays retained, signed and unexposed, for recovery after the next open.
-    let settledBeforeDestroy = false
-    const outcome = await send.then(
-      value => ({ value }),
-      (error: unknown) => {
-        settledBeforeDestroy = destroyHttp.mock.calls.length === 0
-        return { error }
-      },
-    )
-    await close
-    expect(settledBeforeDestroy).toBe(true)
-    const error = 'error' in outcome ? outcome.error : undefined
-    expect(error).toBeInstanceOf(LegacyTransactionSetPendingError)
-    const retained = (error as LegacyTransactionSetPendingError).operation
-    expect(retained.cancelled).toBe(false)
-    expect(retained.members.map(member => member.signed?.transactionHash)).toEqual([
-      signedHash,
-    ])
-    expect(retained.members.every(member => !member.exposed)).toBe(true)
-    expect(rpc.broadcast).not.toHaveBeenCalled()
-    expect(destroyHttp).toHaveBeenCalledTimes(1)
+    }),
+  ).rejects.toThrow('closed')
+  expect(rpc.broadcast).not.toHaveBeenCalled()
+  expect(destroyHttp).not.toHaveBeenCalled()
+  release()
+  // The Send was signed and recorded before close; a closing wallet hands it to nobody. It
+  // stays retained, signed and unexposed, for recovery after the next open.
+  let settledBeforeDestroy = false
+  const outcome = await send.then(
+    value => ({ value }),
+    (error: unknown) => {
+      settledBeforeDestroy = destroyHttp.mock.calls.length === 0
+      return { error }
+    },
+  )
+  await close
+  expect(settledBeforeDestroy).toBe(true)
+  const error = 'error' in outcome ? outcome.error : undefined
+  expect(error).toBeInstanceOf(LegacyTransactionSetPendingError)
+  const retained = (error as LegacyTransactionSetPendingError).operation
+  expect(retained.cancelled).toBe(false)
+  expect(
+    retained.members.map(member => member.signed?.transactionHash),
+  ).toEqual([signedHash])
+  expect(retained.members.every(member => !member.exposed)).toBe(true)
+  expect(rpc.broadcast).not.toHaveBeenCalled()
+  expect(destroyHttp).toHaveBeenCalledTimes(1)
 })
 
 test('cached callers share one durable owner, and a second Send spends another coin while the first is held', async () => {
@@ -1059,7 +1097,9 @@ test('cached callers share one durable owner, and a second Send spends another c
     chain.createWallet(roots()),
   ])
   expect(first).toBe(second)
-  const identity = (first as EvmChainWalletHandle).nativeSources!.identity.address.raw.toLowerCase()
+  const identity = (
+    first as EvmChainWalletHandle
+  ).nativeSources!.identity.address.raw.toLowerCase()
   const main = expected[0].main.toLowerCase()
   const rpc = mockNativeRpc(first as EvmChainWalletHandle, {
     [main]: 100_000_000n,
@@ -1098,7 +1138,9 @@ test('cached callers share one durable owner, and a second Send spends another c
     // Both are complete (and so archived): what the node received is the evidence.
     const sourceOf = (txHash: string) =>
       Transaction.from(
-        rpc.broadcast.mock.calls.find(([raw]) => Transaction.from(raw).hash === txHash)![0],
+        rpc.broadcast.mock.calls.find(
+          ([raw]) => Transaction.from(raw).hash === txHash,
+        )![0],
       ).from!.toLowerCase()
     expect(new Set([sourceOf(sentA.txHash), sourceOf(b.txHash)])).toEqual(
       new Set([main, identity]),
@@ -1112,54 +1154,53 @@ test('cached callers share one durable owner, and a second Send spends another c
   }
 })
 
-test(
-  'snapshots sendLegacy authorization before the public wallet queue',
-  async () => {
-    const chain = createEvmChain(config)
-    const wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle
-    // Two coins: the first Send holds one while the second is built from the other.
-    const rpc = mockNativeRpc(wallet, {
-      [expected[0].main]: 500_000_000n,
-      [wallet.nativeSources!.identity.address.raw]: 500_000_000n,
+test('snapshots sendLegacy authorization before the public wallet queue', async () => {
+  const chain = createEvmChain(config)
+  const wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle
+  // Two coins: the first Send holds one while the second is built from the other.
+  const rpc = mockNativeRpc(wallet, {
+    [expected[0].main]: 500_000_000n,
+    [wallet.nativeSources!.identity.address.raw]: 500_000_000n,
+  })
+  jest
+    .spyOn(chain.directMessages, 'send')
+    .mockResolvedValue({ payloadDigest: 'aa' } as never)
+  let entered!: () => void
+  let release!: () => void
+  const started = new Promise<void>(resolve => {
+    entered = resolve
+  })
+  const wait = new Promise<void>(resolve => {
+    release = resolve
+  })
+  try {
+    const first = wallet.sendLegacy!({
+      recipient: { raw: expected[1].main },
+      value: 1_000_000n,
+      onSigned: async () => {
+        entered()
+        await wait
+      },
     })
-    jest
-      .spyOn(chain.directMessages, 'send')
-      .mockResolvedValue({ payloadDigest: 'aa' } as never)
-    let entered!: () => void
-    let release!: () => void
-    const started = new Promise<void>(resolve => {
-      entered = resolve
-    })
-    const wait = new Promise<void>(resolve => {
-      release = resolve
-    })
-    try {
-      const first = wallet.sendLegacy!({
-        recipient: { raw: expected[1].main },
-        value: 1_000_000n,
-        onSigned: async () => {
-          entered()
-          await wait
-        },
-      })
-      await started
-      const params = { recipient: { raw: expected[1].main }, value: 100_000_000n }
-      const second = wallet.sendLegacy!(params)
-      params.recipient.raw = expected[1].auth
-      params.value = 150_000_000n
-      release()
-      const [, sent] = await Promise.all([first, second])
-      const tx = Transaction.from(
-        rpc.broadcast.mock.calls.find(([raw]) => Transaction.from(raw).hash === sent.txHash)![0],
-      )
-      expect(tx.to).toBe(expected[1].main)
-      expect(tx.value).toBe(100_000_000n)
-    } finally {
-      release?.()
-      await wallet.close()
-    }
-  },
-)
+    await started
+    const params = { recipient: { raw: expected[1].main }, value: 100_000_000n }
+    const second = wallet.sendLegacy!(params)
+    params.recipient.raw = expected[1].auth
+    params.value = 150_000_000n
+    release()
+    const [, sent] = await Promise.all([first, second])
+    const tx = Transaction.from(
+      rpc.broadcast.mock.calls.find(
+        ([raw]) => Transaction.from(raw).hash === sent.txHash,
+      )![0],
+    )
+    expect(tx.to).toBe(expected[1].main)
+    expect(tx.value).toBe(100_000_000n)
+  } finally {
+    release?.()
+    await wallet.close()
+  }
+})
 
 test('snapshots sendLegacy authorization before shared inventory refresh', async () => {
   const chain = createEvmChain(config)
@@ -1177,13 +1218,18 @@ test('snapshots sendLegacy authorization before shared inventory refresh', async
   const wait = new Promise<void>(resolve => {
     release = resolve
   })
-  const readBalance = jest.mocked(wallet.provider.getBalance).getMockImplementation()!
-  jest.mocked(wallet.provider.getBalance).mockImplementationOnce(async (...args) => {
-    entered()
-    await wait
-    return readBalance(...args)
-  })
-  let sending: ReturnType<NonNullable<EvmChainWalletHandle['sendLegacy']>> | undefined
+  const readBalance = jest
+    .mocked(wallet.provider.getBalance)
+    .getMockImplementation()!
+  jest
+    .mocked(wallet.provider.getBalance)
+    .mockImplementationOnce(async (...args) => {
+      entered()
+      await wait
+      return readBalance(...args)
+    })
+  let sending:
+    ReturnType<NonNullable<EvmChainWalletHandle['sendLegacy']>> | undefined
   try {
     const params = { recipient: { raw: expected[1].main }, value: 100_000_000n }
     sending = wallet.sendLegacy!(params)
@@ -1210,7 +1256,7 @@ test('snapshots sendLegacy authorization before shared inventory refresh', async
 // Send to Address below the payment floor (210,000 wei at the stub's 1 wei per gas): refused to
 // an address the wallet does not own, sent to one of its own dApp personas (a top-up), which
 // the wallet recognises from its own keys, whatever the caller says.
-test('below the payment floor, a Send to an outside address is refused and a top-up of the wallet\'s own persona is sent', async () => {
+test("below the payment floor, a Send to an outside address is refused and a top-up of the wallet's own persona is sent", async () => {
   const chain = createEvmChain(config)
   const wallet = (await chain.createWallet(roots())) as EvmChainWalletHandle
   const rpc = mockNativeRpc(wallet, { [expected[0].main]: 100_000_000n })
@@ -1219,9 +1265,10 @@ test('below the payment floor, a Send to an outside address is refused and a top
     .mockResolvedValue({ payloadDigest: 'aa' } as never)
   try {
     const outside = { raw: '0x' + '5e'.repeat(20) }
-    const refused = await wallet
-      .sendLegacy!({ recipient: outside, value: 1_000n })
-      .catch(error => error)
+    const refused = await wallet.sendLegacy!({
+      recipient: outside,
+      value: 1_000n,
+    }).catch(error => error)
     expect(refused).toBeInstanceOf(ContactPaymentBelowFloorError)
     expect(refused.floorWei).toBe(210_000n)
     await expect(
@@ -1233,23 +1280,36 @@ test('below the payment floor, a Send to an outside address is refused and a top
     // A shared persona the Send page tops up (the dApp panel's burner #3): never registered
     // with the wallet, derived from its own keys.
     const master = evmWalletInternals(wallet).material!.keyring.masterNode
-    const persona = deriveDappPersona(master, { kind: 'shared', slot: 3 }).address
+    const persona = deriveDappPersona(master, {
+      kind: 'shared',
+      slot: 3,
+    }).address
     await expect(
       wallet.estimateLegacyFee!({ recipient: { raw: persona }, value: 1_000n }),
     ).resolves.toMatchObject({ inputCount: 1 })
-    const topUp = await wallet.sendLegacy!({ recipient: { raw: persona }, value: 1_000n })
+    const topUp = await wallet.sendLegacy!({
+      recipient: { raw: persona },
+      value: 1_000n,
+    })
     const paid = Transaction.from(
-      rpc.broadcast.mock.calls.find(([raw]) => Transaction.from(raw).hash === topUp.txHash)![0],
+      rpc.broadcast.mock.calls.find(
+        ([raw]) => Transaction.from(raw).hash === topUp.txHash,
+      )![0],
     )
     expect(paid.to).toBe(persona)
     expect(paid.value).toBe(1_000n)
 
     // A site persona, as the dApp bridge funds it on first connection.
-    const site = await wallet.ensureLegacySubAccount!({ kind: 'site', origin: 'https://app.uniswap.org' })
+    const site = await wallet.ensureLegacySubAccount!({
+      kind: 'site',
+      origin: 'https://app.uniswap.org',
+    })
     const funded = await wallet.sendLegacy!({ recipient: site, value: 1_000n })
     expect(
       Transaction.from(
-        rpc.broadcast.mock.calls.find(([raw]) => Transaction.from(raw).hash === funded.txHash)![0],
+        rpc.broadcast.mock.calls.find(
+          ([raw]) => Transaction.from(raw).hash === funded.txHash,
+        )![0],
       ).to!.toLowerCase(),
     ).toBe(site.raw.toLowerCase())
 
@@ -1282,9 +1342,10 @@ test.each(['main', 'identity'] as const)(
       jest
         .spyOn(wallet.provider, 'getNetwork')
         .mockResolvedValue(Network.from(10143))
-      const ActualSigner = jest.requireActual<
-        typeof import('../evm-account-tx')
-      >('../evm-account-tx').MonadAccountTxSigner
+      const ActualSigner =
+        jest.requireActual<typeof import('../evm-account-tx')>(
+          '../evm-account-tx',
+        ).MonadAccountTxSigner
       const submitted = jest.fn(async (raw: string) => keccak256(raw))
       const signer = new ActualSigner({
         privateKey:
@@ -1351,7 +1412,12 @@ test.each(['main', 'identity'] as const)(
 
 test('reopens existing EVM inventory after close even when authentication changes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frank-716-'))
-  await mkdir(join(dir, `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`))
+  await mkdir(
+    join(
+      dir,
+      `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`,
+    ),
+  )
   try {
     const cfg = { ...config, walletStorageLocation: join(dir, 'wallet') }
     const first = (await createEvmChain(cfg).createWallet(
@@ -1396,7 +1462,10 @@ async function retainedCanonicalAttempt() {
     .get(8n)!
     .get(1n)!
   const parsed = parseFrame(payload)
-  if (parsed.kind !== 'parsed' || parsed.typed?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD)
+  if (
+    parsed.kind !== 'parsed' ||
+    parsed.typed?.type !== TYPE_RECIPIENT_ENCRYPTED_PAYLOAD
+  )
     throw new Error('fixture payload')
   const material = materialModule.createMonadWalletMaterial(roots())
   let raw: string
@@ -1418,7 +1487,11 @@ async function retainedCanonicalAttempt() {
     material.dispose()
   }
   const delivery = encodeFrame(
-    { typeId: TYPE_DIRECT_MESSAGE_DELIVERY, schemaVersion: 1, minReaderVersion: 1 },
+    {
+      typeId: TYPE_DIRECT_MESSAGE_DELIVERY,
+      schemaVersion: 1,
+      minReaderVersion: 1,
+    },
     cborMap([
       [0, wire.network],
       [
@@ -1471,7 +1544,10 @@ async function retainedCanonicalAttempt() {
 
 test('a canonical journal bound to another identity keeps EVM inventory open, refuses canonical messaging and is left untouched', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frank-825-foreign-'))
-  const storage = join(dir, `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`)
+  const storage = join(
+    dir,
+    `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`,
+  )
   await mkdir(storage)
   try {
     const cfg = { ...config, walletStorageLocation: join(dir, 'wallet') }
@@ -1533,7 +1609,10 @@ test('a canonical journal bound to another identity keeps EVM inventory open, re
 
 test('a mismatched open leaves a retained canonical attempt and its pinned pool account intact for the original identity', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frank-825-retained-'))
-  const storage = join(dir, `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`)
+  const storage = join(
+    dir,
+    `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`,
+  )
   await mkdir(storage)
   try {
     const cfg = { ...config, walletStorageLocation: join(dir, 'wallet') }
@@ -1586,7 +1665,12 @@ test('a mismatched open leaves a retained canonical attempt and its pinned pool 
 
 test('construction failure closes opened stores and wipes owned messaging root', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frank-716-failure-'))
-  await mkdir(join(dir, `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`))
+  await mkdir(
+    join(
+      dir,
+      `wallet-${config.networkId}-evm-${expected[0].main.toLowerCase()}`,
+    ),
+  )
   const original = materialModule.createMonadWalletMaterial
   let material: materialModule.MonadWalletMaterial | undefined
   jest
@@ -1631,46 +1715,46 @@ test('construction failure after both clients exist destroys both providers', as
 })
 
 test('a capability 401 from the relay is reported; the wallet asks nothing but the relay', async () => {
-    const paths: string[] = []
-    const server = createServer((req, res) => {
-      paths.push(req.url!)
-      res.setHeader('content-type', 'application/json')
-      if (req.url!.endsWith('/capability/auth')) {
-        res.end(
-          JSON.stringify({
-            signing_domain: 'frank:rpc-http-auth:v1',
-            customer: req.headers['x-frank-rpc-customer'],
-            chain: 'monad-testnet',
-            network_tag: '4d4f4e54',
-            body_sha256:
-              'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-            epoch: '01'.repeat(32),
-            nonce: '02'.repeat(32),
-            token: '03'.repeat(32),
-            expires_at_ms: Date.now() + 60000,
-          }),
-        )
-      } else {
-        res.statusCode = 401
-        res.end(JSON.stringify({ error: 'rpc_auth_failed' }))
-      }
-    })
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const wallet = await createEvmChain({
-      ...config,
-      relayBaseUrl: url,
-    }).createWallet(roots())
-    try {
-      await expect(wallet.getBalance()).rejects.toThrow('401')
-      expect(paths).toEqual([
-        '/api/v1/chain-rpc/monad-testnet/capability/auth',
-        '/api/v1/chain-rpc/monad-testnet/capability',
-      ])
-    } finally {
-      await wallet.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+  const paths: string[] = []
+  const server = createServer((req, res) => {
+    paths.push(req.url!)
+    res.setHeader('content-type', 'application/json')
+    if (req.url!.endsWith('/capability/auth')) {
+      res.end(
+        JSON.stringify({
+          signing_domain: 'frank:rpc-http-auth:v1',
+          customer: req.headers['x-frank-rpc-customer'],
+          chain: 'monad-testnet',
+          network_tag: '4d4f4e54',
+          body_sha256:
+            'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          epoch: '01'.repeat(32),
+          nonce: '02'.repeat(32),
+          token: '03'.repeat(32),
+          expires_at_ms: Date.now() + 60000,
+        }),
+      )
+    } else {
+      res.statusCode = 401
+      res.end(JSON.stringify({ error: 'rpc_auth_failed' }))
     }
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const wallet = await createEvmChain({
+    ...config,
+    relayBaseUrl: url,
+  }).createWallet(roots())
+  try {
+    await expect(wallet.getBalance()).rejects.toThrow('401')
+    expect(paths).toEqual([
+      '/api/v1/chain-rpc/monad-testnet/capability/auth',
+      '/api/v1/chain-rpc/monad-testnet/capability',
+    ])
+  } finally {
+    await wallet.close()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
 })
 
 test.each([
@@ -1700,10 +1784,10 @@ test.each([
         kind === 'main'
           ? expected[0].main
           : kind === 'identity'
-          ? expected[0].auth
-          : kind === 'spend'
-          ? expected[0].pool
-          : expected[0].change
+            ? expected[0].auth
+            : kind === 'spend'
+              ? expected[0].pool
+              : expected[0].change
       if (kind === 'identity-stealth-v1') {
         const { deriveEvmStealthPrivateKey } = await import('../evm-stealth')
         const ephemeral = new Wallet('0x' + '55'.repeat(32)).signingKey
@@ -1752,11 +1836,9 @@ test.each([
       )) as EvmChainWalletHandle
       if (kind === 'identity-stealth-v1')
         expect(
-          second
-            .getReceivedPayments!()
-            .some(
-              a => a.address === sourceAddress.toLowerCase() && a.spendable,
-            ),
+          second.getReceivedPayments!().some(
+            a => a.address === sourceAddress.toLowerCase() && a.spendable,
+          ),
         ).toBe(true)
       const recovered = mockNativeRpc(second, { [sourceAddress]: 100_000_000n })
       // After the reopen the coin is spent through the wallet's own key for it.
@@ -1796,7 +1878,10 @@ test('a funded key-only imported account cannot become native custody authority'
     ).toThrow('Native custody source address mismatch')
     const rpc = mockNativeRpc(wallet, { [stranger.address]: 100_000_000n })
     await expect(
-      wallet.sendLegacy!({ recipient: { raw: expected[1].main }, value: 1_000_000n }),
+      wallet.sendLegacy!({
+        recipient: { raw: expected[1].main },
+        value: 1_000_000n,
+      }),
     ).rejects.toThrow('Insufficient')
     expect(rpc.broadcast).not.toHaveBeenCalled()
     expect(
@@ -1828,12 +1913,17 @@ test('a Send of a pool account coin holds that coin while its broadcast is unans
   let first: EvmChainWalletHandle | undefined
   let second: EvmChainWalletHandle | undefined
   try {
-    first = (await createEvmChain(cfg).createWallet(roots())) as EvmChainWalletHandle
+    first = (await createEvmChain(cfg).createWallet(
+      roots(),
+    )) as EvmChainWalletHandle
     // Only pool account 0 holds anything.
     const rpc = mockNativeRpc(first, { [pool]: 200_000_000n })
     rpc.broadcast.mockRejectedValueOnce(new Error('reply lost'))
     await expect(
-      first.sendLegacy!({ recipient: { raw: expected[1].main }, value: 1_000_000n }),
+      first.sendLegacy!({
+        recipient: { raw: expected[1].main },
+        value: 1_000_000n,
+      }),
     ).rejects.toThrow('retained pending')
     const row = first.getNativeOperations!()[0]!
     expect(row.kind).toBe('transaction-set')
@@ -1845,18 +1935,23 @@ test('a Send of a pool account coin holds that coin while its broadcast is unans
     expect(coinsOf(first).get(pool, 0)?.state).not.toBe('unspent')
     expect(coinsOf(first).isAccountReserved(pool)).toBe(true)
     await expect(
-      first.sendLegacy!({ recipient: { raw: expected[1].main }, value: 1_000_000n }),
+      first.sendLegacy!({
+        recipient: { raw: expected[1].main },
+        value: 1_000_000n,
+      }),
     ).rejects.toThrow('Insufficient available EVM coins')
     expect(rpc.broadcast).toHaveBeenCalledTimes(1)
     await first.close()
 
-    second = (await createEvmChain(cfg).createWallet(roots())) as EvmChainWalletHandle
+    second = (await createEvmChain(cfg).createWallet(
+      roots(),
+    )) as EvmChainWalletHandle
     const recovered = mockNativeRpc(second, { [pool]: 200_000_000n })
     // Still held after the reopen, by the same retained operation.
     expect(coinsOf(second).isAccountReserved(pool)).toBe(true)
-    expect(second.getUnresolvedLegacySend!().map(op => op.operationId)).toEqual([
-      row.operationId,
-    ])
+    expect(second.getUnresolvedLegacySend!().map(op => op.operationId)).toEqual(
+      [row.operationId],
+    )
     const resumed = await second.resumeLegacySend!(row.operationId)
     expect(resumed.txHash).toBe(signed.transactionHash)
     expect(recovered.broadcast.mock.calls.map(([raw]) => raw)).toEqual([
@@ -1878,10 +1973,15 @@ test('a Send of a pool account coin holds that coin while its broadcast is unans
 
     // The note this device wrote about the first Send, applied back here twice: nothing changes.
     await second.flushNativeSync!()
-    const note = (emitWalletSync.mock.calls as unknown as Array<[WalletSyncItem]>)
+    const note = (
+      emitWalletSync.mock.calls as unknown as Array<[WalletSyncItem]>
+    )
       .map(([item]) => item)
       .find(item => item.txHash === signed.transactionHash)!
-    expect(note).toMatchObject({ chainIdentifier: 'monad-testnet', rawTx: signed.rawTransaction })
+    expect(note).toMatchObject({
+      chainIdentifier: 'monad-testnet',
+      rawTx: signed.rawTransaction,
+    })
     const before = snapshot(second)
     await applyWalletSyncItem(second, note)
     await applyWalletSyncItem(second, note)
@@ -1894,7 +1994,7 @@ test('a Send of a pool account coin holds that coin while its broadcast is unans
   }
 })
 
-test('close during a Send\'s coin refresh: the Send signs, records and broadcasts nothing, and close completes', async () => {
+test("close during a Send's coin refresh: the Send signs, records and broadcasts nothing, and close completes", async () => {
   const wallet = (await createEvmChain(config).createWallet(
     roots(),
   )) as EvmChainWalletHandle
@@ -1908,12 +2008,16 @@ test('close during a Send\'s coin refresh: the Send signs, records and broadcast
     release = resolve
   })
   // The Send's coin-list refresh reads the chain before anything is selected or signed.
-  const readBalance = jest.mocked(wallet.provider.getBalance).getMockImplementation()!
-  jest.mocked(wallet.provider.getBalance).mockImplementationOnce(async (...args) => {
-    entered()
-    await wait
-    return readBalance(...args)
-  })
+  const readBalance = jest
+    .mocked(wallet.provider.getBalance)
+    .getMockImplementation()!
+  jest
+    .mocked(wallet.provider.getBalance)
+    .mockImplementationOnce(async (...args) => {
+      entered()
+      await wait
+      return readBalance(...args)
+    })
   try {
     const send = wallet.sendLegacy!({
       recipient: { raw: expected[1].main },
@@ -1986,9 +2090,8 @@ test('conflicting recovered owners remain read-only, and reopening builds and su
     jest
       .spyOn(wallet.provider, 'getNetwork')
       .mockResolvedValue(Network.from(10143))
-    const ActualSigner = jest.requireActual(
-      '../evm-account-tx',
-    ).MonadAccountTxSigner
+    const ActualSigner =
+      jest.requireActual('../evm-account-tx').MonadAccountTxSigner
     const signer = new ActualSigner({
       privateKey: expected[0].mainSecret,
       provider: wallet.provider,
@@ -2026,7 +2129,7 @@ test('conflicting recovered owners remain read-only, and reopening builds and su
     jest
       .mocked(MonadAccountTxSigner)
       .mockImplementation(
-        () => ({ buildAndSignTransfer: built, submit: submitted } as never),
+        () => ({ buildAndSignTransfer: built, submit: submitted }) as never,
       )
     wallet = (await createEvmChain(cfg).createWallet(
       roots(),
@@ -2050,7 +2153,6 @@ test('conflicting recovered owners remain read-only, and reopening builds and su
     await rm(dir, { recursive: true, force: true })
   }
 })
-
 
 // -------------------------------------------------------------------------------------------
 // A contract call is the native journal's own operation from the main account (a Send is a
@@ -2155,9 +2257,8 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     withholdAll = false
     withheldHash = sent.txHash
     const member = () =>
-      wallet
-        .getNativeOperations!()
-        .find(row => row.kind === 'contract')!.members[0]!
+      wallet.getNativeOperations!().find(row => row.kind === 'contract')!
+        .members[0]!
     expect(member().signed!.transactionHash).toBe(sent.txHash)
     expect(member().exposed).toBe(true)
     await wallet.reobserveNativeOperations!()
@@ -2170,7 +2271,8 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
       member,
       sent,
       identity,
-      withhold: (value: boolean) => void (withheldHash = value ? sent.txHash : undefined),
+      withhold: (value: boolean) =>
+        void (withheldHash = value ? sent.txHash : undefined),
       /** Receipt lookups for the call, from now on. */
       probes: () =>
         receipt.mock.calls.filter(([hash]) => hash === sent.txHash).length,
@@ -2237,7 +2339,8 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     await f.wallet.reobserveNativeOperations!()
     expect(f.probes()).toBe(once)
     // Deep enough (`EVM_INCLUSION_RECHECK_BLOCKS`): later ticks ask nothing about it.
-    const head = (await f.wallet.provider.getBlockNumber()) + EVM_INCLUSION_RECHECK_BLOCKS
+    const head =
+      (await f.wallet.provider.getBlockNumber()) + EVM_INCLUSION_RECHECK_BLOCKS
     jest.spyOn(f.wallet.provider, 'getBlockNumber').mockResolvedValue(head)
     time.advance(600_000)
     await f.wallet.reobserveNativeOperations!()
@@ -2255,9 +2358,9 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     process.on('unhandledRejection', onUnhandled)
     try {
       const f = await pendingCall(clock())
-      const operation = f.wallet
-        .getNativeOperations!()
-        .find(row => row.kind === 'contract')!
+      const operation = f.wallet.getNativeOperations!().find(
+        row => row.kind === 'contract',
+      )!
       let answer!: (receipt: null) => void
       f.receipt.mockImplementationOnce(
         () =>
@@ -2294,7 +2397,9 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
       answer(null)
       await settle()
       await settle()
-      expect(operation.members[0]!.observation.state).not.toBe('included-success')
+      expect(operation.members[0]!.observation.state).not.toBe(
+        'included-success',
+      )
       expect(unhandled).toEqual([])
     } finally {
       process.off('unhandledRejection', onUnhandled)
@@ -2322,19 +2427,20 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     const inFlight = { ...calls }
     const most = { ...calls }
     const holds = new Map<Name, Promise<void>>()
-    const counted = (name: Name, original: () => Promise<unknown>) => async () => {
-      calls[name]++
-      inFlight[name]++
-      most[name] = Math.max(most[name], inFlight[name])
-      try {
-        const held = holds.get(name)
-        holds.delete(name)
-        if (held) await held
-        await original()
-      } finally {
-        inFlight[name]--
+    const counted =
+      (name: Name, original: () => Promise<unknown>) => async () => {
+        calls[name]++
+        inFlight[name]++
+        most[name] = Math.max(most[name], inFlight[name])
+        try {
+          const held = holds.get(name)
+          holds.delete(name)
+          if (held) await held
+          await original()
+        } finally {
+          inFlight[name]--
+        }
       }
-    }
     for (const name of [
       'reobservePending',
       'resendMissingContractCalls',
@@ -2355,7 +2461,9 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
         })().then(() => page)
       })
     const stamp = internals.recoverStampFunding
-    internals.recoverStampFunding = counted('stampFunding', async () => stamp?.())
+    internals.recoverStampFunding = counted('stampFunding', async () =>
+      stamp?.(),
+    )
     return {
       calls,
       most,
@@ -2376,7 +2484,8 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     const answers: Array<() => void> = []
     const answered = f.receipt.getMockImplementation()!
     f.receipt.mockImplementation(
-      hash => new Promise(resolve => answers.push(() => resolve(answered(hash)))),
+      hash =>
+        new Promise(resolve => answers.push(() => resolve(answered(hash)))),
     )
     const ticks: Promise<void>[] = []
     for (let i = 0; i < 20; i++) {
@@ -2416,8 +2525,12 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     const second = f.wallet.reobserveNativeOperations!()
     for (let i = 0; i < 10; i++) await settle()
     expect(s.calls.reobservePending).toBe(ran.reobservePending + 1)
-    expect(s.calls.resendMissingContractCalls).toBe(ran.resendMissingContractCalls + 1)
-    expect(s.calls.recheckRecentInclusions).toBe(ran.recheckRecentInclusions + 1)
+    expect(s.calls.resendMissingContractCalls).toBe(
+      ran.resendMissingContractCalls + 1,
+    )
+    expect(s.calls.recheckRecentInclusions).toBe(
+      ran.recheckRecentInclusions + 1,
+    )
     // The member was looked at again while archived recovery still waits.
     expect(f.probes()).toBeGreaterThan(probes)
     expect(s.calls.archived).toBe(1)
@@ -2462,7 +2575,9 @@ describe('bounded re-observation of a broadcast contract call (#1235 Stage 3)', 
     const recheck = owner.recheckRecentInclusions
     jest
       .mocked(recheck)
-      .mockImplementationOnce(() => Promise.reject(new Error('journal closed mid-pass')))
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('journal closed mid-pass')),
+      )
     const first = f.wallet.reobserveNativeOperations!()
     first.catch(() => undefined)
     for (let i = 0; i < 10; i++) await settle()

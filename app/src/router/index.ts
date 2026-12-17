@@ -1,7 +1,6 @@
 import {
   createRouter,
   createMemoryHistory,
-  createWebHistory,
   createWebHashHistory,
 } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
@@ -60,9 +59,8 @@ async function ensureChatState(
       // Opening a chat allocates its ID from the account's salt. At launch a route can be
       // followed before the wallet is at hand: wait for it then.
       if (!hasConversationIdSalt()) {
-        const { ensureConversationIdSalt } = await import(
-          '../utils/identity-session'
-        )
+        const { ensureConversationIdSalt } =
+          await import('../utils/identity-session')
         await ensureConversationIdSalt()
         // The user may have gone elsewhere while the wallet opened.
         if (!stillCurrent()) return

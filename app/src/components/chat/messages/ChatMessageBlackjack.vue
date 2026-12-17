@@ -593,8 +593,8 @@ export default defineComponent({
       return this.handNetwork === this.stampChain.chainId
         ? this.stampChain
         : this.handNetwork
-        ? registryAmountAdapter(this.handNetwork)
-        : undefined
+          ? registryAmountAdapter(this.handNetwork)
+          : undefined
     },
     matchesStampWallet(): boolean {
       return this.handNetwork === this.stampChain.chainId
@@ -713,8 +713,11 @@ export default defineComponent({
     itemCard(): number | undefined {
       const item = this.item
       if (item.action === 'card') {
-        if ('card' in item && typeof (item as any).card === 'number') {
-          return (item as any).card as number
+        if (
+          'card' in item &&
+          typeof (item as { card?: unknown }).card === 'number'
+        ) {
+          return (item as { card: number }).card
         }
         if (
           'playerCards' in item &&
@@ -891,8 +894,8 @@ export default defineComponent({
             this.canAccept
               ? maxDealerBetWei(this.balance, this.feeReserve)
               : this.balance > this.feeReserve
-              ? this.balance - this.feeReserve
-              : 0n,
+                ? this.balance - this.feeReserve
+                : 0n,
           ),
         })
       return error ? this.$t('blackjackP2p.enterAmount') : ''
@@ -1086,8 +1089,8 @@ export default defineComponent({
       const own = this.canAccept
         ? maxDealerBetWei(this.balance, this.feeReserve)
         : this.balance > this.feeReserve
-        ? this.balance - this.feeReserve
-        : 0n
+          ? this.balance - this.feeReserve
+          : 0n
       const suggested = own < state.maxBetWei ? own : state.maxBetWei
       if (suggested > 0n)
         this.amount = this.stampChain.toDisplayAmount(suggested)

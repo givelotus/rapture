@@ -30,16 +30,10 @@ import {
   EvmChangeKeyring as MonadChangeKeyring,
   EvmHdKeyring as MonadHdKeyring,
 } from '../secp256k1-hd-keyring'
-import {
-  InMemoryChangePoolStore,
-  type ChangeAccountRecord,
-} from './change-pool-storage'
+import { InMemoryChangePoolStore } from './change-pool-storage'
 import { LevelChangePoolStore } from './level-change-pool-store'
 import { LevelSubAccountPoolStore } from './level-sub-account-pool-store'
-import {
-  InMemorySubAccountPoolStore,
-  type SubAccountRecord,
-} from './sub-account-pool-storage'
+import { InMemorySubAccountPoolStore } from './sub-account-pool-storage'
 import { validateMonadWalletState } from './evm-wallet-state-validator'
 import { durableBatch, openDurableLevel } from './level-durability'
 import {
@@ -403,16 +397,15 @@ function makeBundle(params: {
   const referencesLease = (index: number): boolean =>
     (params.topicJournal
       .getRetainedLegacy?.()
-      .some(row => row.leaseIndex === index) ?? false) ||
+      .some(row => row.leaseIndex === index) ??
+      false) ||
     (params.additionalLeaseReference?.(index) ?? false)
 
   const assertNoOrphanedLeases = (): void => {
     const orphaned = params.pool
       .records()
       .filter(
-        record =>
-          record.status === 'in-use' &&
-          !referencesLease(record.index),
+        record => record.status === 'in-use' && !referencesLease(record.index),
       )
       .map(record => record.index)
     if (orphaned.length > 0) throw new MonadWalletOrphanedAccountError(orphaned)
@@ -443,9 +436,7 @@ function makeBundle(params: {
   })
   if (params.nativeJournal) validateEvmInputAdmission(inputAdmission)
   let closePromise: Promise<void> | undefined
-  let bundle!: MonadWalletPersistenceBundle
-
-  bundle = Object.freeze({
+  const bundle: MonadWalletPersistenceBundle = Object.freeze({
     durability: params.durability,
     bindingId: params.bindingId,
     pool: params.pool,
@@ -523,8 +514,7 @@ function makeBundle(params: {
         return params.pool.compactTerminalAccounts({
           limit,
           isReferenced: index =>
-            index === pendingChange ||
-            referencesLease(index),
+            index === pendingChange || referencesLease(index),
         })
       }, admission)
     },
@@ -630,7 +620,7 @@ export async function openExistingPoolMonadTopicOwner(params: {
     } else {
       manifestClaim = claimManifest(params.location)
       try {
-        const fs = require('fs') as typeof import('fs')
+        const fs = await import('fs')
         fs.mkdirSync(params.location, { recursive: true })
       } catch {
         /* browser runtimes have no filesystem */
@@ -714,7 +704,9 @@ export async function openExistingPoolMonadTopicOwner(params: {
         await foreign.Close()
       }
     }
-    const validatedTopicReferences = nativeJournal ? await validateNativeTopicReferences(nativeJournal, topicJournal) : undefined
+    const validatedTopicReferences = nativeJournal
+      ? await validateNativeTopicReferences(nativeJournal, topicJournal)
+      : undefined
     return makeBundle({
       validatedTopicReferences,
       durability:
@@ -852,8 +844,7 @@ export async function openMonadWalletBundle(
 
   // Ensure location directory exists on Node
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const fs = require('fs') as typeof import('fs')
+    const fs = await import('fs')
     fs.mkdirSync(params.location, { recursive: true })
   } catch {
     // ignore in browser or if fs is unavailable
@@ -1026,7 +1017,9 @@ export async function openMonadWalletBundle(
       await nativeJournal.Open()
     }
 
-    const validatedTopicReferences = nativeJournal ? await validateNativeTopicReferences(nativeJournal, topicJournal) : undefined
+    const validatedTopicReferences = nativeJournal
+      ? await validateNativeTopicReferences(nativeJournal, topicJournal)
+      : undefined
     const bundle = makeBundle({
       validatedTopicReferences,
       nativeJournal,
@@ -1085,4 +1078,3 @@ export const assertEvmWalletBundleProvenance = assertMonadWalletBundleProvenance
 export const openExistingPoolEvmWalletBundle = openExistingPoolMonadTopicOwner
 export const createInMemoryEvmWalletBundle = createInMemoryMonadWalletBundle
 export const openEvmWalletBundle = openMonadWalletBundle
-

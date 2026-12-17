@@ -32,11 +32,10 @@ jest.mock('@frank/wallet/chain', () => ({
 const translate = (k: string) =>
   k
     .split('.')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     .reduce((o: any, p) => o?.[p], enUS as Record<string, any>) ?? k
 
 function ensureResizeObserver() {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g = globalThis as any
   g.ResizeObserver ??= class {
     observe = jest.fn()

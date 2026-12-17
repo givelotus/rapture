@@ -9,8 +9,6 @@ import {
   validateEmailMessageItem,
   TYPE_EMAIL_MESSAGE_ITEM,
   MAX_EMAIL_MESSAGE_ITEM_FRAME_BYTES,
-  MAX_EMAIL_RECIPIENTS,
-  MAX_EMAIL_ATTACHMENTS,
 } from '../src'
 import type {
   CanonicalEmailMessageItem,

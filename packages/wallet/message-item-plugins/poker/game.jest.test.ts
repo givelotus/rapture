@@ -39,15 +39,21 @@ describe("Texas Hold'em Poker Game Engine", () => {
     expect(bbPlayer.chips).toBe(980)
 
     // First active player preflop is SB player
-    expect(table.players[table.activePlayerIndex].address).toBe(sbPlayer.address)
+    expect(table.players[table.activePlayerIndex].address).toBe(
+      sbPlayer.address,
+    )
 
     // SB calls the 20 BB (puts in 10 more chips)
-    expect(applyPlayerAction(table, sbPlayer.address, 'call').success).toBe(true)
+    expect(applyPlayerAction(table, sbPlayer.address, 'call').success).toBe(
+      true,
+    )
     expect(sbPlayer.currentStreetBet).toBe(20)
     expect(sbPlayer.chips).toBe(980)
 
     // BB checks to see the flop
-    expect(applyPlayerAction(table, bbPlayer.address, 'check').success).toBe(true)
+    expect(applyPlayerAction(table, bbPlayer.address, 'check').success).toBe(
+      true,
+    )
 
     // Flop is dealt! 3 board cards
     expect(table.street).toBe('flop')
@@ -56,11 +62,15 @@ describe("Texas Hold'em Poker Game Engine", () => {
 
     // Flop betting: non-dealer (BB) checks
     const activeFlop1 = table.players[table.activePlayerIndex]
-    expect(applyPlayerAction(table, activeFlop1.address, 'check').success).toBe(true)
+    expect(applyPlayerAction(table, activeFlop1.address, 'check').success).toBe(
+      true,
+    )
 
     // Other player checks
     const activeFlop2 = table.players[table.activePlayerIndex]
-    expect(applyPlayerAction(table, activeFlop2.address, 'check').success).toBe(true)
+    expect(applyPlayerAction(table, activeFlop2.address, 'check').success).toBe(
+      true,
+    )
 
     // Turn is dealt! 4 board cards
     expect(table.street).toBe('turn')
@@ -68,11 +78,15 @@ describe("Texas Hold'em Poker Game Engine", () => {
 
     // Turn betting: player bets 50
     const activeTurn1 = table.players[table.activePlayerIndex]
-    expect(applyPlayerAction(table, activeTurn1.address, 'bet', 50).success).toBe(true)
+    expect(
+      applyPlayerAction(table, activeTurn1.address, 'bet', 50).success,
+    ).toBe(true)
 
     // Opponent calls 50
     const activeTurn2 = table.players[table.activePlayerIndex]
-    expect(applyPlayerAction(table, activeTurn2.address, 'call').success).toBe(true)
+    expect(applyPlayerAction(table, activeTurn2.address, 'call').success).toBe(
+      true,
+    )
 
     // River is dealt! 5 board cards
     expect(table.street).toBe('river')
@@ -116,7 +130,9 @@ describe("Texas Hold'em Poker Game Engine", () => {
     const bbPlayer = table.players.find(p => p.currentStreetBet === 20)!
 
     // SB folds preflop
-    expect(applyPlayerAction(table, sbPlayer.address, 'fold').success).toBe(true)
+    expect(applyPlayerAction(table, sbPlayer.address, 'fold').success).toBe(
+      true,
+    )
 
     // BB immediately wins pot (10 + 20 = 30 chips)
     expect(table.street).toBe('settled')
@@ -139,11 +155,17 @@ describe("Texas Hold'em Poker Game Engine", () => {
 
     const aliceSeed = 'alice-secret-111'
     const bobSeed = 'bob-secret-222'
-    expect(setPokerPlayerCommit(table, '0xAlice', commitSeed(aliceSeed)).success).toBe(true)
-    expect(setPokerPlayerCommit(table, '0xBob', commitSeed(bobSeed)).success).toBe(true)
+    expect(
+      setPokerPlayerCommit(table, '0xAlice', commitSeed(aliceSeed)).success,
+    ).toBe(true)
+    expect(
+      setPokerPlayerCommit(table, '0xBob', commitSeed(bobSeed)).success,
+    ).toBe(true)
 
     // Mismatched seed reveal is rejected
-    expect(setPokerPlayerSeed(table, '0xAlice', 'wrong-alice-seed').success).toBe(false)
+    expect(
+      setPokerPlayerSeed(table, '0xAlice', 'wrong-alice-seed').success,
+    ).toBe(false)
     expect(setPokerPlayerSeed(table, '0xAlice', aliceSeed).success).toBe(true)
     expect(setPokerPlayerSeed(table, '0xBob', bobSeed).success).toBe(true)
 

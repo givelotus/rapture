@@ -42,12 +42,7 @@
  *     `monad-account-pool.ts`'s header for why it's out of scope here).
  */
 export type SubAccountStatus =
-  | 'unfunded'
-  | 'funding'
-  | 'available'
-  | 'in-use'
-  | 'spent'
-  | 'retired'
+  'unfunded' | 'funding' | 'available' | 'in-use' | 'spent' | 'retired'
 
 export interface SubAccountFundingAttempt {
   /** Exact signed transaction retained so a restart retries the same nonce and transfer. */

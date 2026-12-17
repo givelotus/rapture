@@ -399,8 +399,8 @@ export function observedFees(members: EvmNativeOperationStatus['members']): {
       observed.length === members.length && members.length > 0
         ? 'complete'
         : observed.length
-        ? 'partial'
-        : 'unknown',
+          ? 'partial'
+          : 'unknown',
   }
 }
 
@@ -432,8 +432,8 @@ function operationTime(
         member.state === 'included-success'
           ? 'success'
           : member.state === 'included-revert'
-          ? 'revert'
-          : undefined
+            ? 'revert'
+            : undefined
       if (
         outcome !== undefined &&
         note?.state === (outcome === 'success' ? 'included' : 'reverted') &&
@@ -472,14 +472,14 @@ function combinedPayment(coins: readonly ReceivedPayment[]): ReceivedPayment {
   const status = statuses.has('failed')
     ? 'failed'
     : statuses.has('pending')
-    ? 'pending'
-    : statuses.has('unverifiable')
-    ? 'unverifiable'
-    : statuses.has('not-received')
-    ? statuses.has('received')
       ? 'pending'
-      : 'not-received'
-    : 'received'
+      : statuses.has('unverifiable')
+        ? 'unverifiable'
+        : statuses.has('not-received')
+          ? statuses.has('received')
+            ? 'pending'
+            : 'not-received'
+          : 'received'
   const received = coins.some(coin => coin.receivedAmountWei !== undefined)
   const first = coins.reduce((earliest, coin) =>
     coin.discoveredAtMs < earliest.discoveredAtMs ? coin : earliest,
@@ -666,10 +666,11 @@ export function buildWalletHistoryGroups(input: {
       }
     })
   const contactOutcomes = new Map(
-    (load.status === 'available' ? load.contactPayments : []).flatMap(payment =>
-      payment.state === 'failed' || payment.state === 'released'
-        ? [[payment.messageId.replace(/-/g, '').toLowerCase(), payment.state]]
-        : [],
+    (load.status === 'available' ? load.contactPayments : []).flatMap(
+      payment =>
+        payment.state === 'failed' || payment.state === 'released'
+          ? [[payment.messageId.replace(/-/g, '').toLowerCase(), payment.state]]
+          : [],
     ),
   )
   const noted = load.status === 'available' ? load.noted : []

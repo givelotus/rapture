@@ -11,8 +11,7 @@ import {
   SEC1_SECRET,
 } from '../sec1-pins'
 
-const N_HEX =
-  'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+const N_HEX = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
 
 it('matches the pinned stealth ephemeral public keys', () => {
   const secret = Buffer.from(SEC1_SECRET, 'hex')
@@ -87,4 +86,3 @@ it('rejects a secret outside (0, n), a non-32-byte secret, and a missing flag', 
   ).toThrow('stealth-ephemeral-pubkey:compressed')
   expect(kept.toString('hex')).toBe(SEC1_SECRET)
 })
-

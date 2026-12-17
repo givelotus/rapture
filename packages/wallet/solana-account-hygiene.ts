@@ -45,9 +45,7 @@ export interface SolanaAccountHygieneParams {
 
 const DEFAULT_SOLANA_FEE_LAMPORTS = 5_000n
 
-export class SolanaAccountHygieneEngine
-  implements AccountHygieneEngine<string>
-{
+export class SolanaAccountHygieneEngine implements AccountHygieneEngine<string> {
   readonly hdKeyring?: SolanaHdKeyring | Ed25519HdKeyring
   readonly changeKeyring?: SolanaChangeKeyring | Ed25519HdKeyring
 

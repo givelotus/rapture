@@ -17,7 +17,14 @@
  */
 import { execFileSync } from 'child_process'
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'fs'
 import { join, resolve } from 'path'
 
 export const BITCOIN_ABC_VERSION = '0.34.0'
@@ -52,7 +59,9 @@ function checkRuns(bitcoind: string): void {
       process.platform === 'darwin' && process.arch === 'arm64'
         ? ' On Apple silicon it needs Rosetta: softwareupdate --install-rosetta'
         : ''
-    throw new Error(`${bitcoind} does not run (${err instanceof Error ? err.message : String(err)}).${rosetta}`)
+    throw new Error(
+      `${bitcoind} does not run (${err instanceof Error ? err.message : String(err)}).${rosetta}`,
+    )
   }
 }
 
@@ -61,17 +70,25 @@ function checkRuns(bitcoind: string): void {
  * FRANK_BITCOIN_ABC_BIN_DIR, or the verified release already in the cache), or undefined. Test
  * suites pass it to `nodeSuiteReady` (`bitcoinAbcBinary`) instead of fetching a node.
  */
-export function availableBitcoinAbc(env: Record<string, string | undefined> = process.env): string | undefined {
+export function availableBitcoinAbc(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
   if (env.FRANK_BITCOIN_ABC_BIN_DIR) {
     const own = join(resolve(env.FRANK_BITCOIN_ABC_BIN_DIR), 'bitcoind')
     return existsSync(own) ? own : undefined
   }
   const archive = ARCHIVES[`${process.platform}-${process.arch}`]
   if (!archive) return undefined
-  const cache = resolve(env.FRANK_REGTEST_CACHE_DIR ?? join(REPO_ROOT, '.regtest-cache'))
+  const cache = resolve(
+    env.FRANK_REGTEST_CACHE_DIR ?? join(REPO_ROOT, '.regtest-cache'),
+  )
   const home = join(cache, `bitcoin-abc-${BITCOIN_ABC_VERSION}`)
   const marker = join(home, '.verified-sha256')
-  if (!existsSync(marker) || readFileSync(marker, 'utf8').trim() !== archive.sha256) return undefined
+  if (
+    !existsSync(marker) ||
+    readFileSync(marker, 'utf8').trim() !== archive.sha256
+  )
+    return undefined
   return join(home, 'bin', 'bitcoind')
 }
 
@@ -88,7 +105,8 @@ export async function ensureBitcoinAbc(
 ): Promise<string> {
   if (env.FRANK_BITCOIN_ABC_BIN_DIR) {
     const own = join(resolve(env.FRANK_BITCOIN_ABC_BIN_DIR), 'bitcoind')
-    if (!existsSync(own)) throw new Error(`FRANK_BITCOIN_ABC_BIN_DIR has no bitcoind: ${own}`)
+    if (!existsSync(own))
+      throw new Error(`FRANK_BITCOIN_ABC_BIN_DIR has no bitcoind: ${own}`)
     checkRuns(own)
     return own
   }
@@ -98,24 +116,34 @@ export async function ensureBitcoinAbc(
       `Bitcoin ABC publishes no build for ${process.platform}-${process.arch}; set FRANK_BITCOIN_ABC_BIN_DIR to a directory holding a bitcoind built with Chronik`,
     )
   }
-  const cache = resolve(env.FRANK_REGTEST_CACHE_DIR ?? join(REPO_ROOT, '.regtest-cache'))
+  const cache = resolve(
+    env.FRANK_REGTEST_CACHE_DIR ?? join(REPO_ROOT, '.regtest-cache'),
+  )
   const home = join(cache, `bitcoin-abc-${BITCOIN_ABC_VERSION}`)
   const bitcoind = join(home, 'bin', 'bitcoind')
   // `home` appears only by the rename below, complete and verified, and is never removed here:
   // another run sharing the cache may be executing the node inside it.
   const marker = join(home, '.verified-sha256')
-  if (existsSync(home) && readFileSync(marker, 'utf8').trim() !== archive.sha256) {
-    throw new Error(`${home} does not hold the pinned release; remove it and run again`)
+  if (
+    existsSync(home) &&
+    readFileSync(marker, 'utf8').trim() !== archive.sha256
+  ) {
+    throw new Error(
+      `${home} does not hold the pinned release; remove it and run again`,
+    )
   }
   if (!existsSync(home)) {
     mkdirSync(cache, { recursive: true })
     const url = `https://download.bitcoinabc.org/${BITCOIN_ABC_VERSION}/${archive.path}`
     const response = await fetch(url)
-    if (!response.ok) throw new Error(`downloading ${url} failed: HTTP ${response.status}`)
+    if (!response.ok)
+      throw new Error(`downloading ${url} failed: HTTP ${response.status}`)
     const bytes = Buffer.from(await response.arrayBuffer())
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     if (sha256 !== archive.sha256) {
-      throw new Error(`${url} has SHA-256 ${sha256}, expected ${archive.sha256}: not unpacked`)
+      throw new Error(
+        `${url} has SHA-256 ${sha256}, expected ${archive.sha256}: not unpacked`,
+      )
     }
     // Unpack into a directory of this process and rename it into place in one step, so two
     // runs starting together never see a half-written directory.
@@ -125,7 +153,10 @@ export async function ensureBitcoinAbc(
     const tarball = join(staging, 'bitcoin-abc.tar.gz')
     writeFileSync(tarball, bytes)
     execFileSync('tar', ['-xzf', tarball, '-C', staging])
-    writeFileSync(join(staging, `bitcoin-abc-${BITCOIN_ABC_VERSION}`, '.verified-sha256'), archive.sha256)
+    writeFileSync(
+      join(staging, `bitcoin-abc-${BITCOIN_ABC_VERSION}`, '.verified-sha256'),
+      archive.sha256,
+    )
     try {
       renameSync(join(staging, `bitcoin-abc-${BITCOIN_ABC_VERSION}`), home)
     } catch (err) {

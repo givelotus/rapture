@@ -438,8 +438,8 @@ try {
             if(entry.message!==${JSON.stringify(
               body,
             )}||c.toHex(c.contentHash(post))!==${JSON.stringify(
-    digest,
-  )}||post.typed.parentHash)throw Error('root title/body/T1 changed');
+              digest,
+            )}||post.typed.parentHash)throw Error('root title/body/T1 changed');
           }else if(entry.title===${JSON.stringify(title + ' reply')}){
             if(entry.message!=='Exact rendered reply'||c.toHex(post.typed.parentHash)!==${JSON.stringify(
               digest,
@@ -711,8 +711,8 @@ try {
       const rows=page.typed.rows.filter(view=>{
         const title=view.typed.postFrame.typed.content.entries[0].title;
         return title===${JSON.stringify(title)}||title===${JSON.stringify(
-      title + ' reply',
-    )};
+          title + ' reply',
+        )};
       });
       if(rows.length!==2)throw Error('first fixture response must contain exact signed root and reply');
       const encoded=rows.map(view=>{

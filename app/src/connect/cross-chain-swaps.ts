@@ -71,17 +71,11 @@ export type SessionAllowanceRpcMethod =
   (typeof SESSION_ALLOWANCE_RPC_METHODS)[keyof typeof SESSION_ALLOWANCE_RPC_METHODS]
 
 export type RaptureSwapRpcMethod =
-  | CrossChainRpcMethod
-  | AdaptorRpcMethod
-  | SessionAllowanceRpcMethod
+  CrossChainRpcMethod | AdaptorRpcMethod | SessionAllowanceRpcMethod
 
 /** Rapture's 5 native UTXO swap chains. */
 export type NativeUtxoSwapChain =
-  | 'lotus'
-  | 'bitcoin'
-  | 'bitcoincash'
-  | 'ecash'
-  | 'dogecoin'
+  'lotus' | 'bitcoin' | 'bitcoincash' | 'ecash' | 'dogecoin'
 
 /** External chains cleanly omitted from native UTXO swap RPCs for MetaMask/Phantom fallback. */
 export type ExternalFallbackChain = 'evm' | 'solana'
@@ -580,7 +574,8 @@ function assertNativeUtxoChain(
     )
   }
   if (EXTERNAL_FALLBACK_CHAIN_SET.has(value)) {
-    const walletHint = value === 'evm' ? 'MetaMask (EIP-1193)' : 'Phantom (Wallet Standard)'
+    const walletHint =
+      value === 'evm' ? 'MetaMask (EIP-1193)' : 'Phantom (Wallet Standard)'
     throw new RaptureSwapRpcError(
       JSON_RPC_ERROR_CODES.METHOD_NOT_FOUND,
       `Rapture native atomic swaps support UTXO chains (${NATIVE_UTXO_SWAP_CHAINS.join(', ')}); use external wallet fallback (${walletHint}) for "${value}"`,
@@ -839,7 +834,9 @@ function loadSecretMap(
     const parsed = JSON.parse(raw) as Partial<PersistedSwapSecrets>
     return {
       htlc:
-        parsed.htlc && typeof parsed.htlc === 'object' ? { ...parsed.htlc } : {},
+        parsed.htlc && typeof parsed.htlc === 'object'
+          ? { ...parsed.htlc }
+          : {},
       adaptor:
         parsed.adaptor && typeof parsed.adaptor === 'object'
           ? { ...parsed.adaptor }
@@ -1013,7 +1010,9 @@ export function createRaptureCrossChainRpcHandler(
             requestedNativeChains = []
             for (const chain of paramsObj.chains as CrossChainNetwork[]) {
               if (NATIVE_UTXO_CHAIN_SET.has(chain)) {
-                if (!requestedNativeChains.includes(chain as NativeUtxoSwapChain)) {
+                if (
+                  !requestedNativeChains.includes(chain as NativeUtxoSwapChain)
+                ) {
                   requestedNativeChains.push(chain as NativeUtxoSwapChain)
                 }
               } else if (
@@ -1047,7 +1046,11 @@ export function createRaptureCrossChainRpcHandler(
         }
 
         case CROSS_CHAIN_RPC_METHODS.HTLC_PREPARE_SECRET: {
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_htlcPrepareSecret requires a params object',
@@ -1094,7 +1097,11 @@ export function createRaptureCrossChainRpcHandler(
         }
 
         case CROSS_CHAIN_RPC_METHODS.HTLC_CREATE_LOCK: {
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_htlcCreateLock requires a params object',
@@ -1127,7 +1134,11 @@ export function createRaptureCrossChainRpcHandler(
         }
 
         case CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM: {
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_htlcClaim requires a params object',
@@ -1210,7 +1221,11 @@ export function createRaptureCrossChainRpcHandler(
         }
 
         case CROSS_CHAIN_RPC_METHODS.HTLC_REFUND: {
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_htlcRefund requires a params object',
@@ -1263,7 +1278,11 @@ export function createRaptureCrossChainRpcHandler(
         }
 
         case CROSS_CHAIN_RPC_METHODS.HTLC_GET_STATUS: {
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_htlcGetStatus requires a params object',
@@ -1303,7 +1322,11 @@ export function createRaptureCrossChainRpcHandler(
         }
 
         case ADAPTOR_RPC_METHODS.ADAPTOR_PREPARE_POINT: {
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_adaptorPreparePoint requires a params object',
@@ -1356,7 +1379,11 @@ export function createRaptureCrossChainRpcHandler(
               'lotus_adaptorPreSign capability is not configured',
             )
           }
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_adaptorPreSign requires a params object',
@@ -1418,7 +1445,11 @@ export function createRaptureCrossChainRpcHandler(
               'lotus_adaptorComplete capability is not configured',
             )
           }
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_adaptorComplete requires a params object',
@@ -1464,7 +1495,9 @@ export function createRaptureCrossChainRpcHandler(
           if (paramsObj.adaptorPointHex !== undefined) {
             if (
               typeof paramsObj.adaptorPointHex !== 'string' ||
-              !COMPRESSED_PUBKEY_RE.test(normalizeHex(paramsObj.adaptorPointHex))
+              !COMPRESSED_PUBKEY_RE.test(
+                normalizeHex(paramsObj.adaptorPointHex),
+              )
             ) {
               throw new RaptureSwapRpcError(
                 JSON_RPC_ERROR_CODES.INVALID_PARAMS,
@@ -1501,7 +1534,11 @@ export function createRaptureCrossChainRpcHandler(
               'lotus_adaptorExtractSecret capability is not configured',
             )
           }
-          if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+          if (
+            !rawParams ||
+            typeof rawParams !== 'object' ||
+            Array.isArray(rawParams)
+          ) {
             throw new RaptureSwapRpcError(
               JSON_RPC_ERROR_CODES.INVALID_PARAMS,
               'lotus_adaptorExtractSecret requires a params object',
@@ -1528,7 +1565,9 @@ export function createRaptureCrossChainRpcHandler(
           const validated: AdaptorExtractSecretParams = {
             swapId: paramsObj.swapId.trim(),
             preSignatureHex: normalizeHex(paramsObj.preSignatureHex),
-            completedSignatureHex: normalizeHex(paramsObj.completedSignatureHex),
+            completedSignatureHex: normalizeHex(
+              paramsObj.completedSignatureHex,
+            ),
             ...(isNonEmptyString(paramsObj.adaptorPointHex)
               ? { adaptorPointHex: normalizeHex(paramsObj.adaptorPointHex) }
               : {}),
@@ -1549,7 +1588,11 @@ export function createRaptureCrossChainRpcHandler(
             options.verifiedOrigin,
             payload,
           )
-          return makeOkResponse(protocol, msg.id, serializeAllowanceStatus(status))
+          return makeOkResponse(
+            protocol,
+            msg.id,
+            serializeAllowanceStatus(status),
+          )
         }
 
         case SESSION_ALLOWANCE_RPC_METHODS.GET_SESSION_ALLOWANCE_STATUS: {
@@ -1559,8 +1602,14 @@ export function createRaptureCrossChainRpcHandler(
               'Session allowance store is not configured on this port',
             )
           }
-          const status = options.allowanceStore.getStatus(options.verifiedOrigin)
-          return makeOkResponse(protocol, msg.id, serializeAllowanceStatus(status))
+          const status = options.allowanceStore.getStatus(
+            options.verifiedOrigin,
+          )
+          return makeOkResponse(
+            protocol,
+            msg.id,
+            serializeAllowanceStatus(status),
+          )
         }
 
         case SESSION_ALLOWANCE_RPC_METHODS.REVOKE_SESSION_ALLOWANCE: {
@@ -1584,7 +1633,13 @@ export function createRaptureCrossChainRpcHandler(
       }
     } catch (err) {
       if (err instanceof RaptureSwapRpcError) {
-        return makeErrorResponse(protocol, msg.id, err.code, err.message, err.data)
+        return makeErrorResponse(
+          protocol,
+          msg.id,
+          err.code,
+          err.message,
+          err.data,
+        )
       }
       if (err instanceof MarketSessionAllowanceError) {
         return makeErrorResponse(

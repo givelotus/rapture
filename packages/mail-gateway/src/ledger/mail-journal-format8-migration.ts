@@ -51,9 +51,9 @@
  * Roll-forward only: once the gateway has run on the migrated journal it may have sent
  * mail and spent; restoring the format-8 backup then would replay that history.
  */
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 /** The format-8 journal DDL, verbatim from the last format-8 build (1760e3031^). */
 const FORMAT_8_DDL = `
@@ -180,35 +180,39 @@ const FORMAT_8_DDL = `
     FOREIGN KEY (sender_local_part) REFERENCES issued_mailbox(local_part)
   );
   CREATE INDEX idx_outbound_job_due ON outbound_job(state, next_attempt_at);
-`;
+`
 
 /** The one older journal format an open migrates (to `MAIL_JOURNAL_FORMAT`) instead of refusing. */
-export const MIGRATED_MAIL_JOURNAL_FORMAT = 8;
+export const MIGRATED_MAIL_JOURNAL_FORMAT = 8
 
 /** The format-8 migration refused or failed. The database file is as it was before the open. */
 export class MailJournalMigrationError extends Error {
   constructor(message: string) {
-    super(message);
-    this.name = 'MailJournalMigrationError';
+    super(message)
+    this.name = 'MailJournalMigrationError'
   }
 }
 
 export interface MailJournalFormat8MigrationOptions {
   /** The format-9 DDL the journal creates a new database with. */
-  readonly format9Ddl: string;
-  readonly tables: readonly string[];
-  readonly chainIdentifier: string;
-  readonly gatewayAccount: string;
-  readonly gatewayDomain: string;
-  readonly now: () => number;
+  readonly format9Ddl: string
+  readonly tables: readonly string[]
+  readonly chainIdentifier: string
+  readonly gatewayAccount: string
+  readonly gatewayDomain: string
+  readonly now: () => number
 }
 
 export type MailJournalFormat8MigrationResult =
   | { readonly migrated: false }
-  | { readonly migrated: true; readonly backupPath: string; readonly rows: Readonly<Record<string, number>> };
+  | {
+      readonly migrated: true
+      readonly backupPath: string
+      readonly rows: Readonly<Record<string, number>>
+    }
 
 /** Tables whose DDL differs between the two formats; each is rebuilt. */
-const REBUILT_TABLES = ['mail_message', 'outbound_job'] as const;
+const REBUILT_TABLES = ['mail_message', 'outbound_job'] as const
 /** Format-8 indexes on the rebuilt tables and the dropped claim index. */
 const FORMAT_8_DROPPED_INDEXES = [
   'idx_mail_message_frank',
@@ -216,25 +220,33 @@ const FORMAT_8_DROPPED_INDEXES = [
   'idx_mail_message_digest',
   'idx_outbound_job_due',
   'idx_inbound_email_claim',
-] as const;
+] as const
 /** Rows named in a refusal, per kind; the total is always given. */
-const NAMED_ROWS_LIMIT = 20;
+const NAMED_ROWS_LIMIT = 20
 
-type Row = Record<string, unknown>;
+type Row = Record<string, unknown>
 
-function all(db: DatabaseSync, sql: string, ...params: Array<string | number>): Row[] {
-  return db.prepare(sql).all(...params) as Row[];
+function all(
+  db: DatabaseSync,
+  sql: string,
+  ...params: Array<string | number>
+): Row[] {
+  return db.prepare(sql).all(...params) as Row[]
 }
 
-function get(db: DatabaseSync, sql: string, ...params: Array<string | number>): Row | undefined {
-  return db.prepare(sql).get(...params) as Row | undefined;
+function get(
+  db: DatabaseSync,
+  sql: string,
+  ...params: Array<string | number>
+): Row | undefined {
+  return db.prepare(sql).get(...params) as Row | undefined
 }
 
 function statements(ddl: string): string[] {
   return ddl
     .split(';')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .map(s => s.trim())
+    .filter(s => s.length > 0)
 }
 
 /** The journal objects of a schema, as SQLite stores them, in a stable order. */
@@ -244,63 +256,72 @@ function journalSchema(db: DatabaseSync, tables: readonly string[]): string {
     `SELECT type, name, tbl_name, sql FROM sqlite_master
       WHERE tbl_name IN (${tables.map(() => '?').join(', ')})
       ORDER BY type, name`,
-    ...tables
-  );
-  return JSON.stringify(rows);
+    ...tables,
+  )
+  return JSON.stringify(rows)
 }
 
 function schemaOf(ddl: string, tables: readonly string[]): string {
-  const scratch = new DatabaseSync(':memory:');
+  const scratch = new DatabaseSync(':memory:')
   try {
-    scratch.exec(ddl);
-    return journalSchema(scratch, tables);
+    scratch.exec(ddl)
+    return journalSchema(scratch, tables)
   } finally {
-    scratch.close();
+    scratch.close()
   }
 }
 
 function differingObjects(actual: string, expected: string): string[] {
-  const key = (r: Row): string => `${String(r.type)} ${String(r.name)}`;
-  const a = new Map((JSON.parse(actual) as Row[]).map((r) => [key(r), JSON.stringify(r)]));
-  const e = new Map((JSON.parse(expected) as Row[]).map((r) => [key(r), JSON.stringify(r)]));
-  return [...new Set([...a.keys(), ...e.keys()])].filter((k) => a.get(k) !== e.get(k)).sort();
+  const key = (r: Row): string => `${String(r.type)} ${String(r.name)}`
+  const a = new Map(
+    (JSON.parse(actual) as Row[]).map(r => [key(r), JSON.stringify(r)]),
+  )
+  const e = new Map(
+    (JSON.parse(expected) as Row[]).map(r => [key(r), JSON.stringify(r)]),
+  )
+  return [...new Set([...a.keys(), ...e.keys()])]
+    .filter(k => a.get(k) !== e.get(k))
+    .sort()
 }
 
 function describeRows(kind: string, rows: Row[]): string {
-  const shown = rows.slice(0, NAMED_ROWS_LIMIT).map((r) => JSON.stringify(r));
-  const more = rows.length > NAMED_ROWS_LIMIT ? `; and ${rows.length - NAMED_ROWS_LIMIT} more` : '';
-  return `${kind} (${rows.length}): ${shown.join('; ')}${more}`;
+  const shown = rows.slice(0, NAMED_ROWS_LIMIT).map(r => JSON.stringify(r))
+  const more =
+    rows.length > NAMED_ROWS_LIMIT
+      ? `; and ${rows.length - NAMED_ROWS_LIMIT} more`
+      : ''
+  return `${kind} (${rows.length}): ${shown.join('; ')}${more}`
 }
 
 function fsyncPath(target: string, flags: string): void {
-  const fd = fs.openSync(target, flags);
+  const fd = fs.openSync(target, flags)
   try {
-    fs.fsyncSync(fd);
+    fs.fsyncSync(fd)
   } finally {
-    fs.closeSync(fd);
+    fs.closeSync(fd)
   }
 }
 
 function backupStamp(ms: number): string {
   // 2026-10-20T12:34:56.789Z -> 20261020T123456789Z
-  return new Date(ms).toISOString().replace(/[-:.]/g, '');
+  return new Date(ms).toISOString().replace(/[-:.]/g, '')
 }
 
 /** Rows format 9 cannot hold faithfully. Read-only; run inside the migration transaction. */
 function unconvertibleRows(db: DatabaseSync): string[] {
-  const problems: string[] = [];
+  const problems: string[] = []
   const add = (kind: string, rows: Row[]): void => {
-    if (rows.length > 0) problems.push(describeRows(kind, rows));
-  };
+    if (rows.length > 0) problems.push(describeRows(kind, rows))
+  }
   add(
     'mail_message rows sharing one (scope_account, mail_key), the format-9 primary key',
     all(
       db,
       `SELECT scope_account, mail_key, json_group_array(rfc_message_id) AS rfc_message_ids
          FROM mail_message GROUP BY scope_account, mail_key HAVING COUNT(*) > 1
-        ORDER BY scope_account, mail_key`
-    )
-  );
+        ORDER BY scope_account, mail_key`,
+    ),
+  )
   add(
     'mail_message rows sharing one (scope_account, item_key), unique in format 9',
     all(
@@ -308,9 +329,9 @@ function unconvertibleRows(db: DatabaseSync): string[] {
       `SELECT scope_account, item_key, json_group_array(rfc_message_id) AS rfc_message_ids
          FROM mail_message WHERE item_key IS NOT NULL
         GROUP BY scope_account, item_key HAVING COUNT(*) > 1
-        ORDER BY scope_account, item_key`
-    )
-  );
+        ORDER BY scope_account, item_key`,
+    ),
+  )
   add(
     'contested inbound mail_message rows whose real Message-ID is not confirmed by their inbound_email row',
     all(
@@ -321,9 +342,9 @@ function unconvertibleRows(db: DatabaseSync): string[] {
          LEFT JOIN inbound_email e ON e.scope_account = m.scope_account AND e.mail_key = m.mail_key
         WHERE m.direction = 'email_to_frank' AND m.claimed_rfc_id IS NOT NULL
           AND (e.rfc_message_id IS NULL OR e.rfc_message_id <> m.claimed_rfc_id)
-        ORDER BY m.rowid`
-    )
-  );
+        ORDER BY m.rowid`,
+    ),
+  )
   add(
     'outbound_job rows with no outbound mail_message under their (scope_account, rfc_message_id)',
     all(
@@ -332,10 +353,10 @@ function unconvertibleRows(db: DatabaseSync): string[] {
          FROM outbound_job j
          LEFT JOIN mail_message m ON m.scope_account = j.scope_account AND m.rfc_message_id = j.rfc_message_id
         WHERE m.direction IS NOT 'frank_to_email'
-        ORDER BY j.job_id`
-    )
-  );
-  return problems;
+        ORDER BY j.job_id`,
+    ),
+  )
+  return problems
 }
 
 /**
@@ -351,28 +372,37 @@ function unconvertibleRows(db: DatabaseSync): string[] {
  */
 export function migrateMailJournalFormat8(
   db: DatabaseSync,
-  options: MailJournalFormat8MigrationOptions
+  options: MailJournalFormat8MigrationOptions,
 ): MailJournalFormat8MigrationResult {
-  const hasMeta = get(db, "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'mail_journal_meta'");
-  if (!hasMeta) return { migrated: false };
-  const metas = all(db, 'SELECT * FROM mail_journal_meta');
-  if (metas.length !== 1 || metas[0].format !== 8) return { migrated: false };
+  const hasMeta = get(
+    db,
+    "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'mail_journal_meta'",
+  )
+  if (!hasMeta) return { migrated: false }
+  const metas = all(db, 'SELECT * FROM mail_journal_meta')
+  if (metas.length !== 1 || metas[0].format !== 8) return { migrated: false }
 
-  const nothing = 'Nothing was changed and no backup was written; the journal was not migrated.';
+  const nothing =
+    'Nothing was changed and no backup was written; the journal was not migrated.'
   const refuse = (why: string): never => {
-    throw new MailJournalMigrationError(`${why} ${nothing}`);
-  };
-  if (db.isTransaction) refuse('Mail journal format 8 migration must not run inside a transaction.');
-  if (String(Object.values(get(db, 'PRAGMA locking_mode') ?? {})[0]).toLowerCase() !== 'exclusive') {
-    refuse('Mail journal format 8 migration needs the exclusive locking mode.');
+    throw new MailJournalMigrationError(`${why} ${nothing}`)
+  }
+  if (db.isTransaction)
+    refuse('Mail journal format 8 migration must not run inside a transaction.')
+  if (
+    String(
+      Object.values(get(db, 'PRAGMA locking_mode') ?? {})[0],
+    ).toLowerCase() !== 'exclusive'
+  ) {
+    refuse('Mail journal format 8 migration needs the exclusive locking mode.')
   }
   // Take SQLite's exclusive file lock and keep it: under the exclusive locking mode a
   // connection never releases a lock it took, so from here on no other connection can read
   // or write the file, and every check below and the backup see the same database.
-  db.exec('BEGIN EXCLUSIVE');
-  db.exec('COMMIT');
+  db.exec('BEGIN EXCLUSIVE')
+  db.exec('COMMIT')
 
-  const meta = metas[0];
+  const meta = metas[0]
   if (
     meta.chain_identifier !== options.chainIdentifier ||
     meta.gateway_account !== options.gatewayAccount ||
@@ -381,96 +411,146 @@ export function migrateMailJournalFormat8(
     refuse(
       `Mail journal format 8 belongs to chain ${String(meta.chain_identifier)}, gateway account ` +
         `${String(meta.gateway_account)}, and domain ${String(meta.gateway_domain)}; not ${options.chainIdentifier}, ` +
-        `${options.gatewayAccount}, and ${options.gatewayDomain}.`
-    );
+        `${options.gatewayAccount}, and ${options.gatewayDomain}.`,
+    )
   }
-  const differs = differingObjects(journalSchema(db, options.tables), schemaOf(FORMAT_8_DDL, options.tables));
+  const differs = differingObjects(
+    journalSchema(db, options.tables),
+    schemaOf(FORMAT_8_DDL, options.tables),
+  )
   if (differs.length > 0) {
-    refuse(`Mail journal is marked format 8 but its schema is not the format-8 schema (differs: ${differs.join(', ')}).`);
+    refuse(
+      `Mail journal is marked format 8 but its schema is not the format-8 schema (differs: ${differs.join(', ')}).`,
+    )
   }
-  const main = all(db, 'PRAGMA database_list').find((r) => r.name === 'main');
-  const file = typeof main?.file === 'string' ? main.file : '';
-  if (file === '') refuse('Mail journal format 8 is not in a file, so it cannot be backed up.');
-  const journalMode = String(Object.values(get(db, 'PRAGMA journal_mode') ?? {})[0]).toLowerCase();
+  const main = all(db, 'PRAGMA database_list').find(r => r.name === 'main')
+  const file = typeof main?.file === 'string' ? main.file : ''
+  if (file === '')
+    refuse('Mail journal format 8 is not in a file, so it cannot be backed up.')
+  const journalMode = String(
+    Object.values(get(db, 'PRAGMA journal_mode') ?? {})[0],
+  ).toLowerCase()
   if (!['delete', 'truncate', 'persist'].includes(journalMode)) {
-    refuse(`Mail journal format 8 uses journal_mode ${journalMode}; the migration needs a rollback journal.`);
+    refuse(
+      `Mail journal format 8 uses journal_mode ${journalMode}; the migration needs a rollback journal.`,
+    )
   }
 
   // Selected from the format-9 DDL, so the rebuilt tables are created by the same text as a new journal's.
-  const rebuilt = statements(options.format9Ddl).filter((s) =>
-    REBUILT_TABLES.some((t) => s.startsWith(`CREATE TABLE ${t} (`) || new RegExp(`^CREATE (UNIQUE )?INDEX \\w+ ON ${t}\\(`).test(s))
-  );
+  const rebuilt = statements(options.format9Ddl).filter(s =>
+    REBUILT_TABLES.some(
+      t =>
+        s.startsWith(`CREATE TABLE ${t} (`) ||
+        new RegExp(`^CREATE (UNIQUE )?INDEX \\w+ ON ${t}\\(`).test(s),
+    ),
+  )
   if (rebuilt.length !== 7) {
-    refuse(`The format-9 DDL no longer has the two tables and five indexes this migration rebuilds (${rebuilt.length} found).`);
+    refuse(
+      `The format-9 DDL no longer has the two tables and five indexes this migration rebuilds (${rebuilt.length} found).`,
+    )
   }
-  const format9Schema = schemaOf(options.format9Ddl, options.tables);
+  const format9Schema = schemaOf(options.format9Ddl, options.tables)
 
   // Every refusal that depends on the rows, before any backup: a refused journal leaves no
   // file behind, so a restart loop on it cannot fill the disk.
-  const problems = unconvertibleRows(db);
-  const preexisting = all(db, 'PRAGMA foreign_key_check');
-  if (preexisting.length > 0) problems.push(describeRows('foreign key violations', preexisting));
-  if (problems.length > 0) refuse(`Mail journal format 8 has rows format 9 cannot hold faithfully: ${problems.join(' | ')}.`);
+  const problems = unconvertibleRows(db)
+  const preexisting = all(db, 'PRAGMA foreign_key_check')
+  if (preexisting.length > 0)
+    problems.push(describeRows('foreign key violations', preexisting))
+  if (problems.length > 0)
+    refuse(
+      `Mail journal format 8 has rows format 9 cannot hold faithfully: ${problems.join(' | ')}.`,
+    )
 
-  const backupPath = `${file}.format8-backup-${backupStamp(options.now())}`;
-  if (fs.existsSync(backupPath)) refuse(`The backup path ${backupPath} already exists.`);
-  const pageSize = Number(Object.values(get(db, 'PRAGMA page_size') ?? {})[0]);
-  const pageCount = Number(Object.values(get(db, 'PRAGMA page_count') ?? {})[0]);
-  const dbBytes = pageSize * pageCount;
-  const space = fs.statfsSync(path.dirname(backupPath));
-  const freeBytes = Number(space.bavail) * Number(space.bsize);
+  const backupPath = `${file}.format8-backup-${backupStamp(options.now())}`
+  if (fs.existsSync(backupPath))
+    refuse(`The backup path ${backupPath} already exists.`)
+  const pageSize = Number(Object.values(get(db, 'PRAGMA page_size') ?? {})[0])
+  const pageCount = Number(Object.values(get(db, 'PRAGMA page_count') ?? {})[0])
+  const dbBytes = pageSize * pageCount
+  const space = fs.statfsSync(path.dirname(backupPath))
+  const freeBytes = Number(space.bavail) * Number(space.bsize)
   if (freeBytes < 2 * dbBytes) {
     refuse(
       `Mail journal format 8 is ${dbBytes} bytes; the migration needs at least ${2 * dbBytes} bytes free ` +
-        `beside it (backup and rollback journal), and ${freeBytes} are free.`
-    );
+        `beside it (backup and rollback journal), and ${freeBytes} are free.`,
+    )
   }
 
-  const tableNames = all(db, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map((r) => String(r.name));
+  const tableNames = all(
+    db,
+    "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+  ).map(r => String(r.name))
   const countRows = (on: DatabaseSync, table: string): number =>
-    Number(get(on, `SELECT COUNT(*) AS n FROM "${table.replace(/"/g, '""')}"`)!.n);
-  const liveCounts = Object.fromEntries(tableNames.map((t) => [t, countRows(db, t)]));
+    Number(
+      get(on, `SELECT COUNT(*) AS n FROM "${table.replace(/"/g, '""')}"`)!.n,
+    )
+  const liveCounts = Object.fromEntries(
+    tableNames.map(t => [t, countRows(db, t)]),
+  )
 
   // The backup: a consistent copy written by SQLite under the lock taken above, flushed, and
   // checked by reading it back. A failed backup is removed and nothing else is done.
   try {
-    db.prepare('VACUUM INTO ?').run(backupPath);
-    fsyncPath(backupPath, 'r+');
-    fsyncPath(path.dirname(backupPath), 'r');
-    const copy = new DatabaseSync(backupPath, { readOnly: true });
+    db.prepare('VACUUM INTO ?').run(backupPath)
+    fsyncPath(backupPath, 'r+')
+    fsyncPath(path.dirname(backupPath), 'r')
+    const copy = new DatabaseSync(backupPath, { readOnly: true })
     try {
-      const integrity = all(copy, 'PRAGMA integrity_check').map((r) => String(Object.values(r)[0]));
-      if (integrity.join() !== 'ok') throw new Error(`integrity_check: ${integrity.slice(0, 5).join('; ')}`);
-      if (get(copy, 'SELECT format FROM mail_journal_meta WHERE id = 1')?.format !== 8) {
-        throw new Error('it does not hold the format-8 marker');
+      const integrity = all(copy, 'PRAGMA integrity_check').map(r =>
+        String(Object.values(r)[0]),
+      )
+      if (integrity.join() !== 'ok')
+        throw new Error(`integrity_check: ${integrity.slice(0, 5).join('; ')}`)
+      if (
+        get(copy, 'SELECT format FROM mail_journal_meta WHERE id = 1')
+          ?.format !== 8
+      ) {
+        throw new Error('it does not hold the format-8 marker')
       }
-      const differing = tableNames.filter((t) => countRows(copy, t) !== liveCounts[t]);
-      if (differing.length > 0) throw new Error(`row counts differ in ${differing.join(', ')}`);
+      const differing = tableNames.filter(
+        t => countRows(copy, t) !== liveCounts[t],
+      )
+      if (differing.length > 0)
+        throw new Error(`row counts differ in ${differing.join(', ')}`)
     } finally {
-      copy.close();
+      copy.close()
     }
   } catch (err) {
-    fs.rmSync(backupPath, { force: true });
-    const cause = err instanceof Error ? err.message : String(err);
+    fs.rmSync(backupPath, { force: true })
+    const cause = err instanceof Error ? err.message : String(err)
     throw new MailJournalMigrationError(
-      `Mail journal format 8 could not be backed up to ${backupPath} (${cause}); the partial backup was removed. Nothing was changed; the journal was not migrated.`
-    );
+      `Mail journal format 8 could not be backed up to ${backupPath} (${cause}); the partial backup was removed. Nothing was changed; the journal was not migrated.`,
+    )
   }
 
-  const rowsBefore = Object.fromEntries(options.tables.map((t) => [t, liveCounts[t]]));
-  const jobSequence = get(db, "SELECT seq FROM sqlite_sequence WHERE name = 'outbound_job'")?.seq;
-  const foreignKeysBefore = Number(Object.values(get(db, 'PRAGMA foreign_keys') ?? {})[0]);
+  const rowsBefore = Object.fromEntries(
+    options.tables.map(t => [t, liveCounts[t]]),
+  )
+  const jobSequence = get(
+    db,
+    "SELECT seq FROM sqlite_sequence WHERE name = 'outbound_job'",
+  )?.seq
+  const foreignKeysBefore = Number(
+    Object.values(get(db, 'PRAGMA foreign_keys') ?? {})[0],
+  )
   // Off for the rebuild (it cannot change inside a transaction); checked explicitly before commit.
-  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('PRAGMA foreign_keys = OFF')
   try {
-    db.exec('BEGIN EXCLUSIVE');
-    const format = get(db, 'SELECT format FROM mail_journal_meta WHERE id = 1')?.format;
-    if (format !== 8) throw new MailJournalMigrationError(`Mail journal format changed to ${String(format)} during the open.`);
+    db.exec('BEGIN EXCLUSIVE')
+    const format = get(
+      db,
+      'SELECT format FROM mail_journal_meta WHERE id = 1',
+    )?.format
+    if (format !== 8)
+      throw new MailJournalMigrationError(
+        `Mail journal format changed to ${String(format)} during the open.`,
+      )
 
-    for (const index of FORMAT_8_DROPPED_INDEXES) db.exec(`DROP INDEX ${index}`);
-    db.exec('ALTER TABLE outbound_job RENAME TO outbound_job_format8');
-    db.exec('ALTER TABLE mail_message RENAME TO mail_message_format8');
-    for (const statement of rebuilt) db.exec(statement);
+    for (const index of FORMAT_8_DROPPED_INDEXES) db.exec(`DROP INDEX ${index}`)
+    db.exec('ALTER TABLE outbound_job RENAME TO outbound_job_format8')
+    db.exec('ALTER TABLE mail_message RENAME TO mail_message_format8')
+    for (const statement of rebuilt) db.exec(statement)
 
     db.exec(`
       INSERT INTO mail_message
@@ -482,7 +562,7 @@ export function migrateMailJournalFormat8(
              payload_digest, frank_message_id, conversation_id, direction, in_reply_to, created_at
         FROM mail_message_format8
        ORDER BY rowid
-    `);
+    `)
     db.exec(`
       INSERT INTO outbound_job
         (job_id, scope_account, mail_key, recipient_email, sender_local_part, bounce_token, signed_rfc822,
@@ -493,42 +573,63 @@ export function migrateMailJournalFormat8(
         FROM outbound_job_format8 j
         JOIN mail_message_format8 m ON m.scope_account = j.scope_account AND m.rfc_message_id = j.rfc_message_id
        ORDER BY j.job_id
-    `);
-    db.exec('DROP TABLE outbound_job_format8');
-    db.exec('DROP TABLE mail_message_format8');
+    `)
+    db.exec('DROP TABLE outbound_job_format8')
+    db.exec('DROP TABLE mail_message_format8')
     if (jobSequence !== undefined && jobSequence !== null) {
-      const seq = Number(jobSequence);
-      if (get(db, "SELECT 1 AS present FROM sqlite_sequence WHERE name = 'outbound_job'")) {
-        db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'outbound_job'").run(seq);
+      const seq = Number(jobSequence)
+      if (
+        get(
+          db,
+          "SELECT 1 AS present FROM sqlite_sequence WHERE name = 'outbound_job'",
+        )
+      ) {
+        db.prepare(
+          "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'outbound_job'",
+        ).run(seq)
       } else {
-        db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('outbound_job', ?)").run(seq);
+        db.prepare(
+          "INSERT INTO sqlite_sequence (name, seq) VALUES ('outbound_job', ?)",
+        ).run(seq)
       }
     }
-    db.exec('UPDATE mail_journal_meta SET format = 9 WHERE id = 1 AND format = 8');
+    db.exec(
+      'UPDATE mail_journal_meta SET format = 9 WHERE id = 1 AND format = 8',
+    )
 
-    const rowsAfter = Object.fromEntries(options.tables.map((t) => [t, countRows(db, t)]));
-    const lost = options.tables.filter((t) => rowsAfter[t] !== rowsBefore[t]);
+    const rowsAfter = Object.fromEntries(
+      options.tables.map(t => [t, countRows(db, t)]),
+    )
+    const lost = options.tables.filter(t => rowsAfter[t] !== rowsBefore[t])
     if (lost.length > 0) {
       throw new MailJournalMigrationError(
-        `Row counts changed in ${lost.map((t) => `${t} (${rowsBefore[t]} -> ${rowsAfter[t]})`).join(', ')}.`
-      );
+        `Row counts changed in ${lost.map(t => `${t} (${rowsBefore[t]} -> ${rowsAfter[t]})`).join(', ')}.`,
+      )
     }
-    const violations = all(db, 'PRAGMA foreign_key_check');
-    if (violations.length > 0) throw new MailJournalMigrationError(describeRows('Foreign key violations', violations));
-    const schemaDiff = differingObjects(journalSchema(db, options.tables), format9Schema);
+    const violations = all(db, 'PRAGMA foreign_key_check')
+    if (violations.length > 0)
+      throw new MailJournalMigrationError(
+        describeRows('Foreign key violations', violations),
+      )
+    const schemaDiff = differingObjects(
+      journalSchema(db, options.tables),
+      format9Schema,
+    )
     if (schemaDiff.length > 0) {
-      throw new MailJournalMigrationError(`The migrated schema differs from format 9 in ${schemaDiff.join(', ')}.`);
+      throw new MailJournalMigrationError(
+        `The migrated schema differs from format 9 in ${schemaDiff.join(', ')}.`,
+      )
     }
-    db.exec('COMMIT');
-    return { migrated: true, backupPath, rows: rowsAfter };
+    db.exec('COMMIT')
+    return { migrated: true, backupPath, rows: rowsAfter }
   } catch (err) {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    const cause = err instanceof Error ? err.message : String(err);
+    if (db.isTransaction) db.exec('ROLLBACK')
+    const cause = err instanceof Error ? err.message : String(err)
     throw new MailJournalMigrationError(
       `Mail journal format 8 to 9 migration failed and was rolled back; the database is unchanged. ` +
-        `The verified backup ${backupPath} was kept. ${cause}`
-    );
+        `The verified backup ${backupPath} was kept. ${cause}`,
+    )
   } finally {
-    db.exec(`PRAGMA foreign_keys = ${foreignKeysBefore ? 'ON' : 'OFF'}`);
+    db.exec(`PRAGMA foreign_keys = ${foreignKeysBefore ? 'ON' : 'OFF'}`)
   }
 }

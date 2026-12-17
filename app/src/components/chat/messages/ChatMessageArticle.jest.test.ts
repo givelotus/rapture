@@ -201,8 +201,7 @@ describe('ChatMessageArticle, ArticleReaderPane, and ArticleComposeForm', () => 
       .trigger('click')
 
     const emitted = compose.emitted('send')?.[0]?.[0] as
-      | ArticlePayload
-      | undefined
+      ArticlePayload | undefined
     expect(emitted).toBeDefined()
     expect(emitted).toMatchObject({
       schemaVersion: 1,

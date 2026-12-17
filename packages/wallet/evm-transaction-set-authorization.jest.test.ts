@@ -1,19 +1,19 @@
-import { Transaction, Wallet } from "ethers";
-import { EvmCoinList } from "./evm-coin-list";
-import { MemoryRecordStore } from "./storage/evm-coin-store";
-import { EvmNativeOperationJournal } from "./storage/evm-native-operation-journal";
-import { EvmTransactionSetPreparer } from "./evm-transaction-set";
-import type { EvmTransactionSetPolicy } from "./evm-transaction-set-types";
+import { Transaction, Wallet } from 'ethers'
+import { EvmCoinList } from './evm-coin-list'
+import { MemoryRecordStore } from './storage/evm-coin-store'
+import { EvmNativeOperationJournal } from './storage/evm-native-operation-journal'
+import { EvmTransactionSetPreparer } from './evm-transaction-set'
+import type { EvmTransactionSetPolicy } from './evm-transaction-set-types'
 const signer = (index: number) =>
-  new Wallet("0x" + index.toString(16).padStart(64, "0"));
+  new Wallet('0x' + index.toString(16).padStart(64, '0'))
 const policy: EvmTransactionSetPolicy = {
   sourceOrder: [
-    "stealth",
-    "stamp",
-    "change",
-    "deterministic",
-    "root",
-    "identity",
+    'stealth',
+    'stamp',
+    'change',
+    'deterministic',
+    'root',
+    'identity',
   ],
   gasPriceWei: 1n,
   paymentGasLimit: () => 21000n,
@@ -24,30 +24,30 @@ const policy: EvmTransactionSetPolicy = {
   jitterBps: 1500,
   maxChangeOutputs: 16,
   head: 100,
-};
+}
 async function setup(values = [1000000n, 900000n], selectedPolicy = policy) {
   const store = new MemoryRecordStore<
-    import("./evm-coin-list").StoredEvmListCoin
-  >();
-  const coins = await EvmCoinList.open(store);
+    import('./evm-coin-list').StoredEvmListCoin
+  >()
+  const coins = await EvmCoinList.open(store)
   for (const [index, valueWei] of values.entries())
     await coins.put({
       account: signer(index + 1).address,
       privateKey: signer(index + 1).privateKey,
       nonce: 4,
       valueWei,
-      origin: "stealth",
+      origin: 'stealth',
       lastSpentInBlock: 50,
-    });
+    })
   const journal = new EvmNativeOperationJournal({
     testOnlyEphemeral: true,
     binding: {
-      chainIdentifier: "monad-testnet",
-      nativeChainId: "10143",
-      publicTuple: "test",
+      chainIdentifier: 'monad-testnet',
+      nativeChainId: '10143',
+      publicTuple: 'test',
     },
-  });
-  await journal.Open();
+  })
+  await journal.Open()
   const options = {
     coins,
     journal,
@@ -59,71 +59,71 @@ async function setup(values = [1000000n, 900000n], selectedPolicy = policy) {
       privateKey: signer(100 + index).privateKey,
       changeIndex: index,
     }),
-  };
+  }
   return {
     store,
     coins,
     journal,
     options,
     preparer: new EvmTransactionSetPreparer(options),
-  };
+  }
 }
 
-import { getBytes, hexlify } from "ethers";
-import { evmTransactionSetCapability } from "./evm-transaction-set-public";
+import { getBytes, hexlify } from 'ethers'
+import { evmTransactionSetCapability } from './evm-transaction-set-public'
 import {
   createEvmStealthPayments,
   type EvmStealthPreparation,
   type EvmStealthPaymentDriver,
-} from "./chain/evm-stealth-payments";
-it("snapshots the public KDF before asynchronous construction", async () => {
-  const f = await setup();
+} from './chain/evm-stealth-payments'
+it('snapshots the public KDF before asynchronous construction', async () => {
+  const f = await setup()
   const request = {
-    operationId: "mutation",
+    operationId: 'mutation',
     amountAtomic: 300000n,
     kdf: () => getBytes(signer(50).address),
-  };
+  }
   const pending = evmTransactionSetCapability(
-    f.preparer
-  ).constructTransactionSet(request);
-  request.kdf = () => getBytes(signer(51).address);
-  const result = await pending;
+    f.preparer,
+  ).constructTransactionSet(request)
+  request.kdf = () => getBytes(signer(51).address)
+  const result = await pending
   expect(Transaction.from(hexlify(result.bundle[0].rawTransaction)).to).toBe(
-    signer(50).address
-  );
+    signer(50).address,
+  )
   expect(
     f.journal
       .list()[0]
       .members.some(
-        (m) =>
+        m =>
           m.signed &&
-          Transaction.from(m.signed.rawTransaction).to === signer(50).address
-      )
-  ).toBe(true);
-});
-it("retains the authorized stamp reserve despite caller mutation during persistence", async () => {
-  const f = await setup();
-  const store = new MemoryRecordStore<EvmStealthPreparation>();
-  const stamp = { amountAtomic: 200000n, maxNativeFeeAtomic: 100000n };
-  const original = store.compareAndPut.bind(store);
+          Transaction.from(m.signed.rawTransaction).to === signer(50).address,
+      ),
+  ).toBe(true)
+})
+it('retains the authorized stamp reserve despite caller mutation during persistence', async () => {
+  const f = await setup()
+  const store = new MemoryRecordStore<EvmStealthPreparation>()
+  const stamp = { amountAtomic: 200000n, maxNativeFeeAtomic: 100000n }
+  const original = store.compareAndPut.bind(store)
   jest
-    .spyOn(store, "compareAndPut")
+    .spyOn(store, 'compareAndPut')
     .mockImplementation(async (id, old, next) => {
-      const result = await original(id, old, next);
-      if (next.feeAuthorization.status === "approved") {
-        stamp.amountAtomic = 1n;
-        stamp.maxNativeFeeAtomic = 1n;
+      const result = await original(id, old, next)
+      if (next.feeAuthorization.status === 'approved') {
+        stamp.amountAtomic = 1n
+        stamp.maxNativeFeeAtomic = 1n
       }
-      return result;
-    });
-  const construct = jest.fn(async (request) => {
-    await f.preparer.constructTransactionSet(request);
-    return f.preparer.getOperation(request.operationId)!;
-  });
+      return result
+    })
+  const construct = jest.fn(async request => {
+    await f.preparer.constructTransactionSet(request)
+    return f.preparer.getOperation(request.operationId)!
+  })
   const driver = {
-    chainIdentifier: "monad-testnet",
+    chainIdentifier: 'monad-testnet',
     nativeChainId: 10143n,
-    coordinationKey: "mutation-review",
+    coordinationKey: 'mutation-review',
     store,
     assertActive() {},
     refreshJournal: async () => {},
@@ -135,23 +135,23 @@ it("retains the authorized stamp reserve despite caller mutation during persiste
     }),
     paymentFloorWei: async () => f.preparer.transactionSetPolicy().dustWei,
     constructNativePayment: construct,
-  } as unknown as EvmStealthPaymentDriver;
+  } as unknown as EvmStealthPaymentDriver
   const result = await createEvmStealthPayments(driver).prepare({
-    operationId: "stamp-mutation",
-    chainIdentifier: "monad-testnet",
-    asset: { kind: "native" },
+    operationId: 'stamp-mutation',
+    chainIdentifier: 'monad-testnet',
+    asset: { kind: 'native' },
     amountAtomic: 300000n,
     recipientSpendPublicKey: getBytes(
-      signer(50).signingKey.compressedPublicKey
+      signer(50).signingKey.compressedPublicKey,
     ),
     maxNativeFeeAtomic: 200000n,
     messageStamp: stamp,
-  });
-  expect(result.members.length).toBeGreaterThan(0);
-  expect(store.get("stamp-mutation")!.messageStamp).toEqual({
-    amountAtomic: "200000",
-    maxNativeFeeAtomic: "100000",
-  });
-  expect(construct.mock.calls[0][0].reserveForContinuationWei).toBe(300000n);
-  expect(construct.mock.calls[0][0].maxFeeWei).toBe(300000n);
-});
+  })
+  expect(result.members.length).toBeGreaterThan(0)
+  expect(store.get('stamp-mutation')!.messageStamp).toEqual({
+    amountAtomic: '200000',
+    maxNativeFeeAtomic: '100000',
+  })
+  expect(construct.mock.calls[0][0].reserveForContinuationWei).toBe(300000n)
+  expect(construct.mock.calls[0][0].maxFeeWei).toBe(300000n)
+})

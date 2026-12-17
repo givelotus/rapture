@@ -2,7 +2,6 @@
 // Loaded before the `document` stub below, as in `pinia-chain-adapter.jest.test.ts`.
 import 'pinia'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import { toReceivedMessageWrapper } from './pinia-chain-adapter'

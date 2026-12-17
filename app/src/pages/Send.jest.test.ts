@@ -1957,11 +1957,11 @@ describe('Send.vue review boundary and signing protection (#535)', () => {
         mode === 'ambiguous'
           ? [...rows, ...rows]
           : mode === 'wrong-chain'
-          ? rows.map(row => ({
-              ...row,
-              binding: { ...row.binding, chainIdentifier: 'monad-mainnet' },
-            }))
-          : rows,
+            ? rows.map(row => ({
+                ...row,
+                binding: { ...row.binding, chainIdentifier: 'monad-mainnet' },
+              }))
+            : rows,
       )
       mockCaptureWallet.mockResolvedValue({
         wallet: {
@@ -2111,8 +2111,8 @@ describe('Send.vue review boundary and signing protection (#535)', () => {
             state === 'partial'
               ? 'partial'
               : state === 'included-revert'
-              ? 'complete'
-              : 'unknown'
+                ? 'complete'
+                : 'unknown'
           expect(wrapper.get('[data-test="native-operation-fee"]').text()).toBe(
             t(messages, `nativeOperation.fee${coverage}`, {
               amount: '0.002142',

@@ -83,12 +83,21 @@ export async function startEcashRegtest(options: {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: `Basic ${Buffer.from(readFileSync(cookiePath, 'utf8').trim()).toString('base64')}`,
+        'authorization': `Basic ${Buffer.from(readFileSync(cookiePath, 'utf8').trim()).toString('base64')}`,
       },
-      body: JSON.stringify({ jsonrpc: '1.0', id: 'frank-regtest', method, params }),
+      body: JSON.stringify({
+        jsonrpc: '1.0',
+        id: 'frank-regtest',
+        method,
+        params,
+      }),
     })
-    const body = (await response.json()) as { result: T; error: { message: string } | null }
-    if (body.error) throw new Error(`xec-regtest ${method}: ${body.error.message}`)
+    const body = (await response.json()) as {
+      result: T
+      error: { message: string } | null
+    }
+    if (body.error)
+      throw new Error(`xec-regtest ${method}: ${body.error.message}`)
     return body.result
   }
 
@@ -106,7 +115,8 @@ export async function startEcashRegtest(options: {
       await supervisor.stopAll()
       process.off('exit', killNow)
       for (const port of [rpcPort, chronikPort]) {
-        if (await isListening(port)) throw new Error(`xec-regtest: port ${port} is still open after stop`)
+        if (await isListening(port))
+          throw new Error(`xec-regtest: port ${port} is still open after stop`)
       }
     })())
 
@@ -121,7 +131,8 @@ export async function startEcashRegtest(options: {
   try {
     const deadline = Date.now() + 60_000
     for (;;) {
-      if (node.hasExited()) throw new Error(`the eCash node exited during startup; see ${logPath}`)
+      if (node.hasExited())
+        throw new Error(`the eCash node exited during startup; see ${logPath}`)
       if (existsSync(cookiePath)) {
         try {
           await rpc('getblockcount')
@@ -130,14 +141,18 @@ export async function startEcashRegtest(options: {
           /* still loading */
         }
       }
-      if (Date.now() > deadline) throw new Error(`the eCash node did not answer in time; see ${logPath}`)
+      if (Date.now() > deadline)
+        throw new Error(`the eCash node did not answer in time; see ${logPath}`)
       await sleep(250)
     }
     await rpc('createwallet', ['faucet'])
     const faucetAddress = await rpc<string>('getnewaddress')
-    const mineNow = (blocks: number) => rpc<string[]>('generatetoaddress', [blocks, faucetAddress])
+    const mineNow = (blocks: number) =>
+      rpc<string[]>('generatetoaddress', [blocks, faucetAddress])
     await mineNow(MATURITY_BLOCKS)
-    const checkpointHash = await rpc<string>('getblockhash', [CHECKPOINT_HEIGHT])
+    const checkpointHash = await rpc<string>('getblockhash', [
+      CHECKPOINT_HEIGHT,
+    ])
     const chronikUrl = `http://127.0.0.1:${chronikPort}`
 
     timer = setInterval(() => {
@@ -164,11 +179,15 @@ export async function startEcashRegtest(options: {
       rpc,
       fund: (address, amount) =>
         exclusive(async () => {
-          const txid = await rpc<string>('sendtoaddress', [address, xecAmount(amount)])
+          const txid = await rpc<string>('sendtoaddress', [
+            address,
+            xecAmount(amount),
+          ])
           await mineNow(1)
           return txid
         }),
-      mine: (blocks = 1) => exclusive(() => mineNow(blocks)).then(() => undefined),
+      mine: (blocks = 1) =>
+        exclusive(() => mineNow(blocks)).then(() => undefined),
       stop,
     }
   } catch (err) {

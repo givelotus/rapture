@@ -33,7 +33,6 @@ import type {
 import { setConversationIdSalt } from '../stores/chats'
 import { conversationIdSalt } from '@frank/cashweb/relay/conversation-id'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 const opened: { wallet: NativeWalletHandle }[] = []

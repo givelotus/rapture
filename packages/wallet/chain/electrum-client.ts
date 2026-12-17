@@ -33,6 +33,20 @@ export interface ElectrumBalance {
   readonly unconfirmed: number
 }
 
+export interface ElectrumWebSocketLike {
+  readonly readyState: number
+  onopen: ((event?: unknown) => void) | null
+  onmessage: ((event: { data: unknown }) => void) | null
+  onerror: ((event: unknown) => void) | null
+  onclose: ((event?: unknown) => void) | null
+  send(data: string): void
+  close(): void
+}
+
+export type ElectrumWebSocketConstructor = new (
+  url: string,
+) => ElectrumWebSocketLike
+
 export interface ElectrumClientOptions {
   /** Ordered list of WebSocket endpoints (e.g. ['wss://electrum.blockstream.info:50002']). */
   readonly endpoints: readonly string[]
@@ -49,22 +63,26 @@ export interface ElectrumClientOptions {
   /** Default request timeout in milliseconds. Default 10,000 (10s). */
   readonly requestTimeoutMs?: number
   /** Test seam: custom WebSocket constructor for mocks or browser shims. */
-  readonly WebSocketClass?: any
+  readonly WebSocketClass?: ElectrumWebSocketConstructor
 }
 
 interface PendingRequest {
   readonly method: string
-  readonly resolve: (result: any) => void
-  readonly reject: (error: any) => void
+  readonly resolve: (result: unknown) => void
+  readonly reject: (error: unknown) => void
   readonly timeoutTimer: ReturnType<typeof setTimeout>
 }
 
-function getWebSocketConstructor(customWs?: any): any {
+function getWebSocketConstructor(
+  customWs?: ElectrumWebSocketConstructor,
+): ElectrumWebSocketConstructor {
   if (customWs) return customWs
-  if (typeof globalThis !== 'undefined' && (globalThis as any).WebSocket) {
-    return (globalThis as any).WebSocket
+  const globalWs = (globalThis as { WebSocket?: ElectrumWebSocketConstructor })
+    .WebSocket
+  if (typeof globalThis !== 'undefined' && globalWs) {
+    return globalWs
   }
-  return WebSocket
+  return WebSocket as unknown as ElectrumWebSocketConstructor
 }
 
 function messageDataToString(data: unknown): string {
@@ -73,11 +91,9 @@ function messageDataToString(data: unknown): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString('utf8')
   if (data instanceof ArrayBuffer) return Buffer.from(data).toString('utf8')
   if (ArrayBuffer.isView(data)) {
-    return Buffer.from(
-      data.buffer,
-      data.byteOffset,
-      data.byteLength,
-    ).toString('utf8')
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
+      'utf8',
+    )
   }
   return String(data)
 }
@@ -121,7 +137,7 @@ export class ElectrumRpcError extends Error {
 export class ElectrumClient {
   private readonly options: ElectrumClientOptions
   private endpointIndex = 0
-  private socket?: any
+  private socket?: ElectrumWebSocketLike
   private connectPromise?: Promise<void>
   private isClosed = false
   private reconnectAttempts = 0
@@ -207,7 +223,8 @@ export class ElectrumClient {
     // If all endpoints failed, schedule background reconnect and rethrow
     this.scheduleReconnect()
     throw (
-      lastError ?? new Error('Failed to connect to any Electrum server endpoint')
+      lastError ??
+      new Error('Failed to connect to any Electrum server endpoint')
     )
   }
 
@@ -216,7 +233,7 @@ export class ElectrumClient {
       let resolved = false
       const WS = getWebSocketConstructor(this.options.WebSocketClass)
 
-      let socket: any
+      let socket: ElectrumWebSocketLike
       try {
         socket = new WS(endpoint)
       } catch (err) {
@@ -236,14 +253,20 @@ export class ElectrumClient {
         resolve()
       }
 
-      socket.onerror = (event: any) => {
+      socket.onerror = (event: unknown) => {
         if (!resolved) {
           cleanup()
           try {
             socket.close()
-          } catch {}
+          } catch {
+            // Ignore close errors after a failed connection attempt.
+          }
+          const eventError =
+            typeof event === 'object' && event !== null && 'error' in event
+              ? (event as { error?: unknown }).error
+              : undefined
           const err =
-            event?.error ||
+            eventError ||
             new Error(`WebSocket connection failed for endpoint: ${endpoint}`)
           reject(err)
         }
@@ -252,21 +275,19 @@ export class ElectrumClient {
       socket.onclose = () => {
         if (!resolved) {
           cleanup()
-          reject(
-            new Error(`WebSocket closed before open event: ${endpoint}`),
-          )
+          reject(new Error(`WebSocket closed before open event: ${endpoint}`))
         }
       }
     })
   }
 
-  private bindSocketEvents(socket: any): void {
-    socket.onmessage = (event: any) => {
+  private bindSocketEvents(socket: ElectrumWebSocketLike): void {
+    socket.onmessage = (event: { data: unknown }) => {
       const raw = messageDataToString(event.data)
       const lines = raw.split('\n').filter(line => line.trim().length > 0)
       for (const line of lines) {
         try {
-          const msg = JSON.parse(line)
+          const msg: unknown = JSON.parse(line)
           this.handleMessage(msg)
         } catch (err) {
           console.warn('ElectrumClient JSON parse error:', line, err)
@@ -280,10 +301,14 @@ export class ElectrumClient {
       }
     }
 
-    socket.onerror = (err: any) => {
+    socket.onerror = (err: unknown) => {
+      const errMsg =
+        typeof err === 'object' && err !== null && 'message' in err
+          ? (err as { message?: unknown }).message
+          : undefined
       console.warn(
         `ElectrumClient socket error on ${this.currentEndpoint}:`,
-        err?.message ?? err,
+        errMsg ?? err,
       )
       if (this.socket === socket) {
         this.handleConnectionDrop()
@@ -291,8 +316,15 @@ export class ElectrumClient {
     }
   }
 
-  private handleMessage(msg: any): void {
-    if (!msg || typeof msg !== 'object') return
+  private handleMessage(rawMsg: unknown): void {
+    if (!rawMsg || typeof rawMsg !== 'object') return
+    const msg = rawMsg as {
+      id?: number | null
+      error?: string | { message?: string; code?: unknown }
+      result?: unknown
+      method?: string
+      params?: unknown
+    }
 
     // Correlation with pending request
     if (msg.id !== undefined && msg.id !== null) {
@@ -304,12 +336,16 @@ export class ElectrumClient {
           const errorMsg =
             typeof msg.error === 'string'
               ? msg.error
-              : msg.error?.message ?? JSON.stringify(msg.error)
+              : (msg.error?.message ?? JSON.stringify(msg.error))
           pending.reject(
             new ElectrumRpcError(
               pending.method,
               errorMsg,
-              typeof msg.error?.code === 'number' ? msg.error.code : undefined,
+              typeof msg.error === 'object' &&
+                msg.error !== null &&
+                typeof msg.error.code === 'number'
+                ? msg.error.code
+                : undefined,
             ),
           )
         } else {
@@ -350,7 +386,9 @@ export class ElectrumClient {
         this.socket.onerror = null
         this.socket.onclose = null
         this.socket.close()
-      } catch {}
+      } catch {
+        // Ignore socket close errors during drop cleanup.
+      }
       this.socket = undefined
     }
 
@@ -403,7 +441,10 @@ export class ElectrumClient {
         await this.ping()
       } catch (err) {
         if (!this.isClosed && this.isConnected) {
-          console.warn('ElectrumClient heartbeat ping failed, dropping socket:', err)
+          console.warn(
+            'ElectrumClient heartbeat ping failed, dropping socket:',
+            err,
+          )
           this.handleConnectionDrop()
         }
       }
@@ -420,10 +461,9 @@ export class ElectrumClient {
   private async resubscribeActiveScriptHashes(): Promise<void> {
     const hashes = Array.from(this.subscriptions.keys())
     for (const scriptHash of hashes) {
-      this.rawRequest<string | null>(
-        'blockchain.scripthash.subscribe',
-        [scriptHash],
-      )
+      this.rawRequest<string | null>('blockchain.scripthash.subscribe', [
+        scriptHash,
+      ])
         .then(status => {
           const listeners = this.subscriptions.get(scriptHash)
           if (listeners) {
@@ -479,7 +519,7 @@ export class ElectrumClient {
 
       this.pendingRequests.set(id, {
         method,
-        resolve,
+        resolve: result => resolve(result as T),
         reject,
         timeoutTimer,
       })
@@ -535,7 +575,10 @@ export class ElectrumClient {
    * Retrieves unspent transaction outputs (UTXOs) for the given scripthash.
    */
   async listUnspent(scriptHash: string): Promise<ElectrumUtxo[]> {
-    return this.request('blockchain.scripthash.listunspent', scriptHash.toLowerCase())
+    return this.request(
+      'blockchain.scripthash.listunspent',
+      scriptHash.toLowerCase(),
+    )
   }
 
   /**
@@ -544,14 +587,20 @@ export class ElectrumClient {
   async getBalance(
     scriptHash: string,
   ): Promise<{ confirmed: number; unconfirmed: number }> {
-    return this.request('blockchain.scripthash.get_balance', scriptHash.toLowerCase())
+    return this.request(
+      'blockchain.scripthash.get_balance',
+      scriptHash.toLowerCase(),
+    )
   }
 
   /**
    * Retrieves transaction history for the given scripthash.
    */
   async getHistory(scriptHash: string): Promise<ElectrumHistoryItem[]> {
-    return this.request('blockchain.scripthash.get_history', scriptHash.toLowerCase())
+    return this.request(
+      'blockchain.scripthash.get_history',
+      scriptHash.toLowerCase(),
+    )
   }
 
   /**
@@ -624,7 +673,9 @@ export class ElectrumClient {
         this.socket.onerror = null
         this.socket.onclose = null
         this.socket.close()
-      } catch {}
+      } catch {
+        // Ignore socket close errors during client shutdown.
+      }
       this.socket = undefined
     }
 

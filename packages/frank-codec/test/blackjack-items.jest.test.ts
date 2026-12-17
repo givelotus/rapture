@@ -33,7 +33,22 @@ import {
   deriveDeck,
   sha256Hex,
 } from '../../wallet/message-item-plugins/blackjack/deck'
-import { BLACKJACK_ACTION, BLACKJACK_ITEM, ENCRYPTED_MESSAGE_CONTENT, ENCRYPTION_SUITE, OPEN_ITEM_FIELD_FORBIDDEN_TYPES, RECIPIENT_ENCRYPTED_PAYLOAD_V1, TYPE_BLACKJACK_MESSAGE_ITEM, TYPE_CONTAINER_MESSAGE_ITEM, TYPE_DIRECT_MESSAGE_DELIVERY, TYPE_ENCRYPTED_MESSAGE_CONTENT, TYPE_FORWARDING_DELIVERY_ENVELOPE, TYPE_MESSAGE_CONTENT_REVISION, TYPE_RECIPIENT_ENCRYPTED_PAYLOAD, TYPE_TEXT_MESSAGE_ITEM } from '../src/constants'
+import {
+  BLACKJACK_ACTION,
+  BLACKJACK_ITEM,
+  ENCRYPTED_MESSAGE_CONTENT,
+  ENCRYPTION_SUITE,
+  OPEN_ITEM_FIELD_FORBIDDEN_TYPES,
+  RECIPIENT_ENCRYPTED_PAYLOAD_V1,
+  TYPE_BLACKJACK_MESSAGE_ITEM,
+  TYPE_CONTAINER_MESSAGE_ITEM,
+  TYPE_DIRECT_MESSAGE_DELIVERY,
+  TYPE_ENCRYPTED_MESSAGE_CONTENT,
+  TYPE_FORWARDING_DELIVERY_ENVELOPE,
+  TYPE_MESSAGE_CONTENT_REVISION,
+  TYPE_RECIPIENT_ENCRYPTED_PAYLOAD,
+  TYPE_TEXT_MESSAGE_ITEM,
+} from '../src/constants'
 
 interface FrameCase {
   id: string
@@ -202,13 +217,17 @@ describe('closed shapes and independently reachable boundaries', () => {
           continue
         const missing = new Map(value)
         missing.delete(key)
-        expect(outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, missing)))).toBe('schema@8.2')
+        expect(
+          outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, missing))),
+        ).toBe('schema@8.2')
       }
       for (let key = 2n; key <= 14n; key++) {
         if (value.has(key) || (f.id === 'hit-request' && key === 5n)) continue
         const extra = new Map(value)
         extra.set(key, 0)
-        expect(outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, extra)))).toBe('schema@8.2')
+        expect(
+          outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, extra))),
+        ).toBe('schema@8.2')
       }
     }
   })
@@ -232,7 +251,9 @@ describe('closed shapes and independently reachable boundaries', () => {
         for (const bad of [null, true] as const) {
           const changed = new Map(value)
           changed.set(key, bad)
-          expect(outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, changed)))).toBe('schema@8.2')
+          expect(
+            outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, changed))),
+          ).toBe('schema@8.2')
         }
       const input = f.application
       if (!input) throw Error(`missing application ${f.id}`)
@@ -261,9 +282,17 @@ describe('closed shapes and independently reachable boundaries', () => {
   })
   it('keeps card/hash/gameId/seed/rules bounds at their intended stage', () => {
     for (const [id, key, badValues] of [
-      ['deal', BLACKJACK_ITEM.serverSeedHash, [new Uint8Array(31), new Uint8Array(33)]],
-      // raw-cbor-key: card list, not a map entry
-      ['deal', BLACKJACK_ITEM.playerCards, [[], [0], [0, 1, 2], [-1, 1], [0, 52]]],
+      [
+        'deal',
+        BLACKJACK_ITEM.serverSeedHash,
+        [new Uint8Array(31), new Uint8Array(33)],
+      ],
+      [
+        'deal',
+        BLACKJACK_ITEM.playerCards,
+        // raw-cbor-key: card list, not a map entry
+        [[], [0], [0, 1, 2], [-1, 1], [0, 52]],
+      ],
       [
         'hit-response',
         BLACKJACK_ITEM.playerCards,
@@ -280,7 +309,11 @@ describe('closed shapes and independently reachable boundaries', () => {
           [0, 1, 2, 3],
         ],
       ],
-      ['reveal', BLACKJACK_ITEM.dealerCards, [[0], Array.from({ length: 53 }, (_, i) => i % 52)]],
+      [
+        'reveal',
+        BLACKJACK_ITEM.dealerCards,
+        [[0], Array.from({ length: 53 }, (_, i) => i % 52)],
+      ],
       [
         'reveal',
         BLACKJACK_ITEM.serverSeed,
@@ -291,7 +324,9 @@ describe('closed shapes and independently reachable boundaries', () => {
       for (const bad of badValues) {
         const changed = mapOf(id)
         changed.set(BigInt(key), bad)
-        expect(outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, changed)))).toBe('schema@8.2')
+        expect(
+          outcome(() => parseFrame(fr(TYPE_BLACKJACK_MESSAGE_ITEM, changed))),
+        ).toBe('schema@8.2')
       }
     }
   })
@@ -381,7 +416,10 @@ describe('closed shapes and independently reachable boundaries', () => {
       2,
       2,
     )
-    const root = fr(TYPE_DIRECT_MESSAGE_DELIVERY, deliveryPayload({ payloadFrame: payload }))
+    const root = fr(
+      TYPE_DIRECT_MESSAGE_DELIVERY,
+      deliveryPayload({ payloadFrame: payload }),
+    )
     const content = (item: Uint8Array) =>
       fr(
         TYPE_ENCRYPTED_MESSAGE_CONTENT,
@@ -500,7 +538,8 @@ describe('composable FeatureCodecDescriptor boundaries', () => {
     // Open container retains uninstalled feature item while parsing sibling core items
     const rev = rev8Frame([item, textItem('hello')])
     const parsedRev = parsed(rev, uninstalledCtx)
-    if (parsedRev.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION) throw Error('expected type 20')
+    if (parsedRev.typed?.type !== TYPE_MESSAGE_CONTENT_REVISION)
+      throw Error('expected type 20')
     expect(parsedRev.typed.items[0]).toMatchObject({
       kind: 'retained',
       reason: 'unknown-type',
@@ -518,7 +557,9 @@ describe('composable FeatureCodecDescriptor boundaries', () => {
       ]),
     )
     expect(
-      outcome(() => parseFrame(rev8Frame([malformedPayloadFrame]), uninstalledCtx)),
+      outcome(() =>
+        parseFrame(rev8Frame([malformedPayloadFrame]), uninstalledCtx),
+      ),
     ).toBe('malformed@7')
 
     // 256-item budget is still enforced across uninstalled feature items
@@ -540,4 +581,3 @@ describe('composable FeatureCodecDescriptor boundaries', () => {
     })
   })
 })
-

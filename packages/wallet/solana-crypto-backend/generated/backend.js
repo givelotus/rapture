@@ -28,8 +28,8 @@ export class RecipientCustody {
             const ptr0 = passStringToWasm0(intent, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
             const ret = wasm.recipientcustody_deriveDestination(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
+            let ptr2 = ret[0];
+            let len2 = ret[1];
             if (ret[3]) {
                 ptr2 = 0; len2 = 0;
                 throw takeFromExternrefTable0(ret[2]);
@@ -69,7 +69,7 @@ export class RecipientCustody {
         if (ret[3]) {
             throw takeFromExternrefTable0(ret[2]);
         }
-        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        const v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
     }
@@ -90,8 +90,8 @@ export class RecipientCustody {
             const ptr2 = passStringToWasm0(authorization, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len2 = WASM_VECTOR_LEN;
             const ret = wasm.recipientcustody_signPrimaryTransfer(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
-            var ptr4 = ret[0];
-            var len4 = ret[1];
+            let ptr4 = ret[0];
+            let len4 = ret[1];
             if (ret[3]) {
                 ptr4 = 0; len4 = 0;
                 throw takeFromExternrefTable0(ret[2]);
@@ -123,8 +123,8 @@ export class RecipientCustody {
             const ptr3 = passStringToWasm0(authorization, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len3 = WASM_VECTOR_LEN;
             const ret = wasm.recipientcustody_signReceivedTransfer(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-            var ptr5 = ret[0];
-            var len5 = ret[1];
+            let ptr5 = ret[0];
+            let len5 = ret[1];
             if (ret[3]) {
                 ptr5 = 0; len5 = 0;
                 throw takeFromExternrefTable0(ret[2]);
@@ -147,7 +147,7 @@ export class RecipientCustody {
         if (ret[3]) {
             throw takeFromExternrefTable0(ret[2]);
         }
-        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        const v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v2;
     }
@@ -166,7 +166,7 @@ export function feeProbeMessage(request) {
     if (ret[3]) {
         throw takeFromExternrefTable0(ret[2]);
     }
-    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    const v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v2;
 }
@@ -183,7 +183,7 @@ export function unsignedTransferMessage(request) {
     if (ret[3]) {
         throw takeFromExternrefTable0(ret[2]);
     }
-    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    const v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v2;
 }
@@ -314,11 +314,11 @@ if (!('encodeInto' in cachedTextEncoder)) {
 
 let WASM_VECTOR_LEN = 0;
 
-let wasmModule, wasmInstance, wasm;
+let _wasmModule, _wasmInstance, wasm;
 function __wbg_finalize_init(instance, module) {
-    wasmInstance = instance;
+    _wasmInstance = instance;
     wasm = instance.exports;
-    wasmModule = module;
+    _wasmModule = module;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

@@ -1,7 +1,4 @@
-import type {
-  InvoiceReceiptPayload,
-  InvoiceRequestPayload,
-} from './index'
+import type { InvoiceReceiptPayload, InvoiceRequestPayload } from './index'
 
 export type InvoiceLifecycleStatus =
   | 'open'
@@ -91,7 +88,7 @@ export class InvoiceAttemptStore {
     this.storage =
       options?.storage === null
         ? undefined
-        : options?.storage ?? defaultBrowserStorage()
+        : (options?.storage ?? defaultBrowserStorage())
     this.prefix = options?.prefix ?? ATTEMPT_STORAGE_PREFIX
   }
 
@@ -150,8 +147,7 @@ export class InvoiceAttemptStore {
           : {}),
         ...(typeof parsed.exceptionReason === 'string'
           ? {
-              exceptionReason:
-                parsed.exceptionReason as InvoiceExceptionReason,
+              exceptionReason: parsed.exceptionReason as InvoiceExceptionReason,
             }
           : {}),
         ...(typeof parsed.observedAmountBaseUnits === 'string'
@@ -274,7 +270,7 @@ export class InvoiceAttemptStore {
       networkId: existing?.networkId ?? '',
       receiveAddress: existing?.receiveAddress ?? '',
       amountBaseUnits: existing?.amountBaseUnits ?? '0',
-      ...(params?.signedTxId ?? existing?.signedTxId
+      ...((params?.signedTxId ?? existing?.signedTxId)
         ? { signedTxId: params?.signedTxId ?? existing?.signedTxId }
         : {}),
       ...(params?.errorReason ? { errorReason: params.errorReason } : {}),
@@ -324,7 +320,7 @@ export class InvoiceAttemptStore {
       receiveAddress: existing?.receiveAddress ?? '',
       amountBaseUnits: existing?.amountBaseUnits ?? '0',
       exceptionReason: params.reason,
-      ...(params.signedTxId ?? existing?.signedTxId
+      ...((params.signedTxId ?? existing?.signedTxId)
         ? { signedTxId: params.signedTxId ?? existing?.signedTxId }
         : {}),
       ...(params.observedAmountBaseUnits
@@ -362,7 +358,9 @@ export class InvoiceAttemptStore {
       for (const id of keys) {
         try {
           this.storage.removeItem(this.storageKey(id))
-        } catch {}
+        } catch {
+          // Best-effort storage cleanup; in-memory map is already cleared.
+        }
       }
     }
   }
@@ -417,7 +415,7 @@ export class InvoicePrivateTagStore {
     this.storage =
       options?.storage === null
         ? undefined
-        : options?.storage ?? defaultBrowserStorage()
+        : (options?.storage ?? defaultBrowserStorage())
     this.prefix = options?.prefix ?? PRIVATE_TAGS_STORAGE_PREFIX
   }
 
@@ -451,7 +449,9 @@ export class InvoicePrivateTagStore {
       if (this.storage) {
         try {
           this.storage.removeItem(this.storageKey(invoiceId))
-        } catch {}
+        } catch {
+          // Ignore storage removal errors; in-memory state is already updated.
+        }
       }
       return []
     }
@@ -462,7 +462,9 @@ export class InvoicePrivateTagStore {
           this.storageKey(invoiceId),
           JSON.stringify(normalized),
         )
-      } catch {}
+      } catch {
+        // Ignore storage write errors (e.g. quota exceeded); in-memory state remains authoritative.
+      }
     }
     return [...normalized]
   }
@@ -486,7 +488,9 @@ export class InvoicePrivateTagStore {
       if (this.storage) {
         try {
           this.storage.removeItem(this.storageKey(invoiceId))
-        } catch {}
+        } catch {
+          // Ignore storage removal errors during single-invoice clear.
+        }
       }
       return
     }
@@ -496,7 +500,9 @@ export class InvoicePrivateTagStore {
       for (const id of keys) {
         try {
           this.storage.removeItem(this.storageKey(id))
-        } catch {}
+        } catch {
+          // Ignore storage removal errors during full clear.
+        }
       }
     }
   }
@@ -514,12 +520,7 @@ export interface ObservedNativeTransfer {
   readonly isNativeAsset?: boolean
   readonly assetType?: 'native' | 'token'
   readonly status:
-    | 'confirmed'
-    | 'finalized'
-    | 'pending'
-    | 'failed'
-    | 'reorged'
-    | 'unknown'
+    'confirmed' | 'finalized' | 'pending' | 'failed' | 'reorged' | 'unknown'
   readonly confirmations?: number
 }
 

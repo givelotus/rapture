@@ -7,7 +7,11 @@ import { calcUtxoId } from './helpers'
 import { UtxoStore } from './storage/storage'
 import { WalletInput, WalletOutput, WalletTransaction } from './wallet-tx'
 
-import { Utxo, utxoPrivateKeyFromSecret, type UtxoPrivateKey } from '../types/utxo'
+import {
+  Utxo,
+  utxoPrivateKeyFromSecret,
+  type UtxoPrivateKey,
+} from '../types/utxo'
 import { ChronikClient, WsEndpoint } from 'chronik-client'
 import { AddressEvent, ChainAdapter } from './chain-adapter'
 import { LegacyLotusAdapter } from './legacy-lotus-adapter'
@@ -1032,8 +1036,7 @@ export class Wallet {
   }: {
     // BIP70 records are { script, satoshis } (decision #594).
     outputs: Array<
-      | WalletOutput
-      | { satoshis: number; script?: Buffer | Uint8Array | string }
+      WalletOutput | { satoshis: number; script?: Buffer | Uint8Array | string }
     >
   }) {
     let transaction = new WalletTransaction()
@@ -1132,8 +1135,7 @@ export class Wallet {
     // TODO: Nobody should be calling this outside of the wallet
     try {
       return this.storage.freezeById(calcUtxoId(utxo))
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
+    } catch {
       console.log('non-existant utxo being unfrozen')
     }
   }
@@ -1142,8 +1144,7 @@ export class Wallet {
     // TODO: Nobody should be calling this outside of the wallet
     try {
       return this.storage.unfreezeById(id)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
+    } catch {
       console.log('non-existant utxo being unfrozen')
     }
   }

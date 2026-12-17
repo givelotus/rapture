@@ -136,13 +136,19 @@ process.stdin.on('end', () => {
     writeFileSync(script, body)
     return script
   }
-  const RUNNING = "console.log('[all-bots] running: none'); setInterval(() => {}, 1000)"
+  const RUNNING =
+    "console.log('[all-bots] running: none'); setInterval(() => {}, 1000)"
 
   /** A demo configuration with dummy chain settings (the chain is never contacted: balances come
    * from `opts.getBalance`), no identity bots, and a stand-in bot process. */
-  async function config(over: Record<string, string> = {}, botScript?: string): Promise<DemoConfig> {
+  async function config(
+    over: Record<string, string> = {},
+    botScript?: string,
+  ): Promise<DemoConfig> {
     const wallet = join(dir, 'wallet.json')
-    writeFileSync(wallet, JSON.stringify({ address: '0x' + '1a'.repeat(20) }), { mode: 0o600 })
+    writeFileSync(wallet, JSON.stringify({ address: '0x' + '1a'.repeat(20) }), {
+      mode: 0o600,
+    })
     const c = resolveDemoConfig({
       env: {
         FRANK_DEMO_STATE_DIR: join(dir, 'state'),
@@ -158,12 +164,19 @@ process.stdin.on('end', () => {
     return {
       ...c,
       bots: [],
-      botProcess: { script: botScript ?? botProcess(RUNNING), env: {}, hostStateDir: join(dir, 'state', 'bot-host') },
+      botProcess: {
+        script: botScript ?? botProcess(RUNNING),
+        env: {},
+        hostStateDir: join(dir, 'state', 'bot-host'),
+      },
     }
   }
   const opts = {
     print,
-    env: { PATH: process.env.PATH, HOME: dir } as Record<string, string | undefined>,
+    env: { PATH: process.env.PATH, HOME: dir } as Record<
+      string,
+      string | undefined
+    >,
     pollMs: 50,
     getBalance: async () => 10n ** 21n,
     getGasPrice: async () => 10n ** 11n,
@@ -173,19 +186,28 @@ process.stdin.on('end', () => {
     it('scrubs exact secrets, URL paths and queries, key parameters and key-shaped tokens', () => {
       const secret = 'https://rpc.example.invalid/v2/CREDPATH'
       expect(redact(`rpc=${secret}`, [secret])).toBe('rpc=<redacted>')
-      expect(redact('GET https://rpc.example.invalid/v2/CREDPATH?x=1 failed', [])).toBe(
-        'GET https://rpc.example.invalid/<redacted> failed',
-      )
+      expect(
+        redact('GET https://rpc.example.invalid/v2/CREDPATH?x=1 failed', []),
+      ).toBe('GET https://rpc.example.invalid/<redacted> failed')
       expect(redact('apikey=abc123&other=1 and key=zzz', [])).toBe(
         'apikey=<redacted>&other=1 and key=zzz',
       )
-      expect(redact('bearer sk-abcdefghijklmnop1234 ok', [])).toBe('bearer <redacted> ok')
-      expect(redact(`blob ${'A1'.repeat(24)} end`, [])).toBe('blob <redacted> end')
-      expect(redact('http://127.0.0.1:8098 is up', [])).toBe('http://127.0.0.1:8098 is up')
+      expect(redact('bearer sk-abcdefghijklmnop1234 ok', [])).toBe(
+        'bearer <redacted> ok',
+      )
+      expect(redact(`blob ${'A1'.repeat(24)} end`, [])).toBe(
+        'blob <redacted> end',
+      )
+      expect(redact('http://127.0.0.1:8098 is up', [])).toBe(
+        'http://127.0.0.1:8098 is up',
+      )
     })
 
     it.each([
-      ['https://user:pass@rpc.example.invalid', 'https://<redacted>@rpc.example.invalid'],
+      [
+        'https://user:pass@rpc.example.invalid',
+        'https://<redacted>@rpc.example.invalid',
+      ],
       [
         'dial wss://rpc.example.invalid/ws/CREDPATH failed',
         'dial wss://rpc.example.invalid/<redacted> failed',
@@ -225,9 +247,18 @@ process.stdin.on('end', () => {
       ['AKIAIOSFODNN7EXAMPLE in the env', 'AKIAIOSFODNN7EXAMPLE'],
       ['Cookie: session=abc123; other=xyz', 'abc123'],
       ['Set-Cookie: sid=sekrit123; Path=/', 'sekrit123'],
-      ['fetch rpc.example.invalid/v2/CREDKEY1234567890 failed', 'CREDKEY1234567890'],
-      ['fetch rpc.example.invalid/CREDKEY1234567890abcdef failed', 'CREDKEY1234567890abcdef'],
-      ['authorization: bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig', 'eyJhbGci'],
+      [
+        'fetch rpc.example.invalid/v2/CREDKEY1234567890 failed',
+        'CREDKEY1234567890',
+      ],
+      [
+        'fetch rpc.example.invalid/CREDKEY1234567890abcdef failed',
+        'CREDKEY1234567890abcdef',
+      ],
+      [
+        'authorization: bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig',
+        'eyJhbGci',
+      ],
       ['sent BEARER eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0', 'eyJzdWI'],
       ['token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0 raw', 'eyJzdWI'],
       [`wallet seed: ${WORDS}`, 'abandon ability'],
@@ -290,10 +321,13 @@ process.stdin.on('end', () => {
 
     it('a startup failure never echoes the RPC URL credential or key-shaped strings', async () => {
       const c = await config({
-        MONAD_TESTNET_HTTP_RPC_URL: 'https://rpc.example.invalid/v2/CREDPATH?key=abc123',
+        MONAD_TESTNET_HTTP_RPC_URL:
+          'https://rpc.example.invalid/v2/CREDPATH?key=abc123',
         CASHWEBD_BIN: relayStub('leak'),
       })
-      expect(c.secrets).toContain('https://rpc.example.invalid/v2/CREDPATH?key=abc123')
+      expect(c.secrets).toContain(
+        'https://rpc.example.invalid/v2/CREDPATH?key=abc123',
+      )
       let message = ''
       try {
         await startDemo(c, opts)
@@ -321,7 +355,10 @@ process.stdin.on('end', () => {
     }, 30000)
 
     it('a bot process that never finishes starting times out and is killed', async () => {
-      const c = await config({ CASHWEBD_BIN: relayStub('http') }, botProcess('setInterval(() => {}, 1000)'))
+      const c = await config(
+        { CASHWEBD_BIN: relayStub('http') },
+        botProcess('setInterval(() => {}, 1000)'),
+      )
       await expect(startDemo(c, { ...opts, botTimeoutS: 2 })).rejects.toThrow(
         /the bot process did not finish starting in time/,
       )
@@ -329,7 +366,10 @@ process.stdin.on('end', () => {
     }, 30000)
 
     it('a bot process that exits during startup is reported as exited, with its output', async () => {
-      const c = await config({ CASHWEBD_BIN: relayStub('http') }, botProcess("console.log('boom line'); process.exit(3)"))
+      const c = await config(
+        { CASHWEBD_BIN: relayStub('http') },
+        botProcess("console.log('boom line'); process.exit(3)"),
+      )
       const err: Error = await startDemo(c, opts).then(
         () => new Error('expected failure'),
         e => e,
@@ -361,7 +401,10 @@ process.stdin.on('end', () => {
     }, 30000)
 
     it('a signal while bots are still starting also stops everything', async () => {
-      const c = await config({ CASHWEBD_BIN: relayStub('http') }, botProcess('setInterval(() => {}, 1000)'))
+      const c = await config(
+        { CASHWEBD_BIN: relayStub('http') },
+        botProcess('setInterval(() => {}, 1000)'),
+      )
       const outcome = startDemo(c, { ...opts, botTimeoutS: 60 }).then(
         () => 'started',
         e => e,
@@ -381,7 +424,9 @@ process.stdin.on('end', () => {
     it('the relay is started with the burn address the bots and the app command use (#364)', async () => {
       const { handle, c } = await running()
       expect(readFileSync(pidFile + '.env', 'utf8')).toBe(c.stampBurnAddress)
-      expect(c.stampBurnAddress).toBe('0x000000000000000000000000000000000000dEaD')
+      expect(c.stampBurnAddress).toBe(
+        '0x000000000000000000000000000000000000dEaD',
+      )
       await handle.stop()
       await handle.done
     }, 30000)
@@ -389,7 +434,10 @@ process.stdin.on('end', () => {
     // Supply a real built cashwebd-exe (and a real Monad testnet RPC URL) to exercise the shipped
     // configuration through the production validator and a real start: the relay itself checks
     // the upstream's chain id and genesis block.
-    const realRelayTest = process.env.CASHWEBD_BIN && process.env.MONAD_TESTNET_HTTP_RPC_URL ? it : it.skip
+    const realRelayTest =
+      process.env.CASHWEBD_BIN && process.env.MONAD_TESTNET_HTTP_RPC_URL
+        ? it
+        : it.skip
     realRelayTest(
       'starts the real relay from the shipped configuration, with the message and directory routes',
       async () => {
@@ -399,8 +447,12 @@ process.stdin.on('end', () => {
         })
         const handle = await startDemo(c, { ...opts, relayTimeoutS: 60 })
         try {
-          expect((await fetch(`${handle.relayUrl}/api/v1/profiles?since=0`)).ok).toBe(true)
-          const info = (await (await fetch(`${handle.relayUrl}/api/v1/relay/info`)).json()) as { network: string; endpoint: string }
+          expect(
+            (await fetch(`${handle.relayUrl}/api/v1/profiles?since=0`)).ok,
+          ).toBe(true)
+          const info = (await (
+            await fetch(`${handle.relayUrl}/api/v1/relay/info`)
+          ).json()) as { network: string; endpoint: string }
           expect(info.network).toBe('monad-testnet')
           expect(info.endpoint).toBe(handle.relayUrl)
         } finally {
@@ -413,7 +465,10 @@ process.stdin.on('end', () => {
 
     it('a custom burn address reaches the relay too', async () => {
       const other = '0x2222222222222222222222222222222222222222'
-      const c = await config({ CASHWEBD_BIN: relayStub('http'), MONAD_STAMP_BURN_ADDRESS: other })
+      const c = await config({
+        CASHWEBD_BIN: relayStub('http'),
+        MONAD_STAMP_BURN_ADDRESS: other,
+      })
       const handle = await startDemo(c, opts)
       expect(readFileSync(pidFile + '.env', 'utf8')).toBe(other)
       await handle.stop()
@@ -422,7 +477,11 @@ process.stdin.on('end', () => {
 
     it('passes the optional WebSocket RPC only to the relay process', async () => {
       const full = resolveDemoConfig({
-        env: { MONAD_TESTNET_HTTP_RPC_URL: 'http://127.0.0.1:9', E2E_DEMO_MAIN_WALLET_JSON: 'w.json', MONAD_TESTNET_WS_RPC_URL: 'wss://rpc.example.invalid/v2/sentinel-key' },
+        env: {
+          MONAD_TESTNET_HTTP_RPC_URL: 'http://127.0.0.1:9',
+          E2E_DEMO_MAIN_WALLET_JSON: 'w.json',
+          MONAD_TESTNET_WS_RPC_URL: 'wss://rpc.example.invalid/v2/sentinel-key',
+        },
         envFile: {},
         home: dir,
         cwd: dir,
@@ -442,10 +501,14 @@ process.stdin.on('end', () => {
       printSummary(handle, l => lines.push(l))
       const text = lines.join('\n')
       expect(text).toContain('App URL: http://localhost:8080')
-      expect(text).toContain(`QCLI_MONAD_RELAY_BASE_URL=http://127.0.0.1:${c.relayPort}`)
+      expect(text).toContain(
+        `QCLI_MONAD_RELAY_BASE_URL=http://127.0.0.1:${c.relayPort}`,
+      )
       expect(text).toContain('QCLI_MONAD_RPC_CHAIN=monad-testnet')
       expect(text).not.toContain('QCLI_MONAD_TESTNET_HTTP_RPC_URL')
-      expect(text).toContain(`QCLI_MONAD_STAMP_BURN_ADDRESS=${c.stampBurnAddress}`)
+      expect(text).toContain(
+        `QCLI_MONAD_STAMP_BURN_ADDRESS=${c.stampBurnAddress}`,
+      )
       // The app reads no relay minimum: its wallet's own payment floor decides a stamp.
       expect(text).not.toContain('QCLI_CASHWEB_STAMP_MIN_BURN_VALUE_WEI')
       expect(text).toContain('yarn dev:browser')
@@ -463,7 +526,9 @@ process.stdin.on('end', () => {
       const lines: string[] = []
       printSummary(runningHandle, l => lines.push(l))
       const text = lines.join('\n')
-      expect(text).toContain('App:     Running at http://localhost:8080 (dev server automatically started; browser launched)')
+      expect(text).toContain(
+        'App:     Running at http://localhost:8080 (dev server automatically started; browser launched)',
+      )
       expect(text).not.toContain('Start the app in another terminal')
       await handle.stop()
       await handle.done
@@ -483,17 +548,23 @@ process.stdin.on('end', () => {
     it('a non-relay child dying is flagged loudly but the demo keeps running (no restart)', async () => {
       const { handle } = await running()
       const stateFile = join(handle.config.stateDir, 'demo.pid')
-      const pids = JSON.parse(readFileSync(stateFile, 'utf8')).children as Array<{
+      const pids = JSON.parse(readFileSync(stateFile, 'utf8'))
+        .children as Array<{
         name: string
         pid: number
       }>
       const worker = pids.find(p => p.name === 'bots')!
       process.kill(worker.pid, 'SIGKILL')
       await waitFor(() => handle.unhealthy().includes('bots'))
-      expect(output.join('\n')).toMatch(/bots exited and is NOT restarted; see .*bots\.log/)
-      expect(await Promise.race([handle.done, sleep(600).then(() => 'still-running')])).toBe(
-        'still-running',
+      expect(output.join('\n')).toMatch(
+        /bots exited and is NOT restarted; see .*bots\.log/,
       )
+      expect(
+        await Promise.race([
+          handle.done,
+          sleep(600).then(() => 'still-running'),
+        ]),
+      ).toBe('still-running')
       await handle.stop()
       expect(await handle.done).toBe(0)
       expect(existsSync(stateFile)).toBe(false)
@@ -507,12 +578,17 @@ process.stdin.on('end', () => {
         watchParent: { pid: 4242, current: () => parent, intervalMs: 50 },
       })
       const relayPid = Number(readFileSync(pidFile, 'utf8'))
-      expect(await Promise.race([handle.done, sleep(300).then(() => 'still-running')])).toBe(
-        'still-running',
-      )
+      expect(
+        await Promise.race([
+          handle.done,
+          sleep(300).then(() => 'still-running'),
+        ]),
+      ).toBe('still-running')
       parent = 1 // reparented to init: the wrapper died
       expect(await handle.done).toBe(0)
-      expect(output.join('\n')).toMatch(/is gone: stopping like a closed terminal/)
+      expect(output.join('\n')).toMatch(
+        /is gone: stopping like a closed terminal/,
+      )
       await waitFor(() => !alive(relayPid), 5000)
     }, 30000)
 
@@ -535,12 +611,19 @@ process.stdin.on('end', () => {
       )
       // Two real bot profiles (keys made by the launcher's own identity step).
       const full = resolveDemoConfig({
-        env: { FRANK_DEMO_STATE_DIR: c.stateDir, MONAD_TESTNET_HTTP_RPC_URL: 'http://127.0.0.1:9', E2E_DEMO_MAIN_WALLET_JSON: c.mainWalletJson },
+        env: {
+          FRANK_DEMO_STATE_DIR: c.stateDir,
+          MONAD_TESTNET_HTTP_RPC_URL: 'http://127.0.0.1:9',
+          E2E_DEMO_MAIN_WALLET_JSON: c.mainWalletJson,
+        },
         envFile: {},
         home: dir,
         cwd: dir,
       })
-      const two = { ...c, bots: full.bots.filter(b => b.name === 'rps' || b.name === 'dice') }
+      const two = {
+        ...c,
+        bots: full.bots.filter(b => b.name === 'rps' || b.name === 'dice'),
+      }
       // The relay stand-in lists no profiles, so rps (registered with the host) is never visible
       // on the relay and the start times out waiting for it; dice already failed and is not waited for.
       const err: Error = await startDemo(two, { ...opts, botTimeoutS: 3 }).then(
@@ -548,20 +631,21 @@ process.stdin.on('end', () => {
         e => e,
       )
       expect(err.message).toMatch(/still waiting for: rps\)/)
-      const pids = output.filter(l => l.includes('starting 2 bots in one process'))
+      const pids = output.filter(l =>
+        l.includes('starting 2 bots in one process'),
+      )
       expect(pids).toHaveLength(1)
     }, 30000)
 
-    it('funds are checked per bot account: identity address and stamp account, the faucet\'s stamp account only', async () => {
+    it("funds are checked per bot account: identity address and stamp account, the faucet's stamp account only", async () => {
       const c = await config({ CASHWEBD_BIN: relayStub('http') })
       const { fundingTargets } = await import('./demo')
-      expect(fundingTargets('faucet', { faucet: '0xF' }, { faucet: '0xM' })).toEqual([
-        { label: 'stamp account', address: '0xM' },
-      ])
-      expect(fundingTargets('rps', { rps: '0xI' }, { rps: '0xM' }).map(t => t.label)).toEqual([
-        'identity address',
-        'stamp account',
-      ])
+      expect(
+        fundingTargets('faucet', { faucet: '0xF' }, { faucet: '0xM' }),
+      ).toEqual([{ label: 'stamp account', address: '0xM' }])
+      expect(
+        fundingTargets('rps', { rps: '0xI' }, { rps: '0xM' }).map(t => t.label),
+      ).toEqual(['identity address', 'stamp account'])
       const handle = await startDemo(c, opts)
       expect(handle.botProblems).toEqual([])
       expect(output.join('\n')).toContain('all 0 bots funded and registered')
@@ -571,10 +655,13 @@ process.stdin.on('end', () => {
   })
 
   describe('the funding wallet is checked before anything is started', () => {
-    it('works out the draw by the host\'s rules, with gas, and refuses above the limit or when the wallet cannot cover draw plus reserve', async () => {
+    it("works out the draw by the host's rules, with gas, and refuses above the limit or when the wallet cannot cover draw plus reserve", async () => {
       const { fundingNeed, fundingRefusal } = await import('./demo')
       const c = await config()
-      const bots = [{ name: 'rps' as const, identityJson: 'x' }, { name: 'faucet' as const, identityJson: 'y' }]
+      const bots = [
+        { name: 'rps' as const, identityJson: 'x' },
+        { name: 'faucet' as const, identityJson: 'y' },
+      ]
       const balances: Record<string, bigint> = {}
       const MON = 10n ** 18n
       const params = {
@@ -585,68 +672,118 @@ process.stdin.on('end', () => {
       }
       // Fresh bots: three accounts to 0.5 MON each (the faucet's identity address is not funded).
       const fresh = await fundingNeed({ ...c, bots }, params)
-      expect(fresh.low).toEqual(['rps identity address', 'rps stamp account', 'faucet stamp account'])
-      expect(fresh.transfersWei).toBe(15n * MON / 10n)
+      expect(fresh.low).toEqual([
+        'rps identity address',
+        'rps stamp account',
+        'faucet stamp account',
+      ])
+      expect(fresh.transfersWei).toBe((15n * MON) / 10n)
       expect(fresh.gasWei).toBe(3n * 21_000n * 100n * 10n ** 9n * 2n)
       expect(fresh.drawWei).toBe(fresh.transfersWei + fresh.gasWei)
 
       // Over the default 1 MON limit: refused, with the exact amount, the address and the way to allow it.
-      const over = await fundingRefusal({ ...c, bots }, fresh, '0xfund', 100n * MON)
-      expect(over![0]).toMatch(/3 bot accounts need funding: starting would draw 1\.5126 testnet MON \(1\.5 in transfers, up to 0\.0126 gas\) from the funding wallet 0xfund, more than the 1\.0 MON one start may draw/)
+      const over = await fundingRefusal(
+        { ...c, bots },
+        fresh,
+        '0xfund',
+        100n * MON,
+      )
+      expect(over![0]).toMatch(
+        /3 bot accounts need funding: starting would draw 1\.5126 testnet MON \(1\.5 in transfers, up to 0\.0126 gas\) from the funding wallet 0xfund, more than the 1\.0 MON one start may draw/,
+      )
       expect(over![1]).toContain('--allow-draw')
-      expect(over![1]).toContain(`FRANK_DEMO_MAX_START_DRAW_WEI to at least ${fresh.drawWei}`)
-      expect(over!.join('\n')).toContain('Nothing was started and nothing was spent')
+      expect(over![1]).toContain(
+        `FRANK_DEMO_MAX_START_DRAW_WEI to at least ${fresh.drawWei}`,
+      )
+      expect(over!.join('\n')).toContain(
+        'Nothing was started and nothing was spent',
+      )
       expect(over!.join('\n')).not.toMatch(/new FRANK_DEMO_STATE_DIR/)
 
       // Allowed (the flag): the wallet must hold the draw AND the host's 0.1 MON reserve.
       const allowed = { ...c, bots, maxStartDrawWei: undefined }
-      expect(await fundingRefusal(allowed, fresh, '0xfund', fresh.drawWei + MON / 10n)).toBeUndefined()
-      const short = await fundingRefusal(allowed, fresh, '0xfund', fresh.drawWei + MON / 10n - 1n)
-      expect(short![0]).toMatch(/keeps 0\.1 MON in it as a reserve: it needs 1\.6126 MON and holds 1\.6125999/)
+      expect(
+        await fundingRefusal(
+          allowed,
+          fresh,
+          '0xfund',
+          fresh.drawWei + MON / 10n,
+        ),
+      ).toBeUndefined()
+      const short = await fundingRefusal(
+        allowed,
+        fresh,
+        '0xfund',
+        fresh.drawWei + MON / 10n - 1n,
+      )
+      expect(short![0]).toMatch(
+        /keeps 0\.1 MON in it as a reserve: it needs 1\.6126 MON and holds 1\.6125999/,
+      )
       expect(short![1]).toMatch(/Send testnet MON to 0xfund/)
 
       // A transfer account between 0.1 and the 0.3 refill mark is topped up by the difference only;
       // funded accounts draw nothing, and then nothing is refused even with an empty wallet.
-      balances['0xrps'] = 2n * MON / 10n
+      balances['0xrps'] = (2n * MON) / 10n
       balances['0xrpsmain'] = MON / 10n
       balances['0xfaucetmain'] = MON / 10n
       const partial = await fundingNeed({ ...c, bots }, params)
       expect(partial.low).toEqual(['rps identity address'])
-      expect(partial.transfersWei).toBe(3n * MON / 10n)
-      expect(await fundingRefusal({ ...c, bots }, partial, '0xfund', MON)).toBeUndefined()
-      balances['0xrps'] = 3n * MON / 10n
+      expect(partial.transfersWei).toBe((3n * MON) / 10n)
+      expect(
+        await fundingRefusal({ ...c, bots }, partial, '0xfund', MON),
+      ).toBeUndefined()
+      balances['0xrps'] = (3n * MON) / 10n
       const none = await fundingNeed({ ...c, bots }, params)
       expect(none).toMatchObject({ low: [], drawWei: 0n })
-      expect(await fundingRefusal({ ...c, bots }, none, '0xfund', 0n)).toBeUndefined()
+      expect(
+        await fundingRefusal({ ...c, bots }, none, '0xfund', 0n),
+      ).toBeUndefined()
     })
 
     it('a start that would fund fresh bots is refused before the relay starts, unless the draw is allowed', async () => {
       const full = resolveDemoConfig({
-        env: { FRANK_DEMO_STATE_DIR: join(dir, 'state'), MONAD_TESTNET_HTTP_RPC_URL: 'http://127.0.0.1:9', E2E_DEMO_MAIN_WALLET_JSON: join(dir, 'wallet.json') },
+        env: {
+          FRANK_DEMO_STATE_DIR: join(dir, 'state'),
+          MONAD_TESTNET_HTTP_RPC_URL: 'http://127.0.0.1:9',
+          E2E_DEMO_MAIN_WALLET_JSON: join(dir, 'wallet.json'),
+        },
         envFile: {},
         home: dir,
         cwd: dir,
       })
-      const c = { ...(await config({ CASHWEBD_BIN: relayStub('http') })), bots: full.bots.filter(b => b.name === 'rps' || b.name === 'dice') }
+      const c = {
+        ...(await config({ CASHWEBD_BIN: relayStub('http') })),
+        bots: full.bots.filter(b => b.name === 'rps' || b.name === 'dice'),
+      }
       // Every balance reads zero: two fresh bots, four accounts, 2 MON.
-      const err = await startDemo(c, { ...opts, getBalance: async () => 0n }).then(
+      const err = await startDemo(c, {
+        ...opts,
+        getBalance: async () => 0n,
+      }).then(
         () => undefined,
         e => e,
       )
       expect(err).toBeInstanceOf(DemoConfigError)
-      expect((err as DemoConfigError).message).toMatch(/4 bot accounts need funding: starting would draw 2\.0\d* testnet MON/)
+      expect((err as DemoConfigError).message).toMatch(
+        /4 bot accounts need funding: starting would draw 2\.0\d* testnet MON/,
+      )
       expect((err as DemoConfigError).message).toContain('--allow-draw')
       expect(existsSync(pidFile)).toBe(false) // the relay was never started
     }, 30000)
 
     it('a missing wallet file stops the start before the relay is started', async () => {
-      const c = await config({ CASHWEBD_BIN: relayStub('http'), E2E_DEMO_MAIN_WALLET_JSON: join(dir, 'missing-wallet.json') })
+      const c = await config({
+        CASHWEBD_BIN: relayStub('http'),
+        E2E_DEMO_MAIN_WALLET_JSON: join(dir, 'missing-wallet.json'),
+      })
       const err = await startDemo(c, opts).then(
         () => undefined,
         e => e,
       )
       expect(err).toBeInstanceOf(DemoConfigError)
-      expect((err as DemoConfigError).message).toMatch(/E2E_DEMO_MAIN_WALLET_JSON does not exist/)
+      expect((err as DemoConfigError).message).toMatch(
+        /E2E_DEMO_MAIN_WALLET_JSON does not exist/,
+      )
       expect(existsSync(pidFile)).toBe(false) // the relay was never started
       expect(existsSync(join(c.stateDir, 'demo.lock'))).toBe(false)
     }, 30000)
@@ -660,10 +797,24 @@ process.stdin.on('end', () => {
     afterEach(() => balanceEndpoint?.close())
     async function cliEnvFile(): Promise<string> {
       const { createServer: http } = await import('http')
-      balanceEndpoint = http((_q, r) => r.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x3635c9adc5dea00000' })))
-      await new Promise<void>(r => balanceEndpoint!.listen(0, '127.0.0.1', () => r()))
+      balanceEndpoint = http((_q, r) =>
+        r.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            result: '0x3635c9adc5dea00000',
+          }),
+        ),
+      )
+      await new Promise<void>(r =>
+        balanceEndpoint!.listen(0, '127.0.0.1', () => r()),
+      )
       const wallet = join(dir, 'cli-wallet.json')
-      writeFileSync(wallet, JSON.stringify({ address: '0x' + '1a'.repeat(20) }), { mode: 0o600 })
+      writeFileSync(
+        wallet,
+        JSON.stringify({ address: '0x' + '1a'.repeat(20) }),
+        { mode: 0o600 },
+      )
       const envFile = join(dir, 'dummy.env')
       writeFileSync(
         envFile,
@@ -694,7 +845,9 @@ process.stdin.on('end', () => {
           stdio: 'ignore',
         },
       )
-      const exit = new Promise<number | null>(resolve => cli.on('close', code => resolve(code)))
+      const exit = new Promise<number | null>(resolve =>
+        cli.on('close', code => resolve(code)),
+      )
       await waitFor(() => existsSync(pidFile), 30000) // the relay stub is up: still "starting the relay"
       const relayPid = Number(readFileSync(pidFile, 'utf8'))
       const t0 = Date.now()
@@ -793,12 +946,16 @@ setInterval(() => {}, 1000)
       const leaderPid = leader.pid as number
       // a non-leader: a member of the leader's group
       const member = Number(
-        execFileSync('pgrep', ['-P', String(leaderPid)], { encoding: 'utf8' }).split('\n')[0],
+        execFileSync('pgrep', ['-P', String(leaderPid)], {
+          encoding: 'utf8',
+        }).split('\n')[0],
       )
       expect(alive(member)).toBe(true)
       const relayPort = await freePort()
       const busy = createServer()
-      await new Promise<void>(r => busy.listen(relayPort, '127.0.0.1', () => r()))
+      await new Promise<void>(r =>
+        busy.listen(relayPort, '127.0.0.1', () => r()),
+      )
       try {
         const state = join(dir, 'state')
         mkdirSync(state, { recursive: true, mode: 0o700 })
@@ -808,8 +965,20 @@ setInterval(() => {}, 1000)
           JSON.stringify({
             launcher: { pid: 2147483000, startTime: 'x' },
             children: [
-              { name: 'relay', pid: leaderPid, pgid: leaderPid, startTime: 'x', argv: ['bash'] },
-              { name: 'raffle', pid: member, pgid: leaderPid, startTime: 'x', argv: ['node'] },
+              {
+                name: 'relay',
+                pid: leaderPid,
+                pgid: leaderPid,
+                startTime: 'x',
+                argv: ['bash'],
+              },
+              {
+                name: 'raffle',
+                pid: member,
+                pgid: leaderPid,
+                startTime: 'x',
+                argv: ['node'],
+              },
             ],
           }),
         )
@@ -817,13 +986,18 @@ setInterval(() => {}, 1000)
           CASHWEBD_BIN: relayStub('hang'),
           FRANK_DEMO_RELAY_PORT: String(relayPort),
         })
-        const err: Error = await startDemo(c, { ...opts, relayTimeoutS: 1 }).then(
+        const err: Error = await startDemo(c, {
+          ...opts,
+          relayTimeoutS: 1,
+        }).then(
           () => new Error('expected failure'),
           e => e,
         )
         expect(err.message).toMatch(/is in use/)
         // advice for the operator, commands to run themselves; nothing was killed
-        expect(err.message).toContain(`ps -p ${leaderPid} -o pid,pgid,lstart,command`)
+        expect(err.message).toContain(
+          `ps -p ${leaderPid} -o pid,pgid,lstart,command`,
+        )
         expect(err.message).toContain(`kill -TERM -- -${leaderPid}`)
         expect(alive(leaderPid)).toBe(true)
         expect(alive(member)).toBe(true)
@@ -837,16 +1011,22 @@ setInterval(() => {}, 1000)
       const victim = bystander('victim.sh', 'sleep 60')
       await sleep(200)
       for (const content of [
-        JSON.stringify({ children: [{ name: 'x', pid: victim.pid, pgid: victim.pid }] }),
+        JSON.stringify({
+          children: [{ name: 'x', pid: victim.pid, pgid: victim.pid }],
+        }),
         JSON.stringify({ children: 'nope' }),
         'garbage',
-        JSON.stringify({ children: [{ name: 1, pid: 'a', pgid: {}, argv: 5 }] }),
+        JSON.stringify({
+          children: [{ name: 1, pid: 'a', pgid: {}, argv: 5 }],
+        }),
       ]) {
         const state = join(dir, 'state')
         mkdirSync(state, { recursive: true, mode: 0o700 })
         writeFileSync(join(state, 'demo.pid'), content)
         const c = await config({ CASHWEBD_BIN: relayStub('hang') })
-        await expect(startDemo(c, { ...opts, relayTimeoutS: 1 })).rejects.toThrow(/did not answer/)
+        await expect(
+          startDemo(c, { ...opts, relayTimeoutS: 1 }),
+        ).rejects.toThrow(/did not answer/)
         expect(alive(victim.pid as number)).toBe(true)
       }
     }, 60000)
@@ -881,7 +1061,10 @@ setInterval(() => {}, 1000)
       const { Supervisor } = await import('./supervisor')
       const sup = new Supervisor({ PATH: process.env.PATH }, () => {})
       // An unrelated process group standing in for "the pgid was reused by somebody else".
-      const bystander = spawn('sh', ['-c', 'sleep 60'], { detached: true, stdio: 'ignore' })
+      const bystander = spawn('sh', ['-c', 'sleep 60'], {
+        detached: true,
+        stdio: 'ignore',
+      })
       spawned.push(bystander)
       await sleep(100)
       const fake = {
@@ -924,7 +1107,11 @@ setInterval(() => {}, 1000)
     it('reads only the address, normalised (no 0x, lower-case, exactly 40 hex)', () => {
       const w = join(dir, 'w.json')
       const hex = 'aBcDeF0123456789aBcDeF0123456789aBcDeF01'
-      writeFileSync(w, JSON.stringify({ address: `0x${hex}`, privateKey: '0x11' }), { mode: 0o600 })
+      writeFileSync(
+        w,
+        JSON.stringify({ address: `0x${hex}`, privateKey: '0x11' }),
+        { mode: 0o600 },
+      )
       expect(walletAddress(w)).toBe(hex.toLowerCase())
       // keystore style: no 0x prefix at all
       writeFileSync(w, JSON.stringify({ address: hex }))
@@ -940,10 +1127,21 @@ setInterval(() => {}, 1000)
 
     it('a funding wallet file without a valid address is refused before anything starts', async () => {
       const junk = join(dir, 'junk.json')
-      writeFileSync(junk, JSON.stringify({ address: '0x1234' }), { mode: 0o600 })
-      const c = await config({ CASHWEBD_BIN: relayStub('hang'), E2E_DEMO_MAIN_WALLET_JSON: junk })
-      expect((await checkPrerequisites(c)).join('\n')).toMatch(/valid "address"/)
-      expect(await checkPrerequisites(await config({ CASHWEBD_BIN: relayStub('hang') }))).toEqual([])
+      writeFileSync(junk, JSON.stringify({ address: '0x1234' }), {
+        mode: 0o600,
+      })
+      const c = await config({
+        CASHWEBD_BIN: relayStub('hang'),
+        E2E_DEMO_MAIN_WALLET_JSON: junk,
+      })
+      expect((await checkPrerequisites(c)).join('\n')).toMatch(
+        /valid "address"/,
+      )
+      expect(
+        await checkPrerequisites(
+          await config({ CASHWEBD_BIN: relayStub('hang') }),
+        ),
+      ).toEqual([])
     })
   })
 
@@ -966,7 +1164,9 @@ setInterval(() => {}, 1000)
       expect(() => prepareStateDir(open)).toThrow(/writable by group or others/)
       const mine = join(dir, 'mine')
       mkdirSync(mine, { mode: 0o700 })
-      jest.spyOn(process, 'getuid').mockReturnValue((process.getuid?.() ?? 0) + 1)
+      jest
+        .spyOn(process, 'getuid')
+        .mockReturnValue((process.getuid?.() ?? 0) + 1)
       try {
         expect(() => prepareStateDir(mine)).toThrow(/owned by another user/)
       } finally {

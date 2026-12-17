@@ -34,7 +34,12 @@ import {
   type HandEvaluation,
 } from '../poker/evaluator'
 
-export { evaluate5CardHand, evaluate7CardHand, HandCategory, type HandEvaluation }
+export {
+  evaluate5CardHand,
+  evaluate7CardHand,
+  HandCategory,
+  type HandEvaluation,
+}
 
 export type MentalPokerRole = 'challenger' | 'accepter'
 
@@ -63,7 +68,11 @@ function bytesToHex(bytes: Uint8Array): string {
 
 function hexToBytes(hex: string): Uint8Array {
   const clean = hex.replace(/^0x/i, '').trim().toLowerCase()
-  if (clean.length === 0 || clean.length % 2 !== 0 || !/^[0-9a-f]+$/.test(clean)) {
+  if (
+    clean.length === 0 ||
+    clean.length % 2 !== 0 ||
+    !/^[0-9a-f]+$/.test(clean)
+  ) {
     throw new TypeError('Expected valid even-length hex string')
   }
   const out = new Uint8Array(clean.length / 2)
@@ -84,7 +93,9 @@ function bytesToBigInt(bytes: Uint8Array): bigint {
 function scalarToHex(scalar: bigint): string {
   const normalized = ((scalar % CURVE_N) + CURVE_N) % CURVE_N
   if (normalized === 0n) {
-    throw new RangeError('Mental poker scalar must be non-zero modulo curve order')
+    throw new RangeError(
+      'Mental poker scalar must be non-zero modulo curve order',
+    )
   }
   return normalized.toString(16).padStart(64, '0')
 }
@@ -205,7 +216,9 @@ export interface MentalPokerSecrets {
   permutation: number[]
 }
 
-function normalizePrivateKeyInput(walletPrivateKey: string | Uint8Array): Uint8Array {
+function normalizePrivateKeyInput(
+  walletPrivateKey: string | Uint8Array,
+): Uint8Array {
   if (walletPrivateKey instanceof Uint8Array) {
     if (walletPrivateKey.byteLength === 0) {
       throw new TypeError('walletPrivateKey must not be empty')
@@ -313,7 +326,9 @@ export function deriveMentalPokerSecrets(
   }
 }
 
-export type Secp256k1Point = ReturnType<typeof secp256k1.ProjectivePoint.fromHex>
+export type Secp256k1Point = ReturnType<
+  typeof secp256k1.ProjectivePoint.fromHex
+>
 
 /**
  * Validates that a deck is an array of 52 distinct valid compressed secp256k1 points.
@@ -323,7 +338,9 @@ export function assertValidEncryptedDeck(
   label = 'deck',
 ): Secp256k1Point[] {
   if (!Array.isArray(deck) || deck.length !== DECK_SIZE) {
-    throw new TypeError(`${label} must contain exactly ${DECK_SIZE} curve points`)
+    throw new TypeError(
+      `${label} must contain exactly ${DECK_SIZE} curve points`,
+    )
   }
   const seen = new Set<string>()
   const points: Secp256k1Point[] = []
@@ -331,12 +348,16 @@ export function assertValidEncryptedDeck(
   for (let i = 0; i < DECK_SIZE; i += 1) {
     const raw = deck[i]
     if (!isValidCompressedPointHex(raw)) {
-      throw new TypeError(`${label}[${i}] is not a valid compressed secp256k1 point`)
+      throw new TypeError(
+        `${label}[${i}] is not a valid compressed secp256k1 point`,
+      )
     }
     const pt = secp256k1.ProjectivePoint.fromHex(raw)
     const normalizedHex = pt.toHex(true)
     if (seen.has(normalizedHex)) {
-      throw new TypeError(`${label} contains duplicate curve point at index ${i}`)
+      throw new TypeError(
+        `${label} contains duplicate curve point at index ${i}`,
+      )
     }
     seen.add(normalizedHex)
     points.push(pt)
@@ -351,7 +372,12 @@ function assertValidPermutation(permutation: readonly number[]): void {
   }
   const seen = new Set<number>()
   for (const idx of permutation) {
-    if (!Number.isInteger(idx) || idx < 0 || idx >= DECK_SIZE || seen.has(idx)) {
+    if (
+      !Number.isInteger(idx) ||
+      idx < 0 ||
+      idx >= DECK_SIZE ||
+      seen.has(idx)
+    ) {
       throw new TypeError('Permutation must be a bijection over 0..51')
     }
     seen.add(idx)
@@ -388,7 +414,10 @@ export function accepterShuffleAndLockDeck(
 ): string[] {
   const pointsX = assertValidEncryptedDeck(deckX, 'deckX')
   assertValidPermutation(secretsB.permutation)
-  if (!Array.isArray(secretsB.lockScalars) || secretsB.lockScalars.length !== DECK_SIZE) {
+  if (
+    !Array.isArray(secretsB.lockScalars) ||
+    secretsB.lockScalars.length !== DECK_SIZE
+  ) {
     throw new TypeError(`lockScalars must contain ${DECK_SIZE} scalars`)
   }
 
@@ -415,7 +444,10 @@ export function challengerStripAndLockDeck(
   secretsA: Pick<MentalPokerSecrets, 'shuffleScalar' | 'lockScalars'>,
 ): string[] {
   const pointsY = assertValidEncryptedDeck(deckY, 'deckY')
-  if (!Array.isArray(secretsA.lockScalars) || secretsA.lockScalars.length !== DECK_SIZE) {
+  if (
+    !Array.isArray(secretsA.lockScalars) ||
+    secretsA.lockScalars.length !== DECK_SIZE
+  ) {
     throw new TypeError(`lockScalars must contain ${DECK_SIZE} scalars`)
   }
 
@@ -476,7 +508,11 @@ export function verifyLockedCardKey(
   scalarB: string | bigint,
   expectedCard: number,
 ): boolean {
-  if (!Number.isInteger(expectedCard) || expectedCard < 0 || expectedCard >= DECK_SIZE) {
+  if (
+    !Number.isInteger(expectedCard) ||
+    expectedCard < 0 ||
+    expectedCard >= DECK_SIZE
+  ) {
     return false
   }
   return decryptLockedCard(lockedPointZ, scalarA, scalarB) === expectedCard
@@ -485,7 +521,9 @@ export function verifyLockedCardKey(
 /**
  * Evaluates the best 5-card Texas Hold'em hand from 5..7 cards.
  */
-export function evaluateBest7CardHand(cards: readonly number[]): HandEvaluation {
+export function evaluateBest7CardHand(
+  cards: readonly number[],
+): HandEvaluation {
   return evaluate7CardHand([...cards])
 }
 

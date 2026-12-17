@@ -154,7 +154,7 @@ describe('buildWalletHistoryGroups', () => {
       feeCoverage: 'unknown',
       sharing: 'not-shared',
       ...over,
-    } as EvmNativeOperationStatus)
+    }) as EvmNativeOperationStatus
 
   it('shows a background merge of coins as one row, "Merged N coins", with its fee, on this device and on another', () => {
     const target = '0x' + '0e'.repeat(20)
@@ -581,17 +581,15 @@ describe('buildWalletHistoryGroups', () => {
     const txs: Tx[] = [
       // A payment in a chat, from three coins, with its change and its message's stamp
       // appended as a stage of two coins.
-      ...[1, 2, 3].map(
-        (n): Tx => ({
-          n,
-          account: '0x' + n.toString(16).padStart(40, '0'),
-          nonce: 0,
-          to: contact,
-          valueWei: String(n * 100),
-          role: 'payment',
-          operation: { id: chatPayment },
-        }),
-      ),
+      ...[1, 2, 3].map((n): Tx => ({
+        n,
+        account: '0x' + n.toString(16).padStart(40, '0'),
+        nonce: 0,
+        to: contact,
+        valueWei: String(n * 100),
+        role: 'payment',
+        operation: { id: chatPayment },
+      })),
       {
         n: 4,
         account: '0x' + '04'.repeat(20),
@@ -602,17 +600,15 @@ describe('buildWalletHistoryGroups', () => {
         operation: { id: chatPayment },
         own: true,
       },
-      ...[5, 6].map(
-        (n): Tx => ({
-          n,
-          account: '0x' + n.toString(16).padStart(40, '0'),
-          nonce: 1,
-          to: stampTo,
-          valueWei: '25',
-          role: 'payment',
-          operation: { id: chatPayment, stage: `stamp-${MESSAGE}` },
-        }),
-      ),
+      ...[5, 6].map((n): Tx => ({
+        n,
+        account: '0x' + n.toString(16).padStart(40, '0'),
+        nonce: 1,
+        to: stampTo,
+        valueWei: '25',
+        role: 'payment',
+        operation: { id: chatPayment, stage: `stamp-${MESSAGE}` },
+      })),
       // Creating a group: its write's payment to the burn address.
       {
         n: 7,
@@ -768,18 +764,18 @@ describe('buildWalletHistoryGroups', () => {
                 ],
               ]
             : row.kind === 'noted'
-            ? [
-                [
-                  row.purpose,
-                  row.valueWei,
-                  row.stampWei,
-                  row.feeWei,
-                  row.recipient,
-                  row.state,
-                  row.timeMs,
-                ],
-              ]
-            : [],
+              ? [
+                  [
+                    row.purpose,
+                    row.valueWei,
+                    row.stampWei,
+                    row.feeWei,
+                    row.recipient,
+                    row.state,
+                    row.timeMs,
+                  ],
+                ]
+              : [],
         )
         .sort((a, b) => String(a).localeCompare(String(b)))
     const onSender = lines(sender, [], senderStages)
@@ -904,17 +900,17 @@ describe('buildWalletHistoryGroups', () => {
                 ],
               ]
             : row.kind === 'noted'
-            ? [
-                [
-                  row.purpose,
-                  row.valueWei,
-                  row.stampWei,
-                  row.feeWei,
-                  row.recipient,
-                  row.timeMs,
-                ],
-              ]
-            : [],
+              ? [
+                  [
+                    row.purpose,
+                    row.valueWei,
+                    row.stampWei,
+                    row.feeWei,
+                    row.recipient,
+                    row.timeMs,
+                  ],
+                ]
+              : [],
         )
     // 0.5 to the contact, the stamp 0.05 apart from it, the fee of all five transactions.
     const expected = [['contact-payment', '500', '50', '10', contact, 5000]]

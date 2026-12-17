@@ -255,8 +255,7 @@ export default defineComponent({
       failureDetailsOpen: false,
       showPaymentSuccess: false,
       paymentSuccessTimer: undefined as
-        | ReturnType<typeof setTimeout>
-        | undefined,
+        ReturnType<typeof setTimeout> | undefined,
     }
   },
   mounted() {

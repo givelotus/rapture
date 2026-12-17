@@ -214,8 +214,8 @@ test('multiple settled messages share one owner snapshot and grouping per pass w
     hash === a.hash
       ? { to: a.to, status: 1 }
       : hash === b.hash
-      ? { to: b.to, status: 1 }
-      : null,
+        ? { to: b.to, status: 1 }
+        : null,
   )
   const other = {
     ...a.other,
@@ -488,9 +488,8 @@ test('a payment whose transfers landed before its fee was known is read again un
 
 test('a Send to Contact payment another device sent reads as the chain shows it, with the fee its operation paid', async () => {
   const { Wallet } = await import('ethers')
-  const { resolveChainIdentifier } = await import(
-    '@frank/wallet/chain/chains-registry'
-  )
+  const { resolveChainIdentifier } =
+    await import('@frank/wallet/chain/chains-registry')
   const chain = resolveChainIdentifier('monad-regtest')!
   const signer = Wallet.createRandom()
   const to = '0x' + '5c'.repeat(20)
@@ -583,9 +582,8 @@ test.each([
   'a Send to Contact payment this device sent shows the network fee History shows: its journal operation, the stamp stage included; %s',
   async (_case, changeLanded) => {
     const { Wallet, Transaction } = await import('ethers')
-    const { resolveChainIdentifier } = await import(
-      '@frank/wallet/chain/chains-registry'
-    )
+    const { resolveChainIdentifier } =
+      await import('@frank/wallet/chain/chains-registry')
     const { summarizeEvmNativeOperation, summarizeEvmNativeStampStages } =
       await import('@frank/wallet/chain')
     const chain = resolveChainIdentifier('monad-regtest')!

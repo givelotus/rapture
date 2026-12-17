@@ -336,7 +336,9 @@
                       clickable
                       data-testid="more-actions-submenu-item"
                       @click.stop="toggleAttachSubmenu('documents')"
-                      @keydown.right.prevent="setAttachSubmenu('documents', true)"
+                      @keydown.right.prevent="
+                        setAttachSubmenu('documents', true)
+                      "
                       @pointerenter="hoverAttachSubmenu('documents', $event)"
                       @pointerleave="leaveAttachSubmenu('documents', $event)"
                     >
@@ -489,78 +491,78 @@
               <span class="chat-stamp-trigger inline-flex">
                 <UiTooltip>
                   <UiButton
-                  dense
-                  flat
-                  rounded
-                  no-caps
-                  icon="local_post_office"
-                  class="chat-stamp-btn"
-                  :aria-label="$t('a11y.stampPayment')"
-                  aria-haspopup="menu"
-                  :disable="disable"
-                >
-                  <!-- What the message will carry, in the compact form: the chip is a tight place. -->
-                  <!-- AVU first, so people learn to read stamps in AVU; the coin amount beside it. -->
-                  <span
-                    v-if="stampAvu"
-                    class="chat-stamp-pill-avu q-ml-xs"
-                    :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
-                    data-testid="stamp-pill-avu"
-                    ><UiIcon
-                      v-if="stampAvu.stale"
-                      name="schedule"
-                      size="12px"
-                      class="chat-stamp-pill-stale q-mr-xs"
-                      data-testid="stamp-pill-avu-stale"
-                    />{{ stampAvu.figure }}</span
+                    dense
+                    flat
+                    rounded
+                    no-caps
+                    icon="local_post_office"
+                    class="chat-stamp-btn"
+                    :aria-label="$t('a11y.stampPayment')"
+                    aria-haspopup="menu"
+                    :disable="disable"
                   >
-                  <span
-                    class="chat-stamp-pill-text q-ml-xs"
-                    :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
-                    >{{ stampPillText }}</span
-                  >
-                  <span
-                    v-if="defaultStampMode && suggestedIncrease"
-                    class="chat-stamp-pill-increase q-ml-xs text-warning text-weight-bold"
-                    data-testid="stamp-pill-increase"
-                    aria-hidden="true"
-                    >↑</span
-                  >
-                  <span
-                    v-if="
-                      !stampAvu && stampMultiplier && stampMultiplier !== '1'
-                    "
-                    class="chat-stamp-pill-multiple q-ml-xs"
-                    data-testid="stamp-pill-multiple"
-                    >{{ stampMultiplier }}×</span
-                  >
-                </UiButton>
-                <template #content>
-                  <div style="max-width: 280px">
-                    <div data-testid="stamp-tooltip-amount">
-                      {{ stampLabel }}
-                    </div>
-                    <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
-                      {{
-                        $t('chatInput.stampChipAvu', { value: stampAvu.line })
-                      }}
-                    </div>
-                    <div
+                    <!-- What the message will carry, in the compact form: the chip is a tight place. -->
+                    <!-- AVU first, so people learn to read stamps in AVU; the coin amount beside it. -->
+                    <span
+                      v-if="stampAvu"
+                      class="chat-stamp-pill-avu q-ml-xs"
+                      :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
+                      data-testid="stamp-pill-avu"
+                      ><UiIcon
+                        v-if="stampAvu.stale"
+                        name="schedule"
+                        size="12px"
+                        class="chat-stamp-pill-stale q-mr-xs"
+                        data-testid="stamp-pill-avu-stale"
+                      />{{ stampAvu.figure }}</span
+                    >
+                    <span
+                      class="chat-stamp-pill-text q-ml-xs"
+                      :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
+                      >{{ stampPillText }}</span
+                    >
+                    <span
                       v-if="defaultStampMode && suggestedIncrease"
-                      data-testid="stamp-tooltip-increase"
+                      class="chat-stamp-pill-increase q-ml-xs text-warning text-weight-bold"
+                      data-testid="stamp-pill-increase"
+                      aria-hidden="true"
+                      >↑</span
                     >
-                      {{ $t('chatInput.stampSuggestedIncreaseNotice') }}
-                    </div>
-                    <div>{{ $t('chatInput.stampWhat') }}</div>
-                    <div
-                      v-if="defaultStampMode && stampBasisNote"
-                      data-testid="stamp-basis-note"
+                    <span
+                      v-if="
+                        !stampAvu && stampMultiplier && stampMultiplier !== '1'
+                      "
+                      class="chat-stamp-pill-multiple q-ml-xs"
+                      data-testid="stamp-pill-multiple"
+                      >{{ stampMultiplier }}×</span
                     >
-                      {{ stampBasisNote }}
+                  </UiButton>
+                  <template #content>
+                    <div style="max-width: 280px">
+                      <div data-testid="stamp-tooltip-amount">
+                        {{ stampLabel }}
+                      </div>
+                      <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
+                        {{
+                          $t('chatInput.stampChipAvu', { value: stampAvu.line })
+                        }}
+                      </div>
+                      <div
+                        v-if="defaultStampMode && suggestedIncrease"
+                        data-testid="stamp-tooltip-increase"
+                      >
+                        {{ $t('chatInput.stampSuggestedIncreaseNotice') }}
+                      </div>
+                      <div>{{ $t('chatInput.stampWhat') }}</div>
+                      <div
+                        v-if="defaultStampMode && stampBasisNote"
+                        data-testid="stamp-basis-note"
+                      >
+                        {{ stampBasisNote }}
+                      </div>
                     </div>
-                  </div>
-                </template>
-              </UiTooltip>
+                  </template>
+                </UiTooltip>
               </span>
             </template>
 
@@ -1112,8 +1114,7 @@ export default defineComponent({
     closeAttachMenu() {
       this.attachMenuOpen = false
       const menu = this.$refs.attachMenu as
-        | { hide?: () => void; close?: () => void }
-        | undefined
+        { hide?: () => void; close?: () => void } | undefined
       menu?.close?.()
       menu?.hide?.()
     },
@@ -1141,8 +1142,8 @@ export default defineComponent({
       return tenths === 0
         ? 0n
         : raw < this.minimumStampWei
-        ? this.minimumStampWei
-        : raw
+          ? this.minimumStampWei
+          : raw
     },
     chooseFreeStamp() {
       if (this.disable) return
@@ -1161,10 +1162,7 @@ export default defineComponent({
       const el =
         box?.nativeEl ??
         (box?.$el?.querySelector?.('textarea, input') as
-          | HTMLTextAreaElement
-          | HTMLInputElement
-          | null
-          | undefined)
+          HTMLTextAreaElement | HTMLInputElement | null | undefined)
       const fieldEl = box?.$el
       const inputFieldUnfocused =
         fieldEl instanceof HTMLElement &&
@@ -1313,10 +1311,7 @@ export default defineComponent({
       }
       return (
         (root?.querySelector?.('textarea, input') as
-          | HTMLTextAreaElement
-          | HTMLInputElement
-          | null
-          | undefined) ?? null
+          HTMLTextAreaElement | HTMLInputElement | null | undefined) ?? null
       )
     },
     syncMentionCursor() {
@@ -1479,7 +1474,8 @@ export default defineComponent({
         return
       }
       let chosen = VOICE_RECORDER_CANDIDATES[0]
-      let recorderOptions: MediaRecorderOptions | undefined
+      let recorderOptions:
+        { mimeType?: string; audioBitsPerSecond?: number } | undefined
       if (typeof MediaRecorder.isTypeSupported === 'function') {
         const supported = VOICE_RECORDER_CANDIDATES.find(c =>
           MediaRecorder.isTypeSupported(c.recorderMime),
@@ -2117,7 +2113,9 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
   min-width: 30px;
   min-height: 30px;
   color: var(--q-color-text-muted, #757575);
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
 
   &:hover:not(:disabled) {
     color: var(--q-primary);
@@ -2140,7 +2138,9 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
   padding: 0 10px;
   background-color: var(--q-chat-input-bg, rgba(0, 0, 0, 0.04));
   border: 1px solid var(--q-chat-input-border, rgba(0, 0, 0, 0.12));
-  transition: border-color 0.2s ease, box-shadow 0.2s ease,
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
     background-color 0.2s ease;
 
   &:focus-within,
@@ -2208,7 +2208,10 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
   background-color: var(--q-primary) !important;
   color: #ffffff !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    opacity 0.12s ease;
 
   :deep(.ui-icon) {
     font-size: 16px;

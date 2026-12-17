@@ -33,7 +33,5 @@ it('hashes a broadcast payload with one SHA-256', () => {
   const payload = Uint8Array.from([9, 8, 7])
   const first = registryBroadcastDigest(payload)
   payload[0] = 0
-  expect(first[0]).toBe(
-    registryBroadcastDigest(Uint8Array.from([9, 8, 7]))[0],
-  )
+  expect(first[0]).toBe(registryBroadcastDigest(Uint8Array.from([9, 8, 7]))[0])
 })

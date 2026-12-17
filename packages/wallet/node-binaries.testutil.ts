@@ -14,7 +14,8 @@ import { dirname, join } from 'path'
 type Env = Record<string, string | undefined>
 
 /** True when this run must have its nodes: FRANK_REQUIRE_NODES=1. */
-export const nodesRequired = (env: Env = process.env): boolean => env.FRANK_REQUIRE_NODES === '1'
+export const nodesRequired = (env: Env = process.env): boolean =>
+  env.FRANK_REQUIRE_NODES === '1'
 
 /**
  * The `anvil` to run, or undefined. ANVIL_BIN, when set, is the only candidate (a set path that
@@ -22,11 +23,19 @@ export const nodesRequired = (env: Env = process.env): boolean => env.FRANK_REQU
  * package's platform binary, else `anvil` on PATH.
  */
 export function findAnvil(env: Env = process.env): string | undefined {
-  if (env.ANVIL_BIN) return existsSync(env.ANVIL_BIN) ? env.ANVIL_BIN : undefined
+  if (env.ANVIL_BIN)
+    return existsSync(env.ANVIL_BIN) ? env.ANVIL_BIN : undefined
   try {
-    const root = dirname(dirname(require.resolve('@foundry-rs/anvil/package.json')))
+    const root = dirname(
+      dirname(require.resolve('@foundry-rs/anvil/package.json')),
+    )
     const arch = process.arch === 'x64' ? 'amd64' : process.arch
-    const packaged = join(root, `anvil-${process.platform}-${arch}`, 'bin', 'anvil')
+    const packaged = join(
+      root,
+      `anvil-${process.platform}-${arch}`,
+      'bin',
+      'anvil',
+    )
     if (existsSync(packaged)) return packaged
   } catch {
     // Not installed as a package.
@@ -53,13 +62,21 @@ export const anvilBinary = (path: string | undefined): NodeBinary => ({
  * FRANK_REQUIRE_NODES=1 it throws, so the suite fails; otherwise it prints NOT RUN and returns
  * false, and the suite should skip itself.
  */
-export function nodeSuiteReady(suite: string, binaries: NodeBinary[], env: Env = process.env): boolean {
+export function nodeSuiteReady(
+  suite: string,
+  binaries: NodeBinary[],
+  env: Env = process.env,
+): boolean {
   const missing = binaries.filter(binary => !binary.found)
   if (missing.length === 0) return true
-  const needs = missing.map(binary => `${binary.name} (${binary.hint})`).join(' and ')
+  const needs = missing
+    .map(binary => `${binary.name} (${binary.hint})`)
+    .join(' and ')
   if (nodesRequired(env))
-    throw new Error(`${suite} needs ${needs}, and FRANK_REQUIRE_NODES=1 requires it to run.`)
-  // eslint-disable-next-line no-console
+    throw new Error(
+      `${suite} needs ${needs}, and FRANK_REQUIRE_NODES=1 requires it to run.`,
+    )
+
   console.warn(`NOT RUN: ${suite} needs ${needs}. Nothing here was exercised.`)
   return false
 }

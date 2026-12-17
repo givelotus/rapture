@@ -137,9 +137,10 @@ async function readStampLiveState(
   readonly receiveAddress?: string
 }> {
   if (isUtxoIndexedChain(chainId)) {
-    let utxoWallet: UtxoBalanceCapable | undefined = peekOpenedUtxoWallets()
-      .find(opened => opened.wallet.chainIdentifier === chainId)
-      ?.wallet as UtxoBalanceCapable | undefined
+    let utxoWallet: UtxoBalanceCapable | undefined =
+      peekOpenedUtxoWallets().find(
+        opened => opened.wallet.chainIdentifier === chainId,
+      )?.wallet as UtxoBalanceCapable | undefined
     if (!utxoWallet && options?.openWalletIfNeeded !== false) {
       try {
         const opened = await openUtxoWallet(chainId)
@@ -173,7 +174,10 @@ async function readStampLiveState(
         receiveAddress = utxoWallet.localReceiveAddress?.().raw
       }
     }
-    if (!receiveAddress && typeof accountSession?.getStampReceiveAddress === 'function') {
+    if (
+      !receiveAddress &&
+      typeof accountSession?.getStampReceiveAddress === 'function'
+    ) {
       receiveAddress = await accountSession
         .getStampReceiveAddress(chainId)
         .catch(() => undefined)
@@ -276,8 +280,8 @@ async function refreshStampChain(options?: {
       acceptedPaymentNetworks.length > 0
         ? typeof resolveStampChainIdForRelay === 'function'
           ? resolveStampChainIdForRelay(acceptedPaymentNetworks)
-          : acceptedPaymentNetworks.find(isCanonicalChainId) ??
-            initialStampChainId()
+          : (acceptedPaymentNetworks.find(isCanonicalChainId) ??
+            initialStampChainId())
         : initialStampChainId()
 
     if (activeStampChainId.value !== nextChainId) {

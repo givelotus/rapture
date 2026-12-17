@@ -22,7 +22,6 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { activeChain } = jest.requireMock('@frank/wallet/chain')
 
 const mockedParseAddress = activeChain.parseAddress as jest.Mock

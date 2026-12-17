@@ -15,34 +15,44 @@ import { nodeSuiteReady } from '@frank/wallet/node-binaries.testutil'
 import { availableBitcoinAbc, bitcoinAbcBinary } from './bitcoin-abc'
 
 const bitcoind = availableBitcoinAbc()
-const suite = nodeSuiteReady('ecash-input-conflict.regtest', [bitcoinAbcBinary(bitcoind)]) ? describe : describe.skip
+const suite = nodeSuiteReady('ecash-input-conflict.regtest', [
+  bitcoinAbcBinary(bitcoind),
+])
+  ? describe
+  : describe.skip
 
-suite('two devices of one eCash seed spend the same coin on a real xec-regtest node', () => {
-  it('reconciles the losing operation as conflicted once the winner is final, releases its other coin, keeps that across restart and retries the intent once', async () => {
-    const output = await new Promise<string>((done, fail) =>
-      execFile(
-        process.execPath,
-        ['--import', 'tsx', 'demo/regtest/ecash-input-conflict.livecheck.ts'],
-        {
-          cwd: resolve(__dirname, '..', '..'),
-          env: process.env,
-          maxBuffer: 16 * 1024 * 1024,
-          timeout: 280_000,
-        },
-        (error, stdout, stderr) => (error ? fail(new Error(`${error.message}\n${stdout}${stderr}`)) : done(stdout)),
-      ),
-    )
-    const checks = output.split('\n').filter(line => line.startsWith('ok - '))
-    for (const expected of [
-      /two devices of one seed each signed a payment from the same coin/,
-      /device 2 broadcast was refused; while device 1 spend is only in the mempool its operation stays unresolved/,
-      /device 2 reconciled its operation as conflicted by \w+/,
-      /device 2 restarted keeps the conflicted state and never rebroadcasts it/,
-      /device 2 retried the same intent from fresh inputs; the payee got each payment exactly once/,
-      /a plain send that lost the race is found conflicted by the balance refresh; its txid reads failed/,
-      /two Retry clicks sent the plain send once more, the same intent; the payee got it exactly once/,
-    ])
-      expect(checks.some(line => expected.test(line))).toBe(true)
-    expect(output).toMatch(/eCash input-conflict regtest: OK \(7 checks\)/)
-  }, 300_000)
-})
+suite(
+  'two devices of one eCash seed spend the same coin on a real xec-regtest node',
+  () => {
+    it('reconciles the losing operation as conflicted once the winner is final, releases its other coin, keeps that across restart and retries the intent once', async () => {
+      const output = await new Promise<string>((done, fail) =>
+        execFile(
+          process.execPath,
+          ['--import', 'tsx', 'demo/regtest/ecash-input-conflict.livecheck.ts'],
+          {
+            cwd: resolve(__dirname, '..', '..'),
+            env: process.env,
+            maxBuffer: 16 * 1024 * 1024,
+            timeout: 280_000,
+          },
+          (error, stdout, stderr) =>
+            error
+              ? fail(new Error(`${error.message}\n${stdout}${stderr}`))
+              : done(stdout),
+        ),
+      )
+      const checks = output.split('\n').filter(line => line.startsWith('ok - '))
+      for (const expected of [
+        /two devices of one seed each signed a payment from the same coin/,
+        /device 2 broadcast was refused; while device 1 spend is only in the mempool its operation stays unresolved/,
+        /device 2 reconciled its operation as conflicted by \w+/,
+        /device 2 restarted keeps the conflicted state and never rebroadcasts it/,
+        /device 2 retried the same intent from fresh inputs; the payee got each payment exactly once/,
+        /a plain send that lost the race is found conflicted by the balance refresh; its txid reads failed/,
+        /two Retry clicks sent the plain send once more, the same intent; the payee got it exactly once/,
+      ])
+        expect(checks.some(line => expected.test(line))).toBe(true)
+      expect(output).toMatch(/eCash input-conflict regtest: OK \(7 checks\)/)
+    }, 300_000)
+  },
+)

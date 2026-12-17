@@ -98,7 +98,7 @@ fn forum_topic_page(page: &ForumTopicPage<ParsedFrame, ForumCursor>) -> Result<(
     let mut previous = match page.request_cursor.as_ref().map(|c| &c.position) {
         Some(ForumCursorPosition::Topic {
             timestamp, hash, ..
-        }) => Some((timestamp.clone(), hash.clone())),
+        }) => Some((*timestamp, hash.clone())),
         _ => None,
     };
     let mut ids = HashSet::new();
@@ -132,7 +132,7 @@ fn forum_topic_page(page: &ForumTopicPage<ParsedFrame, ForumCursor>) -> Result<(
         if !ids.insert(hash.clone()) {
             return Err(semantic("duplicate Forum post", "root"));
         }
-        previous = Some((view.first_visible.clone(), hash));
+        previous = Some((view.first_visible, hash));
     }
     if let Some(ForumCursor {
         position: ForumCursorPosition::Topic {
@@ -141,7 +141,7 @@ fn forum_topic_page(page: &ForumTopicPage<ParsedFrame, ForumCursor>) -> Result<(
         ..
     }) = &page.next_cursor
     {
-        if previous.as_ref() != Some(&(timestamp.clone(), hash.clone())) {
+        if previous.as_ref() != Some(&(*timestamp, hash.clone())) {
             return Err(semantic("continuation is not last Forum row", "root"));
         }
     }

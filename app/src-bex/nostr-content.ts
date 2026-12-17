@@ -1,9 +1,12 @@
 import { FRANK_NOSTR_BRIDGE_CHANNEL } from './nostr-channel'
-import { sendRuntimeMessage } from './runtime-adapter'
+import {
+  sendRuntimeMessage,
+  type ExtensionRuntimeScope,
+} from './runtime-adapter'
 
 export function installNostrContentBridge(
-  win: Window & Record<string, any>,
-  runtimeScope?: Record<string, any>,
+  win: Window & Record<string, unknown>,
+  runtimeScope?: ExtensionRuntimeScope,
 ): () => void {
   if (!win || typeof win.addEventListener !== 'function') {
     return () => {

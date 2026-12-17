@@ -290,7 +290,7 @@ export default defineComponent({
           wallet,
           topic: selectedTopic.value,
         })
-      } catch (error) {
+      } catch {
         // Handled: store records outageStatus; no unhandled browser exception
       }
     }

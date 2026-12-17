@@ -22,11 +22,7 @@ export type AccountRecoveryErrorCode =
  * `invalid`: it did not decode (`code` says why).
  */
 export type ShareStatus =
-  | 'supports'
-  | 'inconsistent'
-  | 'different-set'
-  | 'duplicate'
-  | 'invalid'
+  'supports' | 'inconsistent' | 'different-set' | 'duplicate' | 'invalid'
 
 /** Public facts about one supplied share. Never its contents. */
 export interface ShareVerdict {

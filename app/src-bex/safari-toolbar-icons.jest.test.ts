@@ -8,7 +8,6 @@ import path from 'path'
 
 import { buildExtensionManifest } from './manifests'
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const generator = require('../scripts/generate-safari-toolbar-icons.cjs')
 const brands = require('../config/brands.json')
 

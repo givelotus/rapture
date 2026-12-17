@@ -215,21 +215,20 @@ export function buildWalletConfigs(
     main,
     ...rows
       .filter(row => row.id !== mainChain.kind)
-      .map(
-        (row): WalletItemConfig =>
-          row.isMain
-            ? {
-                ...row,
-                isMain: false,
-                dataTest: `${row.id}-wallet-row`,
-                nameDataTest: `${row.id}-wallet-name`,
-                nameTextDataTest: `${row.id}-wallet-name-text`,
-                badgeDataTest: `${row.id}-testnet-badge`,
-                chainDataTest: `${row.id}-wallet-chain`,
-                balanceDataTest: `${row.id}-wallet-balance`,
-                defaultNameKey: row.chainKey,
-              }
-            : row,
+      .map((row): WalletItemConfig =>
+        row.isMain
+          ? {
+              ...row,
+              isMain: false,
+              dataTest: `${row.id}-wallet-row`,
+              nameDataTest: `${row.id}-wallet-name`,
+              nameTextDataTest: `${row.id}-wallet-name-text`,
+              badgeDataTest: `${row.id}-testnet-badge`,
+              chainDataTest: `${row.id}-wallet-chain`,
+              balanceDataTest: `${row.id}-wallet-balance`,
+              defaultNameKey: row.chainKey,
+            }
+          : row,
       ),
   ]
 }

@@ -273,18 +273,18 @@ function nativeBalance(wallet: string): string {
     presentation.status === 'available'
       ? presentation.observation
       : presentation.status === 'unavailable'
-      ? presentation.lastKnown
-      : undefined
+        ? presentation.lastKnown
+        : undefined
   if (observation) return displayAmountText(observation.formattedBalance)
   const key =
     presentation.status === 'loading'
       ? 'walletPanel.balanceLoading'
       : presentation.status === 'pending'
-      ? 'walletPanel.balancePending'
-      : presentation.status === 'unavailable' &&
-        presentation.reason === 'relay-unavailable'
-      ? 'walletPanel.relayUnavailable'
-      : 'walletPanel.balanceUnavailable'
+        ? 'walletPanel.balancePending'
+        : presentation.status === 'unavailable' &&
+            presentation.reason === 'relay-unavailable'
+          ? 'walletPanel.relayUnavailable'
+          : 'walletPanel.balanceUnavailable'
   return String(instance?.proxy?.$t(key) ?? key)
 }
 

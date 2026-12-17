@@ -24,7 +24,6 @@ import {
 } from '@frank/wallet/chain/canonical-two-wallets.testutil'
 import { createPinia, setActivePinia } from 'pinia'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ;(global as any).document = { hasFocus: () => true }
 
 import { startOutgoingReconciliation } from './pinia-chain-adapter'
@@ -36,7 +35,6 @@ import {
 } from '@frank/wallet/chain/evm-chain'
 import { MonadStampPendingAttemptError } from '@frank/wallet/evm-stamp-client'
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 jest.mock('@frank/wallet/evm-provider', () =>
   require('@frank/wallet/chain/canonical-two-wallets.testutil').offlineProviderModule(),
 )
@@ -46,7 +44,7 @@ jest.mock('@frank/wallet/evm-http', () =>
 jest.mock('@frank/cashweb/relay/mailbox-client', () =>
   require('@frank/wallet/chain/canonical-two-wallets.testutil').offlineMailboxModule(),
 )
-/* eslint-enable @typescript-eslint/no-var-requires */
+
 jest.mock('../utils/notifications', () => ({ desktopNotify: jest.fn() }))
 jest.mock('./level-message-store', () => ({
   store: Promise.resolve({

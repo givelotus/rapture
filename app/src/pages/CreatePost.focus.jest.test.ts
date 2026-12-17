@@ -6,7 +6,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { defineComponent, h, watch } from 'vue'
-import type { Pinia } from 'pinia'
 import type { VueWrapper } from '@vue/test-utils'
 
 import CreatePost from './CreatePost.vue'
@@ -83,9 +82,8 @@ beforeAll(async () => {
 
 // Same UMD loading as CreatePost.jest.test.ts: Jest aliases `legacy UI` to its SSR build, whose
 // form controls do not render; the routed focus regressions need the real components.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureResizeObserver(): any {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const globals = globalThis as any
   globals.ResizeObserver ??= class {
     observe = jest.fn()

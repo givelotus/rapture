@@ -1,5 +1,8 @@
 import type { SatoshiDiceItem } from '@frank/cashweb/types/messages'
-import { MessageItemDecodeError, MessageItemEncodeError } from '@frank/cashweb/message-items/registry'
+import {
+  MessageItemDecodeError,
+  MessageItemEncodeError,
+} from '@frank/cashweb/message-items/registry'
 
 import {
   amount,

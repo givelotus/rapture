@@ -316,4 +316,3 @@ export interface StoredMonadMessageProto {
   /** Frank-specific network tag, e.g. `"MONT"`/`"MON1"` as raw bytes. */
   networkTag: Uint8Array
 }
-

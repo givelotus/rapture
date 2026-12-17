@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { createPwaPreviewServer } from '../../scripts/serve-pwa.mjs'
 
 const require = createRequire(import.meta.url)
-const { webkit, chromium } = require(process.env.POPUP_PLAYWRIGHT ||
-  'playwright')
+const { webkit, chromium } = require(
+  process.env.POPUP_PLAYWRIGHT || 'playwright',
+)
 const directory = fileURLToPath(
   new URL('../../dist/extensions/safari/', import.meta.url),
 )

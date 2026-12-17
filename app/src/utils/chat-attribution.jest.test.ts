@@ -7,7 +7,6 @@ jest.mock('./own-address', () => ({
     Boolean(first && second && first.toLowerCase() === second.toLowerCase()),
 }))
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const {
   attributeMessages,
   contrastOnBubble,
