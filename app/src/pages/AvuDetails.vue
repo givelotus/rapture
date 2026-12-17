@@ -262,7 +262,7 @@ import {
 } from '../stores/oracle'
 import { UNIT_RATE_ASSET_METRICS, formatAvu } from '../utils/avu-units'
 import { useTranslate } from '../composables/useTranslate'
-import { useStampCurrency } from '../composables/useStampCurrency'
+import { useStampChain } from '../composables/useStampChain'
 import { useOracleHistory } from '../composables/useOracleFeed'
 import {
   SUPPORTED_ASSETS,
@@ -278,7 +278,7 @@ import { useRouter } from 'vue-router'
 const pageStyle = viewportPageStyle as UiPageStyleFn
 const router = useRouter()
 const oracle = useSafeOracleStore()
-const { isLotusStamp } = useStampCurrency()
+const { stampChain } = useStampChain()
 onMounted(() => {
   if (!oracle.current?.avuHash) {
     void oracle.refreshDue?.()
@@ -579,7 +579,7 @@ const historyNote = computed(() => {
   return `${countLabel}${sep}${qualifiers.join(' ')}`
 })
 const equivalencyRows = computed(() => {
-  const primaryAsset = isLotusStamp.value ? 'lotus' : 'monad'
+  const primaryAsset = stampChain.value.oracleAsset
   const orderedAssets = SUPPORTED_ASSETS.filter(
     (asset): asset is keyof typeof UNIT_RATE_ASSET_METRICS =>
       asset !== 'tempo' && asset in UNIT_RATE_ASSET_METRICS,

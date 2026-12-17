@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 
+import { ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -7,12 +8,28 @@ import Forum from './Forum.vue'
 import { useForumStore } from 'src/stores/forum'
 import { peekActiveWallet } from 'src/composables/useActiveWallet'
 import type { WalletHandle } from '@frank/wallet/chain'
+import { createChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import type { ForumMessage } from '@frank/wallet/forum-model'
 import enUS from '../i18n/en-us'
 import frFR from '../i18n/fr-fr'
 
 const mockFetchByTopic = jest.fn()
 const mockDiscoverTopics = jest.fn()
+
+const defaultMockStampChain = {
+  chainId: 'monad-testnet',
+  unit: 'MON',
+  defaultTopicVoteAtomic: 100_000_000n,
+  toDisplayAmount: (amount: bigint) => String(amount),
+  fromDisplayAmount: (amount: string) => BigInt(amount),
+}
+const mockStampChainRef = ref<any>(defaultMockStampChain)
+
+jest.mock('src/composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChainRef,
+  }),
+}))
 
 const mockRouterReplace = jest.fn()
 const mockRouterPush = jest.fn()
@@ -89,6 +106,7 @@ describe('Forum.vue outage and degraded states (#533)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     jest.clearAllMocks()
+    mockStampChainRef.value = defaultMockStampChain
     unhandledRejections = []
     process.on('unhandledRejection', onUnhandled)
     mockDiscoverTopics.mockResolvedValue([])
@@ -486,5 +504,27 @@ describe('Forum.vue outage and degraded states (#533)', () => {
       wrapper.find('[data-test="forum-vote-filter-banner"]').exists(),
     ).toBe(false)
     expect(wrapper.findAll('.forum-post-stub')).toHaveLength(4)
+  })
+
+  it('uses stampChain unit and fromDisplayAmount when switched to lotus-testnet', async () => {
+    mockStampChainRef.value = createChainAdapter('lotus-testnet')
+    const store = await loadFeed([
+      makeMessage({ payloadDigest: 'lotus-high', voteWeightWei: '2500000' }), // 2.5 tXPI
+      makeMessage({ payloadDigest: 'lotus-low', voteWeightWei: '500000' }), // 0.5 tXPI
+    ])
+    store.setVotePercentile(null)
+    store.setVoteThreshold('1')
+
+    const wrapper = mountForum()
+    await flushPromises()
+
+    const banner = wrapper.get('[data-test="forum-vote-filter-banner"]')
+    expect(banner.get('[data-test="feed-vote-filter-chip"]').text()).toContain(
+      '≥ 1 tXPI',
+    )
+    expect(banner.get('[data-test="feed-vote-filter-hidden"]').text()).toBe(
+      '1 hidden',
+    )
+    expect(wrapper.findAll('.forum-post-stub')).toHaveLength(1)
   })
 })

@@ -7,6 +7,10 @@ import { useOracleStore } from '../stores/oracle'
 import { mergeFeed, oracleInputs } from '../stores/oracle-series'
 import { testFeed } from '../stores/oracle-test-feed'
 import { computeOracleRates, type OracleFeed } from '@frank/wallet/oracle'
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../composables/useStampChain'
 
 const mockRouter = { go: jest.fn(), replace: jest.fn() }
 jest.mock('vue-router', () => ({ useRouter: () => mockRouter }))
@@ -52,6 +56,7 @@ beforeEach(() => {
   useOracleStore().useFeedSource(async () => undefined)
 })
 afterEach(() => {
+  resetStampChainStateForTest()
   jest.restoreAllMocks()
 })
 
@@ -412,4 +417,21 @@ test('localizes reference chart X-axis dates in fr-fr', () => {
   } finally {
     document.documentElement.lang = prevLang
   }
+})
+
+test('sorts the active stampChain oracleAsset first in equivalencyRows', async () => {
+  setStampChainStateForTest({ chainId: 'lotus-testnet' })
+  const wrapper = mountPage()
+  const lotusFirst = wrapper
+    .findAll('tbody tr[data-test^="avu-rate-row-"]')
+    .map(row => row.attributes('data-test'))
+  expect(lotusFirst[0]).toBe('avu-rate-row-lotus')
+
+  setStampChainStateForTest({ chainId: 'monad-testnet' })
+  await wrapper.vm.$nextTick()
+  const monadFirst = wrapper
+    .findAll('tbody tr[data-test^="avu-rate-row-"]')
+    .map(row => row.attributes('data-test'))
+  expect(monadFirst[0]).toBe('avu-rate-row-monad')
+  wrapper.unmount()
 })

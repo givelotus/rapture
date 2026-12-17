@@ -52,6 +52,7 @@ const mockUtxoBalances: Record<string, jest.Mock> = {
   'xec-testnet': jest.fn().mockResolvedValue(1_000_000n),
   'btc-testnet': jest.fn().mockResolvedValue(150_000n),
   'bch-testnet': jest.fn().mockResolvedValue(0n),
+  'lotus-testnet': jest.fn().mockResolvedValue(12_340_000n),
 }
 const mockUtxoObservations: Record<
   string,
@@ -193,10 +194,15 @@ jest.mock('src/components/wallet/RenameWalletDialog.vue', () => ({
 
 import {
   useChainBalance,
+  useMainBalance,
   useMultichainBalance,
   fetchChainBalance,
   getChainTokens,
 } from './useChainBalance'
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from './useStampChain'
 import Wallet from '../pages/Wallet.vue'
 import WalletPanel from '../components/panels/WalletPanel.vue'
 
@@ -486,6 +492,24 @@ describe('useChainBalance', () => {
     const cash = useChainBalance('bitcoincash')
     expect(cash.balance.value).toBe(0n)
     expect(cash.presentation.value).toMatchObject({ status: 'available' })
+  })
+
+  it('formats lotus-testnet uniformly through createChainAdapter and follows useStampChain in useMainBalance', async () => {
+    try {
+      await fetchChainBalance('lotus-testnet', true)
+      expect(createChainAdapter).toHaveBeenCalledWith('lotus-testnet')
+      expect(useChainBalance('lotus-testnet').formattedBalance.value).toBe(
+        '12.34 tXPI',
+      )
+
+      setStampChainStateForTest({ chainId: 'lotus-testnet' })
+      expect(useMainBalance().formattedBalance.value).toBe('12.34 tXPI')
+
+      setStampChainStateForTest({ chainId: 'monad-testnet' })
+      expect(useMainBalance().formattedBalance.value).toBe('10 MON')
+    } finally {
+      resetStampChainStateForTest()
+    }
   })
 
   it.each(['nonsense', 'unknown'])(

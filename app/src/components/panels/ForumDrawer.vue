@@ -123,10 +123,9 @@ import { useTopicStore } from 'src/stores/topics'
 import { storeToRefs } from 'pinia'
 import { computed, defineComponent, onMounted } from 'vue'
 
-import { activeChain } from '@frank/wallet/chain'
 import { sortModes, SortMode } from '../../utils/sorting'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
-import { useStampCurrency } from 'src/composables/useStampCurrency'
+import { useStampChain } from 'src/composables/useStampChain'
 import { showForumTopic } from 'src/utils/forum-topic'
 import {
   UiButton,
@@ -163,7 +162,7 @@ const VOTE_AMOUNT_PRESETS = [
 export default defineComponent({
   setup() {
     const forum = useForumStore()
-    const { stampCurrency, isLotusStamp } = useStampCurrency()
+    const { stampChain } = useStampChain()
     const {
       topics,
       selectedTopic,
@@ -214,8 +213,7 @@ export default defineComponent({
       storeVotePercentile: votePercentile,
       storeVoteAmountDisplay: voteAmountDisplay,
       topicWeights,
-      stampCurrency,
-      isLotusStamp,
+      stampChain,
       refreshMessages: forum.refreshMessages,
       setSortMode: forum.setSortMode,
       setDuration: forum.setDuration,
@@ -308,12 +306,7 @@ export default defineComponent({
         return
       }
       try {
-        const display =
-          typeof this.stampCurrency?.toDisplayAmount === 'function'
-            ? this.stampCurrency.toDisplayAmount(wei)
-            : typeof (activeChain as any).toDisplayAmount === 'function'
-            ? activeChain.toDisplayAmount(wei)
-            : String(wei)
+        const display = this.stampChain.toDisplayAmount(wei)
         this.setVoteThreshold(display)
       } catch {
         this.setVoteThreshold('0')
@@ -328,24 +321,16 @@ export default defineComponent({
   },
   computed: {
     chainUnit(): string {
-      return this.stampCurrency?.unit || activeChain.unit
+      return this.stampChain.unit
     },
     voteAmountLabel(): string {
       return `Vote Amount (${this.chainUnit})`
     },
     defaultVoteAmountPlaceholder(): string {
       try {
-        if (this.isLotusStamp && this.stampCurrency) {
-          return this.stampCurrency.toDisplayAmount(
-            this.stampCurrency.defaultStamp,
-          )
-        }
-        if (
-          typeof (activeChain as any).toDisplayAmount === 'function' &&
-          activeChain.defaultTopicVoteValue !== undefined
-        ) {
-          return activeChain.toDisplayAmount(activeChain.defaultTopicVoteValue)
-        }
+        return this.stampChain.toDisplayAmount(
+          this.stampChain.defaultTopicVoteAtomic,
+        )
       } catch {
         // Fallback below
       }
@@ -363,9 +348,7 @@ export default defineComponent({
       if (!this.topicWeights || this.topicWeights.length === 0) return 0
       let raw: bigint
       try {
-        raw = this.stampCurrency
-          ? this.stampCurrency.fromDisplayAmount(current)
-          : activeChain.fromDisplayAmount(current)
+        raw = this.stampChain.fromDisplayAmount(current)
       } catch {
         return 0
       }
@@ -433,11 +416,7 @@ export default defineComponent({
         this.setVotePercentile?.(null)
         const value = String(newVal ?? '0')
         try {
-          if (this.stampCurrency) {
-            this.stampCurrency.fromDisplayAmount(value)
-          } else {
-            activeChain.fromDisplayAmount(value)
-          }
+          this.stampChain.fromDisplayAmount(value)
           this.setVoteThreshold(value)
         } catch {
           this.setVoteThreshold('0')
@@ -455,9 +434,7 @@ export default defineComponent({
           return
         }
         try {
-          const parsed = this.stampCurrency
-            ? this.stampCurrency.fromDisplayAmount(trimmed)
-            : activeChain.fromDisplayAmount(trimmed)
+          const parsed = this.stampChain.fromDisplayAmount(trimmed)
           if (parsed > 0n) {
             this.setVoteAmountDisplay?.(trimmed)
           } else {
