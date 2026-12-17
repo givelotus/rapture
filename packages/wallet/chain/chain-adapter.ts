@@ -56,6 +56,14 @@ import {
 import type { EvmDexEntry } from './dex-entries';
 import type { SolanaDexEntry } from './solana-dex-entries';
 import { listEnabledEvmDexEntries } from './dex-deployments';
+import {
+  LotusChainAdapter,
+  LOTUS_DEFAULT_STAMP_ATOMIC,
+  LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC,
+  createLotusChainWalletSync,
+  type LotusChainId,
+} from './lotus-chain-adapter';
+import { readViteEnv } from './vite-env';
 import { deriveEd25519MasterNode, deriveEd25519PathNode } from '../ed25519-hd-keyring';
 import {
   createWalletStorage,
@@ -83,11 +91,22 @@ export {
   type StorageChangeType,
 };
 
+export {
+  LotusChainAdapter,
+  LOTUS_DEFAULT_STAMP_ATOMIC,
+  LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC,
+  type LotusChainId,
+};
+
 export const PATHUSD = '0x20c0000000000000000000000000000000000000';
 
 export type ChainId =
   | 'monad-mainnet'
   | 'monad-testnet'
+  | 'monad-regtest'
+  | 'lotus-mainnet'
+  | 'lotus-testnet'
+  | 'lotus-regtest'
   | 'tempo-mainnet'
   | 'tempo-testnet'
   | 'hyperliquid-mainnet'
@@ -118,6 +137,10 @@ export type ChainId =
 export const CANONICAL_CHAIN_IDS: readonly ChainId[] = Object.freeze([
   'monad-mainnet',
   'monad-testnet',
+  'monad-regtest',
+  'lotus-mainnet',
+  'lotus-testnet',
+  'lotus-regtest',
   'tempo-mainnet',
   'tempo-testnet',
   'hyperliquid-mainnet',
@@ -336,6 +359,13 @@ export interface ChainWallet {
 export interface ChainAdapter {
   readonly chainId: ChainId;
   readonly family: string;
+  readonly displayName: string;
+  readonly networkName: string;
+  readonly decimals: number;
+  readonly isTestnet: boolean;
+  readonly oracleAsset?: string;
+  readonly defaultStampAtomic: bigint;
+  readonly defaultTopicVoteAtomic: bigint;
   readonly rpcUrl: string;
   readonly unit: string;
   readonly hasNativeCoin: boolean;
@@ -350,6 +380,7 @@ export interface ChainAdapter {
   isValidAddress(candidate: string): boolean;
   toDisplayAmount(atomic: bigint): string;
   fromDisplayAmount(display: string): bigint;
+  getReceiveAddress(wallet: ChainWallet): Promise<string> | string;
   createWallet(context: WalletDerivationContext): Promise<ChainWallet>;
   recoverWallet(wallet: ChainWallet): Promise<void>;
   getWallet(address?: string): ChainWallet;
@@ -364,6 +395,10 @@ export interface ChainAdapter {
 const DEFAULT_CHAIN_RPC_URLS: Readonly<Record<ChainId, string>> = Object.freeze({
   'monad-mainnet': 'https://rpc.monad.xyz',
   'monad-testnet': 'https://testnet-rpc.monad.xyz',
+  'monad-regtest': 'https://regtest-rpc.monad.local',
+  'lotus-mainnet': 'https://chronik.lotus.net',
+  'lotus-testnet': 'https://chronik-testnet.lotus.net',
+  'lotus-regtest': 'https://chronik-regtest.lotus.local',
   'tempo-mainnet': 'https://rpc.tempo.xyz',
   'tempo-testnet': 'https://rpc.moderato.tempo.xyz',
   'hyperliquid-mainnet': 'https://rpc.hyperliquid.xyz/evm',
@@ -975,6 +1010,13 @@ class EcashChainWalletImpl extends BaseChainWallet {
 class EvmChainAdapter implements ChainAdapter {
   readonly chainId: ChainId;
   readonly family = 'evm';
+  readonly displayName: string;
+  readonly networkName: string;
+  readonly decimals: number;
+  readonly isTestnet: boolean;
+  readonly oracleAsset?: string;
+  readonly defaultStampAtomic: bigint;
+  readonly defaultTopicVoteAtomic: bigint;
   readonly rpcUrl: string;
   readonly unit: string;
   readonly hasNativeCoin: boolean;
@@ -983,22 +1025,39 @@ class EvmChainAdapter implements ChainAdapter {
   readonly supportsHeldContactPayments: boolean;
   readonly rotatesReceiveAddress = false;
   readonly dex?: readonly (EvmDexEntry | SolanaDexEntry)[];
-  protected readonly decimals: number;
   protected readonly entryName: string;
 
-  constructor(chainId: ChainId, config?: ChainRegistryEntry, decimals = 18, unit?: string) {
+  constructor(
+    chainId: ChainId,
+    config?: ChainRegistryEntry,
+    decimals = 18,
+    unit?: string,
+    isPrimaryStampChain = false
+  ) {
     const entry = config ?? getChainRegistryEntry(chainId);
     this.chainId = chainId;
     this.decimals = entry?.nativeDecimals ?? decimals;
     this.hasNativeCoin = entry ? entry.nativeDecimals !== null : true;
     const isMonad = (entry?.kind ?? '') === 'monad' || chainId.startsWith('monad-');
-    this.isPrimaryStampChain = isMonad;
+    this.isPrimaryStampChain = isPrimaryStampChain;
     this.supportsSubAccountBreakdown = isMonad;
     this.supportsHeldContactPayments = isMonad;
     this.entryName = entry?.name ?? chainId;
+    this.networkName = this.entryName;
+    this.displayName = entry?.displayName ?? this.entryName;
+    this.isTestnet = entry?.isTestnet ?? !chainId.endsWith('-mainnet');
+    this.oracleAsset = entry?.oracleAsset ?? entry?.kind;
+    this.defaultStampAtomic =
+      entry?.defaultStampAtomic !== undefined ? BigInt(entry.defaultStampAtomic) : 0n;
+    this.defaultTopicVoteAtomic =
+      entry?.defaultTopicVoteAtomic !== undefined ? BigInt(entry.defaultTopicVoteAtomic) : 0n;
     this.unit = unit ?? entry?.unit ?? (chainId.startsWith('hyperliquid') ? (chainId === 'hyperliquid-testnet' ? 'tHYPE' : 'HYPE') : 'MON');
     this.rpcUrl = entry?.rpcUrl ?? entry?.rpcUrls?.[0] ?? DEFAULT_CHAIN_RPC_URLS[chainId];
     this.dex = entry?.dex;
+  }
+
+  getReceiveAddress(wallet: ChainWallet): Promise<string> {
+    return wallet.getReceiveAddress();
   }
 
   getSupportedAssets(): readonly ChainSupportedAssetDescriptor[] {
@@ -1312,9 +1371,9 @@ class EvmChainAdapter implements ChainAdapter {
 class TempoChainAdapter extends EvmChainAdapter {
   override readonly hasNativeCoin = false;
 
-  constructor(chainId: ChainId, config?: ChainRegistryEntry) {
+  constructor(chainId: ChainId, config?: ChainRegistryEntry, isPrimaryStampChain = false) {
     // Tempo native coin is null in registry; TIP-20 pathUSD uses 6 decimals
-    super(chainId, config, 6, 'PathUSD');
+    super(chainId, config, 6, 'PathUSD', isPrimaryStampChain);
   }
 
   override getSupportedAssets(): readonly ChainSupportedAssetDescriptor[] {
@@ -1431,24 +1490,43 @@ class TempoChainAdapter extends EvmChainAdapter {
 class SolanaChainAdapter implements ChainAdapter {
   readonly chainId: ChainId;
   readonly family = 'solana';
+  readonly displayName: string;
+  readonly networkName: string;
+  readonly decimals = 9;
+  readonly isTestnet: boolean;
+  readonly oracleAsset?: string;
+  readonly defaultStampAtomic: bigint;
+  readonly defaultTopicVoteAtomic: bigint;
   readonly rpcUrl: string;
   readonly unit: string;
   readonly hasNativeCoin = true;
-  readonly isPrimaryStampChain = false;
+  readonly isPrimaryStampChain: boolean;
   readonly supportsSubAccountBreakdown = false;
   readonly supportsHeldContactPayments = false;
   readonly rotatesReceiveAddress = false;
   readonly dex?: readonly (EvmDexEntry | SolanaDexEntry)[];
-  private readonly decimals = 9;
   private readonly entryName: string;
 
-  constructor(chainId: ChainId, config?: ChainRegistryEntry) {
+  constructor(chainId: ChainId, config?: ChainRegistryEntry, isPrimaryStampChain = false) {
     const entry = config ?? getChainRegistryEntry(chainId);
     this.chainId = chainId;
     this.entryName = entry?.name ?? chainId;
+    this.networkName = this.entryName;
+    this.displayName = entry?.displayName ?? 'Solana';
+    this.isTestnet = entry?.isTestnet ?? chainId !== 'solana-mainnet';
+    this.oracleAsset = entry?.oracleAsset ?? 'solana';
+    this.defaultStampAtomic =
+      entry?.defaultStampAtomic !== undefined ? BigInt(entry.defaultStampAtomic) : 0n;
+    this.defaultTopicVoteAtomic =
+      entry?.defaultTopicVoteAtomic !== undefined ? BigInt(entry.defaultTopicVoteAtomic) : 0n;
+    this.isPrimaryStampChain = isPrimaryStampChain;
     this.unit = entry?.unit ?? (chainId === 'solana-devnet' ? 'dSOL' : 'SOL');
     this.rpcUrl = entry?.rpcUrl ?? entry?.rpcUrls?.[0] ?? DEFAULT_CHAIN_RPC_URLS[chainId];
     this.dex = entry?.dex;
+  }
+
+  getReceiveAddress(wallet: ChainWallet): Promise<string> {
+    return wallet.getReceiveAddress();
   }
 
   getSupportedAssets(): readonly ChainSupportedAssetDescriptor[] {
@@ -1724,26 +1802,45 @@ class SolanaChainAdapter implements ChainAdapter {
 class EcashChainAdapter implements ChainAdapter {
   readonly chainId: ChainId;
   readonly family = 'bitcoin';
+  readonly displayName: string;
+  readonly networkName: string;
+  readonly decimals = 2;
+  readonly isTestnet: boolean;
+  readonly oracleAsset?: string;
+  readonly defaultStampAtomic: bigint;
+  readonly defaultTopicVoteAtomic: bigint;
   readonly rpcUrl: string;
   readonly unit: string;
   readonly hasNativeCoin = true;
-  readonly isPrimaryStampChain = false;
+  readonly isPrimaryStampChain: boolean;
   readonly supportsSubAccountBreakdown = false;
   readonly supportsHeldContactPayments = false;
   readonly rotatesReceiveAddress = true;
   readonly dex?: readonly (EvmDexEntry | SolanaDexEntry)[];
-  private readonly decimals = 2;
   private readonly prefix: 'ecash' | 'ectest';
   private readonly entryName: string;
 
-  constructor(chainId: ChainId, config?: ChainRegistryEntry) {
+  constructor(chainId: ChainId, config?: ChainRegistryEntry, isPrimaryStampChain = false) {
     const entry = config ?? getChainRegistryEntry(chainId);
     this.chainId = chainId;
     this.entryName = entry?.name ?? chainId;
+    this.networkName = this.entryName;
+    this.displayName = entry?.displayName ?? 'eCash';
+    this.isTestnet = entry?.isTestnet ?? chainId !== 'ecash-mainnet';
+    this.oracleAsset = entry?.oracleAsset ?? 'ecash';
+    this.defaultStampAtomic =
+      entry?.defaultStampAtomic !== undefined ? BigInt(entry.defaultStampAtomic) : 0n;
+    this.defaultTopicVoteAtomic =
+      entry?.defaultTopicVoteAtomic !== undefined ? BigInt(entry.defaultTopicVoteAtomic) : 0n;
+    this.isPrimaryStampChain = isPrimaryStampChain;
     this.prefix = chainId === 'ecash-mainnet' ? 'ecash' : 'ectest';
     this.unit = entry?.unit ?? (chainId === 'ecash-testnet' ? 'tXEC' : 'XEC');
     this.rpcUrl = entry?.rpcUrl ?? entry?.rpcUrls?.[0] ?? DEFAULT_CHAIN_RPC_URLS[chainId];
     this.dex = entry?.dex;
+  }
+
+  getReceiveAddress(wallet: ChainWallet): Promise<string> {
+    return wallet.getReceiveAddress();
   }
 
   getSupportedAssets(): readonly ChainSupportedAssetDescriptor[] {
@@ -2156,27 +2253,46 @@ class BtcFamilyChainWalletImpl extends BaseChainWallet {
 class BtcFamilyChainAdapter implements ChainAdapter {
   readonly chainId: ChainId;
   readonly family = 'bitcoin';
+  readonly displayName: string;
+  readonly networkName: string;
+  readonly decimals = 8;
+  readonly isTestnet: boolean;
+  readonly oracleAsset?: string;
+  readonly defaultStampAtomic: bigint;
+  readonly defaultTopicVoteAtomic: bigint;
   readonly rpcUrl: string;
   readonly unit: string;
   readonly hasNativeCoin = true;
-  readonly isPrimaryStampChain = false;
+  readonly isPrimaryStampChain: boolean;
   readonly supportsSubAccountBreakdown = false;
   readonly supportsHeldContactPayments = false;
   readonly rotatesReceiveAddress = true;
   readonly dex?: readonly (EvmDexEntry | SolanaDexEntry)[];
-  private readonly decimals = 8;
   private readonly kind: string;
   private readonly entryName: string;
 
-  constructor(chainId: ChainId, config?: ChainRegistryEntry) {
+  constructor(chainId: ChainId, config?: ChainRegistryEntry, isPrimaryStampChain = false) {
     const entry = config ?? getChainRegistryEntry(chainId);
     this.chainId = chainId;
     this.entryName = entry?.name ?? chainId;
+    this.networkName = this.entryName;
     this.kind = entry?.kind ?? (
       chainId.startsWith('btc') ? 'bitcoin' :
       chainId.startsWith('bch') ? 'bitcoincash' :
       chainId.startsWith('doge') ? 'dogecoin' : 'litecoin'
     );
+    this.displayName = entry?.displayName ?? (
+      this.kind === 'bitcoin' ? 'Bitcoin' :
+      this.kind === 'bitcoincash' ? 'Bitcoin Cash' :
+      this.kind === 'dogecoin' ? 'Dogecoin' : 'Litecoin'
+    );
+    this.isTestnet = entry?.isTestnet ?? !chainId.endsWith('-mainnet');
+    this.oracleAsset = entry?.oracleAsset ?? this.kind;
+    this.defaultStampAtomic =
+      entry?.defaultStampAtomic !== undefined ? BigInt(entry.defaultStampAtomic) : 0n;
+    this.defaultTopicVoteAtomic =
+      entry?.defaultTopicVoteAtomic !== undefined ? BigInt(entry.defaultTopicVoteAtomic) : 0n;
+    this.isPrimaryStampChain = isPrimaryStampChain;
     this.unit = entry?.unit ?? (
       this.kind === 'bitcoin' ? (chainId === 'btc-testnet' ? 'tBTC' : 'BTC') :
       this.kind === 'bitcoincash' ? (chainId === 'bch-testnet' ? 'tBCH' : 'BCH') :
@@ -2185,6 +2301,10 @@ class BtcFamilyChainAdapter implements ChainAdapter {
     );
     this.rpcUrl = entry?.rpcUrl ?? entry?.rpcUrls?.[0] ?? DEFAULT_CHAIN_RPC_URLS[chainId];
     this.dex = entry?.dex;
+  }
+
+  getReceiveAddress(wallet: ChainWallet): Promise<string> {
+    return wallet.getReceiveAddress();
   }
 
   getSupportedAssets(): readonly ChainSupportedAssetDescriptor[] {
@@ -2496,6 +2616,34 @@ class BtcFamilyChainAdapter implements ChainAdapter {
 // Factory & Multi-Wallet Architecture
 // -------------------------------------------------------------------------------------------------
 
+export interface CreateChainAdapterOptions {
+  readonly isPrimaryStampChain?: boolean;
+}
+
+let configuredPrimaryStampChainId: ChainId | undefined;
+
+/**
+ * Sets (or resets when passed `undefined`) the configured primary Stamp chain ID used by
+ * {@link createChainAdapter} to compute `adapter.isPrimaryStampChain`.
+ */
+export function setPrimaryStampChainId(chainId: ChainId | undefined): void {
+  configuredPrimaryStampChainId = chainId;
+}
+
+/**
+ * Resolves the active primary Stamp chain ID from explicit runtime config, environment
+ * (`QCLI_FRANK_BASE_CHAIN` / `FRANK_BASE_CHAIN`), or defaults to `'monad-testnet'`.
+ */
+export function getPrimaryStampChainId(): ChainId {
+  if (configuredPrimaryStampChainId) return configuredPrimaryStampChainId;
+  const envChain = (
+    readViteEnv('QCLI_FRANK_BASE_CHAIN') ??
+    (typeof process !== 'undefined' ? process.env?.FRANK_BASE_CHAIN : undefined)
+  )?.trim();
+  if (envChain && isCanonicalChainId(envChain)) return envChain;
+  return 'monad-testnet';
+}
+
 /**
  * Creates a ChainAdapter for the given canonical ChainId.
  * Uses an explicit switch statement matching every canonical chain identifier.
@@ -2503,13 +2651,17 @@ class BtcFamilyChainAdapter implements ChainAdapter {
  */
 export function createChainAdapter(
   chain: ChainId,
-  config?: ChainRegistryEntry
+  config?: ChainRegistryEntry,
+  options?: CreateChainAdapterOptions
 ): ChainAdapter {
   const registryEntry = config ?? getChainRegistryEntry(chain);
+  const isPrimaryStampChain =
+    options?.isPrimaryStampChain ?? chain === getPrimaryStampChainId();
 
   switch (chain) {
     case 'monad-mainnet':
     case 'monad-testnet':
+    case 'monad-regtest':
     case 'hyperliquid-mainnet':
     case 'hyperliquid-testnet':
     case 'ethereum-mainnet':
@@ -2522,16 +2674,23 @@ export function createChainAdapter(
     case 'base-sepolia':
     case 'arbitrum-mainnet':
     case 'arbitrum-sepolia':
-      return new EvmChainAdapter(chain, registryEntry);
+      return new EvmChainAdapter(chain, registryEntry, 18, undefined, isPrimaryStampChain);
+    case 'lotus-mainnet':
+    case 'lotus-testnet':
+    case 'lotus-regtest':
+      return new LotusChainAdapter(chain, registryEntry, {
+        isPrimaryStampChain,
+        getPrimaryWallet,
+      });
     case 'tempo-mainnet':
     case 'tempo-testnet':
-      return new TempoChainAdapter(chain, registryEntry);
+      return new TempoChainAdapter(chain, registryEntry, isPrimaryStampChain);
     case 'ecash-mainnet':
     case 'ecash-testnet':
-      return new EcashChainAdapter(chain, registryEntry);
+      return new EcashChainAdapter(chain, registryEntry, isPrimaryStampChain);
     case 'solana-mainnet':
     case 'solana-devnet':
-      return new SolanaChainAdapter(chain, registryEntry);
+      return new SolanaChainAdapter(chain, registryEntry, isPrimaryStampChain);
     case 'btc-mainnet':
     case 'btc-testnet':
     case 'bch-mainnet':
@@ -2540,7 +2699,7 @@ export function createChainAdapter(
     case 'doge-testnet':
     case 'litecoin-mainnet':
     case 'litecoin-testnet':
-      return new BtcFamilyChainAdapter(chain, registryEntry);
+      return new BtcFamilyChainAdapter(chain, registryEntry, isPrimaryStampChain);
     default: {
       const _exhaustive: never = chain;
       throw new Error(`Unsupported canonical chain: ${String(_exhaustive)}`);
@@ -2550,7 +2709,8 @@ export function createChainAdapter(
 
 export function resolveChainAdapter(
   chainOrAlias: string,
-  config?: ChainRegistryEntry
+  config?: ChainRegistryEntry,
+  options?: CreateChainAdapterOptions
 ): ChainAdapter | undefined {
   const normalized =
     chainOrAlias === 'xec-mainnet'
@@ -2559,7 +2719,7 @@ export function resolveChainAdapter(
       ? 'ecash-testnet'
       : chainOrAlias;
   if (!isCanonicalChainId(normalized)) return undefined;
-  return createChainAdapter(normalized, config);
+  return createChainAdapter(normalized, config, options);
 }
 
 let activeWalletMap: Map<WalletId, ChainWallet> = new Map();
@@ -2631,6 +2791,7 @@ export function createWalletArray(
     switch (alloc.walletChainId) {
       case 'monad-mainnet':
       case 'monad-testnet':
+      case 'monad-regtest':
       case 'hyperliquid-mainnet':
       case 'hyperliquid-testnet':
       case 'ethereum-mainnet':
@@ -2652,6 +2813,18 @@ export function createWalletArray(
           adapter,
           privateKey: derived.privateKey,
           publicKey: derived.publicKey,
+          storage,
+        });
+        break;
+      }
+      case 'lotus-mainnet':
+      case 'lotus-testnet':
+      case 'lotus-regtest': {
+        wallet = createLotusChainWalletSync({
+          chainId: alloc.walletChainId,
+          seed,
+          identifier,
+          adapter,
           storage,
         });
         break;
