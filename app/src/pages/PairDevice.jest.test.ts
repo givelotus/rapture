@@ -104,6 +104,8 @@ const commonStubs = {
       '<input :disabled="disable" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   },
   PairingQrScanner: {
+    name: 'PairingQrScanner',
+    emits: ['scan'],
     template: '<div data-test="scanner-stub" />',
   },
 }
@@ -249,7 +251,8 @@ describe('PairDevice (signed-in sender flow)', () => {
     wrapper.unmount()
   })
 
-  it('strips spaces when pasting a formatted 6-digit PIN into the PIN input', async () => {
+  it('strips spaces when pasting a formatted 6-digit PIN into the PIN input and does not echo it back on confirmation', async () => {
+    mockSendOverRelay.mockResolvedValue({ ok: true, phase: 'paired' })
     const wrapper = mount(PairDevice, {
       global: { mocks: { $t: translate }, stubs: commonStubs },
     })
@@ -261,7 +264,75 @@ describe('PairDevice (signed-in sender flow)', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(true)
-    expect(wrapper.get('[data-test="pair-confirm-pin"]').text()).toBe('535 470')
+    expect(wrapper.find('[data-test="pair-confirm-code-box"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="pair-confirm-pin"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="pair-confirm-card"]').text()).toContain(
+      enUS.pairDevice.confirmTitle,
+    )
+    expect(wrapper.get('[data-test="pair-confirm-card"]').text()).toContain(
+      enUS.pairDevice.confirmPrivacyNote,
+    )
+
+    await wrapper.get('[data-test="pair-confirm-send-btn"]').trigger('click')
+    await flushPromises()
+    expect(mockSendOverRelay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: sid,
+        pin: '535470',
+      }),
+    )
+    wrapper.unmount()
+  })
+
+  it('hides the verification code box when the user pastes a pairing link and manually enters the matching PIN', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+
+    const sid = '0123456789abcdef0123456789abcdef'
+    const link = `https://signet.mx/#/pair-device?code=${encodeURIComponent(
+      `lotus-pair:v1?s=${sid}&p=482910&m=r&r=https%3A%2F%2Frelay.signet.mx`,
+    )}`
+    await wrapper.get('[data-test="pair-manual-code-input"]').setValue(link)
+    await wrapper.get('[data-test="pair-manual-pin-input"]').setValue('482910')
+    await wrapper.get('[data-test="pair-manual-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pair-confirm-code-box"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="pair-confirm-pin"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="pair-confirm-send-btn"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[data-test="pair-confirm-cancel-btn"]').exists()).toBe(
+      true,
+    )
+    wrapper.unmount()
+  })
+
+  it('shows the verification code box when the PIN is extracted from a scanned QR code', async () => {
+    const wrapper = mount(PairDevice, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+
+    const sid = '0123456789abcdef0123456789abcdef'
+    wrapper.findComponent({ name: 'PairingQrScanner' }).vm.$emit('scan', {
+      sessionId: sid,
+      pin: '482910',
+      host: 'r',
+      relayBaseUrl: 'https://relay.signet.mx',
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-confirm-card"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pair-confirm-code-box"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.get('[data-test="pair-confirm-pin"]').text()).toBe('482 910')
     wrapper.unmount()
   })
 

@@ -87,7 +87,9 @@
             </p>
 
             <div
+              v-if="!pendingPinManuallyEntered"
               class="pair-confirm-code-box q-pa-md rounded-borders text-center q-mb-md"
+              data-test="pair-confirm-code-box"
             >
               <div class="text-caption text-uppercase">
                 {{ $t('pairDevice.confirmCodeLabel') }}
@@ -417,6 +419,7 @@ const mode = ref<'scan' | 'show-qr'>('scan')
 const manualCode = ref('')
 const manualPin = ref('')
 const pendingTarget = ref<ParsedPairingCode | null>(null)
+const pendingPinManuallyEntered = ref(false)
 const sending = ref(false)
 const preparingHost = ref(false)
 const phase = ref<CrossDevicePairingPhase>('waiting')
@@ -484,6 +487,7 @@ function resetFlow() {
   abortActive()
   consecutiveAutoRefreshes = 0
   pendingTarget.value = null
+  pendingPinManuallyEntered.value = false
   sending.value = false
   preparingHost.value = false
   hostSession.value = null
@@ -510,18 +514,20 @@ function goBack() {
   returnTo(router, '/settings')
 }
 
-function acceptTarget(parsed: ParsedPairingCode) {
+function acceptTarget(parsed: ParsedPairingCode, pinEnteredManually = false) {
   if (parsed.host === 's') {
     pendingTarget.value = null
+    pendingPinManuallyEntered.value = false
     errorMessage.value = t('pairDevice.wrongDirectionSendQr')
     return
   }
   errorMessage.value = ''
+  pendingPinManuallyEntered.value = pinEnteredManually
   pendingTarget.value = parsed
 }
 
 function onQrScanned(parsed: ParsedPairingCode) {
-  acceptTarget(parsed)
+  acceptTarget(parsed, false)
 }
 
 function onManualPinInput(value: unknown) {
@@ -533,12 +539,13 @@ function onManualPinInput(value: unknown) {
 
 function submitManualCode() {
   errorMessage.value = ''
-  const parsed = parsePairingCode(manualCode.value, manualPin.value)
+  const enteredPin = manualPin.value.trim()
+  const parsed = parsePairingCode(manualCode.value, enteredPin)
   if (!parsed) {
     errorMessage.value = t('pairDevice.invalidCodeError')
     return
   }
-  acceptTarget(parsed)
+  acceptTarget(parsed, enteredPin.length > 0 && enteredPin === parsed.pin)
 }
 
 async function buildSignedInBundle(): Promise<Record<string, unknown>> {
@@ -590,12 +597,14 @@ async function confirmAndSend() {
     if (!result.ok) {
       errorMessage.value = phaseLabel.value
       pendingTarget.value = null
+      pendingPinManuallyEntered.value = false
     }
   } catch {
     if (!disposed && !controller.signal.aborted) {
       phase.value = 'failed'
       errorMessage.value = t('pairDevice.statusFailed')
       pendingTarget.value = null
+      pendingPinManuallyEntered.value = false
     }
   } finally {
     if (!disposed) sending.value = false
@@ -755,7 +764,7 @@ onMounted(() => {
     mode.value = 'scan'
     const parsed = parsePairingCode(manualCode.value, manualPin.value)
     if (parsed) {
-      acceptTarget(parsed)
+      acceptTarget(parsed, false)
     }
   }
 })
