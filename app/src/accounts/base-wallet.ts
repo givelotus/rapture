@@ -78,7 +78,9 @@ export function mainBalanceNetworkNames(
   const messaging =
     getChainRegistryEntry(messagingChainIdentifier)?.name ??
     messagingChainIdentifier
-  return main ? { main: main.name, messaging } : { main: messaging }
+  if (!main) return { main: messaging }
+  if (main.id === messagingChainIdentifier) return { main: main.name }
+  return { main: main.name, messaging }
 }
 
 const configuredBaseChain = readViteEnv(BASE_CHAIN_SETTING)

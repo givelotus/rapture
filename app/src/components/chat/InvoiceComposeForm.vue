@@ -263,7 +263,7 @@ export default defineComponent({
       )
     },
     expiryFieldLabel(): string {
-      return this.tr('invoice.expiryLabel', 'Expires at ISO-8601 (optional)')
+      return this.tr('invoice.expiryLabel', 'Expires at (optional)')
     },
     expiryPlaceholder(): string {
       return '2030-01-01T00:00:00Z'
@@ -358,7 +358,7 @@ export default defineComponent({
       ) {
         return this.tr(
           'invoice.invalidExpiry',
-          'Expiry must be a valid ISO-8601 timestamp.',
+          'Expiry must be a valid date and time (for example, 2030-01-01T00:00:00Z).',
         )
       }
       return ''

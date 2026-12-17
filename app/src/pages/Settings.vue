@@ -1455,9 +1455,13 @@ export default defineComponent({
       resetColdVaultSweep,
       flushPendingEdits,
       getWalletNetworkLabel,
-      mainBalanceNetwork: mainBalanceNetworkNames(
-        MAIN_WALLET_CHAIN,
-        activeChain.chainIdentifier,
+      mainBalanceNetwork: computed(() =>
+        mainBalanceNetworkNames(
+          MAIN_WALLET_CHAIN,
+          isLotusStamp.value
+            ? stampCurrency.value.chainIdentifier
+            : activeChain.chainIdentifier,
+        ),
       ),
       supportedChains: WALLET_CONFIGS.filter(c => c.enabled !== false),
       chainStatus,

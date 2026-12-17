@@ -100,6 +100,14 @@ describe('the main-balance network the host configures', () => {
       main: getChainRegistryEntry('lotus-regtest')!.name,
       messaging: getChainRegistryEntry('monad-regtest')!.name,
     })
+    expect(
+      mainBalanceNetworkNames(
+        getChainRegistryEntry('lotus-regtest'),
+        'lotus-regtest',
+      ),
+    ).toEqual({
+      main: getChainRegistryEntry('lotus-regtest')!.name,
+    })
   })
 
   it('is a public build setting (legacy UI exposes only the allowlist)', () => {
