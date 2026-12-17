@@ -2164,6 +2164,22 @@ export class LotusWallet implements NativeWalletHandle {
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
   private async sync(): Promise<void> {
+    try {
+      await this.syncOnce();
+    } catch (err) {
+      // A block mined mid-scan invalidates the snapshot view; retry once on the fresh tip.
+      if (
+        err instanceof Error &&
+        err.message === "Lotus Chronik confirmed view changed during the wallet read"
+      ) {
+        await this.syncOnce();
+        return;
+      }
+      throw err;
+    }
+  }
+
+  private async syncOnce(): Promise<void> {
     const snapshot = await this.readCoinSnapshot();
     const reader = snapshot ?? this.indexer;
     await this.ensureDiscovered(reader);
@@ -2192,8 +2208,13 @@ export class LotusWallet implements NativeWalletHandle {
       return true;
     };
     // The address on show is `receiveIndex`; once it is paid, show the next one.
-    for (let index = 0; index <= receiveIndex; index++)
-      if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
+    // Also re-probe beyond `receiveIndex` so receive outputs on another paired device are found.
+    const discoveredReceiveIndex = await this.discoverNextIndex(reader, 0, receiveIndex);
+    const scanReceiveEnd = Math.max(receiveIndex, discoveredReceiveIndex);
+    for (let index = 0; index <= scanReceiveEnd; index++) {
+      if ((await read(0, index)) && index >= receiveIndex) receiveIndex = index + 1;
+    }
+    receiveIndex = Math.max(receiveIndex, discoveredReceiveIndex);
     for (let index = 0; index < changeIndex; index++) await read(1, index);
     // Re-probe change addresses beyond `changeIndex` (up to ADDRESS_GAP) so change outputs
     // created by another paired device are discovered even after initial wallet discovery

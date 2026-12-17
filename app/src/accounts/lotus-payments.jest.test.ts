@@ -398,4 +398,37 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
     expect(await recipientWallet.getBalance()).toBe(3_500n)
     expect(fromHex(claimed[0]!.branchRoot, 32)).toHaveLength(32)
   })
+
+  it('throws when throwOnWalletUnavailable is true and wallet cannot be opened', async () => {
+    const recipientStampSecret = new Uint8Array(32).fill(0x67)
+    const recipientStampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(recipientStampSecret),
+    }
+    const proof = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey: recipientStampKey,
+    })
+    await expect(
+      claimIncomingLotusDmStamps({
+        message: {
+          outbound: false,
+          stampSharedPoint: toHex(proof.sharedPoint),
+          stampPayments: [
+            {
+              network: 'lotus-regtest',
+              txHash: 'aa'.repeat(32),
+              vout: 0,
+              destinationAddress: 'bb'.repeat(32),
+              valueWei: 3_500n,
+              childIndex: 0,
+            },
+          ],
+        },
+        stampSecret: recipientStampSecret,
+        getWallet: async () => undefined,
+        throwOnWalletUnavailable: true,
+      }),
+    ).rejects.toThrow('Lotus wallet unavailable for lotus-regtest')
+  })
 })

@@ -434,3 +434,135 @@ test("LotusWallet.confirmedStampOutput accepts a Snowstorm-frozen output when no
     frozen: true,
   });
 });
+
+test("findRootsWithHistory keeps anyBranch filter immutable across paginated pages", async () => {
+  const rootA = "11".repeat(32);
+  const rootB = "22".repeat(32);
+  const rootC = "33".repeat(32);
+  const seenAnyBranches: string[][] = [];
+  const snapshotMeta = {
+    chainId: fromHex("aa".repeat(32)),
+    genesis: fromHex("bb".repeat(32)),
+    profileId: fromHex("cc".repeat(32)),
+    tip: fromHex("dd".repeat(32)),
+    height: 10n,
+    serviceEpoch: fromHex("ee".repeat(16)),
+    generation: 1n,
+  };
+  const coverage = { fromHeight: 0n, throughHeight: 10n, complete: true, scope: "canonical_confirmed" };
+  let branchCall = 0;
+
+  const makePage = (rootHex: string, nextCursor: string, exhausted: boolean) =>
+    LotusProto.BranchQueryResponse.encode({
+      snapshotToken: "snap-1",
+      snapshot: snapshotMeta,
+      coverage,
+      items: [
+        {
+          record: {
+            txid: fromHex("99".repeat(32)),
+            outIdx: 0,
+            flags: 0,
+            value: 100_000n,
+            hasToken: false,
+            tokenId: new Uint8Array(32),
+            isBurn: false,
+            hasState: false,
+            stateRoot: new Uint8Array(0),
+            branches: [fromHex(rootHex)],
+            paths: [{ indices: [0] }],
+            isLegacy: false,
+            legacyScript: new Uint8Array(0),
+            creation: { height: 5n, blockId: new Uint8Array(32), txIndex: 1, txid: fromHex("99".repeat(32)), txhash: new Uint8Array(32) },
+            spend: undefined,
+          },
+          matchingPositions: [0],
+        },
+      ],
+      nextCursor,
+      exhausted,
+      postingReads: 1n,
+      work: 1n,
+    }).finish();
+
+  const fetch = jest.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const req = LotusProto.BranchQueryRequest.decode(init?.body as Uint8Array);
+    branchCall += 1;
+    if (branchCall === 1) {
+      // Initial snapshot probe
+      return protobuf(
+        LotusProto.BranchQueryResponse.encode({
+          snapshotToken: "snap-1",
+          snapshot: snapshotMeta,
+          coverage,
+          items: [],
+          nextCursor: "",
+          exhausted: true,
+          postingReads: 0n,
+          work: 0n,
+        }).finish()
+      );
+    }
+    seenAnyBranches.push(req.anyBranch.map((b) => Buffer.from(b).toString("hex")));
+    if (branchCall === 2) {
+      return protobuf(makePage(rootA, "cursor-page-2", false));
+    }
+    return protobuf(makePage(rootC, "", true));
+  });
+
+  const indexer = chronikLotusIndexer({ url: base, fetch });
+  const snap = await indexer.readCoinSnapshot!(rootA);
+  const matched = await snap.findRootsWithHistory!([rootA, rootB, rootC]);
+  expect([...matched].sort()).toEqual([rootA, rootC]);
+  expect(seenAnyBranches).toEqual([
+    [rootA, rootB, rootC],
+    [rootA, rootB, rootC],
+  ]);
+});
+
+test("LotusWallet.sync retries once on snapshot view change and discovers paired receive outputs across a gap", async () => {
+  const chainIdentifier = "lotus-regtest";
+  const checkpoint = { height: 1, hash: "22".repeat(32) };
+  const seed = new Uint8Array(32).fill(23);
+  let record: string | undefined;
+  const knownHistory = new Set<string>();
+  const coinsByRoot = new Map<string, readonly { txid: string; outIdx: number; value: bigint; height: number; coinbase: boolean }[]>();
+  let failOnceOnListUnspent = true;
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed,
+    indexer: {
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 50,
+      hasHistory: async (root) => knownHistory.has(root),
+      findRootsWithHistory: async (roots) => new Set(roots.filter((r) => knownHistory.has(r))),
+      listUnspent: async (root) => {
+        if (failOnceOnListUnspent) {
+          failOnceOnListUnspent = false;
+          throw new Error("Lotus Chronik confirmed view changed during the wallet read");
+        }
+        return coinsByRoot.get(root) ?? [];
+      },
+      listOutputs: async (root) => coinsByRoot.get(root) ?? [],
+      transactionState: async () => "unknown",
+      broadcast: async () => undefined,
+      feeRate: async () => undefined,
+    },
+    storeFor: () => ({
+      load: () => record,
+      save: (value) => { record = value; },
+    }),
+  });
+
+  // Another paired device receives funds at receive index 2 (leaving a gap at 0..1).
+  const receive2Root = (wallet as unknown as { rootAt(chain: 0 | 1, index: number): string }).rootAt(0, 2);
+  knownHistory.add(receive2Root);
+  coinsByRoot.set(receive2Root, [
+    { txid: "de".repeat(32), outIdx: 0, value: 663_102n, height: 49, coinbase: false },
+  ]);
+
+  expect(await wallet.getBalance()).toBe(663_102n);
+  expect(JSON.parse(record!).receiveIndex).toBe(3);
+});

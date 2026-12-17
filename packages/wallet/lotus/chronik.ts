@@ -329,8 +329,10 @@ export function chronikLotusIndexer(params: {
           let cursor = "";
           const seenCursors = new Set<string>();
           do {
+            // Keep `anyBranch` constant across paginated requests for this chunk: Chronik's
+            // continuation cursor commits to the canonical filter digest (`BranchFilter::Digest`).
             const page = await session.branchOutputs({
-              anyBranch: [...remaining],
+              anyBranch: chunk,
               pageSize: 100,
               ...(cursor ? { cursor } : {}),
             });

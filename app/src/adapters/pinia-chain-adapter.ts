@@ -395,6 +395,8 @@ export function startDirectMessagePolling({
       }
       const wrapperYielder = createCooperativeBatchYielder()
       let wrapperStarted = false
+      const claimedLotusNetworks = new Set<string>()
+      const pendingLotusStampClaims: Promise<void>[] = []
       for (const record of received) {
         if (wrapperStarted) {
           await wrapperYielder.maybeYield()
@@ -414,27 +416,50 @@ export function startDirectMessagePolling({
         timestampGroups.set(receivedTime, group)
         const wrapper = await toReceivedMessageWrapper(record)
         if (stopped) return
-        void claimIncomingLotusDmStampsForWallet({
-          wallet,
-          message: record,
-        })
-          .then(claimed => {
-            if (claimed.length === 0) return
-            const networks = new Set(
-              record.stampPayments
-                .map(p => p.network)
-                .filter((n): n is string => typeof n === 'string' && n.startsWith('lotus-')),
-            )
-            for (const network of networks) {
-              void fetchChainBalance(network, true)
-            }
-          })
-          .catch(err =>
-            console.warn('direct-message lotus stamp claim failed', err),
-          )
         if (wrapper !== undefined) {
           wrappers.push(wrapper)
           group.durableCandidates += 1
+        }
+        if (
+          !record.outbound &&
+          record.stampPayments.some(
+            p => typeof p.network === 'string' && p.network.startsWith('lotus-'),
+          )
+        ) {
+          const hadWrapper = wrapper !== undefined
+          pendingLotusStampClaims.push(
+            claimIncomingLotusDmStampsForWallet({
+              wallet,
+              message: record,
+              throwOnWalletUnavailable: true,
+            })
+              .then(claimed => {
+                if (claimed.length === 0) return
+                for (const payment of record.stampPayments) {
+                  if (
+                    typeof payment.network === 'string' &&
+                    payment.network.startsWith('lotus-')
+                  ) {
+                    claimedLotusNetworks.add(payment.network)
+                  }
+                }
+              })
+              .catch(err => {
+                console.warn('direct-message lotus stamp claim failed', err)
+                // Hold the in-session cursor at this timestamp so the next poll retries claiming
+                // the stealth stamp instead of advancing past it permanently.
+                if (hadWrapper) {
+                  group.durableCandidates = Math.max(0, group.durableCandidates - 1)
+                }
+              }),
+          )
+        }
+      }
+      if (pendingLotusStampClaims.length > 0) {
+        await Promise.all(pendingLotusStampClaims)
+        if (stopped) return
+        for (const network of claimedLotusNetworks) {
+          void fetchChainBalance(network, true)
         }
       }
 
