@@ -2800,3 +2800,32 @@ describe('safe account startup diagnostics', () => {
     }
   })
 })
+
+describe('stamp wallet delegation (getStampWallet / peekStampWallet / getStampReceiveAddress)', () => {
+  test('derives and caches ChainWallet per stampChainId and clears on close', async () => {
+    const f = fixture()
+    await f.session.initialize()
+
+    expect(f.session.peekStampWallet('lotus-testnet')).toBeUndefined()
+
+    const lotusWallet = await f.session.getStampWallet('lotus-testnet')
+    expect(lotusWallet.chainId).toBe('lotus-testnet')
+    expect(lotusWallet.address).toMatch(/^txpi1/)
+    expect(f.session.peekStampWallet('lotus-testnet')).toBe(lotusWallet)
+
+    const lotusAddr = await f.session.getStampReceiveAddress('lotus-testnet')
+    expect(lotusAddr).toBe(lotusWallet.address)
+
+    const monadWallet = await f.session.getStampWallet('monad-testnet')
+    expect(monadWallet.chainId).toBe('monad-testnet')
+    expect(monadWallet.address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+    expect(f.session.peekStampWallet('monad-testnet')).toBe(monadWallet)
+
+    const monadAddr = await f.session.getStampReceiveAddress('monad-testnet')
+    expect(monadAddr).toMatch(/^0x[0-9a-fA-F]{40}$/)
+
+    await f.session.close()
+    expect(f.session.peekStampWallet('lotus-testnet')).toBeUndefined()
+    expect(f.session.peekStampWallet('monad-testnet')).toBeUndefined()
+  })
+})

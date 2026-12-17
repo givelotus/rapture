@@ -36,6 +36,13 @@ import {
   isCanonicalChainId,
   resolveChainAdapter,
 } from '@frank/wallet/chain'
+import {
+  createChainAdapter as createCanonicalChainAdapter,
+  getPrimaryStampChainId,
+  type ChainId,
+  type ChainWallet,
+} from '@frank/wallet/chain/chain-adapter'
+import { getStampChainId } from './base-wallet'
 import { seedGeneratedHereAt } from './seed-origin'
 import type { MonadRootBundle } from '@frank/wallet/chain/active-chain'
 import type { HistoricalBip39Seed } from '@frank/wallet/evm-wallet-material'
@@ -290,6 +297,8 @@ export function createAccountSession(deps: {
   let wallet: RuntimeWallet | undefined
   const chainAddressCache = new Map<string, string>()
   const chainAddressInFlight = new Map<string, Promise<string>>()
+  const stampWalletCache = new Map<ChainId, ChainWallet>()
+  const stampWalletInFlight = new Map<ChainId, Promise<ChainWallet>>()
   const curveKeyCache = new Map<SupportedCurve, Uint8Array>()
   const curveKeyInFlight = new Map<SupportedCurve, Promise<Uint8Array>>()
   let generation = 0
@@ -352,6 +361,8 @@ export function createAccountSession(deps: {
     if (wallet) ++walletGeneration
     chainAddressCache.clear()
     chainAddressInFlight.clear()
+    stampWalletCache.clear()
+    stampWalletInFlight.clear()
     curveKeyCache.clear()
     curveKeyInFlight.clear()
     const previous = wallet
@@ -1566,6 +1577,129 @@ export function createAccountSession(deps: {
     /** Existing ready owner only; never initializes custody or performs network work. */
     peekWallet(): RuntimeWallet | undefined {
       return state.status === 'ready' ? wallet : undefined
+    },
+    /** Existing ready Stamp ChainWallet only; never initializes custody or performs network work. */
+    peekStampWallet(chainId?: ChainId): ChainWallet | undefined {
+      if (state.status !== 'ready' || !wallet) return undefined
+      const targetChainId =
+        chainId ??
+        (typeof getStampChainId === 'function'
+          ? getStampChainId()
+          : getPrimaryStampChainId())
+      return stampWalletCache.get(targetChainId)
+    },
+    /**
+     * Derives (and caches per session revision) the active Stamp `ChainWallet` by delegating
+     * to the canonical `ChainAdapter` for `chainId` (defaulting to the active Stamp chain).
+     * Leaves `getWallet()` untouched for EVM messaging transport.
+     */
+    async getStampWallet(chainId?: ChainId): Promise<ChainWallet> {
+      const targetChainId =
+        chainId ??
+        (typeof getStampChainId === 'function'
+          ? getStampChainId()
+          : getPrimaryStampChainId())
+      if (state.status !== 'ready' || !wallet) await session.initialize()
+      const checkCurrent = captureDerivation()
+      checkCurrent()
+      if (
+        state.status !== 'ready' ||
+        !wallet ||
+        state.account?.receipt.context.accountId !== walletAccount ||
+        state.revision !== walletRevision
+      ) {
+        throw new CustodyError('locked')
+      }
+      const cached = stampWalletCache.get(targetChainId)
+      if (cached) return cached
+      const inFlight = stampWalletInFlight.get(targetChainId)
+      if (inFlight) return inFlight
+      const entry = getChainRegistryEntry(targetChainId)
+      if (!entry) throw new AccountAddressUnavailableError('unknown-network')
+      const owner = wallet
+      const adapterFactory =
+        typeof createChainAdapter === 'function'
+          ? createChainAdapter
+          : createCanonicalChainAdapter
+      const currentStampId =
+        typeof getStampChainId === 'function'
+          ? getStampChainId()
+          : getPrimaryStampChainId()
+      const adapter = adapterFactory(targetChainId, undefined, {
+        isPrimaryStampChain: targetChainId === currentStampId,
+      })
+      const promise = (async () => {
+        const purpose =
+          entry.family === 'bitcoin'
+            ? 'ecash-bch-wallet'
+            : entry.family === 'solana'
+            ? 'solana-wallet'
+            : 'evm-wallet'
+        const material = await session.getActiveFamilyMaterial(purpose)
+        const root = 'seed' in material ? material.seed : material.bytes
+        try {
+          const accountIndex = entry.family === 'evm' ? 1 : 0
+          const derived = await adapter.createWallet({
+            root: { seed: root },
+            accountIndex,
+          })
+          if (
+            owner.chainIdentifier === targetChainId &&
+            typeof owner.getReceiveAddress === 'function'
+          ) {
+            derived.setReceiveAddressProvider(async () => {
+              const addr = await owner.getReceiveAddress()
+              return typeof addr === 'string'
+                ? addr
+                : activeChain.addressToString(
+                    addr as Parameters<typeof activeChain.addressToString>[0],
+                  )
+            })
+          }
+          return derived
+        } finally {
+          root.fill(0)
+        }
+      })()
+        .then(derived => {
+          checkCurrent()
+          if (state.status !== 'ready' || wallet !== owner) {
+            throw new CustodyError('closed')
+          }
+          stampWalletCache.set(targetChainId, derived)
+          return derived
+        })
+        .finally(() => {
+          if (stampWalletInFlight.get(targetChainId) === promise) {
+            stampWalletInFlight.delete(targetChainId)
+          }
+        })
+      stampWalletInFlight.set(targetChainId, promise)
+      return promise
+    },
+    /**
+     * Returns the canonical receive address for the active Stamp chain (or explicit `chainId`)
+     * via `stampChain.getReceiveAddress(wallet)`.
+     */
+    async getStampReceiveAddress(chainId?: ChainId): Promise<string> {
+      const targetChainId =
+        chainId ??
+        (typeof getStampChainId === 'function'
+          ? getStampChainId()
+          : getPrimaryStampChainId())
+      const adapterFactory =
+        typeof createChainAdapter === 'function'
+          ? createChainAdapter
+          : createCanonicalChainAdapter
+      const currentStampId =
+        typeof getStampChainId === 'function'
+          ? getStampChainId()
+          : getPrimaryStampChainId()
+      const adapter = adapterFactory(targetChainId, undefined, {
+        isPrimaryStampChain: targetChainId === currentStampId,
+      })
+      const stampWallet = await session.getStampWallet(targetChainId)
+      return await adapter.getReceiveAddress(stampWallet)
     },
     getCachedCurvePublicKey(curve: SupportedCurve): Uint8Array | undefined {
       if (curve === 'secp256k1') {

@@ -5,8 +5,10 @@
  * Monad chain, since this function's own contract is "delegate to activeChain.parseAddress/
  * formatAddress, throw if parsing fails" -- not Monad-specific behavior.
  */
+import { encodeLotusRawKeyhashAddress } from '@frank/nakamoto/lotus'
 import {
   isChainAddress,
+  parseDualFormatAddress,
   safeChainDisplayAddress,
   safeToChainDisplayAddress,
   toChainDisplayAddress,
@@ -104,5 +106,51 @@ describe('safeChainDisplayAddress', () => {
     expect(safeChainDisplayAddress('bad-input')).toBeNull()
     expect(safeChainDisplayAddress('')).toBeNull()
     expect(safeChainDisplayAddress(null)).toBeNull()
+  })
+})
+
+describe('dual-format address parsing (EVM 0x… and Lotus xpi1…/txpi1…/rxpi1…)', () => {
+  const lotusMainnet = encodeLotusRawKeyhashAddress(
+    'xpi',
+    new Uint8Array(32).fill(0x11),
+  )
+  const lotusTestnet = encodeLotusRawKeyhashAddress(
+    'txpi',
+    new Uint8Array(32).fill(0x22),
+  )
+  const lotusRegtest = encodeLotusRawKeyhashAddress(
+    'rxpi',
+    new Uint8Array(32).fill(0x33),
+  )
+  const evmAddress = '0x1111111111111111111111111111111111111111'
+
+  it('accepts Lotus mainnet/testnet/regtest addresses cleanly when activeChain is EVM', () => {
+    mockedParseAddress.mockReturnValue(undefined)
+
+    for (const addr of [lotusMainnet, lotusTestnet, lotusRegtest]) {
+      expect(isChainAddress(addr)).toBe(true)
+      expect(safeChainDisplayAddress(addr)).toBe(addr)
+      expect(toChainDisplayAddress(addr)).toBe(addr)
+      expect(safeToChainDisplayAddress(addr)).toBe(addr)
+    }
+  })
+
+  it('parseDualFormatAddress resolves both EVM 0x… and Lotus addresses via ChainAdapter', () => {
+    const parsedEvm = parseDualFormatAddress(evmAddress)
+    expect(parsedEvm).not.toBeNull()
+    expect(parsedEvm?.adapter.family).toBe('evm')
+    expect(parsedEvm?.bytes).toBeInstanceOf(Uint8Array)
+    expect(parsedEvm?.bytes.length).toBe(20)
+    expect(parsedEvm?.formatted.toLowerCase()).toBe(evmAddress.toLowerCase())
+
+    const parsedLotus = parseDualFormatAddress(lotusTestnet)
+    expect(parsedLotus).not.toBeNull()
+    expect(parsedLotus?.adapter.chainId).toBe('lotus-testnet')
+    expect(parsedLotus?.bytes).toBeInstanceOf(Uint8Array)
+    expect(parsedLotus?.bytes.length).toBe(32)
+    expect(parsedLotus?.formatted).toBe(lotusTestnet)
+
+    expect(parseDualFormatAddress('not-an-address')).toBeNull()
+    expect(parseDualFormatAddress('')).toBeNull()
   })
 })
