@@ -79,7 +79,7 @@
             </UiBanner>
 
             <p
-              v-if="!canReceive"
+              v-if="showHasAccountWarning"
               role="alert"
               class="text-negative"
               data-test="pair-has-account"
@@ -418,6 +418,13 @@ const restoring = ref(false)
 const complete = ref(false)
 const linkCopied = ref(false)
 const phase = ref<CrossDevicePairingPhase>('waiting')
+const showHasAccountWarning = computed(
+  () =>
+    !canReceive.value &&
+    !restoring.value &&
+    !complete.value &&
+    phase.value !== 'paired',
+)
 const errorMessage = ref('')
 const manualCode = ref('')
 const manualPin = ref('')

@@ -223,6 +223,26 @@ export async function relayEvmFilteredLogRangeLimit(
   }
 }
 
+/**
+ * Pre-#2318 relays advertise `lotus-testnet` with the first 16 bytes of the same genesis block
+ * hash in digest (little-endian) byte order instead of display (big-endian) byte order.
+ * Tolerate that exact alias during rolling upgrades; Chronik block-hash identity probes still
+ * cryptographically verify the live chain at heights 0 and 1 when the wallet opens.
+ */
+const LEGACY_ROLLING_UPGRADE_CAIP2: Readonly<Record<string, string>> = {
+  'lotus-testnet': 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+}
+
+function isExpectedRouteCaip2(
+  chainIdentifier: string,
+  expectedCaip2: string,
+  advertisedCaip2: unknown,
+): boolean {
+  if (advertisedCaip2 === null || advertisedCaip2 === expectedCaip2) return true
+  const legacyCaip2 = LEGACY_ROLLING_UPGRADE_CAIP2[chainIdentifier]
+  return legacyCaip2 !== undefined && advertisedCaip2 === legacyCaip2
+}
+
 async function relayWalletRoute(
   relayBaseUrl: string,
   chainIdentifier: string,
@@ -245,7 +265,7 @@ async function relayWalletRoute(
     matches.length !== 1 ||
     route.family !== entry.family ||
     route.network !== entry.network ||
-    (route.caip2 !== null && route.caip2 !== entry.caip2) ||
+    !isExpectedRouteCaip2(chainIdentifier, entry.caip2, route.caip2) ||
     route.native_chain_id !==
       (entry.nativeChainId === undefined
         ? null

@@ -619,4 +619,49 @@ describe('PairDeviceReceive (logged-out new device flow)', () => {
     expect(mockStartSession).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('never flashes pair-has-account while restoring a received account before showing Paired', async () => {
+    mockStartSession.mockResolvedValue({
+      sessionId: '44444444444444444444444444444444',
+      pin: '444444',
+      qrUri: 'lotus-pair:v1?s=44444444444444444444444444444444&p=444444&m=r',
+      manualCode: '44444444444444444444444444444444-444444',
+      expiresInSecs: 120,
+    })
+    mockReceiveOverRelay.mockResolvedValue({
+      ok: true,
+      bundle: { shares: ['ms12a', 'ms12b'] },
+    })
+
+    let resolveRestore!: (ok: boolean) => void
+    mockRestore.mockImplementationOnce(
+      () =>
+        new Promise<boolean>(resolve => {
+          resolveRestore = resolve
+          // Simulate custody activating the restored account before restoreAccountFromExtensionBundle resolves.
+          mockStatus.status = 'ready'
+          mockStatus.account = { id: 'restored-acct' }
+        }),
+    )
+
+    const wrapper = mount(PairDeviceReceive, {
+      global: { mocks: { $t: translate }, stubs: commonStubs },
+    })
+    await flushPromises()
+
+    // canReceive is now false while restoring is still in flight, but pair-has-account must not flash.
+    expect(wrapper.find('[data-test="pair-has-account"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="pair-receive-complete"]').exists()).toBe(
+      false,
+    )
+
+    resolveRestore(true)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="pair-has-account"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="pair-receive-complete"]').exists()).toBe(
+      true,
+    )
+    wrapper.unmount()
+  })
 })

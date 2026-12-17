@@ -116,6 +116,27 @@ it('tolerates null caip2 from a pre-upgrade relay during rolling upgrade', async
     requireRelayWalletRoute(relay, 'xec-testnet'),
   ).resolves.toBeUndefined()
 })
+it('tolerates the pre-#2318 digest-order lotus-testnet caip2 during rolling upgrade while rejecting unrelated caip2', async () => {
+  const legacy = fixture([
+    {
+      ...route('lotus-testnet'),
+      caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
+    },
+  ])
+  await expect(
+    requireRelayWalletRoute(legacy.relay, 'lotus-testnet'),
+  ).resolves.toBeUndefined()
+
+  const unrelated = fixture([
+    {
+      ...route('lotus-testnet'),
+      caip2: 'bip122:00000000000000000000000000000000',
+    },
+  ])
+  await expect(
+    requireRelayWalletRoute(unrelated.relay, 'lotus-testnet'),
+  ).rejects.toThrow('Invalid relay wallet route')
+})
 it('ignores structurally valid future networks when checking the requested route', async () => {
   const { relay } = fixture([
     { ...route('base-sepolia'), id: 'future-testnet' },
