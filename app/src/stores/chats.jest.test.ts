@@ -1652,6 +1652,32 @@ describe('stores/chats.ts (ticket #42)', () => {
       )
     })
 
+    it('removes the unattempted pending bubble when discardOnPreflightInsufficientFunds is set', async () => {
+      const chats = useChatStore()
+      const wallet = makeWallet(SENDER_ADDRESS)
+      jest
+        .spyOn(activeChain.directMessages, 'send')
+        .mockRejectedValue(
+          new InsufficientStampFundsError(
+            'Insufficient funds for this amount and its network fee',
+          ),
+        )
+
+      await expect(
+        chats.sendMessage({
+          wallet,
+          address: RECIPIENT_ADDRESS,
+          items: [{ type: 'text', text: 'test' }],
+          discardOnPreflightInsufficientFunds: true,
+        }),
+      ).resolves.toEqual({
+        state: 'failed',
+        reason: 'insufficient-funds',
+      })
+      expect(chats.chats[RECIPIENT_ADDRESS]?.messages ?? []).toHaveLength(0)
+      expect(Object.keys(chats.messages)).toHaveLength(0)
+    })
+
     it('reports recipient-unregistered when recipient has no directory entry', async () => {
       const chats = useChatStore()
       const wallet = makeWallet(SENDER_ADDRESS)

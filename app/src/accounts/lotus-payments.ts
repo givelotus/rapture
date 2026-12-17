@@ -92,6 +92,26 @@ export async function readLotusStampMinimumAtomic(
 }
 
 /**
+ * Estimate the minimum Lotus network fee in atoms for a 1-input, 1-output stamp payment
+ * using the currently opened LotusWallet's live fee rate (without running a full wallet sync).
+ * Returns `undefined` when `chainId` is not a Lotus payment network, no Lotus wallet is open,
+ * or the fee rate cannot be read.
+ */
+export async function estimateLotusStampFeeAtomic(
+  chainId: string,
+): Promise<bigint | undefined> {
+  if (!isLotusPaymentNetwork(chainId)) return undefined
+  const wallet = peekLotusWallet(chainId)
+  if (!wallet || typeof wallet.quotePaymentFee !== 'function') return undefined
+  try {
+    const fee = await wallet.quotePaymentFee(1, 1)
+    return typeof fee === 'bigint' && fee > 0n ? fee : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Read the spendable Lotus wallet balance in 6-decimal atoms for `network`.
  * Returns `undefined` when no account is open, the wallet cannot be opened, or the read fails.
  */
