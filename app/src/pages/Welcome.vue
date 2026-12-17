@@ -63,7 +63,7 @@
           </div>
           <div class="row q-gutter-xs q-mt-sm justify-center">
             <UiChip dense outline color="primary" icon="bolt">
-              {{ $t(networkBadgeKey) }}
+              {{ primaryNetworkName }}
             </UiChip>
             <UiChip dense outline color="secondary" icon="mail">
               {{ $t('about.badgeStamp') }}
@@ -319,7 +319,7 @@
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue'
 import { getActiveBrand, getBrandDocsUrl } from '../config/brand'
-import { useStampCurrency } from '../composables/useStampCurrency'
+import { useStampChain } from '../composables/useStampChain'
 import lightWordmark from '@brand-light-wordmark.png'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import {
@@ -389,18 +389,12 @@ export default defineComponent({
 
     const brand = getActiveBrand()
     const docsUrl = getBrandDocsUrl(brand)
-    const { isLotusStamp } = useStampCurrency()
-    const primaryNetworkName = computed(() =>
-      isLotusStamp.value ? 'Lotus' : 'Monad',
-    )
-    const networkBadgeKey = computed(() =>
-      isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
-    )
+    const { stampChain } = useStampChain()
+    const primaryNetworkName = computed(() => stampChain.value.displayName)
     return {
       docsUrl,
       isDarkTheme,
       primaryNetworkName,
-      networkBadgeKey,
       showBrandWordmark: Boolean(brand.wordmark),
       lightWordmark: brand.lightArtwork ? lightWordmark : undefined,
       myDrawerOpen: useMyDrawerOpen(),

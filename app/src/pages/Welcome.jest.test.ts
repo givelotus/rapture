@@ -14,9 +14,10 @@ jest.mock('./extension-download-env', () => ({
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
 import {
-  resetStampCurrencyStateForTest,
-  setStampCurrencyStateForTest,
-} from 'src/composables/useStampCurrency'
+  getActiveStampChainId,
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from 'src/composables/useStampChain'
 
 type Messages = Record<string, unknown>
 
@@ -70,7 +71,8 @@ describe('Welcome: landing page for visitors without an account', () => {
   })
 
   it('uses Lotus copy and badge when Lotus stamps are active', () => {
-    setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet' })
+    const prevChainId = getActiveStampChainId()
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
     try {
       const wrapper = mountWelcome(enUS)
       const hero = text(wrapper, 'welcome-hero')
@@ -80,7 +82,8 @@ describe('Welcome: landing page for visitors without an account', () => {
       expect(hero).toContain('Lotus')
       expect(hero).not.toContain('Monad')
     } finally {
-      resetStampCurrencyStateForTest()
+      setStampChainStateForTest({ chainId: prevChainId })
+      resetStampChainStateForTest()
     }
   })
 

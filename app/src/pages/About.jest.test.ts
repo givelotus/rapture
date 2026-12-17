@@ -14,9 +14,10 @@ import {
   SILENCE_LABORATORIES_NOTICE,
 } from 'src/licenses/silence-laboratories'
 import {
-  resetStampCurrencyStateForTest,
-  setStampCurrencyStateForTest,
-} from 'src/composables/useStampCurrency'
+  getActiveStampChainId,
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from 'src/composables/useStampChain'
 
 type Messages = Record<string, unknown>
 
@@ -168,7 +169,8 @@ describe('About: Frank & Stamp protocol overview', () => {
   })
 
   it('uses Lotus and tXPI copy with zero Monad/MON leaks when Lotus stamps are active', () => {
-    setStampCurrencyStateForTest({ lotusNetwork: 'lotus-testnet' })
+    const prevChainId = getActiveStampChainId()
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
     try {
       const en = mountAbout(enUS)
       expect(text(en, 'about-hero')).toContain(
@@ -181,7 +183,8 @@ describe('About: Frank & Stamp protocol overview', () => {
       expect(text(en, 'about-stamp')).toContain('burn tXPI')
       expect(text(en, 'about-stamp')).not.toContain('burn MON')
     } finally {
-      resetStampCurrencyStateForTest()
+      setStampChainStateForTest({ chainId: prevChainId })
+      resetStampChainStateForTest()
     }
   })
 })

@@ -85,7 +85,7 @@
           </div>
           <div class="row q-gutter-xs q-mt-sm justify-center">
             <UiChip dense outline color="primary" icon="bolt">
-              {{ $t(networkBadgeKey) }}
+              {{ primaryNetworkName }}
             </UiChip>
             <UiChip dense outline color="secondary" icon="mail">
               {{ $t('about.badgeStamp') }}
@@ -260,7 +260,7 @@ import { computed, defineAsyncComponent, defineComponent, ref } from 'vue'
 import { version as appVersion } from '../../package.json'
 
 import { getActiveBrand } from '../config/brand'
-import { useStampCurrency } from '../composables/useStampCurrency'
+import { useStampChain } from '../composables/useStampChain'
 import lightIcon from '@brand-light-icon.png'
 import { useRouter } from 'vue-router'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
@@ -437,19 +437,13 @@ export default defineComponent({
       void forceCacheRefresh()
     }
 
-    const { stampCurrency, isLotusStamp } = useStampCurrency()
-    const primaryNetworkName = computed(() =>
-      isLotusStamp.value ? 'Lotus' : 'Monad',
-    )
-    const networkBadgeKey = computed(() =>
-      isLotusStamp.value ? 'about.badgeLotus' : 'about.badgeMonad',
-    )
-    const stampUnit = computed(() => stampCurrency.value.unit)
+    const { stampChain } = useStampChain()
+    const primaryNetworkName = computed(() => stampChain.value.displayName)
+    const stampUnit = computed(() => stampChain.value.unit)
     const licenseParagraphs = parseLicenseMarkdown(SILENCE_LABORATORIES_LICENSE)
 
     return {
       primaryNetworkName,
-      networkBadgeKey,
       stampUnit,
       lightIcon: getActiveBrand().lightArtwork ? lightIcon : undefined,
       pageStyle: viewportPageStyle as UiPageStyleFn,
