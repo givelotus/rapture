@@ -3131,23 +3131,29 @@ export default defineComponent({
   },
   computed: {
     activeChainKey(): string {
-      return activeChain.chainIdentifier || 'monad'
+      return (
+        this.activeStampCurrency.chainIdentifier ||
+        activeChain.chainIdentifier ||
+        'monad'
+      )
     },
     activeNetworkId(): string {
       // The network's native chain ID where its protocol has one; otherwise its canonical
       // identifier. Never another network's.
-      const nativeChainId = getChainConfig(
-        activeChain.chainIdentifier,
-      )?.nativeChainId
-      return nativeChainId === undefined
-        ? activeChain.chainIdentifier
-        : String(nativeChainId)
+      const id =
+        this.activeStampCurrency.chainIdentifier || activeChain.chainIdentifier
+      const nativeChainId = getChainConfig(id)?.nativeChainId
+      return nativeChainId === undefined ? id : String(nativeChainId)
     },
     activeNativeSymbol(): string {
-      return activeChain.unit || 'MON'
+      return this.activeStampCurrency.unit || activeChain.unit || 'MON'
     },
     activeNativeDecimals(): number {
-      return getChainConfig(activeChain.chainIdentifier)?.nativeDecimals ?? 18
+      return (
+        this.activeStampCurrency.decimals ??
+        getChainConfig(activeChain.chainIdentifier)?.nativeDecimals ??
+        18
+      )
     },
     activeStampCurrency(): StampCurrencyDescriptor {
       return stampCurrencyOf(this)

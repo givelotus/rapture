@@ -237,6 +237,7 @@ import { activeChain } from '@frank/wallet/chain'
 import { accountStatus } from 'src/accounts/session'
 import { useForumStore } from 'src/stores/forum'
 import { peekActiveWallet } from 'src/composables/useActiveWallet'
+import { useStampCurrency } from 'src/composables/useStampCurrency'
 import { sortPostsByMode } from '../utils/sorting'
 
 import {
@@ -261,6 +262,7 @@ export default defineComponent({
   emits: ['set-topic'],
   setup() {
     const forumStore = useForumStore()
+    const { stampCurrency } = useStampCurrency()
     onUnmounted(() => forumStore.invalidateRefresh())
     watch(
       () => [accountStatus.revision, accountStatus.status],
@@ -307,7 +309,9 @@ export default defineComponent({
     })
     const voteThresholdRaw = computed<bigint | undefined>(() => {
       try {
-        return activeChain.fromDisplayAmount(voteThreshold.value)
+        return stampCurrency.value
+          ? stampCurrency.value.fromDisplayAmount(voteThreshold.value)
+          : activeChain.fromDisplayAmount(voteThreshold.value)
       } catch {
         return undefined
       }

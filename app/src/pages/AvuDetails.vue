@@ -262,6 +262,7 @@ import {
 } from '../stores/oracle'
 import { UNIT_RATE_ASSET_METRICS, formatAvu } from '../utils/avu-units'
 import { useTranslate } from '../composables/useTranslate'
+import { useStampCurrency } from '../composables/useStampCurrency'
 import { useOracleHistory } from '../composables/useOracleFeed'
 import {
   SUPPORTED_ASSETS,
@@ -277,6 +278,7 @@ import { useRouter } from 'vue-router'
 const pageStyle = viewportPageStyle as UiPageStyleFn
 const router = useRouter()
 const oracle = useSafeOracleStore()
+const { isLotusStamp } = useStampCurrency()
 onMounted(() => {
   if (!oracle.current?.avuHash) {
     void oracle.refreshDue?.()
@@ -576,24 +578,30 @@ const historyNote = computed(() => {
   const sep = /[.!?]$/.test(countLabel) ? ' ' : '. '
   return `${countLabel}${sep}${qualifiers.join(' ')}`
 })
-const equivalencyRows = computed(() => [
-  ...SUPPORTED_ASSETS.filter(
+const equivalencyRows = computed(() => {
+  const primaryAsset = isLotusStamp.value ? 'lotus' : 'monad'
+  const orderedAssets = SUPPORTED_ASSETS.filter(
     (asset): asset is keyof typeof UNIT_RATE_ASSET_METRICS =>
       asset !== 'tempo' && asset in UNIT_RATE_ASSET_METRICS,
-  ).map(asset => ({
-    asset,
-    label: UNIT_RATE_ASSET_METRICS[asset].symbol,
-    rateFormatted:
-      oracle.formatUnitRate?.(asset) || t('walletPanel.avuUnavailable'),
-  })),
-  {
-    asset: 'usd',
-    label: '1 USD',
-    rateFormatted: oracle.current?.avuHash?.kwhPerValue
-      ? `≈ ${formatAvu(oracle.current.avuHash.kwhPerValue)}`
-      : t('walletPanel.avuUnavailable'),
-  },
-])
+  ).sort((a, b) =>
+    a === primaryAsset ? -1 : b === primaryAsset ? 1 : 0,
+  )
+  return [
+    ...orderedAssets.map(asset => ({
+      asset,
+      label: UNIT_RATE_ASSET_METRICS[asset].symbol,
+      rateFormatted:
+        oracle.formatUnitRate?.(asset) || t('walletPanel.avuUnavailable'),
+    })),
+    {
+      asset: 'usd',
+      label: '1 USD',
+      rateFormatted: oracle.current?.avuHash?.kwhPerValue
+        ? `≈ ${formatAvu(oracle.current.avuHash.kwhPerValue)}`
+        : t('walletPanel.avuUnavailable'),
+    },
+  ]
+})
 useOracleHistory(() => ({
   since: since.value,
   step: ranges[selectedRange.value].step,

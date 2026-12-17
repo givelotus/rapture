@@ -461,7 +461,7 @@ export const rawEnUS = {
     rpsOpponentLabel: 'Opponent:',
     rpsChallengeTitle: 'Rock-Paper-Scissors Challenge',
     rpsChallengeHint:
-      'Pick your hidden move and stake. Your SHA-256 move commitment is sent first and revealed after your peer plays.',
+      'Pick your hidden move and stake. Your move stays hidden until your peer plays, then both moves are revealed.',
     rpsStakeLabel: 'Stake',
     rpsStakeFree: 'Free',
     rpsInvalidStake: 'Enter the stake as a number.',
@@ -712,15 +712,15 @@ export const rawEnUS = {
     pillarFreeSpeechTitle: 'Free Speech Is Not Free',
     pillarFreeSpeechDesc:
       'When messaging is costless, bots dominate and platforms censor. Frank replaces gatekeepers with economic physics: direct messages pay the recipient, and public topics burn value.',
-    pillarPrivacyTitle: 'Ambient Privacy & DKSAP',
+    pillarPrivacyTitle: 'Built-in Payment Privacy',
     pillarPrivacyDesc:
-      'Payments route to derived one-time stealth addresses. Transactions look like ordinary peer-to-peer gas transfers, creating herd privacy across the entire blockchain.',
-    pillarIdentityTitle: 'Zero-PII Sovereign Identity',
+      'Payments route to fresh one-time addresses so your activity stays private and cannot be easily linked to your public profile.',
+    pillarIdentityTitle: 'No Phone or Email Required',
     pillarIdentityDesc:
-      'No phone numbers, SMS codes, or email required. Your identity is a local secp256k1 keypair derived entirely on your device.',
-    pillarRelayTitle: 'Federated Mailbox Relays',
+      'No phone numbers, SMS codes, or email required. Your identity is a private key generated and stored locally on your device.',
+    pillarRelayTitle: 'Encrypted Mailbox Relays',
     pillarRelayDesc:
-      'Relays route and store end-to-end encrypted envelopes without ever seeing message plaintext or acting as identity gatekeepers.',
+      'Relays deliver and store end-to-end encrypted messages without ever being able to read them or lock you out.',
   },
   docs: {
     title: 'Documentation',
@@ -1230,7 +1230,7 @@ export const rawEnUS = {
     stampPrice: 'Stamp Price',
     sendLotus: 'Send Lotus',
     notifications: 'Notifications',
-    notifyOnMentionsWhenMuted: 'Notify on @mentions when muted',
+    notifyOnMentionsWhenMuted: "Notify on {'@'}mentions when muted",
     notifyOnMentionsCaption:
       'Deliver local alerts when someone mentions you in a muted chat',
     clearHistory: 'Clear History',
@@ -1552,9 +1552,9 @@ export const rawEnUS = {
     loginOrSignUp: 'Login/Sign Up',
     welcome: 'Welcome',
     welcomeToStampChat: 'Welcome to Frank!',
-    networkTitle: 'Monad Testnet',
+    networkTitle: 'Test Network',
     testnetDisclaimer:
-      'Frank runs on the Monad testnet. All transactions use testnet MON, which has no real-world monetary value. Never send real funds or mainnet assets.',
+      'Frank runs on a test network. All transactions use test coins, which have no real-world monetary value. Never send real funds or mainnet assets.',
     economicModelTitle: 'Paid Actions & Costs',
     costsDisclaimer:
       'Network and stamp costs apply to outgoing actions. The actual fee or stamp amount is always shown before you confirm an action.',
@@ -1566,7 +1566,7 @@ export const rawEnUS = {
       'Burned (permanently destroyed on-chain) to publish public topic posts or record votes.',
     fundingTitle: 'Testnet Funding',
     fundingDesc:
-      'New accounts receive testnet MON automatically from the demo faucet. You can also view your address and obtain testnet funds from the Receive screen after setup.',
+      'New accounts receive test coins automatically from the faucet. You can also view your address and receive test funds from the Wallet screen after setup.',
     eulaDisclaimer:
       'Frank is experimental software. It may contain bugs that delay messages or cause a loss of funds. Only use amounts you can afford to lose.',
     eulaYouUnderstand:
@@ -2382,7 +2382,7 @@ export const rawEnUS = {
   about: {
     appName: 'Frank',
     title: 'About',
-    menu: 'About and licences',
+    menu: 'About and licenses',
     tagline: 'Private, economically spam-resistant messaging for {network}.',
     checkForUpdates: 'Check for update',
     checkingForUpdates: 'Checking for updates…',
@@ -2395,7 +2395,7 @@ export const rawEnUS = {
     frankIntro:
       'Frank is a decentralized, sovereign cryptomessenger built for {network}, continuing and evolving the Stamp protocol. It combines permissionless cryptographic identities with real economic spam resistance.',
     frankAccounts:
-      'Accounts are permissionless secp256k1 keypairs generated entirely on your device. Frank requires no phone numbers, email addresses, or central account providers.',
+      'Accounts are private keys generated entirely on your device. Frank requires no phone numbers, email addresses, or central account providers.',
     stampTitle: 'The Stamp Protocol: Free Speech Is Not Free',
     stampIntro:
       'Rather than relying on centralized gatekeepers or surveillance to filter spam, the Stamp protocol introduces direct economic incentives into communication.',
@@ -3165,8 +3165,8 @@ export const rawEnUS = {
     runtimeChromeExtension: 'Browser Extension (Chrome Side Panel)',
     runtimeFirefoxExtension: 'Browser Extension (Firefox Sidebar)',
     runtimeSafariExtension: 'Browser Extension (Safari Popup)',
-    runtimeStandalonePwaHost: 'Standalone PWA ({host})',
-    runtimeStandalonePwa: 'Standalone PWA',
+    runtimeStandalonePwaHost: 'Installed web app ({host})',
+    runtimeStandalonePwa: 'Installed web app',
   },
   pwaUpdate: {
     ready: 'A new version of {brand} is ready.',

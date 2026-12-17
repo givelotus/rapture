@@ -177,9 +177,9 @@ describe('Welcome: landing page for visitors without an account', () => {
     const features = text(wrapper, 'welcome-features')
     expect(features).toContain('How Frank Works')
     expect(features).toContain('Free Speech Is Not Free')
-    expect(features).toContain('Ambient Privacy & DKSAP')
-    expect(features).toContain('Zero-PII Sovereign Identity')
-    expect(features).toContain('Federated Mailbox Relays')
+    expect(features).toContain('Built-in Payment Privacy')
+    expect(features).toContain('No Phone or Email Required')
+    expect(features).toContain('Encrypted Mailbox Relays')
   })
 
   it('renders localized content in French', () => {

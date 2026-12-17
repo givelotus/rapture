@@ -126,6 +126,7 @@ import { computed, defineComponent, onMounted } from 'vue'
 import { activeChain } from '@frank/wallet/chain'
 import { sortModes, SortMode } from '../../utils/sorting'
 import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useStampCurrency } from 'src/composables/useStampCurrency'
 import { showForumTopic } from 'src/utils/forum-topic'
 import {
   UiButton,
@@ -162,6 +163,7 @@ const VOTE_AMOUNT_PRESETS = [
 export default defineComponent({
   setup() {
     const forum = useForumStore()
+    const { stampCurrency, isLotusStamp } = useStampCurrency()
     const {
       topics,
       selectedTopic,
@@ -212,6 +214,8 @@ export default defineComponent({
       storeVotePercentile: votePercentile,
       storeVoteAmountDisplay: voteAmountDisplay,
       topicWeights,
+      stampCurrency,
+      isLotusStamp,
       refreshMessages: forum.refreshMessages,
       setSortMode: forum.setSortMode,
       setDuration: forum.setDuration,
@@ -236,10 +240,6 @@ export default defineComponent({
       percentilePresets: PERCENTILE_PRESETS,
       voteAmountPresets: VOTE_AMOUNT_PRESETS,
       sliderPercentile: 0,
-      // Ticket #61: the field itself now interprets this in the active chain's display unit
-      // (chain/evm-chain.ts's fromDisplayAmount, MON) -- labeling it so a Monad user doesn't
-      // read this as a Lotus-XPI amount, matching the mismatch already found in Forum.vue.
-      chainUnit: activeChain.unit,
     }
   },
   watch: {
@@ -309,7 +309,9 @@ export default defineComponent({
       }
       try {
         const display =
-          typeof (activeChain as any).toDisplayAmount === 'function'
+          typeof this.stampCurrency?.toDisplayAmount === 'function'
+            ? this.stampCurrency.toDisplayAmount(wei)
+            : typeof (activeChain as any).toDisplayAmount === 'function'
             ? activeChain.toDisplayAmount(wei)
             : String(wei)
         this.setVoteThreshold(display)
@@ -325,11 +327,19 @@ export default defineComponent({
     },
   },
   computed: {
+    chainUnit(): string {
+      return this.stampCurrency?.unit || activeChain.unit
+    },
     voteAmountLabel(): string {
       return `Vote Amount (${this.chainUnit})`
     },
     defaultVoteAmountPlaceholder(): string {
       try {
+        if (this.isLotusStamp && this.stampCurrency) {
+          return this.stampCurrency.toDisplayAmount(
+            this.stampCurrency.defaultStamp,
+          )
+        }
         if (
           typeof (activeChain as any).toDisplayAmount === 'function' &&
           activeChain.defaultTopicVoteValue !== undefined
@@ -353,7 +363,9 @@ export default defineComponent({
       if (!this.topicWeights || this.topicWeights.length === 0) return 0
       let raw: bigint
       try {
-        raw = activeChain.fromDisplayAmount(current)
+        raw = this.stampCurrency
+          ? this.stampCurrency.fromDisplayAmount(current)
+          : activeChain.fromDisplayAmount(current)
       } catch {
         return 0
       }
@@ -421,7 +433,11 @@ export default defineComponent({
         this.setVotePercentile?.(null)
         const value = String(newVal ?? '0')
         try {
-          activeChain.fromDisplayAmount(value)
+          if (this.stampCurrency) {
+            this.stampCurrency.fromDisplayAmount(value)
+          } else {
+            activeChain.fromDisplayAmount(value)
+          }
           this.setVoteThreshold(value)
         } catch {
           this.setVoteThreshold('0')
@@ -439,7 +455,9 @@ export default defineComponent({
           return
         }
         try {
-          const parsed = activeChain.fromDisplayAmount(trimmed)
+          const parsed = this.stampCurrency
+            ? this.stampCurrency.fromDisplayAmount(trimmed)
+            : activeChain.fromDisplayAmount(trimmed)
           if (parsed > 0n) {
             this.setVoteAmountDisplay?.(trimmed)
           } else {
