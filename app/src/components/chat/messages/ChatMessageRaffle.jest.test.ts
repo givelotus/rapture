@@ -10,9 +10,9 @@ import {
 import enUS from '../../../i18n/en-us'
 import frFR from '../../../i18n/fr-fr'
 import {
-  resetStampCurrencyStateForTest,
-  setStampCurrencyStateForTest,
-} from '../../../composables/useStampCurrency'
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../../../composables/useStampChain'
 import ChatMessageRaffle, { LEAVE_GUARD_MS } from './ChatMessageRaffle.vue'
 
 const BOT = '0xRaffleBot'
@@ -331,20 +331,20 @@ describe('ChatMessageRaffle entering pays the sender, so it is confirmed first',
       fromBot({ ...announce(), entryPriceWei: '50000' }),
     ])
     try {
-      setStampCurrencyStateForTest({
-        lotusNetwork: 'lotus-testnet',
-        lotusBalanceAtomic: 50_000n,
+      setStampChainStateForTest({
+        chainId: 'lotus-testnet',
+        balanceAtomic: 50_000n,
       })
       await w.setProps({ offerNetwork: 'lotus-testnet' })
       await find(w, 'raffle-enter').trigger('click')
       expect(find(w, 'raffle-confirm').text()).toContain('0.05 tXPI')
-      setStampCurrencyStateForTest({ lotusNetwork: null })
+      setStampChainStateForTest({ chainId: 'monad-testnet' })
       await w.vm.$nextTick()
       expect(find(w, 'raffle-confirm-enter').exists()).toBe(false)
       expect(w.text()).toContain('0.05 tXPI')
       expect(w.emitted('sendFollowUp')).toBeUndefined()
     } finally {
-      resetStampCurrencyStateForTest()
+      resetStampChainStateForTest()
       w.unmount()
     }
   })

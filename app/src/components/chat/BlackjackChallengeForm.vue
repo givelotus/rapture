@@ -85,8 +85,9 @@ import {
   challengeLimitWei,
   type HandRole,
 } from '@frank/wallet/message-item-plugins/blackjack/hand'
+import { activeChain } from '@frank/wallet/chain'
 import { useBalance } from '../../composables/useBalance'
-import { useStampCurrency } from '../../composables/useStampCurrency'
+import { useStampChain } from '../../composables/useStampChain'
 import { blackjackFeeReserve } from '../../utils/blackjack-hand'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { UiButton, UiCardSection, UiInput } from 'src/components/ui'
@@ -114,14 +115,14 @@ export default defineComponent({
   setup() {
     const { available, availableLoaded, availableError, availableSupported } =
       useBalance()
-    const { stampCurrency, lotusBalanceAtomic } = useStampCurrency()
+    const { stampChain, stampBalanceAtomic } = useStampChain()
     return {
       available,
       availableLoaded,
       availableError,
       availableSupported,
-      stampCurrency,
-      lotusBalanceAtomic,
+      stampChain,
+      stampBalanceAtomic,
     }
   },
   data() {
@@ -137,20 +138,21 @@ export default defineComponent({
       )
     },
     unit(): string {
-      return this.stampCurrency.unit
+      return this.stampChain.unit
     },
     limitWei(): bigint | null {
-      const isLotus = this.stampCurrency.kind === 'lotus'
-      const balance = isLotus
-        ? this.lotusBalanceAtomic
-        : this.availableSupported &&
+      const usesActiveEvmChain =
+        this.stampChain.chainId === activeChain.chainIdentifier
+      const balance = usesActiveEvmChain
+        ? this.availableSupported &&
           this.availableLoaded &&
           !this.availableError
-        ? this.available
-        : null
+          ? this.available
+          : null
+        : this.stampBalanceAtomic
       if (balance === null) return null
       const reserve = blackjackFeeReserve(
-        this.stampCurrency.kind,
+        usesActiveEvmChain ? 'evm' : 'lotus',
         (this.paymentFloorWei as unknown as () => bigint)(),
       )
       return challengeLimitWei(this.role, balance, reserve)
@@ -158,11 +160,11 @@ export default defineComponent({
     limitDisplay(): string {
       return this.limitWei === null
         ? '…'
-        : formatDisplayAmount(this.stampCurrency, this.limitWei)
+        : formatDisplayAmount(this.stampChain, this.limitWei)
     },
     maxBetWei(): bigint | null {
       try {
-        return this.stampCurrency.fromDisplayAmount(this.maxBet)
+        return this.stampChain.fromDisplayAmount(this.maxBet)
       } catch {
         return null
       }
@@ -174,7 +176,7 @@ export default defineComponent({
         return this.$t('blackjackP2p.enterAmount')
       if (this.maxBetWei < this.minimumStake)
         return this.$t('blackjackP2p.belowMinimumBet', {
-          amount: formatDisplayAmount(this.stampCurrency, this.minimumStake),
+          amount: formatDisplayAmount(this.stampChain, this.minimumStake),
         })
       if (this.maxBetWei > this.limitWei)
         return this.$t('blackjackP2p.aboveOwnLimit', {
@@ -184,7 +186,7 @@ export default defineComponent({
     },
   },
   watch: {
-    'stampCurrency.chainIdentifier'() {
+    'stampChain.chainId'() {
       this.maxBet = ''
     },
   },

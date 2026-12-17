@@ -389,13 +389,13 @@ export default defineComponent({
         ...stakeChipsWei(
           (this.paymentFloorWei as unknown as () => bigint)(),
         ).map(wei => {
-          const value = this.stampCurrency.toDisplayAmount(wei)
+          const value = this.stampChain.toDisplayAmount(wei)
           return { label: value, value }
         }),
       ]
     },
     unit(): string {
-      return this.stampCurrency.unit
+      return this.stampChain.unit
     },
     isP2pMatch(): boolean {
       if (
@@ -447,7 +447,7 @@ export default defineComponent({
     chosenWagerWei(): bigint | undefined {
       if (this.fixedWagerWei !== undefined) return this.fixedWagerWei
       if (!this.canPayOffer) return 0n
-      return parseWager(this.wagerInput, a => this.stampCurrency.fromDisplayAmount(a))
+      return parseWager(this.wagerInput, a => this.stampChain.fromDisplayAmount(a))
     },
     /** Why the typed stake cannot be sent, as the player is told it; '' when it can. A stake the
      * opponent already locked is theirs to have chosen and is not checked here. */
@@ -669,7 +669,7 @@ export default defineComponent({
     },
   },
   watch: {
-    'stampCurrency.chainIdentifier'() {
+    'stampChain.chainId'() {
       this.wagerInput = ''
     },
   },

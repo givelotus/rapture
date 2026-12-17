@@ -2,12 +2,12 @@ import { ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { accountSession, accountStatus } from '../accounts/session'
 import { isLotusPaymentNetwork } from '../accounts/relay-wallet-route'
 import { openUtxoWallet } from '../accounts/utxo-wallets'
-import { useStampCurrency } from './useStampCurrency'
+import { useStampChain } from './useStampChain'
 
 export function useStampReceiveAddress(
   visible: MaybeRefOrGetter<boolean> = true,
 ) {
-  const { confirmedStampScope, stampCurrency } = useStampCurrency()
+  const { confirmedStampScope, stampChain } = useStampChain()
   const address = ref('')
   const loading = ref(true)
 
@@ -49,5 +49,5 @@ export function useStampReceiveAddress(
     { immediate: true, flush: 'sync' },
   )
 
-  return { address, loading, stampCurrency }
+  return { address, loading, stampChain }
 }

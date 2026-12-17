@@ -5,7 +5,7 @@ import { defineComponent, h, ref } from 'vue'
 
 import ContactsPanel from './ContactsPanel.vue'
 import { useCuratedContactDiscovery } from '../../composables/useCuratedContactDiscovery'
-import { currentStampCurrency } from '../../composables/useStampCurrency'
+import { getActiveStampChainId } from '../../composables/useStampChain'
 import { confirmedRelayUsernameOf } from '../../utils/contact-username'
 
 const mockPush = jest.fn()
@@ -317,7 +317,7 @@ describe('ContactsPanel navigation', () => {
       changeRelay('https://regtest-relay.test')
       expect(oldScope.signal.aborted).toBe(true)
       await flushPromises()
-      expect(currentStampCurrency().chainIdentifier).toBe('lotus-regtest')
+      expect(getActiveStampChainId()).toBe('lotus-regtest')
       expect(mockFetchCuratedDefaultContacts).toHaveBeenLastCalledWith(
         expect.objectContaining({
           relayBaseUrl: 'https://regtest-relay.test',

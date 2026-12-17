@@ -10,11 +10,8 @@
  */
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
 import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
-import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
-import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
 import type {
-  ActiveChain,
   DirectMessageClient,
   DirectMessageReceived,
   WalletHandle,
@@ -32,10 +29,6 @@ import {
   LotusWallet,
   type ClaimedLotusStamp,
 } from '@frank/wallet/lotus/wallet'
-import {
-  avuToRawCeil,
-  DEFAULT_STAMP_TARGET_AVU,
-} from '@frank/wallet/oracle/stamp-policy'
 import type { TopicAuthor } from '@frank/wallet/topic-operations'
 import {
   TopicPostAbandonedError,
@@ -56,87 +49,6 @@ import { openUtxoWallet, peekOpenedUtxoWallets } from './utxo-wallets'
 export const LOTUS_DEFAULT_STAMP_ATOMS = 1_000n
 /** Sensible default Lotus Forum post/vote offering (0.01 tXPI). */
 export const LOTUS_DEFAULT_FORUM_OFFERING_ATOMS = 10_000n
-
-/**
- * Unified descriptor for the active stamp/offering currency (either the active Lotus
- * payment network in 6-decimal atoms or the fallback EVM `activeChain` in 18-decimal wei).
- */
-export interface StampCurrencyDescriptor {
-  readonly kind: 'lotus' | 'evm'
-  readonly chainIdentifier: string
-  readonly unit: string
-  readonly decimals: number
-  fromDisplayAmount(amount: string): bigint
-  toDisplayAmount(raw: bigint): string
-  readonly minimumStamp: bigint
-  readonly defaultStamp: bigint
-  readonly defaultTopicVoteValue: bigint
-}
-
-export function createLotusStampCurrencyDescriptor(
-  network: LotusPaymentNetwork,
-  options?: {
-    readonly oracleRate?: number
-    readonly targetAvu?: string
-    readonly minimumPayment?: bigint
-  },
-): StampCurrencyDescriptor {
-  const entry = getChainRegistryEntry(network)
-  const decimals = entry?.nativeDecimals ?? 6
-  const unit = entry?.unit ?? (network === 'lotus-testnet' ? 'tXPI' : 'rXPI')
-  const minimumStamp = options?.minimumPayment ?? 0n
-  let defaultStamp = LOTUS_DEFAULT_STAMP_ATOMS
-  if (
-    options?.oracleRate !== undefined &&
-    Number.isFinite(options.oracleRate) &&
-    options.oracleRate > 0
-  ) {
-    try {
-      const quoted = avuToRawCeil(
-        options.targetAvu ?? DEFAULT_STAMP_TARGET_AVU,
-        options.oracleRate,
-        decimals,
-      )
-      defaultStamp = quoted > minimumStamp ? quoted : minimumStamp
-    } catch {
-      defaultStamp = LOTUS_DEFAULT_STAMP_ATOMS
-    }
-  }
-  return {
-    kind: 'lotus',
-    chainIdentifier: network,
-    unit,
-    decimals,
-    fromDisplayAmount: (amount: string) => parseBaseUnit(amount, decimals),
-    toDisplayAmount: (raw: bigint) => formatBaseUnit(raw, decimals),
-    minimumStamp,
-    defaultStamp: defaultStamp > minimumStamp ? defaultStamp : minimumStamp,
-    defaultTopicVoteValue: LOTUS_DEFAULT_FORUM_OFFERING_ATOMS,
-  }
-}
-
-export function createEvmStampCurrencyDescriptor(
-  chain: Pick<
-    ActiveChain,
-    'chainIdentifier' | 'unit' | 'fromDisplayAmount' | 'toDisplayAmount'
-  > & { readonly defaultTopicVoteValue?: bigint } = activeChain,
-): StampCurrencyDescriptor {
-  const entry = chain.chainIdentifier
-    ? getChainRegistryEntry(chain.chainIdentifier)
-    : undefined
-  const decimals = entry?.nativeDecimals ?? 18
-  return {
-    kind: 'evm',
-    chainIdentifier: chain.chainIdentifier,
-    unit: chain.unit,
-    decimals,
-    fromDisplayAmount: (amount: string) => chain.fromDisplayAmount(amount),
-    toDisplayAmount: (raw: bigint) => chain.toDisplayAmount(raw),
-    minimumStamp: 0n,
-    defaultStamp: 0n,
-    defaultTopicVoteValue: chain.defaultTopicVoteValue ?? 0n,
-  }
-}
 
 /**
  * Resolve the active Lotus stamp network advertised by the relay's `GET /chains`

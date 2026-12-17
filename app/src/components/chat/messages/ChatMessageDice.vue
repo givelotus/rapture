@@ -434,7 +434,7 @@ export default defineComponent({
         ...stakeChipsWei(
           (this.paymentFloorWei as unknown as () => bigint)(),
         ).map(wei => {
-          const value = this.stampCurrency.toDisplayAmount(wei)
+          const value = this.stampChain.toDisplayAmount(wei)
           return { label: value, value }
         }),
       ]
@@ -444,7 +444,7 @@ export default defineComponent({
       get(): string {
         if (this.wagerInput !== null) return this.wagerInput
         return this.minimumStake > 0n
-          ? this.stampCurrency.toDisplayAmount(this.minimumStake)
+          ? this.stampChain.toDisplayAmount(this.minimumStake)
           : ''
       },
       set(value: string) {
@@ -455,7 +455,7 @@ export default defineComponent({
       return this.wagerWei === 0n
     },
     unit(): string {
-      return this.stampCurrency.unit
+      return this.stampChain.unit
     },
     /** Whether this `roll` item was sent by the peer against a roll we offered. */
     isPeerRoll(): boolean {
@@ -622,13 +622,13 @@ export default defineComponent({
     },
     estimatedPayout(): string {
       return formatDisplayAmount(
-        this.stampCurrency,
+        this.stampChain,
         dicePayoutWei(this.wagerWei ?? 0n, this.target),
       )
     },
     wagerWei(): bigint | undefined {
       if (!this.canPayOffer) return 0n
-      return parseWager(this.stakeText, a => this.stampCurrency.fromDisplayAmount(a))
+      return parseWager(this.stakeText, a => this.stampChain.fromDisplayAmount(a))
     },
     /** The most one roll on this offer pays, as the bot stated it with the offer; unknown for
      * an offer that did not state it. */
@@ -659,7 +659,7 @@ export default defineComponent({
     },
   },
   watch: {
-    'stampCurrency.chainIdentifier'() {
+    'stampChain.chainId'() {
       this.wagerInput = null
     },
   },

@@ -4,12 +4,12 @@ import { ref } from 'vue'
 import ProfileComponent from './Profile.vue'
 
 const mockReceiveAddress = ref('')
-const mockStampCurrency = ref({ unit: 'tXPI' })
+const mockStampChain = ref({ unit: 'tXPI' })
 jest.mock('../composables/useStampReceiveAddress', () => ({
   useStampReceiveAddress: () => ({
     address: mockReceiveAddress,
     loading: ref(false),
-    stampCurrency: mockStampCurrency,
+    stampChain: mockStampChain,
   }),
 }))
 jest.mock('../utils/own-address', () => ({
@@ -357,7 +357,7 @@ describe('Profile.vue component avatar handling', () => {
 
     it('shares the matching address and QR for contacts and the active Stamp wallet', async () => {
       mockReceiveAddress.value = 'txpi1profiletest'
-      mockStampCurrency.value = { unit: 'tXPI' }
+      mockStampChain.value = { unit: 'tXPI' }
       const wrapper = mount(ProfileComponent, {
         props: {
           name: 'Shammah',
@@ -414,7 +414,7 @@ describe('Profile.vue component avatar handling', () => {
       ).toBeDefined()
 
       mockReceiveAddress.value = '0x0123456789abcdef0123456789abcdef01234567'
-      mockStampCurrency.value = { unit: 'MONT' }
+      mockStampChain.value = { unit: 'MONT' }
       await wrapper.vm.$nextTick()
       expect(
         wrapper

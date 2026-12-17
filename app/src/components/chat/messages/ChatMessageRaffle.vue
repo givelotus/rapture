@@ -157,6 +157,7 @@
 <script lang="ts">
 import { defineComponent, PropType, toRaw } from 'vue'
 
+import { activeChain } from '@frank/wallet/chain'
 import { RaffleItem } from '@frank/cashweb/types/messages'
 import { useStampOffer } from '../../../composables/useStampOffer'
 import {
@@ -226,7 +227,9 @@ export default defineComponent({
       return /^\d{1,40}$/.test(text) ? BigInt(text) : null
     },
     balance(): bigint | null {
-      return this.stampCurrency.kind === 'lotus' ? this.lotusBalanceAtomic : this.evmBalance
+      return this.stampChain.chainId === activeChain.chainIdentifier
+        ? this.stampBalanceAtomic ?? this.evmBalance
+        : this.stampBalanceAtomic
     },
     exactEntryPrice(): string {
       return this.entryPrice === null || !this.offerCurrency
@@ -246,7 +249,7 @@ export default defineComponent({
       if (this.canAfford || this.entryPrice === null) return ''
       if (this.balance === null) return this.$t('raffle.balanceUnknown')
       return this.$t('raffle.insufficient', {
-        balance: formatDisplayAmount(this.stampCurrency, this.balance),
+        balance: formatDisplayAmount(this.stampChain, this.balance),
       })
     },
     didIWin(): boolean | null {

@@ -311,7 +311,7 @@
                   {{
                     tab === 'receive'
                       ? $t('profileDialog.receiveScanPrompt', {
-                          currency: stampCurrency.unit,
+                          currency: stampChain.unit,
                         })
                       : $t('profileDialog.scanPrompt')
                   }}
@@ -337,7 +337,7 @@
                     {{
                       tab === 'receive'
                         ? $t('profileDialog.receiveAddress', {
-                            currency: stampCurrency.unit,
+                            currency: stampChain.unit,
                           })
                         : $t('profileDialog.identityAddressLabel')
                     }}
@@ -354,7 +354,7 @@
                     :aria-label="
                       tab === 'receive'
                         ? $t('profileDialog.receiveAddress', {
-                            currency: stampCurrency.unit,
+                            currency: stampChain.unit,
                           })
                         : $t('profileDialog.identityAddressLabel')
                     "
@@ -443,14 +443,14 @@ export default defineComponent({
     const {
       address: receiveAddress,
       loading: receiveLoading,
-      stampCurrency,
+      stampChain,
     } = useStampReceiveAddress()
     return {
       filePicker,
       chooseAvatar,
       receiveAddress,
       receiveLoading,
-      stampCurrency,
+      stampChain,
       ownIdentityAddress: useReactiveOwnCanonicalAddress(),
     }
   },

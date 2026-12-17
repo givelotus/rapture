@@ -6,12 +6,12 @@ import {
 } from '@frank/wallet/evm-identity'
 import { accountStatus } from '../accounts/session'
 import { useContactStore } from '../stores/contacts'
-import { useStampCurrency } from './useStampCurrency'
+import { useStampChain } from './useStampChain'
 
 /** Maintain the relay's official recommendations for the currently verified stamp network. */
 export function useCuratedContactDiscovery(defer: () => boolean) {
   const contacts = useContactStore()
-  const { confirmedStampScope } = useStampCurrency()
+  const { confirmedStampScope } = useStampChain()
   watch(
     [
       () => accountStatus.status,

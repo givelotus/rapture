@@ -1291,11 +1291,11 @@ import {
 import { STAMP_MULTIPLIER_TENTHS } from 'src/components/chat/ChatInput.vue'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle'
 import { activeChain } from '@frank/wallet/chain'
+import type { ChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import {
-  createEvmStampCurrencyDescriptor,
-  type StampCurrencyDescriptor,
-} from 'src/accounts/lotus-payments'
-import { useStampCurrency } from 'src/composables/useStampCurrency'
+  getActiveStampChain,
+  useStampChain,
+} from 'src/composables/useStampChain'
 import { outgoingFailureReasonText } from 'src/utils/outgoing-failure'
 import {
   stampAvu as stampAvuOf,
@@ -1423,8 +1423,8 @@ export default defineComponent({
       type: String,
       default: () => '',
     },
-    stampCurrency: {
-      type: Object as PropType<StampCurrencyDescriptor | undefined>,
+    stampChain: {
+      type: Object as PropType<ChainAdapter | undefined>,
       default: undefined,
     },
     minimumStampWei: {
@@ -1451,8 +1451,8 @@ export default defineComponent({
     'archiveThread': () => true,
   },
   setup() {
-    const { stampCurrency: sharedStampCurrency } = useStampCurrency()
-    return { sharedStampCurrency }
+    const { stampChain: sharedStampChain } = useStampChain()
+    return { sharedStampChain }
   },
   data() {
     return {
@@ -1567,24 +1567,24 @@ export default defineComponent({
       const fee = this.stampPillText
       return fee ? `${tip} [Fee: ${fee}]` : tip
     },
-    effectiveStampCurrency(): StampCurrencyDescriptor {
+    effectiveStampChain(): ChainAdapter {
       return (
-        this.stampCurrency ??
-        this.sharedStampCurrency ??
-        createEvmStampCurrencyDescriptor(activeChain)
+        this.stampChain ??
+        this.sharedStampChain ??
+        getActiveStampChain()
       )
     },
     chainUnit() {
-      return this.effectiveStampCurrency.unit
+      return this.effectiveStampChain.unit
     },
     fallbackStaticStampWei(): bigint {
-      const currency = this.effectiveStampCurrency
-      if (currency.kind === 'lotus') {
-        return currency.defaultStamp
+      const chain = this.effectiveStampChain
+      if (chain.defaultStampAtomic > 0n) {
+        return chain.defaultStampAtomic
       }
-      const fallbackCoin = defaultStaticStampForChain(currency.chainIdentifier)
+      const fallbackCoin = defaultStaticStampForChain(chain.chainId)
       try {
-        return currency.fromDisplayAmount(fallbackCoin)
+        return chain.fromDisplayAmount(fallbackCoin)
       } catch {
         return 0n
       }
@@ -1634,7 +1634,7 @@ export default defineComponent({
         const raw = this.multipliedStamp(steps[i])
         this.$emit(
           'update:stampAmount',
-          this.effectiveStampCurrency.toDisplayAmount(raw),
+          this.effectiveStampChain.toDisplayAmount(raw),
         )
       },
     },
@@ -1644,7 +1644,7 @@ export default defineComponent({
         return this.$t('chatInput.stampQuoteUnavailable', 'Quote unavailable')
       // Shortened for reading, as every amount the app shows (`formatDisplayAmount`).
       const amount = formatDisplayAmount(
-        this.effectiveStampCurrency,
+        this.effectiveStampChain,
         this.stampWei,
       )
       return this.stampMultiplier
@@ -1661,11 +1661,18 @@ export default defineComponent({
     },
     /** What the stamp is worth in AVU; undefined with no rate. */
     stampAvu(): StampAvu | undefined {
-      return stampAvuOf(this.effectiveStampCurrency, this.stampWei)
+      const chain = this.effectiveStampChain
+      return stampAvuOf(
+        {
+          chainIdentifier: chain.chainId,
+          fromDisplayAmount: amount => chain.fromDisplayAmount(amount),
+        },
+        this.stampWei,
+      )
     },
     stampWei(): bigint | undefined {
       try {
-        return this.effectiveStampCurrency.fromDisplayAmount(this.stampAmount)
+        return this.effectiveStampChain.fromDisplayAmount(this.stampAmount)
       } catch {
         return undefined
       }
@@ -1677,11 +1684,11 @@ export default defineComponent({
       const stamp = this.effectiveDefaultStampWei
       return stamp === undefined || stamp <= 0n
         ? this.$t('chatInput.stampQuoteUnavailable', 'Quote unavailable')
-        : formatCompactAmount(this.effectiveStampCurrency, stamp)
+        : formatCompactAmount(this.effectiveStampChain, stamp)
     },
     stampPillText(): string {
       if (this.stampWei === 0n) return this.$t('chatInput.stampFree', 'Free')
-      const currency = this.effectiveStampCurrency
+      const currency = this.effectiveStampChain
       try {
         return formatCompactAmount(
           currency,
@@ -1694,7 +1701,7 @@ export default defineComponent({
     stampLabel(): string {
       if (this.stampWei === 0n)
         return this.$t('chatInput.stampChipFree', 'Free stamp')
-      const currency = this.effectiveStampCurrency
+      const currency = this.effectiveStampChain
       let amount = `${this.stampAmount} ${currency.unit}`
       try {
         amount = formatDisplayAmount(
@@ -1716,7 +1723,7 @@ export default defineComponent({
         if (this.typedStamp !== null) {
           try {
             if (
-              this.effectiveStampCurrency.fromDisplayAmount(this.typedStamp) ===
+              this.effectiveStampChain.fromDisplayAmount(this.typedStamp) ===
               this.stampWei
             ) {
               return this.typedStamp
@@ -1913,7 +1920,7 @@ export default defineComponent({
       ) {
         // As Chat.vue: what is needed rounds up and what is held rounds down, so a shortfall
         // never reads as enough.
-        const currency = this.effectiveStampCurrency
+        const currency = this.effectiveStampChain
         return this.$t('chatInput.insufficientBalanceForStamp', {
           unit: currency.unit,
           need: formatDisplayNumber(currency, this.stampWei, 'up'),
@@ -2332,7 +2339,7 @@ export default defineComponent({
           card.failureReason,
           undefined,
           (key, params) => this.$t(key, params ?? {}),
-          this.effectiveStampCurrency,
+          this.effectiveStampChain,
         )
         const failed = (label: string) => ({
           color: 'negative',

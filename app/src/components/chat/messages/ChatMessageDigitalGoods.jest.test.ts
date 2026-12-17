@@ -8,24 +8,24 @@ import { png } from '../../../utils/image-data-uri.fixtures'
 import ChatMessageDigitalGoods from './ChatMessageDigitalGoods.vue'
 
 jest.mock('../../../utils/notifications', () => ({ errorNotify: jest.fn() }))
-jest.mock('../../../composables/useStampCurrency', () => ({
-  useStampCurrency: () => ({ stampCurrency: mockStampCurrency }),
+jest.mock('../../../composables/useStampChain', () => ({
+  useStampChain: () => ({ stampChain: mockStampChain }),
 }))
 
 const monad = {
-  chainIdentifier: 'monad-testnet',
+  chainId: 'monad-testnet',
   unit: 'MONT',
   toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
 }
 const lotus = {
-  chainIdentifier: 'lotus-testnet',
+  chainId: 'lotus-testnet',
   unit: 'tXPI',
   toDisplayAmount: (n: bigint) => (Number(n) / 1e6).toString(),
 }
-const mockStampCurrency = ref(monad)
+const mockStampChain = ref(monad)
 
 beforeEach(() => {
-  mockStampCurrency.value = monad
+  mockStampChain.value = monad
 })
 
 // Minimal $t over the real en-us messages: {name} placeholders are substituted.
@@ -42,7 +42,7 @@ const THUMB = png(96, 64)
 
 function render(
   catalog: any[],
-  paymentNetwork: string | null = mockStampCurrency.value.chainIdentifier,
+  paymentNetwork: string | null = mockStampChain.value.chainId,
 ) {
   return mount(ChatMessageDigitalGoods, {
     props: {
@@ -161,7 +161,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
   const buyButtons = (w: any) => w.findAll('[data-testid="goods-buy"]')
 
   it('shows the active Lotus price and sends the exact amount the buyer confirmed', async () => {
-    mockStampCurrency.value = lotus
+    mockStampChain.value = lotus
     const w = render([
       { itemId: 'a', description: 'Sunset', priceWei: '50000' },
     ])
@@ -175,7 +175,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
   })
 
   it('keeps an earlier price in its original currency after a wallet switch', async () => {
-    mockStampCurrency.value = lotus
+    mockStampChain.value = lotus
     const catalog = [
       { itemId: 'a', description: 'Sunset', priceWei: '50000000000000000' },
     ]
@@ -189,7 +189,7 @@ describe('ChatMessageDigitalGoods purchase confirmation (ticket #368)', () => {
   it('requires a fresh confirmation if the payment network changes', async () => {
     const w = renderShop()
     await buyButtons(w)[0].trigger('click')
-    mockStampCurrency.value = lotus
+    mockStampChain.value = lotus
     await w.get('[data-testid="goods-confirm-buy"]').trigger('click')
     expect(w.emitted('sendFollowUp')).toBeUndefined()
     expect(w.find('[data-testid="goods-confirm"]').exists()).toBe(false)

@@ -50,19 +50,18 @@ const mockFloor = ref(5n)
 jest.mock('../../../composables/useBalance', () => ({
   useBalance: () => ({ balance: mockBalance }),
 }))
-const mockEvmCurrency = {
-  kind: 'evm',
-  chainIdentifier: 'monad-testnet',
+const mockEvmChain = {
+  chainId: 'monad-testnet',
   unit: 'MON',
   toDisplayAmount: (n: bigint) => n.toString(),
   fromDisplayAmount: (s: string) => BigInt(s),
 }
-const mockStampCurrency = ref(mockEvmCurrency)
-const mockLotusBalance = ref<bigint | null>(null)
-jest.mock('../../../composables/useStampCurrency', () => ({
-  useStampCurrency: () => ({
-    stampCurrency: mockStampCurrency,
-    lotusBalanceAtomic: mockLotusBalance,
+const mockStampChain = ref(mockEvmChain)
+const mockStampBalance = ref<bigint | null>(null)
+jest.mock('../../../composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChain,
+    stampBalanceAtomic: mockStampBalance,
   }),
 }))
 
@@ -264,7 +263,7 @@ async function mountLast(
   if (bindOffer && messages[0].items[0].action === 'challenge') {
     messages[0].items[0] = {
       ...messages[0].items[0],
-      paymentNetwork: mockStampCurrency.value.chainIdentifier,
+      paymentNetwork: mockStampChain.value.chainId,
     }
   }
   store.activeConversation = { messages }
@@ -289,8 +288,8 @@ const button = (wrapper: Awaited<ReturnType<typeof mountLast>>, id: string) =>
   wrapper.find(`[data-testid="blackjack-${id}"]`)
 
 beforeEach(() => {
-  mockStampCurrency.value = mockEvmCurrency
-  mockLotusBalance.value = null
+  mockStampChain.value = mockEvmChain
+  mockStampBalance.value = null
   store.activeConversation = { messages: [] }
   mockBalance.value = RESERVE + 100_000n
   mockFloor.value = 5n
@@ -299,13 +298,12 @@ beforeEach(() => {
 describe('the player', () => {
   it('prices a Lotus dealer offer and submits the bet using Lotus atoms', async () => {
     const lotus = registryAmountAdapter('lotus-testnet')!
-    mockStampCurrency.value = {
+    mockStampChain.value = {
       ...lotus,
-      kind: 'lotus',
-      chainIdentifier: 'lotus-testnet',
+      chainId: 'lotus-testnet',
     }
     mockBalance.value = 0n
-    mockLotusBalance.value = 1_000_000n
+    mockStampBalance.value = 1_000_000n
     const wrapper = await mountLast(hand(false, WIN, 0n, []))
     expect(button(wrapper, 'bet').text()).toContain('0.00001 tXPI')
     await button(wrapper, 'change-bet').trigger('click')
@@ -318,14 +316,13 @@ describe('the player', () => {
 
   it('does not reinterpret a Lotus challenge after switching to Monad', async () => {
     const lotus = registryAmountAdapter('lotus-testnet')!
-    mockStampCurrency.value = {
+    mockStampChain.value = {
       ...lotus,
-      kind: 'lotus',
-      chainIdentifier: 'lotus-testnet',
+      chainId: 'lotus-testnet',
     }
-    mockLotusBalance.value = 1_000_000n
+    mockStampBalance.value = 1_000_000n
     const wrapper = await mountLast(hand(false, WIN, 0n, []))
-    mockStampCurrency.value = mockEvmCurrency
+    mockStampChain.value = mockEvmChain
     await flushPromises()
     expect(wrapper.get('[data-testid="blackjack-line"]').text()).toContain(
       'tXPI',
