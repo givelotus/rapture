@@ -724,8 +724,9 @@
             content-class="email-stamp-menu-content"
           >
             <template #trigger>
-              <UiTooltip>
-                <UiButton
+              <span class="chat-stamp-trigger inline-flex">
+                <UiTooltip>
+                  <UiButton
                   flat
                   rounded
                   no-caps
@@ -790,6 +791,7 @@
                   </div>
                 </template>
               </UiTooltip>
+              </span>
             </template>
             <div class="q-pa-md" style="min-width: 320px">
               <div class="row items-center justify-between q-mb-xs">
