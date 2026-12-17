@@ -359,6 +359,7 @@ describe('Lotus tXPI stamp currency descriptor, balance checks, and UI component
     expect(setStampWei).toHaveBeenCalledWith({
       address: 'conv-1',
       stampWei: 10_000n,
+      stampNetwork: 'lotus-testnet',
     })
     expect(page.computed.stampAmount.get.call(stampCtx)).toBe('0.01')
 

@@ -289,7 +289,7 @@
         v-model:stamp-amount="stampAmount"
         :stamp-currency="activeStampCurrency"
         :minimum-stamp-wei="minimumStampWei"
-        :default-stamp-wei="defaultStampWei"
+        :default-stamp-wei="effectiveDefaultStampWei"
         :available-balance-wei="availableBalanceWei"
         :stamp-basis-note="defaultStampBasisNote"
         :default-stamp-mode="isDefaultStampMode"
@@ -569,7 +569,7 @@
         v-model:stamp-amount="stampAmount"
         :stamp-currency="activeStampCurrency"
         :minimum-stamp-wei="minimumStampWei"
-        :default-stamp-wei="defaultStampWei"
+        :default-stamp-wei="effectiveDefaultStampWei"
         :suggested-stamp-wei="suggestedStampWei"
         :last-peer-stamp-wei="lastPeerStampWei"
         :suggested-increase="isSuggestedIncrease"
@@ -3188,26 +3188,47 @@ export default defineComponent({
             : this.oracle?.current?.rates.monad,
       })
     },
+    effectiveDefaultStampWei(): bigint | undefined {
+      const currency = stampCurrencyOf(this)
+      if (
+        this.minimumStampNetwork !== undefined &&
+        this.minimumStampNetwork !== currency.chainIdentifier
+      ) {
+        return undefined
+      }
+      return this.defaultStampWei
+    },
     isDefaultStampMode(): boolean {
       const target = this.conversation?.id || this.recipientAddress
-      return !target || this.chatStore.getStampWei(target) === undefined
+      return (
+        !target ||
+        this.chatStore.getStampWei(
+          target,
+          stampCurrencyOf(this).chainIdentifier,
+        ) === undefined
+      )
     },
     stampUnavailable(): string {
       if (this.conversation?.kind === 'group') return ''
       const target = this.conversation?.id || this.recipientAddress
-      const explicit = target ? this.chatStore.getStampWei(target) : undefined
+      const currency = stampCurrencyOf(this)
+      const explicit = target
+        ? this.chatStore.getStampWei(target, currency.chainIdentifier)
+        : undefined
       if (
         explicit !== undefined &&
         explicit > 0n &&
         explicit < this.minimumStampWei
       ) {
-        const currency = stampCurrencyOf(this)
         return this.$t('chatInput.stampBelowMinimum', {
           amount: currency.toDisplayAmount(this.minimumStampWei),
           unit: currency.unit,
         })
       }
-      if (!this.isDefaultStampMode || this.defaultStampWei !== undefined)
+      if (
+        !this.isDefaultStampMode ||
+        this.effectiveDefaultStampWei !== undefined
+      )
         return ''
       // A fresh quote can be pending before it has supplied a failure reason.
       if (!this.defaultStampFailure)
@@ -3220,7 +3241,12 @@ export default defineComponent({
     },
     isStampUnavailablePending(): boolean {
       const target = this.conversation?.id || this.recipientAddress
-      const explicit = target ? this.chatStore.getStampWei(target) : undefined
+      const explicit = target
+        ? this.chatStore.getStampWei(
+            target,
+            stampCurrencyOf(this).chainIdentifier,
+          )
+        : undefined
       if (
         explicit !== undefined &&
         explicit > 0n &&
@@ -3228,7 +3254,10 @@ export default defineComponent({
       ) {
         return false
       }
-      if (!this.isDefaultStampMode || this.defaultStampWei !== undefined) {
+      if (
+        !this.isDefaultStampMode ||
+        this.effectiveDefaultStampWei !== undefined
+      ) {
         return false
       }
       if (!this.defaultStampFailure) {
@@ -3534,7 +3563,7 @@ export default defineComponent({
       return this.activeWalletBalance ?? undefined
     },
     peerStampSuggestion(): PeerStampSuggestionResult | undefined {
-      if (this.isEmailThread || this.defaultStampWei === undefined)
+      if (this.isEmailThread || this.effectiveDefaultStampWei === undefined)
         return undefined
       // What a bot's messages carry is the money of its games and shop (payouts, refunds, a
       // faucet's grant), and a bot never pays more for an answer than it was paid: there is no
@@ -3542,12 +3571,15 @@ export default defineComponent({
       const peerIsBot = this.contact?.profile?.isBot === true
       return computePeerStampSuggestion({
         messages: peerIsBot ? [] : this.peerMessages ?? [],
-        defaultStampWei: this.defaultStampWei,
+        defaultStampWei: this.effectiveDefaultStampWei,
         minimumStampWei: this.minimumStampWei ?? 0n,
       })
     },
     suggestedStampWei(): bigint | undefined {
-      return this.peerStampSuggestion?.suggestedStampWei ?? this.defaultStampWei
+      return (
+        this.peerStampSuggestion?.suggestedStampWei ??
+        this.effectiveDefaultStampWei
+      )
     },
     lastPeerStampWei(): bigint | undefined {
       return this.peerStampSuggestion?.lastReceivedWei
@@ -3579,15 +3611,19 @@ export default defineComponent({
         this.chatStore.setStampWei({
           address: target,
           stampWei: rawAmount,
+          stampNetwork: currency.chainIdentifier,
         })
       },
       get(): string {
         const target = this.conversation?.id || this.recipientAddress
-        const explicit = target ? this.chatStore.getStampWei(target) : undefined
+        const currency = stampCurrencyOf(this)
+        const explicit = target
+          ? this.chatStore.getStampWei(target, currency.chainIdentifier)
+          : undefined
         const chosen = explicit ?? this.suggestedStampWei
         return chosen === undefined
           ? ''
-          : stampCurrencyOf(this).toDisplayAmount(chosen)
+          : currency.toDisplayAmount(chosen)
       },
     },
   },
