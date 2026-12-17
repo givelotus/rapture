@@ -117,4 +117,97 @@ describe('error notifications show app-authored messages', () => {
       expect.objectContaining({ message: GENERIC }),
     )
   })
+
+  it('Chat send surfaces an actionable toast when messaging account is still connecting', async () => {
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampAmount: '0',
+      isDefaultStampMode: true,
+      messagingState: { status: 'connecting' },
+      getAcceptancePrice: () => 0n,
+      attachments: [],
+      replyDigest: null,
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'hello',
+      bottom: true,
+      sendDirectMessage: jest
+        .fn()
+        .mockRejectedValue(new Error('Wallet not ready yet')),
+    }
+    await page.methods.sendMessage.call(self, 'hello')
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          'Your messaging account is still connecting. Wait a moment and try again.',
+      }),
+    )
+  })
+
+  it('Chat send surfaces an actionable toast when messaging profile is not published', async () => {
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampAmount: '0',
+      isDefaultStampMode: true,
+      messagingState: { status: 'ready' },
+      getAcceptancePrice: () => 0n,
+      attachments: [],
+      replyDigest: null,
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'hello',
+      bottom: true,
+      sendDirectMessage: jest
+        .fn()
+        .mockRejectedValue(new Error('Messaging profile not published')),
+    }
+    await page.methods.sendMessage.call(self, 'hello')
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          'Your messaging profile is not published yet. Open Settings to publish it, then try again.',
+      }),
+    )
+  })
+
+  it('Chat send surfaces an actionable toast with active stamp unit on insufficient balance throw', async () => {
+    const self = {
+      $t,
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampAmount: '0',
+      isDefaultStampMode: true,
+      messagingState: { status: 'ready' },
+      getAcceptancePrice: () => 0n,
+      attachments: [],
+      replyDigest: null,
+      activeSendCount: 0,
+      sendingMessage: false,
+      restoringDraft: false,
+      message: 'hello',
+      bottom: true,
+      sendDirectMessage: jest
+        .fn()
+        .mockRejectedValue(new Error('insufficient funds for stamp')),
+    }
+    await page.methods.sendMessage.call(self, 'hello')
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          'Not enough MONT to cover this stamp. Add funds in Wallet or lower the stamp amount.',
+      }),
+    )
+  })
 })

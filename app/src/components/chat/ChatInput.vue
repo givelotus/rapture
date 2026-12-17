@@ -768,12 +768,11 @@ import {
   removeAttachmentReferences,
   type PostAttachment,
 } from '../../utils/post-editor'
-import { activeChain } from '@frank/wallet/chain'
+import type { ChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import {
-  createEvmStampCurrencyDescriptor,
-  type StampCurrencyDescriptor,
-} from '../../accounts/lotus-payments'
-import { useStampCurrency } from '../../composables/useStampCurrency'
+  getActiveStampChain,
+  useStampChain,
+} from '../../composables/useStampChain'
 import {
   stampAvu as stampAvuOf,
   stampMultiplierText,
@@ -933,8 +932,8 @@ export default defineComponent({
       type: String,
       default: () => '',
     },
-    stampCurrency: {
-      type: Object as PropType<StampCurrencyDescriptor | undefined>,
+    stampChain: {
+      type: Object as PropType<ChainAdapter | undefined>,
       default: undefined,
     },
     /** The smallest stamp the wallet sends right now (`directMessages.minimumStamp`): the payment
@@ -983,8 +982,8 @@ export default defineComponent({
     },
   },
   setup() {
-    const { stampCurrency: sharedStampCurrency } = useStampCurrency()
-    return { sharedStampCurrency }
+    const { stampChain: sharedStampChain } = useStampChain()
+    return { sharedStampChain }
   },
   data() {
     return {
@@ -1678,15 +1677,11 @@ export default defineComponent({
     messageTooLargeText(): string {
       return messageTooLargeText(this.message, this.attachments, this.$t)
     },
-    effectiveStampCurrency(): StampCurrencyDescriptor {
-      return (
-        this.stampCurrency ??
-        this.sharedStampCurrency ??
-        createEvmStampCurrencyDescriptor(activeChain)
-      )
+    effectiveStampChain(): ChainAdapter {
+      return this.stampChain ?? this.sharedStampChain ?? getActiveStampChain()
     },
     chainUnit() {
-      return this.effectiveStampCurrency.unit
+      return this.effectiveStampChain.unit
     },
     decadeMarkerLabels(): Record<number, string> {
       return {
@@ -1699,13 +1694,13 @@ export default defineComponent({
       }
     },
     fallbackStaticStampWei(): bigint {
-      const currency = this.effectiveStampCurrency
-      if (currency.kind === 'lotus') {
-        return currency.defaultStamp
+      const chain = this.effectiveStampChain
+      if (chain.defaultStampAtomic > 0n) {
+        return chain.defaultStampAtomic
       }
-      const fallbackCoin = defaultStaticStampForChain(currency.chainIdentifier)
+      const fallbackCoin = defaultStaticStampForChain(chain.chainId)
       try {
-        return currency.fromDisplayAmount(fallbackCoin)
+        return chain.fromDisplayAmount(fallbackCoin)
       } catch {
         return 0n
       }
@@ -1749,7 +1744,7 @@ export default defineComponent({
         const raw = this.multipliedStamp(STAMP_MULTIPLIER_TENTHS[i])
         this.$emit(
           'update:stampAmount',
-          this.effectiveStampCurrency.toDisplayAmount(raw),
+          this.effectiveStampChain.toDisplayAmount(raw),
         )
       },
     },
@@ -1759,7 +1754,7 @@ export default defineComponent({
         return this.$t('chatInput.stampQuoteUnavailable')
       // Shortened for reading, as every amount the app shows (`formatDisplayAmount`).
       const amount = formatDisplayAmount(
-        this.effectiveStampCurrency,
+        this.effectiveStampChain,
         this.stampWei,
       )
       // A typed amount need not equal a preset. The label always describes what will be sent.
@@ -1777,12 +1772,19 @@ export default defineComponent({
     },
     /** What the stamp is worth in AVU; undefined with no rate. */
     stampAvu(): StampAvu | undefined {
-      return stampAvuOf(this.effectiveStampCurrency, this.stampWei)
+      const chain = this.effectiveStampChain
+      return stampAvuOf(
+        {
+          chainIdentifier: chain.chainId,
+          fromDisplayAmount: amount => chain.fromDisplayAmount(amount),
+        },
+        this.stampWei,
+      )
     },
     /** The chosen stamp in base units; `undefined` while the field holds no amount. */
     stampWei(): bigint | undefined {
       try {
-        return this.effectiveStampCurrency.fromDisplayAmount(this.stampAmount)
+        return this.effectiveStampChain.fromDisplayAmount(this.stampAmount)
       } catch {
         return undefined
       }
@@ -1794,14 +1796,14 @@ export default defineComponent({
       const stamp = this.suggestedStampWei ?? this.effectiveDefaultStampWei
       return stamp === undefined || stamp <= 0n
         ? this.$t('chatInput.stampQuoteUnavailable')
-        : formatCompactAmount(this.effectiveStampCurrency, stamp)
+        : formatCompactAmount(this.effectiveStampChain, stamp)
     },
     lastPeerStampText(): string {
       if (this.lastPeerStampWei === undefined || this.lastPeerStampWei <= 0n) {
         return ''
       }
       return formatCompactAmount(
-        this.effectiveStampCurrency,
+        this.effectiveStampChain,
         this.lastPeerStampWei,
       )
     },
@@ -1809,26 +1811,26 @@ export default defineComponent({
      * message with no stamp reads "Free". */
     stampPillText(): string {
       if (this.stampWei === 0n) return this.$t('chatInput.stampFree')
-      const currency = this.effectiveStampCurrency
+      const chain = this.effectiveStampChain
       try {
         return formatCompactAmount(
-          currency,
-          currency.fromDisplayAmount(this.stampAmount),
+          chain,
+          chain.fromDisplayAmount(this.stampAmount),
         )
       } catch {
         // Not a number yet (the field is being typed in): shown as typed.
-        return `${this.stampAmount} ${currency.unit}`
+        return `${this.stampAmount} ${chain.unit}`
       }
     },
     /** The chip's hover line: the amount in full and how it compares with the default. */
     stampLabel(): string {
       if (this.stampWei === 0n) return this.$t('chatInput.stampChipFree')
-      const currency = this.effectiveStampCurrency
-      let amount = `${this.stampAmount} ${currency.unit}`
+      const chain = this.effectiveStampChain
+      let amount = `${this.stampAmount} ${chain.unit}`
       try {
         amount = formatDisplayAmount(
-          currency,
-          currency.fromDisplayAmount(this.stampAmount),
+          chain,
+          chain.fromDisplayAmount(this.stampAmount),
         )
       } catch {
         // Shown as typed.
@@ -1841,7 +1843,7 @@ export default defineComponent({
           })
     },
     minimumStampAmount() {
-      return this.effectiveStampCurrency.toDisplayAmount(this.minimumStampWei)
+      return this.effectiveStampChain.toDisplayAmount(this.minimumStampWei)
     },
     effectiveMentionCandidates(): MentionCandidate[] {
       if (this.mentionCandidates !== undefined) {
@@ -1977,7 +1979,7 @@ export default defineComponent({
         if (this.typedStamp !== null) {
           try {
             if (
-              this.effectiveStampCurrency.fromDisplayAmount(this.typedStamp) ===
+              this.effectiveStampChain.fromDisplayAmount(this.typedStamp) ===
               this.stampWei
             ) {
               return this.typedStamp

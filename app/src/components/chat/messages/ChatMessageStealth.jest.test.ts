@@ -3,8 +3,12 @@
 import { ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { Wallet } from 'ethers'
-import { activeChain } from '@frank/wallet/chain'
 import type { ReceivedPayment } from '@frank/wallet/chain/chain-wallet'
+import {
+  getActiveStampChain,
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../../../composables/useStampChain'
 import ChatMessageStealth from './ChatMessageStealth.vue'
 import enUS from '../../../i18n/en-us'
 import { errorNotify } from '../../../utils/notifications'
@@ -80,8 +84,13 @@ describe('ChatMessageStealth', () => {
     wrapper.find(`[data-testid="${id}"]`).text()
 
   beforeEach(() => {
+    resetStampChainStateForTest()
     mockPayment.value = undefined
     mockAskedFor.length = 0
+  })
+
+  afterEach(() => {
+    resetStampChainStateForTest()
   })
 
   it('a payment the wallet holds no coin for is not checked: nothing says it arrived', () => {
@@ -90,7 +99,7 @@ describe('ChatMessageStealth', () => {
     expect(text(wrapper, 'stealth-title')).toBe('Received Stealth Payment')
     // The stated amount, in display units, with the wallet's unit.
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(2n * ONE),
+      getActiveStampChain().toDisplayAmount(2n * ONE),
     )
     expect(text(wrapper, 'stealth-currency-badge')).toBe('MONT')
     expect(text(wrapper, 'stealth-status-badge')).toBe('Not checked')
@@ -159,7 +168,7 @@ describe('ChatMessageStealth', () => {
     expect(text(wrapper, 'stealth-status-badge')).not.toBe('Received')
     // The figure is the sender's, and is labelled as such.
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(1000n * ONE),
+      getActiveStampChain().toDisplayAmount(1000n * ONE),
     )
     expect(text(wrapper, 'stealth-amount-claimed')).toBe('(claimed)')
     expect(wrapper.text()).not.toMatch(/spendable balance|Received,/)
@@ -181,7 +190,7 @@ describe('ChatMessageStealth', () => {
       amountWei: exact.toString(),
     })
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(exact),
+      getActiveStampChain().toDisplayAmount(exact),
     )
     expect(
       wrapper.find('[data-testid="stealth-amount-mismatch"]').exists(),
@@ -198,12 +207,12 @@ describe('ChatMessageStealth', () => {
     })
     const wrapper = mountComponent()
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(ONE),
+      getActiveStampChain().toDisplayAmount(ONE),
     )
     expect(text(wrapper, 'stealth-amount-mismatch')).toBe(
-      `The sender stated ${activeChain.toDisplayAmount(
+      `The sender stated ${getActiveStampChain().toDisplayAmount(
         2n * ONE,
-      )} MONT; the chain shows ${activeChain.toDisplayAmount(ONE)} MONT.`,
+      )} MONT; the chain shows ${getActiveStampChain().toDisplayAmount(ONE)} MONT.`,
     )
   })
 
@@ -219,15 +228,15 @@ describe('ChatMessageStealth', () => {
     const wrapper = mountComponent()
     expect(text(wrapper, 'stealth-status-badge')).toBe('Pending')
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(ONE),
+      getActiveStampChain().toDisplayAmount(ONE),
     )
     expect(
       wrapper.find('[data-testid="stealth-amount-claimed"]').exists(),
     ).toBe(false)
     expect(text(wrapper, 'stealth-amount-mismatch')).toBe(
-      `The sender stated ${activeChain.toDisplayAmount(
+      `The sender stated ${getActiveStampChain().toDisplayAmount(
         2n * ONE,
-      )} MONT; the chain shows ${activeChain.toDisplayAmount(ONE)} MONT.`,
+      )} MONT; the chain shows ${getActiveStampChain().toDisplayAmount(ONE)} MONT.`,
     )
   })
 
@@ -240,7 +249,7 @@ describe('ChatMessageStealth', () => {
     })
     const wrapper = mountComponent()
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(2n * ONE),
+      getActiveStampChain().toDisplayAmount(2n * ONE),
     )
     expect(text(wrapper, 'stealth-status-hint')).toBe(
       'Received, and spent since',
@@ -252,7 +261,7 @@ describe('ChatMessageStealth', () => {
     const wrapper = mountComponent()
     expect(text(wrapper, 'stealth-status-badge')).toBe('Payment not received')
     expect(text(wrapper, 'stealth-amount')).toBe(
-      activeChain.toDisplayAmount(2n * ONE),
+      getActiveStampChain().toDisplayAmount(2n * ONE),
     )
     expect(text(wrapper, 'stealth-amount-claimed')).toBe('(claimed)')
     expect(text(wrapper, 'stealth-status-hint')).toBe(
@@ -284,9 +293,9 @@ describe('ChatMessageStealth', () => {
     mountComponent()
     expect(mockOnNotReceived).toBeDefined()
     mockOnNotReceived!(mockPayment.value!)
-    const notice = `A payment a sender claimed (${activeChain.toDisplayAmount(
+    const notice = `A payment a sender claimed (${getActiveStampChain().toDisplayAmount(
       2n * ONE,
-    )} ${activeChain.unit}) did not arrive.`
+    )} ${getActiveStampChain().unit}) did not arrive.`
     expect(errorNotify).toHaveBeenCalledWith(expect.any(Error), {
       safeMessage: notice,
     })
@@ -390,14 +399,14 @@ describe('ChatMessageStealth', () => {
         /not been handed to the chain yet/,
       )
       expect(text(wrapper, 'stealth-sent-recipient')).toBe(
-        `Recipient gets: ${activeChain.toDisplayAmount(2n * ONE)} MONT`,
+        `Recipient gets: ${getActiveStampChain().toDisplayAmount(2n * ONE)} MONT`,
       )
       expect(text(wrapper, 'stealth-sent-fee')).toBe(
         'Network fee: not known yet',
       )
       expect(text(wrapper, 'stealth-sent-stamp')).toBe(
-        `Message stamp: ${activeChain.toDisplayAmount(1000n)} ${
-          activeChain.unit
+        `Message stamp: ${getActiveStampChain().toDisplayAmount(1000n)} ${
+          getActiveStampChain().unit
         }`,
       )
       expect(states(wrapper)).toEqual(['not sent yet', 'not sent yet'])
@@ -434,11 +443,11 @@ describe('ChatMessageStealth', () => {
       )
       expect(text(wrapper, 'stealth-status-badge')).toBe('Partly landed')
       expect(text(wrapper, 'stealth-sent-landed')).toBe(
-        `Landed on chain: ${activeChain.toDisplayAmount(ONE)} MONT`,
+        `Landed on chain: ${getActiveStampChain().toDisplayAmount(ONE)} MONT`,
       )
       expect(text(wrapper, 'stealth-sent-fee')).toBe(
-        `Network fee: ${activeChain.toDisplayAmount(21000n)} ${
-          activeChain.unit
+        `Network fee: ${getActiveStampChain().toDisplayAmount(21000n)} ${
+          getActiveStampChain().unit
         }`,
       )
       expect(states(wrapper)).toEqual(['landed', 'pending'])
@@ -455,8 +464,8 @@ describe('ChatMessageStealth', () => {
         },
       )
       expect(text(wrapper, 'stealth-sent-fee')).toBe(
-        `Network fee: ${activeChain.toDisplayAmount(21000n)} ${
-          activeChain.unit
+        `Network fee: ${getActiveStampChain().toDisplayAmount(21000n)} ${
+          getActiveStampChain().unit
         } so far (partial)`,
       )
     })
@@ -504,6 +513,40 @@ describe('ChatMessageStealth', () => {
         /took a transfer’s place/,
       )
       expect(states(replaced)).toEqual(['landed', 'replaced'])
+    })
+
+    it('formats native fees and stamps using the active Stamp chain adapter (e.g. Lotus tXPI)', () => {
+      setStampChainStateForTest({
+        chainId: 'lotus-testnet',
+        receiveAddress: 'lotusT16PSJMexampleReceiveAddress',
+      })
+      const wrapper = mountComponent({
+        outbound: true,
+        networkTag: 'lotus-testnet',
+        amountWei: '2500000',
+        outboundState: 'paid',
+        stampWei: 1_000n,
+        outboundPayment: {
+          intendedAmountAtomic: 2_500_000n,
+          verifiedReceivedAmountAtomic: 2_500_000n,
+          nativeFeeAtomic: 500n,
+          members: [
+            {
+              txHash: HASH_A,
+              recipientAmountAtomic: 2_500_000n,
+              state: 'landed',
+            },
+          ],
+        },
+      })
+      expect(text(wrapper, 'stealth-currency-badge')).toBe('tXPI')
+      expect(text(wrapper, 'stealth-chain-badge')).toBe('Lotus')
+      expect(text(wrapper, 'stealth-sent-stamp')).toBe(
+        'Message stamp: 0.001 tXPI',
+      )
+      expect(text(wrapper, 'stealth-sent-fee')).toBe(
+        'Network fee: 0.0005 tXPI',
+      )
     })
   })
 })

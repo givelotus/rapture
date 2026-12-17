@@ -47,6 +47,12 @@ Object.assign(globalThis, { TextEncoder, TextDecoder })
 /* eslint-disable @typescript-eslint/no-var-requires */
 const ChatPage = require('./Chat.vue').default
 const ChatInput = require('../components/chat/ChatInput.vue').default
+const InvoiceComposeForm =
+  require('../components/chat/InvoiceComposeForm.vue').default
+const {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} = require('../composables/useStampChain')
 const { useChatStore } = require('../stores/chats')
 const { useContactStore } = require('../stores/contacts')
 const { activeChain } = require('@frank/wallet/chain')
@@ -325,6 +331,11 @@ describe('Chat.vue blackjack wiring (mounted)', () => {
         role: 'player',
         maxBetWei: (10n ** 17n).toString(),
       },
+      {
+        type: 'application',
+        itemType: 'stamp-offer-network',
+        value: 'monad-testnet',
+      },
     ])
     // A challenge carries no money and no chat stamp.
     expect(sent.stampValue).toBe(0n)
@@ -437,5 +448,40 @@ describe('Chat.vue blackjack wiring (mounted)', () => {
       }),
     ])
     expect(mounted.chats.chats[SELF]?.totalValue).toBeGreaterThan(0)
+  })
+
+  it('passes active stampReceiveAddress and chain metadata to InvoiceComposeForm on Lotus and Monad', async () => {
+    const lotusAddr = 'lotusT16PSJMexampleReceiveAddress123456'
+    try {
+      const mounted = await mountChat()
+      setStampChainStateForTest({
+        chainId: 'lotus-testnet',
+        receiveAddress: lotusAddr,
+      })
+      const vm = mounted.wrapper.vm as any
+      vm.openInvoiceDialog()
+      await mounted.wrapper.vm.$nextTick()
+      const invoiceForm = mounted.wrapper.findComponent(InvoiceComposeForm)
+      expect(invoiceForm.exists()).toBe(true)
+      expect(invoiceForm.props('payeeIdentity')).toBe(SELF)
+      expect(invoiceForm.props('receiveAddress')).toBe(lotusAddr)
+      expect(invoiceForm.props('chainKey')).toBe('lotus-testnet')
+      expect(invoiceForm.props('nativeSymbol')).toBe('tXPI')
+      expect(invoiceForm.props('nativeDecimals')).toBe(6)
+
+      const monadAddr = '0x3333333333333333333333333333333333333333'
+      setStampChainStateForTest({
+        chainId: 'monad-testnet',
+        receiveAddress: monadAddr,
+      })
+      await mounted.wrapper.vm.$nextTick()
+      expect(invoiceForm.props('receiveAddress')).toBe(monadAddr)
+      expect(invoiceForm.props('chainKey')).toBe('monad-testnet')
+      expect(invoiceForm.props('nativeSymbol')).toBe('MONT')
+      expect(invoiceForm.props('nativeDecimals')).toBe(18)
+      mounted.wrapper.unmount()
+    } finally {
+      resetStampChainStateForTest()
+    }
   })
 })

@@ -29,6 +29,44 @@ jest.mock('@frank/wallet/chain', () => ({
   getChainRegistryEntry: (id: string) =>
     id === 'monad-testnet' ? { kind: 'monad' } : undefined,
 }))
+jest.mock('../../composables/useStampChain', () => {
+  const { computed, ref } = require('vue')
+  const makeAdapter = () => ({
+    chainId: 'monad-testnet',
+    family: 'evm',
+    displayName: 'Monad',
+    networkName: 'Monad Testnet',
+    decimals: 18,
+    isTestnet: true,
+    oracleAsset: 'monad',
+    defaultStampAtomic: 0n,
+    defaultTopicVoteAtomic: 0n,
+    unit: 'MON',
+    toDisplayAmount: (n: bigint) =>
+      mockDecimals ? jest.requireActual('ethers').formatEther(n) : n.toString(),
+    fromDisplayAmount: (s: string) => {
+      if (mockDecimals) return jest.requireActual('ethers').parseEther(s)
+      try {
+        return BigInt(s)
+      } catch {
+        return BigInt(Math.round(Number(s) * 1000))
+      }
+    },
+  })
+  const stampChain = computed(() => makeAdapter())
+  return {
+    getActiveStampChain: () => makeAdapter(),
+    useStampChain: () => ({
+      stampChain,
+      stampBalanceAtomic: ref(null),
+      stampMinimumAtomic: ref(undefined),
+      stampReceiveAddress: ref(''),
+      discoveryResolved: ref(true),
+      confirmedStampScope: ref(null),
+      refresh: jest.fn(async () => makeAdapter()),
+    }),
+  }
+})
 let mockDecimals = false
 // The oracle's AVU value of a stamp: no rate (0) unless a test sets one.
 let mockAvu = 0

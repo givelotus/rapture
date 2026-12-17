@@ -16,6 +16,37 @@ jest.mock('@frank/wallet/chain', () => ({
     toDisplayAmount: (n: bigint) => `${n} wei`,
   },
 }))
+jest.mock('src/composables/useStampChain', () => {
+  const { computed, ref } = require('vue')
+  const adapter = {
+    chainId: 'monad-testnet',
+    family: 'evm',
+    displayName: 'Monad',
+    networkName: 'Monad Testnet',
+    decimals: 18,
+    isTestnet: true,
+    oracleAsset: 'monad',
+    defaultStampAtomic: 0n,
+    defaultTopicVoteAtomic: 0n,
+    unit: 'MON',
+    toDisplayAmount: (n: bigint) => `${n} wei`,
+    fromDisplayAmount: (s: string) => BigInt(s),
+  }
+  return {
+    getActiveStampChain: () => adapter,
+    getStampOracleRate: () => undefined,
+    setStampOracleRate: jest.fn(),
+    useStampChain: () => ({
+      stampChain: computed(() => adapter),
+      stampBalanceAtomic: ref(null),
+      stampMinimumAtomic: ref(undefined),
+      stampReceiveAddress: ref(''),
+      discoveryResolved: ref(true),
+      confirmedStampScope: ref(null),
+      refresh: jest.fn(async () => adapter),
+    }),
+  }
+})
 jest.mock('../composables/useActiveWallet', () => ({
   useActiveWallet: jest.fn(),
 }))
