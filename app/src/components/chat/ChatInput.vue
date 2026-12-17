@@ -482,8 +482,9 @@
             align="start"
           >
             <template #trigger>
-              <UiTooltip>
-                <UiButton
+              <span class="chat-stamp-trigger inline-flex">
+                <UiTooltip>
+                  <UiButton
                   dense
                   flat
                   rounded
@@ -556,6 +557,7 @@
                   </div>
                 </template>
               </UiTooltip>
+              </span>
             </template>
 
             <div
@@ -2209,6 +2211,10 @@ html.frank-keyboard-open .chat-input-toolbar {
 body.body--dark {
   .chat-attach-btn {
     color: rgba(255, 255, 255, 0.6);
+  }
+
+  .chat-stamp-btn {
+    color: var(--q-theme-primary-text, var(--q-primary)) !important;
   }
 
   .chat-input-container {
