@@ -11,6 +11,15 @@
           :aria-label="$t('a11y.openNavigation')"
           :aria-expanded="myDrawerOpen"
         />
+        <UiButton
+          class="q-px-sm"
+          flat
+          dense
+          icon="arrow_back"
+          :aria-label="$t('setup.back')"
+          data-testid="about-back-btn"
+          @click="handleBack"
+        />
         <h1 class="col ellipsis h6 q-ma-none q-ml-sm">
           {{ $t('about.title') }}
         </h1>
@@ -253,8 +262,10 @@ import { version as appVersion } from '../../package.json'
 import { getActiveBrand } from '../config/brand'
 import { useStampCurrency } from '../composables/useStampCurrency'
 import lightIcon from '@brand-light-icon.png'
+import { useRouter } from 'vue-router'
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
+import { goBack } from 'src/utils/navigation'
 import { translateMessage } from 'src/i18n'
 import {
   checkForAppUpdate,
@@ -354,6 +365,7 @@ export default defineComponent({
   },
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
+    const router = useRouter()
     const developerShown = ref(false)
     const clearCacheDialogOpen = ref(false)
     let versionTaps = 0
@@ -457,6 +469,9 @@ export default defineComponent({
       handleCheckForUpdate,
       handleReloadAndClearCache,
       confirmReloadAndClearCache,
+      handleBack() {
+        goBack(router, '/settings')
+      },
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },

@@ -554,12 +554,12 @@
         :group-write-price="groupWritePriceLabel"
         :editing-message="editingMessage"
         @giveLotusClicked="$emit('giveLotusClicked')"
-        @blackjackClicked="blackjackDialog = true"
+        @blackjackClicked="openBlackjackDialog"
         @mentalPokerClicked="sendMentalPokerChallenge"
         @diceClicked="sendDiceChallenge"
-        @rpsClicked="rpsDialog = true"
-        @articleClicked="articleDialog = true"
-        @invoiceClicked="invoiceDialog = true"
+        @rpsClicked="openRpsDialog"
+        @articleClicked="openArticleDialog"
+        @invoiceClicked="openInvoiceDialog"
         @sendStealthClicked="openStealthDialog"
         @swapClicked="openSwapDialog"
         @webrtcCallClicked="sendWebRtcCallInvite"
@@ -2014,7 +2014,40 @@ export default defineComponent({
         }
       }
     },
+    closeInlineComposerSheets(): boolean {
+      const hadOpen =
+        this.articleDialog ||
+        this.invoiceDialog ||
+        this.stealthDialog ||
+        this.swapDialog ||
+        this.blackjackDialog ||
+        this.rpsDialog
+      this.articleDialog = false
+      this.invoiceDialog = false
+      this.stealthDialog = false
+      this.swapDialog = false
+      this.blackjackDialog = false
+      this.rpsDialog = false
+      return hadOpen
+    },
+    openArticleDialog() {
+      this.closeInlineComposerSheets()
+      this.articleDialog = true
+    },
+    openInvoiceDialog() {
+      this.closeInlineComposerSheets()
+      this.invoiceDialog = true
+    },
+    openBlackjackDialog() {
+      this.closeInlineComposerSheets()
+      this.blackjackDialog = true
+    },
+    openRpsDialog() {
+      this.closeInlineComposerSheets()
+      this.rpsDialog = true
+    },
     async openStealthDialog() {
+      this.closeInlineComposerSheets()
       this.stealthReviewSequence += 1
       const sequence = this.stealthReviewSequence
       this.stealthReview = null
@@ -2234,6 +2267,7 @@ export default defineComponent({
       if (!this.bottom) this.$nextTick(this.buttonScrollBottom)
     },
     openSwapDialog() {
+      this.closeInlineComposerSheets()
       this.swapDialog = true
     },
     messageReactions(payloadDigest: string) {
@@ -3099,6 +3133,10 @@ export default defineComponent({
       this.navigateThread(1)
     },
     handleTriageKeydown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && this.closeInlineComposerSheets()) {
+        event.preventDefault()
+        return
+      }
       if (this.isEmailThread) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null

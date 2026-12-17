@@ -39,8 +39,21 @@
             {{ $t('contactBookDialog.contacts') }}
           </div>
           <div class="text-body2 contacts-placeholder-muted">
-            {{ $t('contactBookDialog.pickContact') }}
+            {{
+              hasContacts
+                ? $t('contactBookDialog.pickContact')
+                : $t('contactBookDialog.empty')
+            }}
           </div>
+          <UiButton
+            v-if="!hasContacts"
+            color="primary"
+            unelevated
+            icon="person_add"
+            :label="$t('contactBookDialog.addContact')"
+            to="/add-contact"
+            data-testid="contacts-empty-add-btn"
+          />
         </div>
       </UiPage>
     </UiPageContainer>
@@ -48,8 +61,10 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { computed, defineComponent } from 'vue'
+import { getActivePinia } from 'pinia'
 import ContactsPanel from 'src/components/panels/ContactsPanel.vue'
+import { useContactStore } from 'src/stores/contacts'
 import {
   UiButton,
   UiHeader,
@@ -77,9 +92,17 @@ export default defineComponent({
   emits: ['toggleMyDrawerOpen'],
   setup() {
     const breakpoints = useBreakpoints()
+    const contactStore = getActivePinia() ? useContactStore() : null
+    const hasContacts = computed(
+      () =>
+        contactStore
+          ? Object.keys(contactStore.contacts || {}).length > 0
+          : true,
+    )
     return {
       pageStyle: viewportPageStyle as UiPageStyleFn,
       screenWidth: breakpoints.width,
+      hasContacts,
     }
   },
   computed: {

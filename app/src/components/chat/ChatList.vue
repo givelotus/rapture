@@ -650,9 +650,9 @@ export default defineComponent({
 }
 
 .chat-toolbar-action {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
 }
 
 .chat-list-triage-controls {
@@ -673,7 +673,7 @@ export default defineComponent({
   min-height: 40px;
   border: 1px solid rgba(128, 128, 128, 0.3);
   border-radius: 8px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   background: rgba(128, 128, 128, 0.06);
 }
 

@@ -335,6 +335,8 @@
                     <UiListItem
                       clickable
                       data-testid="more-actions-submenu-item"
+                      @click.stop="toggleAttachSubmenu('documents')"
+                      @keydown.right.prevent="setAttachSubmenu('documents', true)"
                       @pointerenter="hoverAttachSubmenu('documents', $event)"
                       @pointerleave="leaveAttachSubmenu('documents', $event)"
                     >
@@ -392,6 +394,8 @@
                     <UiListItem
                       clickable
                       data-testid="games-submenu-item"
+                      @click.stop="toggleAttachSubmenu('games')"
+                      @keydown.right.prevent="setAttachSubmenu('games', true)"
                       @pointerenter="hoverAttachSubmenu('games', $event)"
                       @pointerleave="leaveAttachSubmenu('games', $event)"
                     >
@@ -1092,6 +1096,9 @@ export default defineComponent({
       clearTimeout(this.attachHoverTimer)
       if (open) this.attachSubmenu = menu
       else if (this.attachSubmenu === menu) this.attachSubmenu = null
+    },
+    toggleAttachSubmenu(menu: AttachSubmenu) {
+      this.setAttachSubmenu(menu, this.attachSubmenu !== menu)
     },
     hoverAttachSubmenu(menu: AttachSubmenu, event: PointerEvent) {
       if (event.pointerType === 'mouse') this.setAttachSubmenu(menu, true)

@@ -626,7 +626,7 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
 .ui-toast__viewport {
   position: fixed;
   right: 1rem;
-  bottom: calc(1rem + var(--frank-bottom-nav-offset, 0px));
+  bottom: calc(6.5rem + var(--frank-bottom-nav-offset, 0px));
   z-index: var(--ui-z-toast, 7200);
   display: flex;
   flex-direction: column;
