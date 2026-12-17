@@ -11,6 +11,15 @@
           :aria-label="$t('a11y.openNavigation')"
           :aria-expanded="myDrawerOpen"
         />
+        <UiButton
+          class="q-px-sm"
+          flat
+          dense
+          icon="arrow_back"
+          :aria-label="$t('setup.back')"
+          data-testid="changelog-back-btn"
+          @click="handleBack"
+        />
         <div class="col ellipsis h6 q-ml-sm">
           {{ $t('SettingPanel.changeLog') }}
         </div>
@@ -376,9 +385,11 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
+import { goBack } from 'src/utils/navigation'
 import {
   UiButton,
   UiHeader,
@@ -401,9 +412,13 @@ export default defineComponent({
   },
   emits: ['toggleMyDrawerOpen'],
   setup(_, { emit }) {
+    const router = useRouter()
     return {
       myDrawerOpen: useMyDrawerOpen(),
       pageStyle: viewportPageStyle as UiPageStyleFn,
+      handleBack() {
+        goBack(router, '/settings')
+      },
       toggleSettingsDrawerOpen() {
         emit('toggleMyDrawerOpen')
       },

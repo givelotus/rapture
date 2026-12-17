@@ -241,13 +241,13 @@ const uiLabels = {
   call: 'Call',
   fold: 'Fold',
   revealAndPay: 'Reveal & Pay',
-  deckLocked: '52 cards double-locked on secp256k1',
-  deckShuffling: '52 cards commutative-encrypted on secp256k1',
-  verifiedBadge: 'Provably Fair • 52 cards double-locked on secp256k1',
-  cheatingBadge: 'Cryptographic Key Mismatch Detected',
+  deckLocked: '52-card private deck locked',
+  deckShuffling: 'Shuffling encrypted deck',
+  verifiedBadge: 'Provably Fair • Verified private deck',
+  cheatingBadge: 'Deck Verification Failed',
 }
 
-const hiddenOpponentMask = computed(() => "['??', '??']")
+const hiddenOpponentMask = computed(() => '2 hidden cards')
 
 const resolvedPayload = computed<MentalPokerPayload | null>(() => {
   if (props.payload) return props.payload

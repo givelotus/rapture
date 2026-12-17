@@ -68,10 +68,10 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
     })
 
     expect(wrapper.get('[data-testid="mp-deck-status"]').text()).toContain(
-      '52 cards double-locked on secp256k1',
+      '52-card private deck locked',
     )
     expect(wrapper.get('[data-testid="mp-opponent-hidden"]').text()).toBe(
-      "['??', '??']",
+      '2 hidden cards',
     )
 
     const acceptBtn = wrapper.get('[data-testid="mp-accept-btn"]')
@@ -186,7 +186,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
       aliceWrapper.get('[data-testid="mp-viewer-hole-section"]').text(),
     ).toContain(aliceCard0)
     expect(aliceWrapper.get('[data-testid="mp-opponent-hidden"]').text()).toBe(
-      "['??', '??']",
+      '2 hidden cards',
     )
 
     // Alice has Check and Fold buttons on her turn
@@ -321,7 +321,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
     )
     expect(
       wrapper.get('[data-testid="mp-verification-badge"]').text(),
-    ).toContain('Provably Fair • 52 cards double-locked on secp256k1')
+    ).toContain('Provably Fair • Verified private deck')
     expect(wrapper.find('[data-testid="mp-opponent-hidden"]').exists()).toBe(
       false,
     )

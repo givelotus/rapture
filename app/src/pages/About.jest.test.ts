@@ -141,7 +141,7 @@ describe('About: Frank & Stamp protocol overview', () => {
     const frank = text(en, 'about-frank')
     expect(frank).toContain('About Frank')
     expect(frank).toContain('decentralized, sovereign cryptomessenger')
-    expect(frank).toContain('secp256k1')
+    expect(frank).toContain('private keys')
     expect(frank).toContain('no phone numbers')
   })
 
