@@ -118,6 +118,14 @@ impl RedisQuota {
             next_warning: Mutex::new(Instant::now()),
         })
     }
+    pub(super) fn pairing_client_parts(&self) -> (redis::Client, String, Duration, usize) {
+        (
+            self.client.clone(),
+            self.prefix.clone(),
+            self.timeout,
+            self.max_in_flight,
+        )
+    }
     fn degraded(&self, chain: &'static str, reason: RedisFailure) -> QuotaDecision {
         // One fixed-field warning per backend per 30 seconds, including saturation/cooldown.
         // No URL, payer, key, request body, capability or Redis error text is retained/logged.

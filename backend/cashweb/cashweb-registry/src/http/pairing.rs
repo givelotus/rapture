@@ -1,13 +1,16 @@
-//! In-memory-only ephemeral pairing rendezvous for cross-device QR + PIN account pairing.
+//! Ephemeral pairing rendezvous for cross-device QR + PIN account pairing.
 //!
 //! Security and privacy invariants:
-//! - Zero disk or database persistence; all state lives in process memory only.
 //! - Sessions expire after [`SESSION_TTL`] (10 minutes) and are purged automatically.
+//! - Uses process memory by default (single-node / unit tests) and shares ephemeral TTL-bounded
+//!   session state in Redis when `[registry.hourly_quotas]` is configured with `driver = "redis"`,
+//!   so multi-replica deployments never lose sessions across pods.
 //! - Active session table is strictly bounded ([`MAX_ACTIVE_SESSIONS`]).
 //! - Each message body is strictly capped at [`MAX_MESSAGE_BYTES`] (32 KiB) before parsing.
 //! - Per-IP sliding-window rate limiting bounds session creation and message traffic.
 //! - Payloads, PINs, encrypted bundles, and session identifiers are NEVER logged.
 
+use async_trait::async_trait;
 use axum::{
     extract::{BodyStream, ConnectInfo, Path, Query},
     http::{header, HeaderMap, HeaderValue, StatusCode},
@@ -16,18 +19,20 @@ use axum::{
 };
 use futures::StreamExt;
 use rand::RngCore;
+use redis::{aio::MultiplexedConnection, AsyncConnectionConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{HashMap, VecDeque},
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use tokio::sync::Semaphore;
 
-use super::hourly_quota::normalize_quota_ip;
+use super::hourly_quota::{normalize_quota_ip, QuotaBackend};
 
-/// Ephemeral session time-to-live (2 minutes).
+/// Ephemeral session time-to-live (10 minutes).
 pub const SESSION_TTL: Duration = Duration::from_secs(600);
 /// Maximum concurrent active pairing sessions held in memory.
 pub const MAX_ACTIVE_SESSIONS: usize = 256;
@@ -81,9 +86,16 @@ impl PairingFrameKind {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct StoredPairingMessage {
     seq: u64,
+    role: PairingRole,
+    kind: PairingFrameKind,
+    envelope: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+struct StoredMessagePayload {
     role: PairingRole,
     kind: PairingFrameKind,
     envelope: Value,
@@ -93,6 +105,453 @@ struct PairingSession {
     expires_at: Instant,
     next_seq: u64,
     messages: Vec<StoredPairingMessage>,
+}
+
+const CREATE_SESSION_LUA: &str = r#"
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[2]))
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[5]) then
+    return 0
+end
+redis.call('HSET', KEYS[2], 'next_seq', '1', 'count', '0')
+redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[4]))
+redis.call('ZADD', KEYS[1], tonumber(ARGV[3]), ARGV[1])
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[4]) + 60000)
+return 1
+"#;
+
+const STORE_MESSAGE_LUA: &str = r#"
+if redis.call('EXISTS', KEYS[1]) == 0 then
+    return -1
+end
+local count = tonumber(redis.call('HGET', KEYS[1], 'count') or '0')
+if count >= tonumber(ARGV[1]) then
+    return -2
+end
+local seq = tonumber(redis.call('HGET', KEYS[1], 'next_seq') or '1')
+redis.call('HSET', KEYS[1], 'next_seq', tostring(seq + 1), 'count', tostring(count + 1), 'm:' .. tostring(seq), ARGV[2])
+return seq
+"#;
+
+const DELETE_SESSION_LUA: &str = r#"
+redis.call('ZREM', KEYS[1], ARGV[1])
+return redis.call('DEL', KEYS[2])
+"#;
+
+#[async_trait]
+trait PairingSessionStore: Send + Sync {
+    async fn create_session(
+        &self,
+        session_id: &str,
+        ttl: Duration,
+        max_sessions: usize,
+        now: Instant,
+    ) -> Result<(), PairingError>;
+
+    async fn store_message(
+        &self,
+        session_id: &str,
+        role: PairingRole,
+        kind: PairingFrameKind,
+        envelope: Value,
+        now: Instant,
+    ) -> Result<u64, PairingError>;
+
+    async fn poll_messages(
+        &self,
+        session_id: &str,
+        role: PairingRole,
+        after: u64,
+        now: Instant,
+    ) -> Result<Vec<StoredPairingMessage>, PairingError>;
+
+    async fn delete_session(&self, session_id: &str, now: Instant) -> Result<bool, PairingError>;
+}
+
+struct MemoryPairingStore {
+    sessions: Mutex<HashMap<String, PairingSession>>,
+}
+
+impl MemoryPairingStore {
+    fn new() -> Self {
+        Self {
+            sessions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn purge_expired(sessions: &mut HashMap<String, PairingSession>, now: Instant) {
+        sessions.retain(|_, session| session.expires_at > now);
+    }
+}
+
+#[async_trait]
+impl PairingSessionStore for MemoryPairingStore {
+    async fn create_session(
+        &self,
+        session_id: &str,
+        ttl: Duration,
+        max_sessions: usize,
+        now: Instant,
+    ) -> Result<(), PairingError> {
+        let mut sessions = self.sessions.lock().map_err(|_| PairingError::Internal)?;
+        Self::purge_expired(&mut sessions, now);
+        if sessions.len() >= max_sessions {
+            return Err(PairingError::CapacityReached);
+        }
+        sessions.insert(
+            session_id.to_owned(),
+            PairingSession {
+                expires_at: now + ttl,
+                next_seq: 1,
+                messages: Vec::new(),
+            },
+        );
+        Ok(())
+    }
+
+    async fn store_message(
+        &self,
+        session_id: &str,
+        role: PairingRole,
+        kind: PairingFrameKind,
+        envelope: Value,
+        now: Instant,
+    ) -> Result<u64, PairingError> {
+        let mut sessions = self.sessions.lock().map_err(|_| PairingError::Internal)?;
+        Self::purge_expired(&mut sessions, now);
+        let Some(session) = sessions.get_mut(session_id) else {
+            return Err(PairingError::SessionNotFound);
+        };
+        if session.messages.len() >= MAX_MESSAGES_PER_SESSION {
+            return Err(PairingError::SessionMessageLimitReached);
+        }
+        let seq = session.next_seq;
+        session.next_seq += 1;
+        session.messages.push(StoredPairingMessage {
+            seq,
+            role,
+            kind,
+            envelope,
+        });
+        Ok(seq)
+    }
+
+    async fn poll_messages(
+        &self,
+        session_id: &str,
+        role: PairingRole,
+        after: u64,
+        now: Instant,
+    ) -> Result<Vec<StoredPairingMessage>, PairingError> {
+        let mut sessions = self.sessions.lock().map_err(|_| PairingError::Internal)?;
+        Self::purge_expired(&mut sessions, now);
+        let Some(session) = sessions.get(session_id) else {
+            return Err(PairingError::SessionNotFound);
+        };
+        let messages = session
+            .messages
+            .iter()
+            .filter(|msg| msg.role != role && msg.seq > after)
+            .cloned()
+            .collect();
+        Ok(messages)
+    }
+
+    async fn delete_session(&self, session_id: &str, now: Instant) -> Result<bool, PairingError> {
+        let mut sessions = self.sessions.lock().map_err(|_| PairingError::Internal)?;
+        Self::purge_expired(&mut sessions, now);
+        Ok(sessions.remove(session_id).is_some())
+    }
+}
+
+struct RedisConnectionState {
+    connection: Option<MultiplexedConnection>,
+    generation: u64,
+    retry_at: Instant,
+}
+
+struct RedisPairingStore {
+    client: redis::Client,
+    key_prefix: String,
+    timeout: Duration,
+    max_in_flight: usize,
+    permits: Arc<Semaphore>,
+    state: Mutex<RedisConnectionState>,
+    connector: tokio::sync::Mutex<()>,
+    next_warning: Mutex<Instant>,
+}
+
+impl RedisPairingStore {
+    fn new(client: redis::Client, prefix: String, timeout: Duration, max_in_flight: usize) -> Self {
+        let max_in_flight = max_in_flight.max(1);
+        Self {
+            client,
+            key_prefix: format!("{prefix}pairing:v1:"),
+            // Hourly quota timeouts default to 100ms; give pairing operations enough headroom
+            // for initial connection setup and 32 KiB encrypted bundle writes.
+            timeout: timeout.max(Duration::from_secs(2)),
+            max_in_flight,
+            permits: Arc::new(Semaphore::new(max_in_flight)),
+            state: Mutex::new(RedisConnectionState {
+                connection: None,
+                generation: 0,
+                retry_at: Instant::now(),
+            }),
+            connector: tokio::sync::Mutex::new(()),
+            next_warning: Mutex::new(Instant::now()),
+        }
+    }
+
+    fn active_key(&self) -> String {
+        format!("{}active", self.key_prefix)
+    }
+
+    fn session_key(&self, session_id: &str) -> String {
+        format!("{}session:{session_id}", self.key_prefix)
+    }
+
+    fn warn_unavailable(&self, op: &'static str) {
+        // Rate-limited fixed-field warning; never log session IDs, payloads, or Redis URLs.
+        if let Ok(mut next) = self.next_warning.lock() {
+            let now = Instant::now();
+            if now >= *next {
+                *next = now + Duration::from_secs(30);
+                tracing::warn!(
+                    target: "frank::pairing",
+                    op,
+                    "Redis pairing session store unavailable"
+                );
+            }
+        }
+    }
+
+    fn cached(&self) -> Result<Option<(MultiplexedConnection, u64)>, ()> {
+        let state = self.state.lock().map_err(|_| ())?;
+        if let Some(connection) = &state.connection {
+            return Ok(Some((connection.clone(), state.generation)));
+        }
+        if Instant::now() < state.retry_at {
+            return Err(());
+        }
+        Ok(None)
+    }
+
+    fn retire(&self, generation: u64) {
+        if let Ok(mut state) = self.state.lock() {
+            if generation == 0 || state.generation == generation {
+                state.connection = None;
+                state.retry_at = Instant::now() + Duration::from_millis(250);
+            }
+        }
+    }
+
+    async fn connection(&self) -> Result<(MultiplexedConnection, u64), ()> {
+        if let Some(connection) = self.cached()? {
+            return Ok(connection);
+        }
+        let _connecting = self.connector.lock().await;
+        if let Some(connection) = self.cached()? {
+            return Ok(connection);
+        }
+        let config = AsyncConnectionConfig::new()
+            .set_connection_timeout(Some(self.timeout))
+            .set_response_timeout(Some(self.timeout))
+            .set_pipeline_buffer_size(self.max_in_flight)
+            .set_concurrency_limit(self.max_in_flight);
+        let connection = match self
+            .client
+            .get_multiplexed_async_connection_with_config(&config)
+            .await
+        {
+            Ok(connection) => connection,
+            Err(_) => {
+                self.retire(0);
+                return Err(());
+            }
+        };
+        let mut state = self.state.lock().map_err(|_| ())?;
+        state.generation = state.generation.wrapping_add(1);
+        state.connection = Some(connection.clone());
+        Ok((connection, state.generation))
+    }
+
+    async fn run_cmd<T, F, Fut>(&self, op: &'static str, f: F) -> Result<T, PairingError>
+    where
+        F: FnOnce(MultiplexedConnection) -> Fut,
+        Fut: std::future::Future<Output = redis::RedisResult<T>>,
+    {
+        let Ok(_permit) = self.permits.clone().try_acquire_owned() else {
+            self.warn_unavailable(op);
+            return Err(PairingError::Internal);
+        };
+        let (connection, generation) = match self.connection().await {
+            Ok(conn) => conn,
+            Err(()) => {
+                self.warn_unavailable(op);
+                return Err(PairingError::Internal);
+            }
+        };
+        match tokio::time::timeout(self.timeout, f(connection)).await {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(_)) | Err(_) => {
+                self.retire(generation);
+                self.warn_unavailable(op);
+                Err(PairingError::Internal)
+            }
+        }
+    }
+}
+
+fn parse_redis_session_messages(
+    fields: &HashMap<String, String>,
+    role: PairingRole,
+    after: u64,
+) -> Result<Vec<StoredPairingMessage>, PairingError> {
+    if fields.is_empty() {
+        return Err(PairingError::SessionNotFound);
+    }
+    let mut messages = Vec::new();
+    for (field, raw) in fields {
+        let Some(seq_str) = field.strip_prefix("m:") else {
+            continue;
+        };
+        let Ok(seq) = seq_str.parse::<u64>() else {
+            continue;
+        };
+        if seq <= after {
+            continue;
+        }
+        let payload: StoredMessagePayload =
+            serde_json::from_str(raw).map_err(|_| PairingError::Internal)?;
+        if payload.role != role {
+            messages.push(StoredPairingMessage {
+                seq,
+                role: payload.role,
+                kind: payload.kind,
+                envelope: payload.envelope,
+            });
+        }
+    }
+    messages.sort_by_key(|msg| msg.seq);
+    Ok(messages)
+}
+
+#[async_trait]
+impl PairingSessionStore for RedisPairingStore {
+    async fn create_session(
+        &self,
+        session_id: &str,
+        ttl: Duration,
+        max_sessions: usize,
+        _now: Instant,
+    ) -> Result<(), PairingError> {
+        let active_key = self.active_key();
+        let session_key = self.session_key(session_id);
+        let session_id = session_id.to_owned();
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let ttl_ms = ttl.as_millis().max(1) as u64;
+        let expire_at_ms = now_ms.saturating_add(ttl_ms);
+
+        let created: i64 = self
+            .run_cmd("create_session", move |mut conn| async move {
+                redis::cmd("EVAL")
+                    .arg(CREATE_SESSION_LUA)
+                    .arg(2)
+                    .arg(active_key)
+                    .arg(session_key)
+                    .arg(session_id)
+                    .arg(now_ms)
+                    .arg(expire_at_ms)
+                    .arg(ttl_ms)
+                    .arg(max_sessions as u64)
+                    .query_async(&mut conn)
+                    .await
+            })
+            .await?;
+
+        match created {
+            1 => Ok(()),
+            0 => Err(PairingError::CapacityReached),
+            _ => Err(PairingError::Internal),
+        }
+    }
+
+    async fn store_message(
+        &self,
+        session_id: &str,
+        role: PairingRole,
+        kind: PairingFrameKind,
+        envelope: Value,
+        _now: Instant,
+    ) -> Result<u64, PairingError> {
+        let session_key = self.session_key(session_id);
+        let payload = serde_json::to_string(&StoredMessagePayload {
+            role,
+            kind,
+            envelope,
+        })
+        .map_err(|_| PairingError::Internal)?;
+
+        let seq: i64 = self
+            .run_cmd("store_message", move |mut conn| async move {
+                redis::cmd("EVAL")
+                    .arg(STORE_MESSAGE_LUA)
+                    .arg(1)
+                    .arg(session_key)
+                    .arg(MAX_MESSAGES_PER_SESSION as u64)
+                    .arg(payload)
+                    .query_async(&mut conn)
+                    .await
+            })
+            .await?;
+
+        match seq {
+            -1 => Err(PairingError::SessionNotFound),
+            -2 => Err(PairingError::SessionMessageLimitReached),
+            n if n >= 1 => Ok(n as u64),
+            _ => Err(PairingError::Internal),
+        }
+    }
+
+    async fn poll_messages(
+        &self,
+        session_id: &str,
+        role: PairingRole,
+        after: u64,
+        _now: Instant,
+    ) -> Result<Vec<StoredPairingMessage>, PairingError> {
+        let session_key = self.session_key(session_id);
+        let fields: HashMap<String, String> = self
+            .run_cmd("poll_messages", move |mut conn| async move {
+                redis::cmd("HGETALL")
+                    .arg(session_key)
+                    .query_async(&mut conn)
+                    .await
+            })
+            .await?;
+        parse_redis_session_messages(&fields, role, after)
+    }
+
+    async fn delete_session(&self, session_id: &str, _now: Instant) -> Result<bool, PairingError> {
+        let active_key = self.active_key();
+        let session_key = self.session_key(session_id);
+        let session_id = session_id.to_owned();
+        let deleted: i64 = self
+            .run_cmd("delete_session", move |mut conn| async move {
+                redis::cmd("EVAL")
+                    .arg(DELETE_SESSION_LUA)
+                    .arg(2)
+                    .arg(active_key)
+                    .arg(session_key)
+                    .arg(session_id)
+                    .query_async(&mut conn)
+                    .await
+            })
+            .await?;
+        Ok(deleted > 0)
+    }
 }
 
 struct RateLimiter {
@@ -171,17 +630,17 @@ impl Default for PairingConfig {
     }
 }
 
-struct PairingInner {
-    sessions: HashMap<String, PairingSession>,
+struct PairingLimiters {
     create_limiter: RateLimiter,
     op_limiter: RateLimiter,
 }
 
-/// Thread-safe, memory-only rendezvous store for cross-device pairing.
+/// Thread-safe ephemeral rendezvous store for cross-device pairing.
 #[derive(Clone)]
 pub struct PairingRendezvous {
     config: PairingConfig,
-    inner: Arc<Mutex<PairingInner>>,
+    limiters: Arc<Mutex<PairingLimiters>>,
+    store: Arc<dyn PairingSessionStore>,
 }
 
 impl Default for PairingRendezvous {
@@ -192,54 +651,65 @@ impl Default for PairingRendezvous {
 
 impl PairingRendezvous {
     pub fn new(config: PairingConfig) -> Self {
+        Self::with_store(config, Arc::new(MemoryPairingStore::new()))
+    }
+
+    /// Build a pairing rendezvous backed by Redis when the host's [`QuotaBackend`] is configured
+    /// with `driver = "redis"`, falling back to process-local memory for standalone deployments.
+    pub fn from_quota_backend(config: PairingConfig, quota_backend: &QuotaBackend) -> Self {
+        let store: Arc<dyn PairingSessionStore> = match quota_backend.redis_pairing_parts() {
+            Some((client, prefix, timeout, max_in_flight)) => Arc::new(RedisPairingStore::new(
+                client,
+                prefix,
+                timeout,
+                max_in_flight,
+            )),
+            None => Arc::new(MemoryPairingStore::new()),
+        };
+        Self::with_store(config, store)
+    }
+
+    fn with_store(config: PairingConfig, store: Arc<dyn PairingSessionStore>) -> Self {
         Self {
             config,
-            inner: Arc::new(Mutex::new(PairingInner {
-                sessions: HashMap::new(),
+            limiters: Arc::new(Mutex::new(PairingLimiters {
                 create_limiter: RateLimiter::new(RATE_WINDOW, config.max_creates_per_window),
                 op_limiter: RateLimiter::new(RATE_WINDOW, config.max_ops_per_window),
             })),
+            store,
         }
     }
 
-    fn purge_expired(sessions: &mut HashMap<String, PairingSession>, now: Instant) {
-        sessions.retain(|_, session| session.expires_at > now);
-    }
-
-    fn create_session_at(&self, ip: IpAddr, now: Instant) -> Result<(String, u64), PairingError> {
-        let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
-        if let Err(retry_after) = inner.create_limiter.check(ip, now) {
-            return Err(PairingError::RateLimited(retry_after));
-        }
-        Self::purge_expired(&mut inner.sessions, now);
-        if inner.sessions.len() >= self.config.max_sessions {
-            return Err(PairingError::CapacityReached);
+    async fn create_session_at(
+        &self,
+        ip: IpAddr,
+        now: Instant,
+    ) -> Result<(String, u64), PairingError> {
+        {
+            let mut limiters = self.limiters.lock().map_err(|_| PairingError::Internal)?;
+            if let Err(retry_after) = limiters.create_limiter.check(ip, now) {
+                return Err(PairingError::RateLimited(retry_after));
+            }
         }
 
         let mut raw = [0u8; SESSION_ID_BYTES];
         rand::thread_rng().fill_bytes(&mut raw);
         let session_id = hex::encode(raw);
-        let expires_at = now + self.config.ttl;
-        inner.sessions.insert(
-            session_id.clone(),
-            PairingSession {
-                expires_at,
-                next_seq: 1,
-                messages: Vec::new(),
-            },
-        );
+        self.store
+            .create_session(&session_id, self.config.ttl, self.config.max_sessions, now)
+            .await?;
         Ok((session_id, self.config.ttl.as_secs()))
     }
 
     fn check_op_rate_at(&self, ip: IpAddr, now: Instant) -> Result<(), PairingError> {
-        let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
-        if let Err(retry_after) = inner.op_limiter.check(ip, now) {
+        let mut limiters = self.limiters.lock().map_err(|_| PairingError::Internal)?;
+        if let Err(retry_after) = limiters.op_limiter.check(ip, now) {
             return Err(PairingError::RateLimited(retry_after));
         }
         Ok(())
     }
 
-    fn store_message_at(
+    async fn store_message_at(
         &self,
         session_id: &str,
         role: PairingRole,
@@ -253,26 +723,12 @@ impl PairingRendezvous {
         if !kind.allowed_for(role) {
             return Err(PairingError::InvalidRoleKind);
         }
-        let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
-        Self::purge_expired(&mut inner.sessions, now);
-        let Some(session) = inner.sessions.get_mut(session_id) else {
-            return Err(PairingError::SessionNotFound);
-        };
-        if session.messages.len() >= MAX_MESSAGES_PER_SESSION {
-            return Err(PairingError::SessionMessageLimitReached);
-        }
-        let seq = session.next_seq;
-        session.next_seq += 1;
-        session.messages.push(StoredPairingMessage {
-            seq,
-            role,
-            kind,
-            envelope,
-        });
-        Ok(seq)
+        self.store
+            .store_message(session_id, role, kind, envelope, now)
+            .await
     }
 
-    fn poll_messages_at(
+    async fn poll_messages_at(
         &self,
         ip: IpAddr,
         session_id: &str,
@@ -280,41 +736,24 @@ impl PairingRendezvous {
         after: u64,
         now: Instant,
     ) -> Result<Vec<StoredPairingMessage>, PairingError> {
-        let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
-        if let Err(retry_after) = inner.op_limiter.check(ip, now) {
-            return Err(PairingError::RateLimited(retry_after));
-        }
+        self.check_op_rate_at(ip, now)?;
         if !is_valid_session_id(session_id) {
             return Err(PairingError::SessionNotFound);
         }
-        Self::purge_expired(&mut inner.sessions, now);
-        let Some(session) = inner.sessions.get(session_id) else {
-            return Err(PairingError::SessionNotFound);
-        };
-        let messages = session
-            .messages
-            .iter()
-            .filter(|msg| msg.role != role && msg.seq > after)
-            .cloned()
-            .collect();
-        Ok(messages)
+        self.store.poll_messages(session_id, role, after, now).await
     }
 
-    fn delete_session_at(
+    async fn delete_session_at(
         &self,
         ip: IpAddr,
         session_id: &str,
         now: Instant,
     ) -> Result<bool, PairingError> {
-        let mut inner = self.inner.lock().map_err(|_| PairingError::Internal)?;
-        if let Err(retry_after) = inner.op_limiter.check(ip, now) {
-            return Err(PairingError::RateLimited(retry_after));
-        }
+        self.check_op_rate_at(ip, now)?;
         if !is_valid_session_id(session_id) {
             return Err(PairingError::SessionNotFound);
         }
-        Self::purge_expired(&mut inner.sessions, now);
-        Ok(inner.sessions.remove(session_id).is_some())
+        self.store.delete_session(session_id, now).await
     }
 }
 
@@ -451,7 +890,7 @@ async fn handle_create_session(
     headers: HeaderMap,
 ) -> Result<Response, PairingError> {
     let ip = client_ip(peer, &headers);
-    let (session_id, expires_in_secs) = rendezvous.create_session_at(ip, Instant::now())?;
+    let (session_id, expires_in_secs) = rendezvous.create_session_at(ip, Instant::now()).await?;
     let mut response = (
         StatusCode::CREATED,
         Json(CreateSessionResponse {
@@ -479,8 +918,9 @@ async fn handle_post_message(
     let bytes = read_bounded_body(body, rendezvous.config.max_message_bytes).await?;
     let parsed: PostMessageBody =
         serde_json::from_slice(&bytes).map_err(|_| PairingError::InvalidBody)?;
-    let seq =
-        rendezvous.store_message_at(&session_id, parsed.role, parsed.kind, parsed.envelope, now)?;
+    let seq = rendezvous
+        .store_message_at(&session_id, parsed.role, parsed.kind, parsed.envelope, now)
+        .await?;
     let mut response = (
         StatusCode::ACCEPTED,
         Json(PostMessageResponse { ok: true, seq }),
@@ -500,8 +940,9 @@ async fn handle_poll_messages(
     headers: HeaderMap,
 ) -> Result<Response, PairingError> {
     let ip = client_ip(peer, &headers);
-    let messages =
-        rendezvous.poll_messages_at(ip, &session_id, query.role, query.after, Instant::now())?;
+    let messages = rendezvous
+        .poll_messages_at(ip, &session_id, query.role, query.after, Instant::now())
+        .await?;
     let mut response = (StatusCode::OK, Json(PollMessagesResponse { messages })).into_response();
     response
         .headers_mut()
@@ -516,7 +957,9 @@ async fn handle_delete_session(
     headers: HeaderMap,
 ) -> Result<Response, PairingError> {
     let ip = client_ip(peer, &headers);
-    let existed = rendezvous.delete_session_at(ip, &session_id, Instant::now())?;
+    let existed = rendezvous
+        .delete_session_at(ip, &session_id, Instant::now())
+        .await?;
     if !existed {
         return Err(PairingError::SessionNotFound);
     }
@@ -527,9 +970,18 @@ async fn handle_delete_session(
     Ok(response)
 }
 
-/// Build the ephemeral pairing rendezvous router with default limits.
+/// Build the ephemeral pairing rendezvous router with default limits (process-local store).
 pub fn router() -> Router {
     router_with_state(PairingRendezvous::default())
+}
+
+/// Build the ephemeral pairing rendezvous router backed by Redis when configured via
+/// [`QuotaBackend`], or process-local memory otherwise.
+pub fn router_with_quota_backend(quota_backend: &QuotaBackend) -> Router {
+    router_with_state(PairingRendezvous::from_quota_backend(
+        PairingConfig::default(),
+        quota_backend,
+    ))
 }
 
 /// Build the ephemeral pairing rendezvous router with explicit state (used in tests).
@@ -777,15 +1229,15 @@ mod tests {
         assert_eq!(after_delete.status(), StatusCode::NOT_FOUND);
     }
 
-    #[test]
-    fn ttl_expiry_purges_session_automatically() {
+    #[tokio::test]
+    async fn ttl_expiry_purges_session_automatically() {
         let rendezvous = PairingRendezvous::new(PairingConfig {
             ttl: Duration::from_secs(120),
             ..Default::default()
         });
         let ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 10));
         let t0 = Instant::now();
-        let (sid, _) = rendezvous.create_session_at(ip, t0).unwrap();
+        let (sid, _) = rendezvous.create_session_at(ip, t0).await.unwrap();
 
         assert!(rendezvous
             .poll_messages_at(
@@ -795,6 +1247,7 @@ mod tests {
                 0,
                 t0 + Duration::from_secs(119)
             )
+            .await
             .is_ok());
 
         let err = rendezvous
@@ -805,6 +1258,7 @@ mod tests {
                 0,
                 t0 + Duration::from_secs(121),
             )
+            .await
             .unwrap_err();
         assert!(matches!(err, PairingError::SessionNotFound));
     }
@@ -864,8 +1318,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn bounded_session_table_enforces_capacity_and_reclaims_expired() {
+    #[tokio::test]
+    async fn bounded_session_table_enforces_capacity_and_reclaims_expired() {
         let rendezvous = PairingRendezvous::new(PairingConfig {
             ttl: Duration::from_secs(120),
             max_sessions: 2,
@@ -874,19 +1328,20 @@ mod tests {
         });
         let ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 20));
         let t0 = Instant::now();
-        assert!(rendezvous.create_session_at(ip, t0).is_ok());
-        assert!(rendezvous.create_session_at(ip, t0).is_ok());
-        let err = rendezvous.create_session_at(ip, t0).unwrap_err();
+        assert!(rendezvous.create_session_at(ip, t0).await.is_ok());
+        assert!(rendezvous.create_session_at(ip, t0).await.is_ok());
+        let err = rendezvous.create_session_at(ip, t0).await.unwrap_err();
         assert!(matches!(err, PairingError::CapacityReached));
 
         // Once expired, new sessions can be created again.
         assert!(rendezvous
             .create_session_at(ip, t0 + Duration::from_secs(121))
+            .await
             .is_ok());
     }
 
-    #[test]
-    fn per_ip_rate_limit_blocks_excess_creates_without_blocking_other_ips() {
+    #[tokio::test]
+    async fn per_ip_rate_limit_blocks_excess_creates_without_blocking_other_ips() {
         let rendezvous = PairingRendezvous::new(PairingConfig {
             max_creates_per_window: 2,
             ..Default::default()
@@ -895,13 +1350,13 @@ mod tests {
         let ip_b = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 2));
         let t0 = Instant::now();
 
-        assert!(rendezvous.create_session_at(ip_a, t0).is_ok());
-        assert!(rendezvous.create_session_at(ip_a, t0).is_ok());
+        assert!(rendezvous.create_session_at(ip_a, t0).await.is_ok());
+        assert!(rendezvous.create_session_at(ip_a, t0).await.is_ok());
         assert!(matches!(
-            rendezvous.create_session_at(ip_a, t0),
+            rendezvous.create_session_at(ip_a, t0).await,
             Err(PairingError::RateLimited(_))
         ));
-        assert!(rendezvous.create_session_at(ip_b, t0).is_ok());
+        assert!(rendezvous.create_session_at(ip_b, t0).await.is_ok());
     }
 
     #[tokio::test]
@@ -1044,5 +1499,375 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(over_limit.status(), StatusCode::CONFLICT);
+    }
+
+    #[test]
+    fn redis_message_payload_roundtrip_and_field_parsing() {
+        // Empty hash means session expired or missing.
+        let empty = HashMap::new();
+        assert!(matches!(
+            parse_redis_session_messages(&empty, PairingRole::Sender, 0),
+            Err(PairingError::SessionNotFound)
+        ));
+
+        let m1 = StoredMessagePayload {
+            role: PairingRole::Receiver,
+            kind: PairingFrameKind::PairHello,
+            envelope: serde_json::json!({ "v": 1 }),
+        };
+        let m2 = StoredMessagePayload {
+            role: PairingRole::Sender,
+            kind: PairingFrameKind::HelloReply,
+            envelope: serde_json::json!({ "ok": true, "Ya": "bb" }),
+        };
+        let m3 = StoredMessagePayload {
+            role: PairingRole::Receiver,
+            kind: PairingFrameKind::PairConfirm,
+            envelope: serde_json::json!({ "Yb": "cc" }),
+        };
+
+        let mut fields = HashMap::new();
+        fields.insert("next_seq".into(), "4".into());
+        fields.insert("count".into(), "3".into());
+        fields.insert("m:3".into(), serde_json::to_string(&m3).unwrap());
+        fields.insert("m:1".into(), serde_json::to_string(&m1).unwrap());
+        fields.insert("m:2".into(), serde_json::to_string(&m2).unwrap());
+
+        // Sender sees receiver messages (m1, m3) in seq order.
+        let for_sender = parse_redis_session_messages(&fields, PairingRole::Sender, 0).unwrap();
+        assert_eq!(for_sender.len(), 2);
+        assert_eq!(for_sender[0].seq, 1);
+        assert_eq!(for_sender[0].kind, PairingFrameKind::PairHello);
+        assert_eq!(for_sender[1].seq, 3);
+        assert_eq!(for_sender[1].kind, PairingFrameKind::PairConfirm);
+
+        // Cursor filtering with after=1 returns only seq 3.
+        let after_one = parse_redis_session_messages(&fields, PairingRole::Sender, 1).unwrap();
+        assert_eq!(after_one.len(), 1);
+        assert_eq!(after_one[0].seq, 3);
+
+        // Receiver sees only sender message (m2).
+        let for_receiver = parse_redis_session_messages(&fields, PairingRole::Receiver, 0).unwrap();
+        assert_eq!(for_receiver.len(), 1);
+        assert_eq!(for_receiver[0].seq, 2);
+        assert_eq!(for_receiver[0].kind, PairingFrameKind::HelloReply);
+    }
+
+    #[tokio::test]
+    async fn shared_store_roundtrip_across_two_replica_routers() {
+        let shared_store: Arc<dyn PairingSessionStore> = Arc::new(MemoryPairingStore::new());
+        let pod_a = router_with_state(PairingRendezvous::with_store(
+            PairingConfig::default(),
+            shared_store.clone(),
+        ));
+        let pod_b = router_with_state(PairingRendezvous::with_store(
+            PairingConfig::default(),
+            shared_store,
+        ));
+
+        // Create session on Pod A.
+        let created = pod_a
+            .clone()
+            .oneshot(
+                Request::post("/api/v1/pairing/sessions")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created_json = json_body(created).await;
+        assert_eq!(created_json["expires_in_secs"], 600);
+        let session_id = created_json["session_id"].as_str().unwrap().to_string();
+
+        // Post pair-hello on Pod B (different replica).
+        let posted = pod_b
+            .clone()
+            .oneshot(
+                Request::post(format!("/api/v1/pairing/sessions/{session_id}/messages"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "role": "receiver",
+                            "kind": "pair-hello",
+                            "envelope": { "from": "pod-b" }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(posted.status(), StatusCode::ACCEPTED);
+
+        // Poll from Pod A and verify message posted on Pod B is visible.
+        let polled = pod_a
+            .clone()
+            .oneshot(
+                Request::get(format!(
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=sender&after=0"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(polled.status(), StatusCode::OK);
+        let polled_json = json_body(polled).await;
+        assert_eq!(polled_json["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(polled_json["messages"][0]["kind"], "pair-hello");
+        assert_eq!(polled_json["messages"][0]["envelope"]["from"], "pod-b");
+
+        // Delete on Pod B, then poll on Pod A -> 404.
+        let deleted = pod_b
+            .clone()
+            .oneshot(
+                Request::delete(format!("/api/v1/pairing/sessions/{session_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+        let after_delete = pod_a
+            .oneshot(
+                Request::get(format!(
+                    "/api/v1/pairing/sessions/{session_id}/messages?role=sender&after=0"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(after_delete.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn redis_pairing_store_roundtrip_over_resp_loopback() {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+
+        // Minimal in-memory RESP server supporting the exact EVAL + HGETALL commands used by
+        // RedisPairingStore so we exercise the real redis::Client + MultiplexedConnection path.
+        let sessions: Arc<Mutex<HashMap<String, HashMap<String, String>>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        let server_sessions = sessions.clone();
+
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let server_sessions = server_sessions.clone();
+                tokio::spawn(async move {
+                    let (read, mut write) = stream.into_split();
+                    let mut read = BufReader::new(read);
+                    loop {
+                        let mut header = String::new();
+                        match read.read_line(&mut header).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => {}
+                        }
+                        let count: usize =
+                            header.trim().strip_prefix('*').unwrap().parse().unwrap();
+                        let mut cmd = Vec::with_capacity(count);
+                        for _ in 0..count {
+                            let mut bulk = String::new();
+                            read.read_line(&mut bulk).await.unwrap();
+                            let len: usize =
+                                bulk.trim().strip_prefix('$').unwrap().parse().unwrap();
+                            let mut data = vec![0u8; len + 2];
+                            read.read_exact(&mut data).await.unwrap();
+                            data.truncate(len);
+                            cmd.push(String::from_utf8(data).unwrap());
+                        }
+                        match cmd[0].to_ascii_uppercase().as_str() {
+                            "EVAL" => {
+                                let script = &cmd[1];
+                                if script.contains("ZREMRANGEBYSCORE") {
+                                    // CREATE_SESSION_LUA
+                                    let session_key = cmd[4].clone();
+                                    let max_sessions: usize = cmd[9].parse().unwrap();
+                                    let reply: &[u8] = {
+                                        let mut map = server_sessions.lock().unwrap();
+                                        if map.len() >= max_sessions {
+                                            b":0\r\n"
+                                        } else {
+                                            let mut h = HashMap::new();
+                                            h.insert("next_seq".into(), "1".into());
+                                            h.insert("count".into(), "0".into());
+                                            map.insert(session_key, h);
+                                            b":1\r\n"
+                                        }
+                                    };
+                                    write.write_all(reply).await.unwrap();
+                                } else if script.contains("next_seq") {
+                                    // STORE_MESSAGE_LUA
+                                    let session_key = &cmd[3];
+                                    let max_msgs: usize = cmd[4].parse().unwrap();
+                                    let payload = cmd[5].clone();
+                                    let reply = {
+                                        let mut map = server_sessions.lock().unwrap();
+                                        if let Some(h) = map.get_mut(session_key) {
+                                            let count: usize =
+                                                h.get("count").unwrap().parse().unwrap();
+                                            if count >= max_msgs {
+                                                ":-2\r\n".to_string()
+                                            } else {
+                                                let seq: u64 =
+                                                    h.get("next_seq").unwrap().parse().unwrap();
+                                                h.insert("next_seq".into(), (seq + 1).to_string());
+                                                h.insert("count".into(), (count + 1).to_string());
+                                                h.insert(format!("m:{seq}"), payload);
+                                                format!(":{seq}\r\n")
+                                            }
+                                        } else {
+                                            ":-1\r\n".to_string()
+                                        }
+                                    };
+                                    write.write_all(reply.as_bytes()).await.unwrap();
+                                } else {
+                                    // DELETE_SESSION_LUA
+                                    let session_key = &cmd[4];
+                                    let removed = {
+                                        let mut map = server_sessions.lock().unwrap();
+                                        if map.remove(session_key).is_some() {
+                                            1
+                                        } else {
+                                            0
+                                        }
+                                    };
+                                    write
+                                        .write_all(format!(":{removed}\r\n").as_bytes())
+                                        .await
+                                        .unwrap();
+                                }
+                            }
+                            "HGETALL" => {
+                                let session_key = &cmd[1];
+                                let entries: Vec<(String, String)> = {
+                                    let map = server_sessions.lock().unwrap();
+                                    map.get(session_key)
+                                        .map(|h| {
+                                            h.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+                                        })
+                                        .unwrap_or_default()
+                                };
+                                let mut resp = format!("*{}\r\n", entries.len() * 2);
+                                for (k, v) in entries {
+                                    resp.push_str(&format!(
+                                        "${}\r\n{}\r\n${}\r\n{}\r\n",
+                                        k.len(),
+                                        k,
+                                        v.len(),
+                                        v
+                                    ));
+                                }
+                                write.write_all(resp.as_bytes()).await.unwrap();
+                            }
+                            _ => {
+                                write.write_all(b"+OK\r\n").await.unwrap();
+                            }
+                        }
+                    }
+                });
+            }
+        });
+
+        let conf = cashweb_config::HourlyQuotasConf {
+            driver: cashweb_config::HourlyQuotaDriver::Redis,
+            key_prefix: Some("test/pairing/".into()),
+            ..Default::default()
+        };
+        let url = format!("redis://{address}/");
+        let backend_a =
+            QuotaBackend::configured("monad-testnet", &conf, |_| Some(url.clone())).unwrap();
+        let backend_b =
+            QuotaBackend::configured("monad-testnet", &conf, |_| Some(url.clone())).unwrap();
+
+        let pod_a = router_with_quota_backend(&backend_a);
+        let pod_b = router_with_quota_backend(&backend_b);
+
+        // Create on Pod A
+        let created = pod_a
+            .clone()
+            .oneshot(
+                Request::post("/api/v1/pairing/sessions")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let sid = json_body(created).await["session_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Post on Pod B
+        let posted = pod_b
+            .clone()
+            .oneshot(
+                Request::post(format!("/api/v1/pairing/sessions/{sid}/messages"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "role": "receiver",
+                            "kind": "pair-hello",
+                            "envelope": { "via": "redis" }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(posted.status(), StatusCode::ACCEPTED);
+        assert_eq!(json_body(posted).await["seq"], 1);
+
+        // Poll on Pod A
+        let polled = pod_a
+            .clone()
+            .oneshot(
+                Request::get(format!(
+                    "/api/v1/pairing/sessions/{sid}/messages?role=sender&after=0"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(polled.status(), StatusCode::OK);
+        let polled_json = json_body(polled).await;
+        assert_eq!(polled_json["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(polled_json["messages"][0]["envelope"]["via"], "redis");
+
+        // Delete on Pod B -> 204, then poll on Pod A -> 404
+        let deleted = pod_b
+            .oneshot(
+                Request::delete(format!("/api/v1/pairing/sessions/{sid}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+
+        let missing = pod_a
+            .oneshot(
+                Request::get(format!(
+                    "/api/v1/pairing/sessions/{sid}/messages?role=sender&after=0"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+        server.abort();
     }
 }
