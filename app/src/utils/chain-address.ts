@@ -1,26 +1,138 @@
 /**
- * Address-normalization for `stores/chats.ts`/`stores/contacts.ts` (ticket #42 -- see `PLAN.md`'s
- * M9 section). `./address.ts`'s `toDisplayAddress`/`toAPIAddress` are Lotus-specific (bitcore
- * `Address` parsing) and throw on any non-Lotus-shaped string, including every real Monad `0x...`
- * address now flowing through the app post ticket #41 -- so every address-as-storage-key call site
- * in those two stores needs a chain-agnostic replacement, not just their network-calling entry
- * points (`refresh`/`fetchAndAddContact`). See #42's handoff for the full reasoning.
+ * Dual-format address-normalization for `stores/chats.ts`/`stores/contacts.ts` and UI routes.
  *
- * Mirrors `toDisplayAddress`'s *role* -- a single canonical string used as the actual key in
- * `state.chats`/`state.contacts` (`@frank/wallet/chain/active-chain.ts`'s `ChainAddress` doc comment:
- * "the canonical string form ... for storage keys") -- via `activeChain.parseAddress`/
- * `formatAddress` instead of bitcore.
+ * Accepts BOTH `0x…` EVM key-hash addresses (via `activeChain` / `EvmChainAdapter`) AND
+ * Lotus (`xpi1…` / `txpi1…` / `rxpi1…`) addresses cleanly via `ChainAdapter.isValidAddress` /
+ * `parseAddress` / `formatAddress` instead of hardcoding a `0x…`-only wall.
  */
 import { activeChain } from '@frank/wallet/chain'
+import {
+  createChainAdapter,
+  getPrimaryStampChainId,
+  type ChainAdapter,
+  type ChainId,
+} from '@frank/wallet/chain/chain-adapter'
 
-/** Checks whether an address string is valid for the active chain without throwing. */
+const DUAL_FORMAT_ADAPTER_IDS: readonly ChainId[] = [
+  'lotus-mainnet',
+  'lotus-testnet',
+  'lotus-regtest',
+]
+
+const EVM_FALLBACK_ADAPTER_ID: ChainId = 'monad-testnet'
+
+const adapterCache = new Map<ChainId, ChainAdapter>()
+
+function getCachedAdapter(chainId: ChainId): ChainAdapter {
+  let adapter = adapterCache.get(chainId)
+  if (!adapter) {
+    adapter = createChainAdapter(chainId)
+    adapterCache.set(chainId, adapter)
+  }
+  return adapter
+}
+
+function candidateAdapters(): readonly ChainAdapter[] {
+  const seen = new Set<ChainId>()
+  const result: ChainAdapter[] = []
+  const add = (id: ChainId) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    result.push(getCachedAdapter(id))
+  }
+  const primaryStampId = getPrimaryStampChainId()
+  // Only include the primary stamp adapter if it is not already covered by activeChain
+  // (avoids bypassing unit tests that mock `activeChain.parseAddress` for EVM).
+  const activeIsEvm =
+    activeChain?.family === 'evm' || activeChain?.name === 'monad'
+  if (!activeIsEvm || getCachedAdapter(primaryStampId).family !== 'evm') {
+    add(primaryStampId)
+  }
+  for (const id of DUAL_FORMAT_ADAPTER_IDS) {
+    add(id)
+  }
+  if (!activeIsEvm) {
+    add(EVM_FALLBACK_ADAPTER_ID)
+  }
+  return result
+}
+
+function tryActiveChainFormat(trimmed: string): string | null {
+  if (
+    typeof activeChain?.parseAddress !== 'function' ||
+    typeof activeChain?.formatAddress !== 'function'
+  ) {
+    return null
+  }
+  try {
+    const parsed = activeChain.parseAddress(trimmed)
+    return parsed ? activeChain.formatAddress(parsed) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Parses and canonicalizes an address across both EVM (`0x…`) and Lotus (`xpi1…`/`txpi1…`/`rxpi1…`)
+ * formats via `ChainAdapter.isValidAddress` / `parseAddress` / `formatAddress`.
+ */
+export function parseDualFormatAddress(address: string | null | undefined): {
+  readonly adapter: ChainAdapter
+  readonly bytes: Uint8Array
+  readonly formatted: string
+} | null {
+  if (!address || typeof address !== 'string') return null
+  const trimmed = address.trim()
+  if (!trimmed) return null
+
+  const ids: ChainId[] = [
+    getPrimaryStampChainId(),
+    EVM_FALLBACK_ADAPTER_ID,
+    ...DUAL_FORMAT_ADAPTER_IDS,
+  ]
+  const seen = new Set<ChainId>()
+  for (const id of ids) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    const adapter = getCachedAdapter(id)
+    if (!adapter.isValidAddress(trimmed)) continue
+    try {
+      const bytes = adapter.parseAddress(trimmed)
+      const formatted = adapter.formatAddress(trimmed)
+      return { adapter, bytes, formatted }
+    } catch {
+      // Try next adapter
+    }
+  }
+  return null
+}
+
+function tryAdapterFormat(trimmed: string): string | null {
+  for (const adapter of candidateAdapters()) {
+    if (!adapter.isValidAddress(trimmed)) continue
+    try {
+      adapter.parseAddress(trimmed)
+      return adapter.formatAddress(trimmed)
+    } catch {
+      // Try next adapter
+    }
+  }
+  return null
+}
+
+/** Checks whether an address string is valid for the active chain or Stamp/Lotus adapters without throwing. */
 export function isChainAddress(address: string | null | undefined): boolean {
   if (!address || typeof address !== 'string') return false
-  try {
-    return !!activeChain.parseAddress(address.trim())
-  } catch {
-    return false
+  const trimmed = address.trim()
+  if (!trimmed) return false
+  if (typeof activeChain?.parseAddress === 'function') {
+    try {
+      if (activeChain.parseAddress(trimmed)) return true
+    } catch {
+      // Fall through to ChainAdapter checks
+    }
   }
+  return tryAdapterFormat(trimmed) !== null
 }
 
 /** Formats an address string to its canonical chain form, or returns null if invalid/unparseable. */
@@ -28,47 +140,32 @@ export function safeChainDisplayAddress(
   address: string | null | undefined,
 ): string | null {
   if (!address || typeof address !== 'string') return null
-  try {
-    const parsed = activeChain.parseAddress(address.trim())
-    return parsed ? activeChain.formatAddress(parsed) : null
-  } catch {
-    return null
-  }
+  const trimmed = address.trim()
+  if (!trimmed) return null
+  return tryActiveChainFormat(trimmed) ?? tryAdapterFormat(trimmed)
 }
 
-/** Canonicalizes `address` to `activeChain`'s own canonical string form -- the same value used as
- * the key in `state.chats`/`state.contacts`. Throws if `address` doesn't parse as a valid address
- * for the active chain, matching `toDisplayAddress`'s old fail-fast behavior on a malformed
- * address rather than silently keying data under an unparseable string. */
+/** Canonicalizes `address` to its canonical string form (EVM `0x…` or Lotus `xpi1…`/`txpi1…`/`rxpi1…`).
+ * Throws if `address` doesn't parse as a valid address, preserving fail-fast behavior on malformed input. */
 export function toChainDisplayAddress(address: string): string {
-  const parsed = activeChain.parseAddress(address)
-  if (!parsed) {
-    throw new Error(
-      `Invalid ${activeChain.name} address, cannot derive a store key: ${address}`,
-    )
-  }
-  return activeChain.formatAddress(parsed)
+  const fromActive = tryActiveChainFormat(address)
+  if (fromActive !== null) return fromActive
+  const fromAdapter = tryAdapterFormat(address.trim())
+  if (fromAdapter !== null) return fromAdapter
+  throw new Error(
+    `Invalid ${activeChain.name} address, cannot derive a store key: ${address}`,
+  )
 }
 
-/** Safely canonicalizes `address` to `activeChain`'s own canonical string form.
- * Returns null if `address` is falsy or does not parse as a valid address on the active chain,
+/** Safely canonicalizes `address` to its canonical string form.
+ * Returns null if `address` is falsy or does not parse as a valid address,
  * allowing UI getters, routes, and stores to handle non-chain identifiers (e.g. UUID thread IDs)
  * gracefully without throwing unhandled exceptions. */
 export function safeToChainDisplayAddress(
   address?: string | null,
 ): string | null {
-  if (
-    !address ||
-    typeof activeChain?.parseAddress !== 'function' ||
-    typeof activeChain?.formatAddress !== 'function'
-  ) {
-    return null
-  }
-  try {
-    const parsed = activeChain.parseAddress(address)
-    if (!parsed) return null
-    return activeChain.formatAddress(parsed)
-  } catch {
-    return null
-  }
+  if (!address || typeof address !== 'string') return null
+  const trimmed = address.trim()
+  if (!trimmed) return null
+  return tryActiveChainFormat(address) ?? tryAdapterFormat(trimmed)
 }

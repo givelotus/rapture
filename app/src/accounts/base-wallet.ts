@@ -12,11 +12,18 @@
  * Signing in and looking up contacts use the account's existing identity.
  */
 import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
-// The seam's own module, not the package index: suites that stub the index keep it real.
+// The seam's own modules, not the package index: suites that stub the index keep them real.
 import {
   resolveBaseChain,
   UnsupportedBaseChainError,
 } from '@frank/wallet/chain/base-chain'
+import {
+  createChainAdapter,
+  isCanonicalChainId,
+  setPrimaryStampChainId,
+  type ChainAdapter,
+  type ChainId,
+} from '@frank/wallet/chain/chain-adapter'
 import {
   getChainRegistryEntry,
   type ChainRegistryEntry,
@@ -89,17 +96,150 @@ const brand = getActiveBrand().id
 export let MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
   resolveMainWalletChain(configuredBaseChain, activeChain, brand)
 
+function fallbackMessagingChainId(
+  messaging: { chainIdentifier: string } = activeChain,
+): ChainId {
+  return isCanonicalChainId(messaging.chainIdentifier)
+    ? messaging.chainIdentifier
+    : 'monad-testnet'
+}
+
+/**
+ * Resolve the single active Stamp `ChainId` from explicit config (`QCLI_FRANK_BASE_CHAIN`),
+ * brand defaults, and the messaging chain.
+ */
+export function resolveStampChainId(
+  configured: string | undefined = configuredBaseChain,
+  messaging: { chainIdentifier: string; isTestnet?: boolean } = activeChain,
+  brandId: string | undefined = brand,
+): ChainId {
+  const main = resolveMainWalletChain(configured, messaging, brandId)
+  if (main && isCanonicalChainId(main.id)) return main.id
+  return fallbackMessagingChainId(messaging)
+}
+
+/**
+ * Resolve the active Stamp `ChainId` given relay `accepted_payment_networks`.
+ * Prefers the configured/default Stamp chain when accepted by the relay; otherwise selects
+ * the first canonical accepted payment network compatible with the build's network mode.
+ */
+export function resolveStampChainIdForRelay(
+  acceptedPaymentNetworks: readonly string[],
+  options?: {
+    readonly configured?: string | undefined
+    readonly messaging?: { chainIdentifier: string; isTestnet?: boolean }
+    readonly brandId?: string
+    readonly mainWalletChainId?: string
+  },
+): ChainId {
+  const messaging = options?.messaging ?? activeChain
+  const brandId = options?.brandId ?? brand
+  const preferred: ChainId =
+    options?.mainWalletChainId && isCanonicalChainId(options.mainWalletChainId)
+      ? options.mainWalletChainId
+      : options?.configured !== undefined
+      ? resolveStampChainId(options.configured, messaging, brandId)
+      : MAIN_WALLET_CHAIN && isCanonicalChainId(MAIN_WALLET_CHAIN.id)
+      ? MAIN_WALLET_CHAIN.id
+      : fallbackMessagingChainId(messaging)
+
+  if (acceptedPaymentNetworks.length === 0) return preferred
+  if (acceptedPaymentNetworks.includes(preferred)) return preferred
+
+  for (const candidate of acceptedPaymentNetworks) {
+    if (!isCanonicalChainId(candidate)) continue
+    if (candidate === messaging.chainIdentifier) return candidate
+    try {
+      const entry = resolveMainWalletChain(candidate, messaging, brandId)
+      if (entry && isCanonicalChainId(entry.id)) return entry.id
+    } catch {
+      // Ignore incompatible network-mode or unsupported EVM candidates from the relay
+    }
+  }
+  return preferred
+}
+
+const stampChainListeners = new Set<(chainId: ChainId) => void>()
+
+let activeStampChainId: ChainId =
+  MAIN_WALLET_CHAIN && isCanonicalChainId(MAIN_WALLET_CHAIN.id)
+    ? MAIN_WALLET_CHAIN.id
+    : fallbackMessagingChainId(activeChain)
+
+setPrimaryStampChainId(activeStampChainId)
+let activeStampChainAdapter: ChainAdapter = createChainAdapter(
+  activeStampChainId,
+  undefined,
+  { isPrimaryStampChain: true },
+)
+
+/** Returns the active canonical Stamp `ChainId`. */
+export function getStampChainId(): ChainId {
+  return activeStampChainId
+}
+
+/** Returns the active Stamp `ChainAdapter` instantiated via `createChainAdapter(stampChainId)`. */
+export function getStampChainAdapter(): ChainAdapter {
+  if (activeStampChainAdapter.chainId !== activeStampChainId) {
+    activeStampChainAdapter = createChainAdapter(
+      activeStampChainId,
+      undefined,
+      { isPrimaryStampChain: true },
+    )
+  }
+  return activeStampChainAdapter
+}
+
+/**
+ * Updates the active Stamp `ChainId`, propagates it to `setPrimaryStampChainId()`,
+ * rebuilds the Stamp `ChainAdapter`, and notifies listeners.
+ */
+export function setStampChainId(chainId: ChainId): ChainAdapter {
+  const changed = activeStampChainId !== chainId
+  activeStampChainId = chainId
+  setPrimaryStampChainId(chainId)
+  activeStampChainAdapter = createChainAdapter(chainId, undefined, {
+    isPrimaryStampChain: true,
+  })
+  if (changed) {
+    for (const listener of stampChainListeners) {
+      try {
+        listener(chainId)
+      } catch (err) {
+        console.error('Error in stampChainId change listener', err)
+      }
+    }
+  }
+  return activeStampChainAdapter
+}
+
+/** Subscribe to active Stamp `ChainId` changes. */
+export function onStampChainIdChange(
+  listener: (chainId: ChainId) => void,
+): () => void {
+  stampChainListeners.add(listener)
+  return () => {
+    stampChainListeners.delete(listener)
+  }
+}
+
 /** Hosted Rapture follows the relay's payment preference on startup. */
 export async function loadRelayBaseWallet(): Promise<boolean> {
   if (configuredBaseChain?.trim() || brand !== 'rapture') return false
   const relay = loadMonadChainConfigFromEnv().relayBaseUrl
   if (!relay) return false
-  const [preferred] = await relayAcceptedPaymentNetworks(relay)
+  const accepted = await relayAcceptedPaymentNetworks(relay)
+  const [preferred] = accepted
   if (!preferred || (
     preferred !== activeChain.chainIdentifier && !isLotusPaymentNetwork(preferred)
   )) return false
   const next = resolveMainWalletChain(preferred, activeChain, brand)
-  if (next?.id === MAIN_WALLET_CHAIN?.id) return false
+  const nextStampChainId: ChainId =
+    next && isCanonicalChainId(next.id)
+      ? next.id
+      : fallbackMessagingChainId(activeChain)
+  const changed = next?.id !== MAIN_WALLET_CHAIN?.id || nextStampChainId !== activeStampChainId
   MAIN_WALLET_CHAIN = next
-  return true
+  setStampChainId(nextStampChainId)
+  return changed
 }
