@@ -672,7 +672,6 @@ export const rawFrFR = {
     scrollToLatest: 'Aller aux derniers messages',
     copyAddress: "Copier l'adresse",
     connectRelay: 'Se connecter au relais',
-    choosePhoto: 'Choisir une photo de profil',
     previousAvatar: 'Avatar précédent',
     nextAvatar: 'Avatar suivant',
     openInExplorer: "Ouvrir la transaction dans l'explorateur de blocs",
@@ -2096,6 +2095,7 @@ export const rawFrFR = {
   contactBookDialog: {
     close: 'Fermer',
     contacts: 'Contacts',
+    addContact: 'Ajouter un contact',
     search: 'Recherche...',
     myQrCode: 'Mon code QR d’identité',
     empty:

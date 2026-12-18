@@ -195,6 +195,7 @@ describe('stealth payment recovery in outgoing reconciliation (B1)', () => {
     expect(deliveryOf).toHaveBeenCalledWith({
       wallet: messagingWallet,
       payloadDigest: DIGEST,
+      lotusStampPayerForNetwork: expect.any(Function),
     })
     expect(backend.broadcasts.length).toBeGreaterThan(0)
     expect(new Set(backend.broadcasts)).toEqual(

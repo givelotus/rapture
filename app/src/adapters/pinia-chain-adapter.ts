@@ -425,7 +425,7 @@ export function startDirectMessagePolling({
         }
         if (
           !record.outbound &&
-          record.stampPayments.some(
+          record.stampPayments?.some(
             p =>
               typeof p.network === 'string' && p.network.startsWith('lotus-'),
           )
@@ -439,7 +439,7 @@ export function startDirectMessagePolling({
             })
               .then(claimed => {
                 if (claimed.length === 0) return
-                for (const payment of record.stampPayments) {
+                for (const payment of record.stampPayments ?? []) {
                   if (
                     typeof payment.network === 'string' &&
                     payment.network.startsWith('lotus-')

@@ -1526,6 +1526,7 @@ describe('stores/chats.ts (ticket #42)', () => {
         onDelivered: expect.any(Function),
         // So that deleting the bubble can cancel a send that is still waiting.
         signal: expect.any(AbortSignal),
+        lotusStampPayerForNetwork: expect.any(Function),
       })
       sendSpy.mock.calls[0]![0].onPreparationProgress!({ stage: 'checking' })
       expect(onPreparationProgress).toHaveBeenCalledWith({ stage: 'checking' })

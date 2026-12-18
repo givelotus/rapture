@@ -1,3 +1,4 @@
+import { needsBoundStamp } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import { recordEvmRpcFailure } from '@frank/wallet/evm-rpc-failure'
 import {
   createOutgoingExecution,
@@ -194,6 +195,7 @@ function fixture(financial = false) {
       endWaiting: jest.fn(() => {
         events.push('end-waiting')
       }),
+      needsBoundStamp,
     },
     waitForMessagingReady: jest.fn(async () => true),
     delay: jest.fn(async () => undefined),

@@ -653,7 +653,6 @@ export const rawEnUS = {
     scrollToLatest: 'Scroll to latest messages',
     copyAddress: 'Copy address',
     connectRelay: 'Connect to relay',
-    choosePhoto: 'Choose profile photo',
     previousAvatar: 'Previous avatar',
     nextAvatar: 'Next avatar',
     openInExplorer: 'Open transaction in block explorer',
@@ -2040,6 +2039,7 @@ export const rawEnUS = {
   },
   contactBookDialog: {
     contacts: 'Contacts',
+    addContact: 'Add Contact',
     search: 'Search...',
     close: 'Close',
     myQrCode: 'My Identity QR Code',

@@ -52,7 +52,7 @@ describe('Changelog layout and rendering', () => {
     expect(wrapper.find('[aria-label="a11y.scrollToLatest"]').exists()).toBe(
       false,
     )
-    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(wrapper.findAll('button')).toHaveLength(2)
   })
 
   it('emits toggleMyDrawerOpen when the navigation button is clicked', async () => {

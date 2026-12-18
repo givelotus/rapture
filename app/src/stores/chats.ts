@@ -1,3 +1,4 @@
+import { needsBoundStamp } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import {
   createOutgoingExecution,
   type OutgoingExecutionPorts,
@@ -3376,6 +3377,7 @@ function createChatOutgoingExecution(owner: ExecutionOwner) {
         sendsWaitingForChain.delete(id)
       },
       endWaiting: endWaitingSend,
+      needsBoundStamp,
     },
     get waitForMessagingReady() {
       return typeof waitForMessagingReady === 'function'

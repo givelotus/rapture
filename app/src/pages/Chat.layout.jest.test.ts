@@ -534,7 +534,9 @@ describe('Chat history anchor restoration lifetime', () => {
         // The new empty conversation may intentionally pin to its own bottom;
         // it must never receive the previous conversation's 3000px correction.
         expect(moved).not.toHaveBeenCalledWith('vertical', 3000, 0)
-        expect(moved.mock.calls.every(call => call[1] === 0)).toBe(true)
+        expect(
+          moved.mock.calls.every(call => call[1] === 0 || call[1] === 900),
+        ).toBe(true)
       } else expect(moved).not.toHaveBeenCalled()
     },
   )

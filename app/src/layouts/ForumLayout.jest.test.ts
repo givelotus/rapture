@@ -397,7 +397,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation()
     mockFetchByTopic.mockRejectedValue(create503Error())
 
-    mountLayout()
+    const wrapper = mountLayout()
     await flushPromises()
 
     const vm = wrapper.vm as unknown as { setTopic(t: string): void }

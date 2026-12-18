@@ -97,7 +97,7 @@ it('puts the verified previous testnet in read-only mode and rejects any other r
     .mocked(resolveRelayLotusPaymentNetwork)
     .mockResolvedValue('lotus-testnet')
   setIndexBinding(
-    '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+    lotusForumReadChain('testnet').chainId,
     '14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000',
   )
   expect(await resolveForumRoute()).toMatchObject({
