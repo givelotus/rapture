@@ -965,6 +965,8 @@ test('a submission and a reconciliation pass of the same operation at once: one 
     const gate = new Promise<void>(resolve => (release = resolve))
     let reached!: () => void
     const first = new Promise<void>(resolve => (reached = resolve))
+    let secondReached!: () => void
+    const second = new Promise<void>(resolve => (secondReached = resolve))
     // The relay answers about the one operation it was handed, whichever caller asks.
     let operation: OutgoingTopicOperation | undefined
     http.mockImplementation(async () => {
@@ -973,6 +975,8 @@ test('a submission and a reconciliation pass of the same operation at once: one 
         // The submission's first relay request: held while a reconciliation pass starts.
         reached()
         await gate
+      } else if (http.mock.calls.length === 2) {
+        secondReached()
       }
       f.mine()
       return response(f.status(operation)) as never
@@ -980,7 +984,7 @@ test('a submission and a reconciliation pass of the same operation at once: one 
     const submitting = submitForumOperation(f.wallet, f.params)
     await first
     const reconciling = reconcileForumOperations(f.wallet, 'post')
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await second
     const whileHeld = http.mock.calls.length
     release()
     const [submitted, reconciled] = await Promise.allSettled([

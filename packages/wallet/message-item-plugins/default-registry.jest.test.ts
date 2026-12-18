@@ -65,6 +65,12 @@ const EVERY_ITEM_TYPE: Record<MessageItem['type'], true> = {
 /** `MessageItem` members that deliberately have no plugin. */
 const NOT_PLUGINS = new Set(['unsupported', 'application'])
 
+/** Application-carrier item types registered in the default registry outside `MessageItem['type']`. */
+const APPLICATION_ITEM_TYPES = new Set([
+  'blackjack-payment-network',
+  'stamp-offer-network',
+])
+
 /** The `type` literals of `MessageItem`, read from the declaration by the TypeScript checker, so
  * this does not depend on the list above being kept in step by hand. */
 function declaredItemTypes(): string[] {
@@ -125,9 +131,13 @@ describe('default message item registry', () => {
   it('covers every MessageItem type declared in cashweb, and nothing else', () => {
     const declared = declaredItemTypes()
     expect(Object.keys(EVERY_ITEM_TYPE).sort()).toEqual(declared)
-    expect(DEFAULT_MESSAGE_ITEM_PLUGINS.map(([type]) => type).sort()).toEqual(
-      declared.filter(type => !NOT_PLUGINS.has(type)),
-    )
+    const registeredTypes = DEFAULT_MESSAGE_ITEM_PLUGINS.map(([type]) => type)
+    for (const type of APPLICATION_ITEM_TYPES) {
+      expect(registeredTypes).toContain(type)
+    }
+    expect(
+      registeredTypes.filter(type => !APPLICATION_ITEM_TYPES.has(type)).sort(),
+    ).toEqual(declared.filter(type => !NOT_PLUGINS.has(type)))
     // An item no reader could interpret is never given a plugin, so it can never be sent.
     const registry = createDefaultMessageItemRegistry(
       pluginCapabilitiesNotYetAvailable,
@@ -144,13 +154,16 @@ describe('default message item registry', () => {
       'invoice',
       'mental-poker',
       'webrtc-call',
+      'stamp-offer-network',
     ])
     const directories = readdirSync(__dirname)
       .filter(name => statSync(join(__dirname, name)).isDirectory())
       .filter(name => !notPlugins.has(name))
       .sort()
     expect(directories).toEqual(
-      DEFAULT_MESSAGE_ITEM_PLUGINS.map(([type]) => type).sort(),
+      DEFAULT_MESSAGE_ITEM_PLUGINS.map(([type]) => type)
+        .filter(type => !APPLICATION_ITEM_TYPES.has(type))
+        .sort(),
     )
     for (const directory of directories) {
       const files = readdirSync(join(__dirname, directory))

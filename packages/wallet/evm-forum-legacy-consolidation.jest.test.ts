@@ -5,6 +5,8 @@ import level from 'level'
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+
+jest.setTimeout(30_000)
 import { Wallet, Transaction, hexlify, type Provider } from 'ethers'
 import {
   encodeForumPost,

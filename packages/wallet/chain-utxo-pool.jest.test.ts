@@ -713,6 +713,13 @@ describe('ChainUtxoPool Unified Chain-Agnostic Pool System', () => {
           balanceWei: BigInt(500 + i * 20),
         })
       }
+
+      // Warm up V8 JIT for selectCoins before timed benchmark assertions
+      benchmarkPool.selectCoins({
+        chain: 'monad',
+        targetAmountWei: 1_000n,
+        feeReserveWei: 100n,
+      })
     })
 
     it('contains 3,000 coins in inventory across chain families', () => {

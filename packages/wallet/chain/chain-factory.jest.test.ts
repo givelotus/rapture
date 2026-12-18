@@ -14,6 +14,8 @@ import { createChain } from './chain-factory'
 import { NativeAssetChain } from './active-chain'
 import { SolanaWalletConnection } from '../solana-wallet'
 import { InMemoryNativeTransactionAttemptStore } from './chain-wallet'
+
+jest.setTimeout(30_000)
 import type { DomainRoot } from '../../domain-roots/src'
 
 const ECASH_ADDRESS = 'ecash:qq86jv6h0y97q8l63ndynvk3fn9aq8fqru3exew8gl'

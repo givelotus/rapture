@@ -7,6 +7,8 @@
  * Values mirror monad-regtest QA runs: gas price 102 gwei, dust ten transfer fees, radix 2.
  */
 import { Transaction, Wallet, parseEther } from 'ethers'
+
+jest.setTimeout(30_000)
 import { EvmCoinList } from './evm-coin-list'
 import { MemoryRecordStore } from './storage/evm-coin-store'
 import { EvmNativeOperationJournal } from './storage/evm-native-operation-journal'

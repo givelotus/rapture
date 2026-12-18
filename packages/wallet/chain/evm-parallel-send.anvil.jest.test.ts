@@ -149,7 +149,6 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
     offlineChain.relayBroadcasts = false
     mailboxes.clear()
     relayed.length = 0
-    relayBroadcast = 0
     f = await fixture({ transactionSetPolicy: undefined })
     alice = f.alice
     bobMailbox = []
@@ -169,7 +168,6 @@ suite('ten paid messages sent together on a real EVM node (anvil)', () => {
         relayed.push(payments)
         if (relayed.length % 2 === 0)
           for (const tx of payments) {
-            relayBroadcast++
             void chain
               .broadcastTransaction(tx.serialized)
               .catch(() => undefined)

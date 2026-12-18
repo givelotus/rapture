@@ -3924,18 +3924,26 @@ describe('two typed wallets on the open directory', () => {
 
     // Stream receives outbound record via WebSocket mailbox stream
     let streamedRecord: any
+    let resolveStreamed!: () => void
+    const gotStreamed = new Promise<void>(resolve => {
+      resolveStreamed = resolve
+    })
+    mockStreamRecordHandler = undefined
     const unsub = f.chain.directMessages.subscribeMailboxStream!({
       wallet: f.alice,
       onRecord: record => {
         streamedRecord = record
+        resolveStreamed()
       },
     })
-    // Give async connect time to resolve
-    await new Promise(resolve => setTimeout(resolve, 50))
+    for (let i = 0; i < 40 && !mockStreamRecordHandler; i++) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
     expect(mockStreamRecordHandler).toBeDefined()
     await mockStreamRecordHandler!(
       outboundRecordForMessage(sent.payloadDigest, 11),
     )
+    await gotStreamed
     expect(streamedRecord).toBeDefined()
     expect(streamedRecord.outbound).toBe(true)
     expect(streamedRecord.items).toEqual(text('hello bob from alice'))
