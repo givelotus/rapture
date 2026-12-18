@@ -52,29 +52,30 @@ export const RAPTURE_DEFAULT_TESTNET_BASE_CHAIN = 'lotus-testnet'
  */
 export function resolveMainWalletChain(
   configured: string | undefined,
-  messaging: { chainIdentifier: string; isTestnet?: boolean } = activeChain,
+  messaging:
+    { chainIdentifier?: string; isTestnet?: boolean } | undefined = activeChain,
   brandId?: string,
 ): ChainRegistryEntry | undefined {
   const trimmed = configured?.trim()
   const effective =
     trimmed ||
-    (brandId === 'rapture' && messaging.isTestnet
+    (brandId === 'rapture' && messaging?.isTestnet
       ? RAPTURE_DEFAULT_TESTNET_BASE_CHAIN
       : undefined)
   const entry = resolveBaseChain(effective)
-  if (!entry || entry.id === messaging.chainIdentifier) return undefined
+  if (!entry || entry.id === messaging?.chainIdentifier) return undefined
   // An EVM wallet is the messaging chain's own (base-chain.ts): another EVM network as the main
   // balance would replace the messaging chain's row of the same kind.
   if (entry.family === 'evm')
     throw new UnsupportedBaseChainError(
       entry.id,
-      `an EVM base network must be the messaging chain, ${messaging.chainIdentifier}`,
+      `an EVM base network must be the messaging chain, ${messaging?.chainIdentifier ?? 'unknown'}`,
     )
-  if (entry.isTestnet !== (messaging.isTestnet ?? false))
+  if (entry.isTestnet !== (messaging?.isTestnet ?? false))
     throw new UnsupportedBaseChainError(
       entry.id,
-      `this build runs on ${messaging.chainIdentifier}, a ${
-        messaging.isTestnet ? 'test' : 'main'
+      `this build runs on ${messaging?.chainIdentifier ?? 'unknown'}, a ${
+        messaging?.isTestnet ? 'test' : 'main'
       } network`,
     )
   return entry
@@ -100,9 +101,10 @@ export let MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
   resolveMainWalletChain(configuredBaseChain, activeChain, brand)
 
 function fallbackMessagingChainId(
-  messaging: { chainIdentifier: string } = activeChain,
+  messaging: { chainIdentifier?: string } | undefined = activeChain,
 ): ChainId {
-  return isCanonicalChainId(messaging.chainIdentifier)
+  return messaging?.chainIdentifier &&
+    isCanonicalChainId(messaging.chainIdentifier)
     ? messaging.chainIdentifier
     : 'monad-testnet'
 }

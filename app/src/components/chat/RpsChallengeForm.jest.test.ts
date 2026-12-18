@@ -107,7 +107,7 @@ describe('RpsChallengeForm', () => {
 
   it('a stake below the smallest is said on the form, disables Send challenge, and a refused send names the minimum', async () => {
     const w = mountForm()
-    const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MON' })
+    const why = t('gameFairness.stakeBelowMinimum', { amount: '0.04284 MONT' })
     await w
       .get('[data-testid="rps-challenge-wager-input"] input')
       .setValue('0.03')

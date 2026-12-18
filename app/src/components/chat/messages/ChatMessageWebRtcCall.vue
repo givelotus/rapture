@@ -516,7 +516,7 @@ const conversationMessages = computed<readonly WebRtcCallEnvelope[]>(() => {
 })
 
 const isPrimaryCallCard = computed<boolean>(() => {
-  if (props.controller !== undefined || props.state !== undefined) return true
+  if (props.controller != null || props.state != null) return true
   return !resolvedPayload.value || resolvedPayload.value.action === 'invite'
 })
 
@@ -556,7 +556,7 @@ const foldedState = computed<FoldedWebRtcCallState | null>(() => {
 
 const activeController = computed<WebRtcCallSessionController | null>(() => {
   void snapshotVersion.value
-  if (props.controller !== undefined) {
+  if (props.controller != null) {
     return props.controller
   }
   const current = resolvedPayload.value
@@ -582,7 +582,7 @@ const activeController = computed<WebRtcCallSessionController | null>(() => {
 })
 
 function ensureActiveController(): WebRtcCallSessionController | null {
-  if (props.controller !== undefined) {
+  if (props.controller != null) {
     return props.controller
   }
   const current = resolvedPayload.value
@@ -810,7 +810,7 @@ const effectivePhase = computed<WebRtcCallControllerPhase>(() => {
   // Without a live controller in memory (and when not driven by an explicit static `props.state`
   // in unit tests), a historical call from chat history cannot be actively `connected` or
   // `ringing_outgoing` because no local RTCPeerConnection exists for it.
-  if (props.state === undefined) {
+  if (props.state == null) {
     if (folded.phase === 'connected') {
       return 'ended'
     }
@@ -1294,7 +1294,7 @@ onBeforeUnmount(() => {
   unsubscribeController = null
   if (
     props.cleanupOnUnmount !== false &&
-    props.controller !== undefined &&
+    props.controller != null &&
     activeController.value
   ) {
     activeController.value.cleanup()

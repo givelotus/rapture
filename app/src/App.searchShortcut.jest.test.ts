@@ -85,6 +85,7 @@ jest.mock('src/stores/my-profile', () => ({
 }))
 jest.mock('@frank/wallet/chain', () => ({
   onActiveChainChange: jest.fn(() => () => undefined),
+  isChainUnreachableError: () => false,
   activeChain: {
     unit: 'MON',
     toDisplayAmount: (amount: bigint) => amount.toString(),
@@ -195,6 +196,7 @@ jest.mock('src/composables/useNotificationPermissionOffer', () => ({
   useNotificationPermissionOffer: jest.fn(),
 }))
 jest.mock('src/composables/useBalance', () => ({
+  nextBalanceDelay: () => 15_000,
   useBalance: () => ({
     formattedBalance: '0 SOL',
     exactBalance: '0',

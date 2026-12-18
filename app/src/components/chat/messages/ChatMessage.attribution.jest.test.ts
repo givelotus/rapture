@@ -91,7 +91,7 @@ function mountBubble(
         items:
           item === 'text'
             ? [{ type: 'text', text: 'hi' }]
-            : [{ type: item, gameId: 'g' }],
+            : [{ type: item, gameId: '0'.repeat(32) }],
         outpoints: [],
         senderAddress: ALICE,
       } as never,

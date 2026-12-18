@@ -419,9 +419,7 @@ it('shows the peer and the subject in the title and in each list row, and neithe
     // The ordinary thread: just the peer, no subject line and no placeholder.
     expect(header('name').text()).toBe('Alice')
     expect(header('subject').exists()).toBe(false)
-    expect(row(defaultId).get('[data-testid="chat-list-title"]').text()).toBe(
-      'Alice',
-    )
+    expect(row(defaultId).get('.chat-list-name').text()).toBe('Alice')
     expect(
       row(defaultId).find('[data-testid="chat-list-subject"]').exists(),
     ).toBe(false)
@@ -466,9 +464,7 @@ it('shows the peer and the subject in the title and in each list row, and neithe
       [first, 'about the first', 1],
       [second, 'about the second', 2],
     ] as const) {
-      expect(row(id).get('[data-testid="chat-list-title"]').text()).toBe(
-        'Alice',
-      )
+      expect(row(id).get('.chat-list-name').text()).toBe('Alice')
       expect(row(id).get('[data-testid="chat-list-subject"]').text()).toBe(
         'Project plan',
       )
@@ -544,7 +540,7 @@ it('keeps the direct header and participant count unchanged when a third party r
     const row = app.root
       .findAllComponents(ChatListItem)
       .find(item => item.props('conversationId') === id)!
-    expect(row.get('[data-testid="chat-list-title"]').text()).toBe('Alice')
+    expect(row.get('.chat-list-name').text()).toBe('Alice')
     expect(row.get('[data-testid="chat-list-subject"]').text()).toBe(
       'Project plan',
     )
@@ -918,7 +914,7 @@ it('shows distinct signed names for groups with the same roster in the header an
       const row = app.root
         .findAllComponents(ChatListItem)
         .find(item => item.props('conversationId') === group.id)!
-      expect(row.get('[data-testid="chat-list-title"]').text()).toBe(group.name)
+      expect(row.get('.chat-list-name').text()).toBe(group.name)
     }
     expect(first.participants).toEqual(second.participants)
   } finally {

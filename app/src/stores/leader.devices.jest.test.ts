@@ -525,7 +525,7 @@ describe('the active device of an account', () => {
             commitment,
             clientSeed,
             target: Math.max(1, diceRoll(secret, clientSeed)),
-            wagerWei: (10n ** 16n).toString(),
+            wagerWei: '0',
           },
         ],
       },

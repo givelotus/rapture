@@ -4,6 +4,11 @@
  * send/reconcile/fetch method is replaced. This characterizes the existing shared canonical
  * engine, not a shared host policy or native browser/extension rendering.
  */
+jest.mock('../accounts/relay-wallet-route', () => ({
+  ...jest.requireActual('../accounts/relay-wallet-route'),
+  relayAcceptedPaymentNetworks: jest.fn(async () => ['monad-testnet']),
+}))
+
 import { createPinia, setActivePinia } from 'pinia'
 import { join } from 'path'
 import { mkdirSync } from 'fs'

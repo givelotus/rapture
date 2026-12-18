@@ -132,7 +132,7 @@ const diceTable = (over: Partial<LiarsDiceItem> = {}): LiarsDiceItem => ({
 
 function mountCard(component: any, item: PokerItem | LiarsDiceItem) {
   return mount(component, {
-    props: { item, address: BOT },
+    props: { item, address: BOT, offerNetwork: 'monad-testnet' },
     global: { mocks: { $t: t } },
   })
 }
@@ -170,7 +170,7 @@ describe('joining a table from its card', () => {
     const wrapper = mountCard(ChatMessagePoker, pokerTable())
     await flushPromises()
     const join = wrapper.find('[data-testid="table-join-btn"]')
-    expect(join.text()).toBe('Sit at the table (locks 0.1 MON)')
+    expect(join.text()).toBe('Sit at the table (locks 0.1 MONT)')
     await join.trigger('click')
     await flushPromises()
     expect(session.join).toHaveBeenCalledWith(

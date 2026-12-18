@@ -1,5 +1,10 @@
 /** @jest-environment node */
 
+jest.mock('../accounts/relay-wallet-route', () => ({
+  ...jest.requireActual('../accounts/relay-wallet-route'),
+  relayAcceptedPaymentNetworks: jest.fn(async () => ['monad-testnet']),
+}))
+
 /** Real SFCs, restored session signer, Level owner, canonical envelopes and authenticated journal.
  * DOM controls, chain RPC and relay HTTP are owned local stand-ins. */
 const { JSDOM } = require('jsdom')

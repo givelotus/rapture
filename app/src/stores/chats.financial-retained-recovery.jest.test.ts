@@ -3,6 +3,11 @@
  * Synthetic custody and host acquisition return the real session wallet; financial policy
  * is unchanged. Node/relay I/O and notification presentation are offline stand-ins.
  */
+jest.mock('../accounts/relay-wallet-route', () => ({
+  ...jest.requireActual('../accounts/relay-wallet-route'),
+  relayAcceptedPaymentNetworks: jest.fn(async () => ['monad-testnet']),
+}))
+
 import { createPinia, setActivePinia } from 'pinia'
 import { join } from 'path'
 import { evmStealthTransactionSetOperationId } from '@frank/wallet/chain/evm-stealth-payments'

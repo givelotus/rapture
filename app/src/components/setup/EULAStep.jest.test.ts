@@ -51,12 +51,12 @@ describe('EULAStep pre-account economic and testnet disclosures (#485)', () => {
   }
 
   describe('English locale (en-US)', () => {
-    it('explicitly identifies Monad testnet and states testnet MON has no real value', () => {
+    it('explicitly identifies test network and states test coins have no real value', () => {
       const wrapper = mountWithLocale(enUs)
       const banner = wrapper.find('[data-test="eula-testnet-banner"]')
       expect(banner.exists()).toBe(true)
-      expect(banner.text()).toContain('Monad Testnet')
-      expect(banner.text()).toContain('testnet MON')
+      expect(banner.text()).toContain('Test Network')
+      expect(banner.text()).toContain('test coins')
       expect(banner.text()).toContain('no real-world monetary value')
     })
 
@@ -91,8 +91,8 @@ describe('EULAStep pre-account economic and testnet disclosures (#485)', () => {
       const funding = wrapper.find('[data-test="eula-funding-info"]')
       expect(funding.exists()).toBe(true)
       expect(funding.text()).toContain('Testnet Funding')
-      expect(funding.text()).toContain('demo faucet')
-      expect(funding.text()).toContain('Receive screen')
+      expect(funding.text()).toContain('faucet')
+      expect(funding.text()).toContain('Wallet screen')
     })
   })
 

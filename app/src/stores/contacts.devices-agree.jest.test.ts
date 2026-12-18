@@ -261,7 +261,7 @@ describe('a contact added on one device', () => {
       expect(contactsOf(restored)).toEqual([])
       // A removed contact is not brought back as a curated default either.
       await on(restored, ({ contacts }) =>
-        contacts.addDefaultContact({ address: FAUCET, name: 'Faucet' }),
+        contacts.saveCuratedContact({ address: FAUCET, name: 'Faucet' }),
       )
       expect(contactsOf(restored)).toEqual([])
     }
@@ -297,12 +297,15 @@ describe('a contact added on one device', () => {
     expect(await notes(one)).toHaveLength(1)
   })
 
-  it('a curated default the app adds is not noted', async () => {
+  it('a curated default the app receives is not added or noted', async () => {
     const one = device()
     await on(one, ({ contacts }) =>
-      contacts.addDefaultContact({ address: ANOTHER, name: 'Helper bot' }),
+      contacts.replaceCuratedDefaults([
+        { address: ANOTHER, name: 'Helper bot' },
+      ]),
     )
-    expect(contactsOf(one)).toEqual([ANOTHER])
+    expect(useContactStore(one).curatedDefaults).toHaveLength(1)
+    expect(contactsOf(one)).toEqual([])
     expect(await notes(one)).toEqual([])
   })
 

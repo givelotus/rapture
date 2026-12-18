@@ -229,7 +229,7 @@ function noteBackgroundRead(key: string, revision: number, ok: boolean) {
   const previous = backgroundDue.get(key)
   const failures = ok
     ? 0
-    : (previous?.revision === revision ? previous.failures : 0) + 1
+    : (previous && previous.revision === revision ? previous.failures : 0) + 1
   backgroundDue.set(key, {
     revision,
     failures,

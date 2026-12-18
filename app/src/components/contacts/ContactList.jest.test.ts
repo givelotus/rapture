@@ -77,7 +77,7 @@ describe('first-run Contacts with curated bots', () => {
 
   it('lists the four bots by name, in order, and never shows Loading...', async () => {
     const contacts = useContactStore()
-    for (const bot of BOTS) await contacts.addDefaultContact(bot)
+    for (const bot of BOTS) await contacts.saveCuratedContact(bot)
     const wrapper = mountList(contacts.getContacts)
     const names = wrapper
       .findAll('[data-test="contact-name"]')
@@ -107,7 +107,7 @@ describe('first-run Contacts with curated bots', () => {
   it('after profile refresh a bot without a display name shows a short address, not Loading...', async () => {
     const contacts = useContactStore()
     contacts.setUpdateInterval(0)
-    await contacts.addDefaultContact({ ...BOTS[0], name: 'Loading...' })
+    await contacts.saveCuratedContact({ ...BOTS[0], name: 'Loading...' })
     mockFetchProfile.mockResolvedValue({
       address: { raw: BOTS[0].address },
       pubKey: PUB_KEY,

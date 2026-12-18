@@ -176,6 +176,11 @@ it('installs setStampKeyDeriver on LotusWallet open so previously-claimed stamps
       broadcast: async () => undefined,
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({
+        atomsPerKcu: 1000n,
+        floorAtomsPerKcu: 1000n,
+        dustLimitAtoms: 546n,
+      }),
     }
   }
 

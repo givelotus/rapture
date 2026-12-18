@@ -39,6 +39,7 @@ describe('ChatMessageLiarsDice.vue', () => {
       props: {
         item,
         address: '0x123',
+        offerNetwork: 'monad-testnet',
       },
       global: {
         mocks: { $t: (key: string) => key },

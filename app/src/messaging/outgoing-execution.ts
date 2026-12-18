@@ -1,4 +1,3 @@
-import { needsBoundStamp } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import assert from 'assert'
 import {
   ContactPaymentReleasedError,
@@ -165,6 +164,7 @@ export interface OutgoingExecutionPorts<
     progress(id: string, progress: DirectMessagePreparationProgress): void
     clearProgress(id: string): void
     endWaiting(id: string): void
+    needsBoundStamp(item: MessageItem): boolean
   }
   waitForMessagingReady?: (timeoutMs: number) => Promise<boolean>
   delay(ms: number): Promise<void>
@@ -667,7 +667,7 @@ export function createOutgoingExecution<M extends ExecutionMessage>(
       if (
         (message.stampValueWei ?? 0n) > 0n &&
         !message.stampNetwork &&
-        message.items.some(needsBoundStamp)
+        message.items.some(ports.presentation.needsBoundStamp)
       ) {
         await setFirstSendState('error', {
           failureReason: 'error',

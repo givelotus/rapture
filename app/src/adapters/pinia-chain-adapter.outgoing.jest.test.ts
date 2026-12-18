@@ -839,8 +839,22 @@ describe('startOutgoingReconciliation (#270)', () => {
       await jest.advanceTimersByTimeAsync(0)
       await jest.advanceTimersByTimeAsync(2 * OUTGOING_RECONCILE_INTERVAL_MS)
       expect(reconcile.mock.calls).toEqual([
-        [{ wallet, payloadDigests: [HASH], maxPutAttempts: 1 }],
-        [{ wallet, payloadDigests: [HASH], maxPutAttempts: 1 }],
+        [
+          {
+            wallet,
+            payloadDigests: [HASH],
+            maxPutAttempts: 1,
+            lotusStampPayerForNetwork: expect.any(Function),
+          },
+        ],
+        [
+          {
+            wallet,
+            payloadDigests: [HASH],
+            maxPutAttempts: 1,
+            lotusStampPayerForNetwork: expect.any(Function),
+          },
+        ],
       ])
       expect(wholeWallet).not.toHaveBeenCalled()
       polling.stop()

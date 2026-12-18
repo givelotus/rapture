@@ -283,7 +283,7 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     )
     // The host the page is served from, not an assumed production one.
     expect(wrapper.find('[data-testid="dapp-runtime-mode"]').text()).toBe(
-      `Standalone PWA (${window.location.host})`,
+      `Installed web app (${window.location.host})`,
     )
     expect(wrapper.text()).not.toContain('signet.mx)')
     const downloadCard = wrapper.find(

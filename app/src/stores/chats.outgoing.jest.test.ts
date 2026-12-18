@@ -1,3 +1,7 @@
+jest.mock('../accounts/relay-wallet-route', () => ({
+  ...jest.requireActual('../accounts/relay-wallet-route'),
+  relayAcceptedPaymentNetworks: jest.fn(async () => ['monad-testnet']),
+}))
 jest.mock('../utils/outgoing-application-authorization', () => ({
   captureOutgoingApplicationAuthorization: jest.fn(async () => undefined),
 }))
@@ -1212,7 +1216,11 @@ describe('outgoing direct messages (#269, #270)', () => {
           payloadDigest: message.payloadDigest,
         })
         expect(result).toEqual({ state: 'failed', reason: 'fee-exceeded' })
-        expect(endOf).toHaveBeenCalledWith({ wallet, payloadDigest: HASH })
+        expect(endOf).toHaveBeenCalledWith({
+          wallet,
+          payloadDigest: HASH,
+          lotusStampPayerForNetwork: expect.any(Function),
+        })
         expect(only(chats)[0].delivery?.failureReason).toBe('fee-exceeded')
         expect(only(chats)[0].delivery?.attemptDigest).toBe(HASH)
         expect(send).toHaveBeenCalledTimes(1)
@@ -1251,7 +1259,11 @@ describe('outgoing direct messages (#269, #270)', () => {
           payloadDigest: message.payloadDigest,
         })
         expect(result).toMatchObject({ state: 'sent' })
-        expect(endOf).toHaveBeenCalledWith({ wallet, payloadDigest: HASH })
+        expect(endOf).toHaveBeenCalledWith({
+          wallet,
+          payloadDigest: HASH,
+          lotusStampPayerForNetwork: expect.any(Function),
+        })
         expect(send).toHaveBeenCalledTimes(1)
         expect(send.mock.calls[0][0].messageId).toBe(firstId)
         expect(only(chats)[0].status).toBe('confirmed')
@@ -1293,7 +1305,11 @@ describe('outgoing direct messages (#269, #270)', () => {
           payloadDigest: message.payloadDigest,
         })
         expect(result).toMatchObject({ state: 'sent' })
-        expect(endOf).toHaveBeenCalledWith({ wallet, payloadDigest: HASH })
+        expect(endOf).toHaveBeenCalledWith({
+          wallet,
+          payloadDigest: HASH,
+          lotusStampPayerForNetwork: expect.any(Function),
+        })
         expect(send).toHaveBeenCalledTimes(1)
         expect(send.mock.calls[0][0].messageId).toBe(firstId)
         expect(only(chats)[0].status).toBe('confirmed')
@@ -2056,6 +2072,7 @@ describe('outgoing direct messages (#269, #270)', () => {
       expect(activeChain.directMessages.attemptOf).toHaveBeenCalledWith({
         wallet,
         messageId: outgoingMessageId('pending:1:1:seed'),
+        lotusStampPayerForNetwork: expect.any(Function),
       })
       // Durable: a second reload finds the attempt on the row and asks nothing.
       const again = await reload({ askWallet: false })
