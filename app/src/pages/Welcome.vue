@@ -1,5 +1,5 @@
 <template>
-  <div class="welcome-container column full-height overflow-hidden">
+  <div class="welcome-container column full-height">
     <UiHeader>
       <UiToolbar class="q-pl-sm">
         <UiButton
@@ -18,7 +18,7 @@
       </UiToolbar>
     </UiHeader>
 
-    <UiPageContainer class="col full-height overflow-hidden">
+    <UiPageContainer class="col full-height">
       <UiPage
         class="q-pa-md welcome-page col full-height overflow-y-auto"
         :style-fn="pageStyle"
@@ -510,6 +510,12 @@ export default defineComponent({
 }
 .welcome-docs {
   min-height: 32px;
+}
+@media (max-width: 768px) {
+  .welcome-action,
+  .welcome-docs {
+    min-height: 44px;
+  }
 }
 .feature-card {
   transition:

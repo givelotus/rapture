@@ -1,5 +1,5 @@
 <template>
-  <div class="settings-container column full-height overflow-hidden">
+  <div class="settings-container column full-height">
     <UiHeader>
       <UiToolbar class="q-pl-sm">
         <UiButton
@@ -33,9 +33,9 @@
         <extension-popout-btn />
       </UiToolbar>
     </UiHeader>
-    <UiPageContainer class="col full-height overflow-hidden">
+    <UiPageContainer class="col full-height">
       <UiPage
-        class="settings-page q-ma-none q-pa-none row no-wrap col full-height overflow-hidden"
+        class="settings-page q-ma-none q-pa-none row no-wrap col full-height"
         :style-fn="pageStyle"
       >
         <!-- One grouped list (iPhone Settings / Telegram). Phone: the list or one section, each
