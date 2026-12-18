@@ -370,4 +370,30 @@ describe('ChatInput @mention autocomplete (Wave 5 C7)', () => {
     )
     expect(wrapper.emitted('cancelEdit')).toBeUndefined()
   })
+
+  it('sends on Enter, preserves Shift+Enter for newlines, and cancels edit on Escape', async () => {
+    const wrapper = mount(ChatInput, {
+      props: {
+        message: 'Hello world',
+        stampAmount: '0',
+      },
+      global: globalOptions,
+    })
+    const input = wrapper.get('input')
+
+    // Shift+Enter does not send
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(wrapper.emitted('sendMessage')).toBeUndefined()
+
+    // Plain Enter sends
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('sendMessage')).toEqual([['Hello world']])
+
+    // Escape cancels edit when editingMessage is active
+    await wrapper.setProps({
+      editingMessage: { payloadDigest: 'b'.repeat(64), text: 'Before' },
+    })
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.emitted('cancelEdit')).toHaveLength(1)
+  })
 })

@@ -254,7 +254,10 @@ describe('error notifications show app-authored messages', () => {
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         message:
-          'Not enough MONT to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.',
+          'Not enough MONT to cover this stamp and its network fee. Add funds in Receive or lower the stamp amount.',
+        actions: expect.arrayContaining([
+          expect.objectContaining({ label: 'Receive' }),
+        ]),
       }),
     )
   })
@@ -306,7 +309,7 @@ describe('error notifications show app-authored messages', () => {
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         message:
-          'Not enough tXPI to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.',
+          'Not enough tXPI to cover this stamp and its network fee. Add funds in Receive or lower the stamp amount.',
       }),
     )
   })
@@ -351,7 +354,10 @@ describe('error notifications show app-authored messages', () => {
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         message:
-          'Not enough MONT to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.',
+          'Not enough MONT to cover this stamp and its network fee. Add funds in Receive or lower the stamp amount.',
+        actions: expect.arrayContaining([
+          expect.objectContaining({ label: 'Receive' }),
+        ]),
       }),
     )
   })
@@ -384,5 +390,62 @@ describe('error notifications show app-authored messages', () => {
         message: 'Stamp amount is below the minimum relay fee',
       }),
     )
+  })
+
+  it('0-balance stamped send includes a 1-click Receive action to /wallet and never sticks sendingMessage', async () => {
+    const push = jest.fn()
+    const self = {
+      $t,
+      $router: { push },
+      stampUnavailable: '',
+      conversation: undefined,
+      recipientAddress: '0xPeer',
+      address: '0xPeer',
+      stampAmount: '1',
+      isDefaultStampMode: true,
+      availableBalanceWei: 0n,
+      sendingMessage: false,
+    }
+    await page.methods.sendMessage.call(self, 'hello')
+    expect(self.sendingMessage).toBe(false)
+    expect(createNotification).toHaveBeenCalledTimes(1)
+    const call = createNotification.mock.calls[0][0] as {
+      message: string
+      actions?: Array<{ label: string; onClick: () => void }>
+    }
+    expect(call.message).toBe('Not enough MONT: need 1 MONT, have 0 MONT')
+    expect(call.actions).toHaveLength(1)
+    expect(call.actions?.[0].label).toBe('Receive')
+    call.actions?.[0].onClick()
+    expect(push).toHaveBeenCalledWith('/wallet')
+  })
+
+  it('handleTriageKeydown cancels replyDigest on Escape and ignores typing inside inputs', () => {
+    const navigateThread = jest.fn()
+    const self = {
+      isEmailThread: false,
+      editingMessage: null,
+      replyDigest: 'abc123',
+      closeInlineComposerSheets: () => false,
+      cancelMessageEdit: jest.fn(),
+      navigateThread,
+    }
+    const textarea = document.createElement('textarea')
+    const typingEvent = new KeyboardEvent('keydown', {
+      key: 'j',
+      bubbles: true,
+    })
+    Object.defineProperty(typingEvent, 'target', { value: textarea })
+    page.methods.handleTriageKeydown.call(self, typingEvent)
+    expect(navigateThread).not.toHaveBeenCalled()
+
+    const escEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(escEvent, 'target', { value: textarea })
+    page.methods.handleTriageKeydown.call(self, escEvent)
+    expect(self.replyDigest).toBeNull()
   })
 })

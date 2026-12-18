@@ -542,11 +542,21 @@
       <!-- Message box -->
       <div
         v-if="zeroBalanceFreeStampHint"
-        class="text-caption text-center q-px-md q-py-xs"
+        class="row items-center justify-center q-gutter-xs text-caption text-center q-px-md q-py-xs"
         role="note"
         data-test="zero-balance-free-stamp-hint"
       >
-        {{ $t('chat.zeroBalanceFreeStampHint') }}
+        <span>{{ $t('chat.zeroBalanceFreeStampHint') }}</span>
+        <UiButton
+          flat
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          to="/wallet"
+          :label="$t('chat.receiveFundsAction')"
+          data-test="zero-balance-receive-btn"
+        />
       </div>
       <chat-input
         :group-mode="conversation?.kind === 'group'"
@@ -734,6 +744,7 @@ import {
   UiPageContainer,
   UiPageSticky,
   UiScrollArea,
+  toastController,
 } from 'src/components/ui'
 
 import { useContactStore } from 'src/stores/contacts'
@@ -893,16 +904,55 @@ async function estimateStampNetworkFee(
   return estimated
 }
 
+/** Show a negative toast with a 1-click Receive CTA when a send fails for lack of funds. */
+function notifyInsufficientFundsWithReceive(
+  text: string,
+  vm?: {
+    $t?: (key: string) => string
+    $router?: { push: (path: string) => unknown }
+  },
+) {
+  const translated = vm?.$t?.('chat.receiveFundsAction')
+  const receiveLabel =
+    translated && translated !== 'chat.receiveFundsAction'
+      ? translated
+      : 'Receive'
+  toastController.show({
+    message: text,
+    tone: 'negative',
+    actions: [
+      {
+        label: receiveLabel,
+        onClick: () => {
+          void vm?.$router?.push('/wallet')
+        },
+      },
+    ],
+  })
+}
+
 /** Surface an actionable plain-English toast when `sendDirectMessage` returns a failed outcome
  * instead of throwing (e.g. insufficient funds for stamp + network fee). */
 function notifyOutgoingFailureOutcome(
   reason: string | undefined,
   chain: ChainAdapter,
   translate?: (key: string, params?: Record<string, unknown>) => string,
+  vm?: {
+    $t?: (key: string) => string
+    $router?: { push: (path: string) => unknown }
+  },
 ) {
   let text: string
   if (reason === 'insufficient-funds') {
-    text = `Not enough ${chain.unit} to cover this stamp and its network fee. Add funds in Wallet or lower the stamp amount.`
+    const translated = translate?.('chat.insufficientFundsActionable', {
+      unit: chain.unit,
+    })
+    text =
+      translated && translated !== 'chat.insufficientFundsActionable'
+        ? translated
+        : `Not enough ${chain.unit} to cover this stamp and its network fee. Add funds in Receive or lower the stamp amount.`
+    notifyInsufficientFundsWithReceive(text, vm)
+    return
   } else if (reason === 'funds-in-pending-send') {
     text =
       translate?.('outgoing.reasonFundsInPendingSendNoAmount') ??
@@ -1896,7 +1946,7 @@ export default defineComponent({
           need: formatDisplayNumber(chain, stampValue, 'up'),
           have: formatDisplayNumber(chain, this.availableBalanceWei, 'down'),
         })
-        errorNotify(new Error(text), { safeMessage: text })
+        notifyInsufficientFundsWithReceive(text, this)
         return
       }
       const attachmentsToSend = this.attachments
@@ -1923,7 +1973,12 @@ export default defineComponent({
           estimatedFee > 0n &&
           stampValue + estimatedFee > this.availableBalanceWei
         ) {
-          notifyOutgoingFailureOutcome('insufficient-funds', chain, this.$t)
+          notifyOutgoingFailureOutcome(
+            'insufficient-funds',
+            chain,
+            this.$t,
+            this,
+          )
           return
         }
       }
@@ -2028,7 +2083,7 @@ export default defineComponent({
               })
             }
           }
-          notifyOutgoingFailureOutcome(outcome.reason, chain, this.$t)
+          notifyOutgoingFailureOutcome(outcome.reason, chain, this.$t, this)
         }
       } catch (err) {
         // Send failures do not throw: the message stays in the conversation, marked failed with a
@@ -2100,7 +2155,7 @@ export default defineComponent({
           need: formatDisplayNumber(chain, stampValue, 'up'),
           have: formatDisplayNumber(chain, this.availableBalanceWei, 'down'),
         })
-        errorNotify(new Error(text), { safeMessage: text })
+        notifyInsufficientFundsWithReceive(text, this)
         return
       }
       this.activeSendCount = (this.activeSendCount || 0) + 1
@@ -2173,22 +2228,25 @@ export default defineComponent({
           errorNotify(new Error(text), { safeMessage: text })
         } else if (sendOutcome && sendOutcome.state === 'failed') {
           const reason = sendOutcome.reason
-          // Only the reasons this app words are shown; any other reason stays generic.
-          const text =
-            reason === 'blocked'
-              ? // An earlier stuck message holds the funds: the words a chat bubble shows.
-                this.$t('outgoing.reasonBlocked')
-              : reason === 'insufficient-funds'
-                ? this.$t('chatInput.emailSendInsufficientFunds', {
-                    unit: chain.unit,
-                  })
+          if (reason === 'insufficient-funds') {
+            const text = this.$t('chatInput.emailSendInsufficientFunds', {
+              unit: chain.unit,
+            })
+            notifyInsufficientFundsWithReceive(text, this)
+          } else {
+            // Only the reasons this app words are shown; any other reason stays generic.
+            const text =
+              reason === 'blocked'
+                ? // An earlier stuck message holds the funds: the words a chat bubble shows.
+                  this.$t('outgoing.reasonBlocked')
                 : reason === 'stamp-below-fee'
                   ? this.$t('chatInput.emailSendStampBelowFee')
                   : undefined
-          errorNotify(
-            new Error(text ?? 'Failed to send email'),
-            text ? { safeMessage: text } : {},
-          )
+            errorNotify(
+              new Error(text ?? 'Failed to send email'),
+              text ? { safeMessage: text } : {},
+            )
+          }
         } else {
           applyDraftSubjectRename()
         }
@@ -3334,9 +3392,21 @@ export default defineComponent({
       this.navigateThread(1)
     },
     handleTriageKeydown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && this.closeInlineComposerSheets()) {
-        event.preventDefault()
-        return
+      if (event.key === 'Escape') {
+        if (this.closeInlineComposerSheets()) {
+          event.preventDefault()
+          return
+        }
+        if (this.editingMessage) {
+          event.preventDefault()
+          this.cancelMessageEdit()
+          return
+        }
+        if (this.replyDigest) {
+          event.preventDefault()
+          this.replyDigest = null
+          return
+        }
       }
       if (this.isEmailThread) return
       if (event.metaKey || event.ctrlKey || event.altKey) return

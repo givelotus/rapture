@@ -87,6 +87,9 @@ export const rawEnUS = {
       'The account, chain or conversation changed. Review the action again.',
     zeroBalanceFreeStampHint:
       'Your balance is empty, so this message is sent without a stamp. It will still be delivered to people you know.',
+    receiveFundsAction: 'Receive',
+    insufficientFundsActionable:
+      'Not enough {unit} to cover this stamp and its network fee. Add funds in Receive or lower the stamp amount.',
     pinnedMessageLabel: 'Pinned message',
     pinnedMessagesCount: 'Pinned message ({index}/{total})',
     nextPinnedMessage: 'Next pinned message',
@@ -709,6 +712,7 @@ export const rawEnUS = {
     browseForumSubtitle:
       'Read public topics and community discussions without an account.',
     readDocs: 'Read Documentation',
+    getBrowserExtension: 'Get Browser Extension',
     howItWorks: 'How Frank Works',
     pillarFreeSpeechTitle: 'Free Speech Is Not Free',
     pillarFreeSpeechDesc:
