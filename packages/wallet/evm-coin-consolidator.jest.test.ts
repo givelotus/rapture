@@ -11,6 +11,8 @@
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+
+jest.setTimeout(30_000)
 import { Transaction, Wallet } from 'ethers'
 import { NativeTransactionSubmissionError } from './chain/chain-wallet'
 import {

@@ -90,6 +90,7 @@ export function lotusForumReadChain(
 // The previous public relay checkpoint from the approved registry at 7e9f28b373ff.
 const historicalForumChain = Object.freeze({
   ...LOTUS_TESTNET,
+  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
   genesisHash:
     '14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000',
 })

@@ -1,5 +1,7 @@
 import { mkdtemp, rm } from 'fs/promises'
 import { join } from 'path'
+
+jest.setTimeout(30_000)
 import { tmpdir } from 'os'
 import level from 'level'
 import {

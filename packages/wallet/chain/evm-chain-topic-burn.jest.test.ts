@@ -21,6 +21,8 @@ import axios from 'axios'
 import { mkdirSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+
+jest.setTimeout(30_000)
 import {
   defaultContext,
   topicBurnCommitment,

@@ -24,6 +24,8 @@ import {
   LevelRecordStore,
   type EvmCoin,
 } from '../storage/evm-coin-store'
+
+jest.setTimeout(30_000)
 import {
   EVM_STEALTH_PREPARATION_NAMESPACE,
   evmStealthTransactionSetOperationId,

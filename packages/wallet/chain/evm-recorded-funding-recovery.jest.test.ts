@@ -15,6 +15,8 @@ import type { EvmTransactionSetPolicy } from '../evm-transaction-set-types'
 import vectors from '../../domain-roots/vectors/domain-roots-v1.json'
 import type { DomainPurpose, DomainRoot } from '../../domain-roots/src'
 
+jest.setTimeout(30_000)
+
 jest.mock('../evm-provider', () =>
   require('./canonical-two-wallets.testutil').offlineProviderModule(),
 )

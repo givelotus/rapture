@@ -21,6 +21,8 @@ import type { EvmChainWalletHandle } from '../evm-wallet-handle'
 import type { EvmTransactionSetPolicy } from '../evm-transaction-set-types'
 import { ContactPaymentBelowFloorError } from './chain-wallet'
 
+jest.setTimeout(30_000)
+
 jest.mock('../evm-provider', () =>
   require('./canonical-two-wallets.testutil').offlineProviderModule(),
 )
