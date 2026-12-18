@@ -1874,6 +1874,13 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
   padding: 4px 8px;
 }
+@media (max-width: 767px) {
+  .setup-extension-link {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+}
 .setup-muted {
   color: var(--q-color-text-secondary);
 }

@@ -525,10 +525,16 @@ onBeforeUnmount(clearShares)
 @media (max-width: 768px) {
   .backup-header-section {
     min-height: 185px;
+    padding-block: 20px;
   }
 
   .backup-shares-section {
     min-height: 540px;
+  }
+
+  .share-card {
+    margin-bottom: 16px;
+    padding: 16px;
   }
 
   .backup-scheme-edit-btn {

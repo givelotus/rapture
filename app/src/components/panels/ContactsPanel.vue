@@ -23,6 +23,7 @@
               dense
               flat
               icon="qr_code"
+              class="contacts-header-action"
               :aria-label="$t('contactBookDialog.myQrCode')"
               data-test="panel-my-qr"
               @click="openMyQr"
@@ -31,6 +32,7 @@
               dense
               flat
               icon="add"
+              class="contacts-header-action"
               :aria-label="$t('a11y.addContact')"
               data-test="panel-add-contact"
               @click="openAddContact"
@@ -843,5 +845,12 @@ export default defineComponent({
 
 .contacts-muted {
   color: var(--q-color-text-secondary);
+}
+
+@media (max-width: 767px) {
+  .contacts-header-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 </style>

@@ -1721,6 +1721,16 @@ export default defineComponent({
 }
 
 @media (max-width: 600px) {
+  .settings-group {
+    margin-bottom: 24px;
+  }
+
+  .settings-group :deep(.ui-list-item),
+  .settings-group :deep(.q-item) {
+    min-height: 60px;
+    padding-block: 12px;
+  }
+
   .settings-chain-item {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr);
