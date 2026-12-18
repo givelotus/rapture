@@ -1,12 +1,19 @@
 /** @jest-environment jsdom */
 
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAppOracleFeed, useOracleHistory } from './useOracleFeed'
 import { useOracleStore } from '../stores/oracle'
 import { testFeed } from '../stores/oracle-test-feed'
 import { developmentBuildActions } from '../../test/jest/utils/pinia-dev-build'
+
+const mockAccountStatus = reactive({ status: 'loading' as string })
+jest.mock('../accounts/session', () => ({
+  get accountStatus() {
+    return mockAccountStatus
+  },
+}))
 
 /** Stands in for the browser telling the page whether an element is on screen. */
 class FakeIntersectionObserver {
@@ -32,7 +39,48 @@ afterEach(() => {
 })
 
 describe('useAppOracleFeed', () => {
-  it('holds the feed for as long as the app shell is mounted, whatever is on screen', async () => {
+  afterEach(() => {
+    mockAccountStatus.status = 'loading'
+  })
+
+  it('defers acquiring the feed until the account is ready', async () => {
+    mockAccountStatus.status = 'locked'
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const oracle = useOracleStore()
+    let held = 0
+    jest.spyOn(oracle, 'acquire').mockImplementation(() => {
+      held++
+      return () => {
+        held--
+      }
+    })
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useAppOracleFeed()
+          return () => h('div')
+        },
+      }),
+      { global: { plugins: [pinia] } },
+    )
+    await nextTick()
+    expect(held).toBe(0)
+    expect(oracle.acquire).not.toHaveBeenCalled()
+
+    mockAccountStatus.status = 'ready'
+    await nextTick()
+    expect(held).toBe(1)
+    expect(oracle.acquire).toHaveBeenCalledTimes(1)
+
+    mockAccountStatus.status = 'locked'
+    await nextTick()
+    expect(held).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('holds the feed for as long as the app shell is mounted with a ready account', async () => {
+    mockAccountStatus.status = 'ready'
     const pinia = createPinia()
     setActivePinia(pinia)
     const oracle = useOracleStore()
@@ -66,6 +114,7 @@ describe('the app shell, mounted in a development build', () => {
   const realRelay = process.env.MONAD_RELAY_BASE_URL
 
   afterEach(() => {
+    mockAccountStatus.status = 'loading'
     globalThis.fetch = realFetch
     if (realRelay === undefined) delete process.env.MONAD_RELAY_BASE_URL
     else process.env.MONAD_RELAY_BASE_URL = realRelay
@@ -73,7 +122,8 @@ describe('the app shell, mounted in a development build', () => {
 
   // The bug of 2026-10-10: in `yarn dev:browser` every AVU value was "Unavailable" and no price
   // request was ever made. Nothing here is replaced but the network call itself.
-  it('asks its relay for the latest feed on mount, and the answer becomes the AVU rates', async () => {
+  it('asks its relay for the latest feed on mount when ready, and the answer becomes the AVU rates', async () => {
+    mockAccountStatus.status = 'ready'
     process.env.MONAD_RELAY_BASE_URL = RELAY
     const now = Math.floor(Date.now() / 1000)
     const requested: string[] = []

@@ -39,6 +39,9 @@ function isDiscoveryRoute(value: unknown): value is Record<string, unknown> {
 }
 
 async function fetchDiscovery(relay: string): Promise<RelayDiscoveryDocument> {
+  if (!relay) {
+    throw new Error('Relay base URL is not configured')
+  }
   const cached = discoveries.get(relay)
   if (cached && cached.expires > Date.now()) return cached.document
   const controller = new AbortController()

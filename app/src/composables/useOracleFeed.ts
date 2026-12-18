@@ -1,20 +1,37 @@
 import { getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSafeOracleStore } from '../stores/oracle'
+import { accountStatus } from '../accounts/session'
 import type { OracleFeed } from '@frank/wallet/oracle'
 
 /**
- * Keeps the oracle's AVU rates current for as long as the app is running. Called once, by
- * the app shell: AVU figures stand beside balances and amounts on every screen, so the
- * feed is not tied to any one view. The store asks for the latest feed once per refresh
- * interval and never while the window is hidden (see its `acquire`).
+ * Keeps the oracle's AVU rates current while an authenticated account is ready. Called once,
+ * by the app shell: AVU figures stand beside balances and amounts on every screen, so the
+ * feed is not tied to any one view. Nothing is fetched on cold unauthenticated boot (e.g.
+ * `#/welcome` or `#/setup`). The store asks for the latest feed once per refresh interval
+ * and never while the window is hidden (see its `acquire`).
  */
 export function useAppOracleFeed(): void {
   const oracle = useSafeOracleStore()
   let release: (() => void) | undefined
+  let stopWatch: (() => void) | undefined
+  const sync = (ready: boolean) => {
+    if (ready && !release) {
+      release = oracle.acquire?.()
+    } else if (!ready && release) {
+      release()
+      release = undefined
+    }
+  }
   onMounted(() => {
-    release = oracle.acquire?.()
+    sync(accountStatus.status === 'ready')
+    stopWatch = watch(
+      () => accountStatus.status === 'ready',
+      ready => sync(ready),
+    )
   })
   onBeforeUnmount(() => {
+    stopWatch?.()
+    stopWatch = undefined
     release?.()
     release = undefined
   })
