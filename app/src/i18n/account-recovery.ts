@@ -185,10 +185,10 @@ export const en = {
   generating_codex32_backup_shares: 'Generating recovery shards…',
   share: 'Shard',
   copy_share: 'Copy',
-  verify_shards_title: 'Verify shards',
+  verify_shards_title: 'Verify backup codes',
   verify_shards_explainer:
     'Test your saved shards by entering at least the threshold number to verify they reconstruct your account.',
-  verify_shards_button: 'Verify shards',
+  verify_shards_button: 'Verify backup codes',
   verify_shards_clear: 'Clear',
   verify_shards_success: 'Shards verified successfully! Your backup is valid.',
   advanced_details: 'Advanced details',
@@ -415,10 +415,10 @@ export const fr = {
   generating_codex32_backup_shares: 'Génération des parts de récupération…',
   share: 'Part',
   copy_share: 'Copier',
-  verify_shards_title: 'Vérifier les parts',
+  verify_shards_title: 'Vérifier les codes de secours',
   verify_shards_explainer:
     'Testez vos parts enregistrées en saisissant au moins le nombre seuil pour vérifier qu’elles permettent de reconstituer votre compte.',
-  verify_shards_button: 'Vérifier les parts',
+  verify_shards_button: 'Vérifier les codes de secours',
   verify_shards_clear: 'Effacer',
   verify_shards_success:
     'Parts vérifiées avec succès ! Votre sauvegarde est valide.',

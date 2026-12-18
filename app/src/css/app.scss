@@ -299,7 +299,8 @@ body,
   height: var(--frank-vh, 100dvh);
   max-height: 100vh;
   max-height: var(--frank-vh, 100dvh);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: none;
 }
 
@@ -319,7 +320,8 @@ html.frank-keyboard-open #q-app {
   min-height: 0 !important;
   max-height: 100vh !important;
   max-height: var(--frank-vh, 100dvh) !important;
-  overflow: hidden !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }
 
 .ui-layout .ui-footer {
@@ -803,4 +805,36 @@ body.body--dark {
 // Ensure SVG path icons rendered by legacy UI QIcon always inherit their container's currentColor.
 .q-icon > svg {
   fill: currentColor;
+}
+
+// Mobile (<= 768px) touch-target floor: >= 44x44px on header icon buttons, primary buttons,
+// and single-line form inputs without causing horizontal overflow.
+@media (max-width: 768px) {
+  body .ui-toolbar .ui-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  body .ui-btn:not(.chat-stamp-btn) {
+    min-height: 44px;
+  }
+
+  body .ui-btn--round {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  body .ui-accordion__trigger {
+    min-height: 44px;
+  }
+
+  body .ui-input__control {
+    min-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  body .ui-input__native:not(textarea) {
+    min-height: 44px;
+  }
 }

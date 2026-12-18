@@ -1,5 +1,5 @@
 <template>
-  <div class="backup-container column full-height overflow-hidden">
+  <div class="backup-container column full-height">
     <UiHeader>
       <UiToolbar class="q-pl-sm">
         <UiButton
@@ -28,15 +28,13 @@
         />
       </UiToolbar>
     </UiHeader>
-    <UiPageContainer
-      class="backup-page-container col full-height overflow-hidden"
-    >
+    <UiPageContainer class="backup-page-container col full-height">
       <UiPage
         class="backup-page q-ma-none col full-height"
         data-test="backup-account-page"
       >
         <UiCard flat class="backup-card bg-transparent">
-          <UiCardSection class="backup-section">
+          <UiCardSection class="backup-section backup-header-section">
             <div v-if="!backupUnavailable" class="backup-controls">
               <UiButton
                 outline
@@ -137,7 +135,7 @@
             </div>
           </UiCardSection>
 
-          <UiCardSection class="backup-section">
+          <UiCardSection class="backup-section backup-shares-section">
             <div
               v-if="backupLoading"
               class="text-center q-pa-lg"
@@ -488,6 +486,14 @@ onBeforeUnmount(clearShares)
   min-width: 0;
 }
 
+.backup-header-section {
+  min-height: 84px;
+}
+
+.backup-shares-section {
+  min-height: 330px;
+}
+
 .backup-controls,
 .backup-custom-controls,
 .backup-share-heading {
@@ -514,6 +520,21 @@ onBeforeUnmount(clearShares)
 .backup-scheme-edit-btn {
   min-width: 32px;
   min-height: 32px;
+}
+
+@media (max-width: 768px) {
+  .backup-header-section {
+    min-height: 185px;
+  }
+
+  .backup-shares-section {
+    min-height: 540px;
+  }
+
+  .backup-scheme-edit-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .backup-back-btn {
