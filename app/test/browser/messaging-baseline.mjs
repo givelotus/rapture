@@ -250,6 +250,26 @@ return fs.readFileSync(path.join(root,'test/browser/messaging-baseline',name),'u
       res.end(JSON.stringify({ entries: [] }))
       return
     }
+    if (['/fixture/api/v1/chains', '/api/v1/chains'].includes(req.url)) {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          schema_version: 1,
+          accepted_payment_networks: ['monad-testnet'],
+          chains: [
+            {
+              id: 'monad-testnet',
+              family: 'evm',
+              network: 'testnet',
+              caip2: 'eip155:10143',
+              native_chain_id: '10143',
+              capabilities: ['json-rpc'],
+            },
+          ],
+        }),
+      )
+      return
+    }
     serve(req, res)
   })
   server.prependListener('request', (_req, res) =>
@@ -438,7 +458,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter')window.__baselineMetr
   const until = async (expression, timeout = 30000) => {
     const end = Date.now() + timeout
     while (Date.now() < end) {
-      if (await evaluate(expression)) return
+      if (await evaluate(`Boolean(${expression})`)) return
       await new Promise(r => setTimeout(r, 50))
     }
     throw new Error(
@@ -495,7 +515,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter')window.__baselineMetr
     const pageUntil = async expression => {
       const deadline = Date.now() + 30000
       while (Date.now() < deadline) {
-        if (await pageEvaluate(expression)) return
+        if (await pageEvaluate(`Boolean(${expression})`)) return
         await new Promise(resolve => setTimeout(resolve, 50))
       }
       throw new Error(

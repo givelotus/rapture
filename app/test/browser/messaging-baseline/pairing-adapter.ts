@@ -17,6 +17,16 @@ export const getRawExtensionApi = () =>
         },
       }
     : null
+export const ACCOUNT_SYNC_WEB_ORIGIN = 'https://app.rapture.im'
+export function isFrankWebAppOrigin(origin: unknown): boolean {
+  return origin === ACCOUNT_SYNC_WEB_ORIGIN
+}
+export function isAccountSyncAvailable(): boolean {
+  return (
+    isBrowserExtensionRuntime() ||
+    isFrankWebAppOrigin(globalThis.location?.origin)
+  )
+}
 export const openExtensionTab = openTab
 export const closeExtensionView = closeView
 // This slice sends requests only; update/expiry/race behavior is covered by sender Jest tests.
