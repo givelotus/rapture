@@ -243,7 +243,7 @@
                     />
                     <UiTooltip :text="$t('walletPanel.avuTooltip')">
                       <div
-                        class="text-caption text-primary cursor-pointer flex items-center justify-center q-gutter-xs q-mt-xs"
+                        class="text-caption text-primary cursor-pointer flex items-center justify-center q-gutter-xs q-mt-xs wallet-avu-tap-target"
                         data-testid="wallet-unit-rate-avu"
                         role="button"
                         tabindex="0"
@@ -1748,5 +1748,22 @@ export default defineComponent({
     font-size: 11px;
     line-height: 1.15;
   }
+
+  .wallet-avu-tap-target {
+    min-height: 44px;
+  }
+
+  #wallet-panel-balance {
+    min-height: 360px;
+    padding-top: 12px;
+  }
+
+  .wallet-content-card :deep(.ui-card-section) {
+    padding-block: 14px;
+  }
+}
+
+[data-testid='wallet-balance'] {
+  min-height: 28px;
 }
 </style>

@@ -668,6 +668,22 @@ export default defineComponent({
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 767px) {
+  .chat-list-filters .screener-chip {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .chat-search-box {
+    padding: 0 8px;
+  }
+
+  .chat-search-native-input {
+    min-height: 44px;
+  }
+}
+
 .chat-search-box {
   min-width: 0;
   min-height: 40px;

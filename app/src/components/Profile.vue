@@ -1014,6 +1014,21 @@ export default defineComponent({
   padding-inline: clamp(6px, 2vw, 14px);
 }
 
+@media (max-width: 767px) {
+  .profile-tabs :deep(.ui-tabs__trigger) {
+    min-height: 44px;
+  }
+  .profile-select-field :deep(.ui-select__trigger) {
+    min-height: 44px;
+  }
+  .profile-field {
+    margin-bottom: 20px;
+  }
+  .profile-edit-row {
+    gap: 24px;
+  }
+}
+
 .profile-tab-trigger {
   display: inline-flex;
   align-items: center;
