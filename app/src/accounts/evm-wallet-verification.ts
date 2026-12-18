@@ -69,10 +69,10 @@ export async function verifyEvmRelayRoute(
   }
   let document: unknown
   try {
-    const response = await request(
-      `${relayBaseUrl}/api/v1/chains`,
-      { cache: 'no-store', signal },
-    )
+    const response = await request(`${relayBaseUrl}/api/v1/chains`, {
+      cache: 'no-store',
+      signal,
+    })
     if (!response.ok) throw new Error('relay discovery failed')
     document = await response.json()
   } catch {

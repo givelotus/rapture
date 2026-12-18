@@ -158,6 +158,9 @@ export const rawFrFR = {
       'Le compte, la chaîne ou la conversation a changé. Vérifiez à nouveau cette action.',
     zeroBalanceFreeStampHint:
       'Votre solde est vide : ce message est envoyé sans timbre. Il sera tout de même remis aux personnes que vous connaissez.',
+    receiveFundsAction: 'Recevoir',
+    insufficientFundsActionable:
+      'Pas assez de {unit} pour couvrir ce timbre et les frais réseau. Ajoutez des fonds dans Recevoir ou réduisez le montant du timbre.',
     pinnedMessageLabel: 'Message épinglé',
     pinnedMessagesCount: 'Message épinglé ({index}/{total})',
     nextPinnedMessage: 'Message épinglé suivant',
@@ -729,6 +732,7 @@ export const rawFrFR = {
     browseForumSubtitle:
       'Consultez les sujets publics et les discussions sans avoir besoin de compte.',
     readDocs: 'Lire la documentation',
+    getBrowserExtension: 'Télécharger l’extension navigateur',
     howItWorks: 'Comment fonctionne Frank',
     pillarFreeSpeechTitle: "La liberté d'expression n'est pas gratuite",
     pillarFreeSpeechDesc:

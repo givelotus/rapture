@@ -207,8 +207,19 @@ describe('Welcome: landing page for visitors without an account', () => {
     expect(wrapper.emitted('toggleMyDrawerOpen')).toBeTruthy()
   })
 
-  it('renders bundled Browser Extension download card under Create Account on the web', async () => {
+  it('collapses Browser Extension download links behind a secondary disclosure on the web', async () => {
     const wrapper = mountWelcome(enUS)
+    const toggleBtn = wrapper.find(
+      '[data-test="btn-toggle-extension-download"]',
+    )
+    expect(toggleBtn.exists()).toBe(true)
+    expect(toggleBtn.attributes('aria-expanded')).toBe('false')
+    expect(
+      wrapper.find('[data-test="welcome-download-extension-section"]').exists(),
+    ).toBe(false)
+
+    await toggleBtn.trigger('click')
+    expect(toggleBtn.attributes('aria-expanded')).toBe('true')
     const section = wrapper.find(
       '[data-test="welcome-download-extension-section"]',
     )

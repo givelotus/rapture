@@ -150,53 +150,69 @@
             />
           </div>
 
-          <!-- Bundled Browser Extension Download Card (when viewing on web/PWA) -->
-          <div
-            v-if="offerExtensionDownload"
-            class="welcome-extension-download q-mt-md q-pa-sm rounded-borders"
-            data-test="welcome-download-extension-section"
-          >
-            <div class="row items-center justify-center q-gutter-xs">
-              <UiButton
-                color="primary"
-                flat
-                dense
-                no-caps
-                icon="download"
-                :label="$t(selectedExtensionInfo.labelKey)"
-                :href="selectedExtensionInfo.url"
-                :download="selectedExtensionInfo.filename"
-                data-test="btn-download-extension"
-                @click="selectExtensionTarget(selectedExtensionTarget)"
-              />
-              <UiButton
-                v-for="targetItem in allExtensionTargets"
-                :key="targetItem.target"
-                flat
-                dense
-                no-caps
-                size="sm"
-                :color="
-                  selectedExtensionTarget === targetItem.target
-                    ? 'primary'
-                    : undefined
-                "
-                :class="{
-                  'welcome-text-secondary':
-                    selectedExtensionTarget !== targetItem.target,
-                }"
-                :label="targetItem.shortLabel"
-                :href="targetItem.url"
-                :download="targetItem.filename"
-                :data-test="`btn-download-extension-${targetItem.target}`"
-                @click="selectExtensionTarget(targetItem.target)"
-              />
-            </div>
+          <!-- Bundled Browser Extension Download Disclosure (when viewing on web/PWA) -->
+          <div v-if="offerExtensionDownload" class="q-mt-md">
+            <UiButton
+              flat
+              dense
+              no-caps
+              class="welcome-docs welcome-text-secondary"
+              icon="extension"
+              :icon-right="
+                extensionDownloadOpen ? 'expand_less' : 'expand_more'
+              "
+              :label="$t('welcome.getBrowserExtension')"
+              :aria-expanded="extensionDownloadOpen"
+              data-test="btn-toggle-extension-download"
+              @click="extensionDownloadOpen = !extensionDownloadOpen"
+            />
             <div
-              class="text-caption welcome-text-secondary q-mt-xs"
-              data-test="welcome-extension-install-hint"
+              v-if="extensionDownloadOpen"
+              class="welcome-extension-download q-mt-xs q-pa-sm rounded-borders"
+              data-test="welcome-download-extension-section"
             >
-              {{ $t(selectedExtensionInfo.installHintKey) }}
+              <div class="row items-center justify-center q-gutter-xs">
+                <UiButton
+                  color="primary"
+                  flat
+                  dense
+                  no-caps
+                  icon="download"
+                  :label="$t(selectedExtensionInfo.labelKey)"
+                  :href="selectedExtensionInfo.url"
+                  :download="selectedExtensionInfo.filename"
+                  data-test="btn-download-extension"
+                  @click="selectExtensionTarget(selectedExtensionTarget)"
+                />
+                <UiButton
+                  v-for="targetItem in allExtensionTargets"
+                  :key="targetItem.target"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  :color="
+                    selectedExtensionTarget === targetItem.target
+                      ? 'primary'
+                      : undefined
+                  "
+                  :class="{
+                    'welcome-text-secondary':
+                      selectedExtensionTarget !== targetItem.target,
+                  }"
+                  :label="targetItem.shortLabel"
+                  :href="targetItem.url"
+                  :download="targetItem.filename"
+                  :data-test="`btn-download-extension-${targetItem.target}`"
+                  @click="selectExtensionTarget(targetItem.target)"
+                />
+              </div>
+              <div
+                class="text-caption welcome-text-secondary q-mt-xs"
+                data-test="welcome-extension-install-hint"
+              >
+                {{ $t(selectedExtensionInfo.installHintKey) }}
+              </div>
             </div>
           </div>
 
@@ -373,6 +389,7 @@ export default defineComponent({
     const selectedExtensionTarget = ref<ExtensionTargetBrowser>(
       detectPreferredExtensionTarget(),
     )
+    const extensionDownloadOpen = ref(false)
     const isExtension = isBrowserExtensionRuntime()
     const openFullTabAvailable =
       isExtension &&
@@ -399,6 +416,7 @@ export default defineComponent({
       lightWordmark: brand.lightArtwork ? lightWordmark : undefined,
       myDrawerOpen: useMyDrawerOpen(),
       offerExtensionDownload,
+      extensionDownloadOpen,
       openFullTabAvailable,
       accountSyncAvailable: isAccountSyncAvailable(),
       openFullTab: () => openExtensionTab(),
