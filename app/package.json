@@ -44,6 +44,7 @@
     "test:unit:ci": "jest --config test/jest/accounts.config.cjs --ci",
     "test:integration": "jest --config test/jest/accounts.config.cjs --ci --testPathPattern='(\\.integration\\.jest\\.test\\.ts|swap/swap-.*\\.jest\\.test\\.ts)$'",
     "test:browser": "node test/browser/app-smoke.mjs",
+    "test:launch-readiness": "node test/browser/qa-launch-readiness.mjs",
     "test:unit:coverage": "jest --config test/jest/accounts.config.cjs --coverage",
     "test:unit:watch": "jest --config test/jest/accounts.config.cjs --watch",
     "test:unit:watchAll": "jest --config test/jest/accounts.config.cjs --watchAll",
