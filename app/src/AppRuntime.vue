@@ -1,5 +1,15 @@
 <template>
   <UiBanner
+    v-if="isOffline"
+    role="status"
+    aria-live="polite"
+    class="bg-warning text-dark"
+    style="position: fixed; top: 0; left: 0; right: 0; z-index: 9999; text-align: center"
+    data-test="offline-banner"
+  >
+    {{ $t('accountRecovery.offline_reconnecting') }}
+  </UiBanner>
+  <UiBanner
     v-if="dappRecoveryError"
     class="bg-negative text-white"
     data-test="dapp-recovery-error"
@@ -812,9 +822,18 @@ export default defineComponent({
         }
       },
       contactBookOpen,
+      isOffline: ref(
+        typeof navigator !== 'undefined' ? !navigator.onLine : false,
+      ),
     }
   },
   methods: {
+    handleOfflineEvent() {
+      this.isOffline = true
+    },
+    handleOnlineEvent() {
+      this.isOffline = false
+    },
     setupConnections() {
       this.$status.setup = accountStatus.status === 'ready'
       if (this.$status.setup) {
@@ -865,6 +884,8 @@ export default defineComponent({
         'frank:blind-wakeup-sync',
         this.handleBlindWakeupSyncEvent,
       )
+      window.removeEventListener('offline', this.handleOfflineEvent)
+      window.removeEventListener('online', this.handleOnlineEvent)
     }
   },
   mounted() {
@@ -875,6 +896,8 @@ export default defineComponent({
         'frank:blind-wakeup-sync',
         this.handleBlindWakeupSyncEvent,
       )
+      window.addEventListener('offline', this.handleOfflineEvent)
+      window.addEventListener('online', this.handleOnlineEvent)
       this.consumeInitialNotificationClickParam()
     }
     // Ticket #370: a returning user's stored seed should survive browser storage cleanup. Fails

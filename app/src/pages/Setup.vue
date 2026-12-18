@@ -510,6 +510,7 @@
                   class="passkey-continue-btn"
                   data-test="passkey-continue"
                   :disabled="!mayBegin || busy"
+                  :aria-busy="busy ? 'true' : undefined"
                   :aria-expanded="passkeyChoicesOpen"
                   @click="passkeyChoicesOpen = !passkeyChoicesOpen"
                 >
@@ -532,6 +533,7 @@
                       :label="$t('accountRecovery.passkey_existing')"
                       data-test="passkey-login"
                       :disabled="!mayBegin || busy"
+                      :aria-busy="busy ? 'true' : undefined"
                       @click="beginPasskey('login')"
                     />
                     <UiButton
@@ -541,6 +543,7 @@
                       :label="$t('accountRecovery.passkey_new')"
                       data-test="passkey-create"
                       :disabled="!mayBegin || busy"
+                      :aria-busy="busy ? 'true' : undefined"
                       @click="beginPasskey('create')"
                     />
                   </div>
@@ -1795,6 +1798,7 @@ onBeforeUnmount(() => {
 }
 .setup-primary-cta {
   margin: 0 0 20px;
+  min-height: 156px;
 }
 .setup-actions-row,
 .setup-secondary-actions {

@@ -1,7 +1,9 @@
 export const en = {
+  offline_reconnecting:
+    "You're offline — reconnecting when your connection returns",
   passkey_title: 'Passkey',
   passkey_choose:
-    'Use an existing passkey on this device, or create a new Codex32 account protected by a passkey.',
+    'Use an existing passkey on this device, or create a new account protected by a passkey.',
   passkey_existing: 'Use existing passkey',
   passkey_new: 'Create new passkey',
   passkey_create: 'Create with Passkey',
@@ -9,7 +11,7 @@ export const en = {
   passkey_verification_unreachable:
     'Could not verify your existing account. Your passkey account is ready for confirmation; check your connection before continuing.',
   passkey_description:
-    'A new passkey protects an independent Codex32 master seed on this device. Back up Codex32 recovery shares or pair another device to restore your account anywhere.',
+    'A new passkey protects your own wallet (only you hold the keys) on this device. Back up your 3-part backup codes (any 2 restore your wallet) or pair another device to restore your account anywhere.',
   passkey_unsupported:
     'Passkeys require a secure website and a supported browser. Use account creation or recovery shares instead.',
   passkey_cancelled:
@@ -17,7 +19,7 @@ export const en = {
   passkey_prf:
     'This passkey or browser did not provide the required PRF secret. No account was activated. Try a supported passkey provider and browser, or use recovery shares.',
   passkey_not_found:
-    'No passkey-protected account was found on this device. Restore your account with Codex32 recovery shares or pair from an existing device.',
+    'No passkey-protected account was found on this device. Restore your account with your 3-part backup codes (any 2 restore your wallet) or pair from an existing device.',
   passkey_not_found_sheet_title: 'Passkey found, but not paired here yet',
   passkey_not_found_sheet_body:
     'Your passkey synced to this device, but your encrypted wallet vault lives on your other device. Pair from that device or restore your recovery code to continue.',
@@ -26,7 +28,7 @@ export const en = {
   pair_from_another_device: 'Pair from another device',
   passkey_not_found_restore_code: 'Restore recovery code',
   passkey_failed:
-    'The passkey request could not finish. No account was activated. Retry with your passkey or restore with Codex32 recovery shares.',
+    'The passkey request could not finish. No account was activated. Retry with your passkey or restore with your 3-part backup codes (any 2 restore your wallet).',
   wallet_chain_mismatch:
     'This saved wallet does not match the network or account configuration the app is using. Restore the previous network configuration and retry opening the existing account. Its saved data has not been changed.',
   profile_relay_unchecked:
@@ -225,9 +227,11 @@ export const en = {
 }
 
 export const fr = {
+  offline_reconnecting:
+    'Vous êtes hors ligne — reconnexion automatique dès le retour du réseau',
   passkey_title: 'Clé d’accès',
   passkey_choose:
-    'Utilisez une clé d’accès existante sur cet appareil ou créez un nouveau compte Codex32 protégé par une clé d’accès.',
+    'Utilisez une clé d’accès existante sur cet appareil ou créez un nouveau compte protégé par une clé d’accès.',
   passkey_existing: 'Utiliser une clé existante',
   passkey_new: 'Créer une nouvelle clé',
   passkey_create: 'Créer avec une clé d’accès',
@@ -235,7 +239,7 @@ export const fr = {
   passkey_verification_unreachable:
     'Impossible de vérifier votre compte existant. Votre compte est prêt à être confirmé ; vérifiez votre connexion avant de continuer.',
   passkey_description:
-    'Une nouvelle clé d’accès protège une graine maîtresse Codex32 indépendante sur cet appareil. Sauvegardez vos parts de récupération Codex32 ou associez un autre appareil pour restaurer votre compte partout.',
+    'Une nouvelle clé d’accès protège votre propre portefeuille sur cet appareil. Sauvegardez vos 3 codes de secours (2 suffisent pour restaurer votre compte) ou associez un autre appareil.',
   passkey_unsupported:
     'Les clés d’accès nécessitent un site sécurisé et un navigateur compatible. Utilisez la création de compte ou les parts de récupération.',
   passkey_cancelled:
@@ -243,7 +247,7 @@ export const fr = {
   passkey_prf:
     'Cette clé d’accès ou ce navigateur n’a pas fourni le secret PRF requis. Aucun compte n’a été activé. Essayez un fournisseur et un navigateur compatibles, ou utilisez les parts de récupération.',
   passkey_not_found:
-    'Aucun compte protégé par cette clé d’accès n’a été trouvé sur cet appareil. Restaurez votre compte avec vos parts Codex32 ou associez un appareil existant.',
+    'Aucun compte protégé par cette clé d’accès n’a été trouvé sur cet appareil. Restaurez votre compte avec vos 3 codes de secours (2 suffisent) ou associez un appareil existant.',
   passkey_not_found_sheet_title:
     'Clé d’accès trouvée, mais appareil non associé',
   passkey_not_found_sheet_body:
@@ -253,7 +257,7 @@ export const fr = {
   pair_from_another_device: 'Associer depuis un autre appareil',
   passkey_not_found_restore_code: 'Restaurer le code de récupération',
   passkey_failed:
-    'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec votre clé ou restaurez avec vos parts Codex32.',
+    'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec votre clé ou restaurez avec vos 3 codes de secours (2 suffisent).',
   wallet_chain_mismatch:
     'Ce portefeuille enregistré ne correspond pas au réseau ou à la configuration de compte utilisé par l’application. Rétablissez la configuration réseau précédente puis réessayez d’ouvrir le compte existant. Les données enregistrées n’ont pas été modifiées.',
   profile_relay_unchecked:
