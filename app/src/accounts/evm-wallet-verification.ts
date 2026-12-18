@@ -63,10 +63,14 @@ export async function verifyEvmRelayRoute(
     BigInt(entry.nativeChainId) !== BigInt(config.chainId)
   )
     throw new Error('Unsupported or inconsistent EVM relay configuration')
+  const relayBaseUrl = config.relayBaseUrl.replace(/\/+$/, '')
+  if (!relayBaseUrl) {
+    throw new Error(`EVM relay route unavailable for ${entry.id}`)
+  }
   let document: unknown
   try {
     const response = await request(
-      `${config.relayBaseUrl.replace(/\/+$/, '')}/api/v1/chains`,
+      `${relayBaseUrl}/api/v1/chains`,
       { cache: 'no-store', signal },
     )
     if (!response.ok) throw new Error('relay discovery failed')
