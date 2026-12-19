@@ -43,6 +43,7 @@
         </div>
         <UiButton
           v-if="selectedHasNativeCoin"
+          v-show="!narrow"
           flat
           dense
           icon="help_outline"

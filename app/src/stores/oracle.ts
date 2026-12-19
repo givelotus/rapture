@@ -105,7 +105,12 @@ async function relayThenDirect(
     const { temporaryDirectFeed } =
       await import('@frank/price-feeds/temporary-direct-feed')
     return {
-      feed: await temporaryDirectFeed(request, { heldAt }),
+      feed: await temporaryDirectFeed(request, {
+        heldAt,
+        // Browser clients are rate-limited (HTTP 430) by api.blockchair.com;
+        // fall back to the bundled mining stats seed instead of spamming 5x requests.
+        fetchStats: async () => null,
+      }),
       refreshMs: DIRECT_FEED_REFRESH_INTERVAL_MS,
     }
   }

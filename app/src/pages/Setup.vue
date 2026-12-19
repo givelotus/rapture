@@ -509,10 +509,10 @@
                   no-caps
                   class="passkey-continue-btn"
                   data-test="passkey-continue"
-                  :disabled="!mayBegin || busy"
-                  :aria-busy="busy ? 'true' : undefined"
+                  :disabled="!mayBegin || busy || passkeyToggleBusy"
+                  :aria-busy="busy || passkeyToggleBusy ? 'true' : undefined"
                   :aria-expanded="passkeyChoicesOpen"
-                  @click="passkeyChoicesOpen = !passkeyChoicesOpen"
+                  @click="togglePasskeyChoices"
                 >
                   <UiIcon name="key" size="20px" class="q-mr-sm" />
                   <span>{{ $t('accountRecovery.passkey_login') }}</span>
@@ -674,7 +674,11 @@
                 />
               </div>
             </UiForm>
-            <UiForm v-else-if="mode === 'policy'" @submit="beginNew">
+            <UiForm
+              v-else-if="mode === 'policy'"
+              class="setup-policy-form"
+              @submit="beginNew"
+            >
               <p v-if="legacyAddress">
                 {{ $t('accountRecovery.old_account') }} {{ legacyAddress }}
                 {{
@@ -1252,6 +1256,18 @@ type Mode =
   | 'restore-choose'
 const mode = ref<Mode>('choice')
 const passkeyChoicesOpen = ref(false)
+const passkeyToggleBusy = ref(false)
+let passkeyToggleTimer: ReturnType<typeof setTimeout> | null = null
+function togglePasskeyChoices() {
+  if (!mayBegin.value || busy.value || passkeyToggleBusy.value) return
+  passkeyToggleBusy.value = true
+  passkeyChoicesOpen.value = !passkeyChoicesOpen.value
+  if (passkeyToggleTimer) clearTimeout(passkeyToggleTimer)
+  passkeyToggleTimer = setTimeout(() => {
+    passkeyToggleBusy.value = false
+    passkeyToggleTimer = null
+  }, 200)
+}
 const heading = ref<HTMLElement>()
 const busy = ref(false)
 const activating = ref(false)
@@ -1763,6 +1779,10 @@ async function copy(text: string) {
 onBeforeUnmount(() => {
   alive = false
   request++
+  if (passkeyToggleTimer) {
+    clearTimeout(passkeyToggleTimer)
+    passkeyToggleTimer = null
+  }
   ceremony.cancel()
   clearSecrets()
 })
@@ -1789,6 +1809,11 @@ onBeforeUnmount(() => {
   min-width: 0;
   box-sizing: border-box;
   overflow-wrap: break-word;
+  contain: layout;
+}
+.setup-policy-form {
+  min-height: 220px;
+  contain: layout;
 }
 .setup-intro-text {
   color: var(--q-color-text-secondary);
@@ -1898,5 +1923,6 @@ onBeforeUnmount(() => {
 .setup-advanced-accordion {
   margin-top: 16px;
   margin-bottom: 16px;
+  contain: layout;
 }
 </style>

@@ -899,6 +899,7 @@ export default defineComponent({
   max-width: 900px;
   margin-inline: auto;
   padding: clamp(16px, 4cqi, 32px);
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   background: var(--q-color-background);
 }
 

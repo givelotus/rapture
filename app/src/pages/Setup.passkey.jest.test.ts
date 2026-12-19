@@ -360,6 +360,8 @@ test.each(['en', 'fr'] as const)(
       expect(view.find('[data-test="passkey-create"]').exists()).toBe(false)
       expect(view.find('[data-test="passkey-login"]').exists()).toBe(false)
       await entry.trigger('click')
+      expect(entry.attributes('aria-busy')).toBe('true')
+      expect(entry.attributes('disabled')).toBeDefined()
       expect(mockPasskey).not.toHaveBeenCalled()
       expect(view.get('[data-test="passkey-login"]').text()).toBe(
         t(locale)('accountRecovery.passkey_existing'),
@@ -367,6 +369,11 @@ test.each(['en', 'fr'] as const)(
       expect(view.get('[data-test="passkey-create"]').text()).toBe(
         t(locale)('accountRecovery.passkey_new'),
       )
+      // Rapid double-click while cooldown is active does not collapse choices.
+      await entry.trigger('click')
+      expect(view.find('[data-test="passkey-choices"]').exists()).toBe(true)
+      // After cooldown clears, clicking again toggles choices closed.
+      await new Promise(resolve => setTimeout(resolve, 220))
       await entry.trigger('click')
       expect(view.find('[data-test="passkey-choices"]').exists()).toBe(false)
     } finally {
