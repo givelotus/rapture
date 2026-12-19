@@ -159,6 +159,49 @@ describe('the app shell, mounted in a development build', () => {
     expect(oracle.rates.monad).toBeGreaterThan(0)
     wrapper.unmount()
   })
+
+  it('does not fetch api.blockchair.com when the relay does not serve the oracle feed, falling back to bundled mining stats', async () => {
+    mockAccountStatus.status = 'ready'
+    process.env.MONAD_RELAY_BASE_URL = RELAY
+    const requested: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      requested.push(url)
+      if (url.startsWith(`${RELAY}/api/v1/oracle/feed`)) {
+        return {
+          status: 404,
+          ok: false,
+          json: async () => ({}),
+        }
+      }
+      return {
+        status: 503,
+        ok: false,
+        json: async () => ({}),
+      }
+    }) as unknown as typeof fetch
+
+    const pinia = createPinia()
+    pinia.use(developmentBuildActions)
+    setActivePinia(pinia)
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useAppOracleFeed()
+          return () => h('div')
+        },
+      }),
+      { global: { plugins: [pinia] } },
+    )
+    const oracle = useOracleStore()
+    for (let turn = 0; turn < 50 && !oracle.avuHash; turn++) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+
+    expect(requested.some(url => url.includes('blockchair.com'))).toBe(false)
+    expect(oracle.avuHash?.kwhPerValue).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
 })
 
 describe('useOracleHistory', () => {
