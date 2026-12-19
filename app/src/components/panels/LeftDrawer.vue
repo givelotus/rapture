@@ -31,7 +31,10 @@
     the same drawer as the chat list -- matches Telegram/WhatsApp/Signal's own left-hand nav
     strip. -->
     <div
-      class="column items-center icon-rail"
+      :class="[
+        'column items-center icon-rail',
+        { 'icon-rail--profile-active': isProfileRoute },
+      ]"
       v-if="$status.setup"
       data-testid="icon-rail"
     >
@@ -83,7 +86,11 @@
         round
         dense
         icon="face"
-        class="profile-rail-btn q-my-xs"
+        :class="[
+          'profile-rail-btn q-my-xs',
+          { 'profile-rail-btn--active': isProfileRoute },
+        ]"
+        :aria-current="isProfileRoute ? 'page' : undefined"
         data-test="rail-open-profile"
         :aria-label="$t('SettingPanel.profile')"
         :tooltip="$t('SettingPanel.profile')"
@@ -585,9 +592,19 @@ export default defineComponent({
     }
     // These pages own their list/detail navigation. Other rail selections (notably
     // Contacts without a route change) still need their secondary drawer panel.
+    const isProfileRoute = computed(() => route.path.startsWith('/profile'))
+    const isSettingsFamilyRoute = computed(
+      () =>
+        route.path.startsWith('/settings') ||
+        route.path.startsWith('/profile') ||
+        route.path.startsWith('/backup') ||
+        route.path.startsWith('/docs') ||
+        route.path.startsWith('/about') ||
+        route.path.startsWith('/changelog'),
+    )
     const pageOwnsNavigation = computed(
       () =>
-        (tab.value === 'settings' && route.path.startsWith('/settings')) ||
+        (tab.value === 'settings' && isSettingsFamilyRoute.value) ||
         (tab.value === 'dapp-bridge' && route.path.startsWith('/dapp-bridge')),
     )
     watch(pageOwnsNavigation, value => emit('pageNavigation', value), {
@@ -775,6 +792,7 @@ export default defineComponent({
       balanceStale,
       loaded,
       isNarrow,
+      isProfileRoute,
       pageOwnsNavigation,
       drawerOpen,
       legacyRelayEnabled: legacyLotusModeEnabled(),
@@ -1047,6 +1065,23 @@ export default defineComponent({
 
 .icon-rail :deep(.ui-tabs__trigger[data-state='inactive']) {
   background: transparent;
+}
+
+.icon-rail--profile-active :deep(#rail-tab-settings[data-state='active']) {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+.profile-rail-btn--active {
+  background-color: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 18%,
+    var(--q-color-bg-active, #f0e6e0)
+  );
+  border: 1px solid
+    color-mix(in srgb, var(--q-primary, #c8431e) 50%, transparent);
+  color: var(--q-theme-primary-text, var(--q-primary, #c8431e));
 }
 
 .icon-rail {
