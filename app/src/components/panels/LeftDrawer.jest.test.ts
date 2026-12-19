@@ -140,7 +140,15 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
     balance.hasError.value = false
   })
 
-  it.each(['/settings', '/dapp-bridge'])(
+  it.each([
+    '/settings',
+    '/profile',
+    '/backup',
+    '/about',
+    '/changelog',
+    '/docs',
+    '/dapp-bridge',
+  ])(
     'uses page navigation on desktop %s while keeping the global wallet',
     async path => {
       mockRoute.path = path
@@ -157,6 +165,14 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       ).toBe(false)
       expect(wrapper.find('#rail-tab-wallet').exists()).toBe(true)
       expect(wrapper.emitted('pageNavigation')?.slice(-1)[0]).toEqual([true])
+      expect(
+        wrapper.get('[data-test="rail-open-profile"]').classes(),
+      ).toContain('profile-rail-btn')
+      expect(
+        wrapper
+          .get('[data-test="rail-open-profile"]')
+          .attributes('aria-current'),
+      ).toBe(path === '/profile' ? 'page' : undefined)
       ;(wrapper.vm as unknown as { tab: string }).tab = 'contacts'
       await nextTick()
       expect(
