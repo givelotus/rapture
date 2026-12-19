@@ -20,6 +20,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CoreProto, LotusProto } from '@givelotus/chronik-client'
 import { createPwaPreviewServer } from '../../scripts/serve-pwa.mjs'
 
 const distDir = fileURLToPath(new URL('../../dist/pwa/', import.meta.url))
@@ -225,10 +226,123 @@ try {
   await send('Network.enable')
   await send('Log.enable')
 
+  // Pre-encode Lotus Chronik protobuf responses for offline lotus-testnet discovery
+  const hexBytes = hex => Uint8Array.from(Buffer.from(hex, 'hex'))
+  const revHexBytes = hex => Uint8Array.from(Buffer.from(hex, 'hex').reverse())
+  const lotusChainId =
+    '351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806'
+  const lotusGenesis =
+    '00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150'
+  const lotusTipHash =
+    '000000024ba67bff413d883b6c59bb6239481e55f040c3fe47eab39151bc0868'
+  const lotusServiceEpoch = '11'.repeat(16)
+  const lotusProfileId = '22'.repeat(32)
+  const chronikMocksB64 = {
+    block0: Buffer.from(
+      CoreProto.Block.encode({
+        blockInfo: {
+          ...CoreProto.BlockInfo.decode(new Uint8Array()),
+          hash: revHexBytes(lotusGenesis),
+          height: 0,
+        },
+      }).finish(),
+    ).toString('base64'),
+    block1: Buffer.from(
+      CoreProto.Block.encode({
+        blockInfo: {
+          ...CoreProto.BlockInfo.decode(new Uint8Array()),
+          hash: revHexBytes(lotusTipHash),
+          prevHash: revHexBytes(lotusGenesis),
+          height: 1,
+        },
+      }).finish(),
+    ).toString('base64'),
+    status: Buffer.from(
+      LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        ready: true,
+        serviceEpoch: hexBytes(lotusServiceEpoch),
+        indexedAnchor: {
+          height: 1n,
+          blockId: hexBytes(lotusTipHash),
+        },
+        coverage: {
+          fromHeight: 0n,
+          throughHeight: 1n,
+          complete: true,
+          scope: 'confirmed',
+        },
+        minRelayFeeRate: 1000n,
+      }).finish(),
+    ).toString('base64'),
+    branchOutputs: Buffer.from(
+      LotusProto.BranchQueryResponse.encode({
+        ...LotusProto.BranchQueryResponse.decode(new Uint8Array()),
+        snapshotToken: 'qa-snapshot',
+        snapshot: {
+          chainId: hexBytes(lotusChainId),
+          genesis: revHexBytes(lotusGenesis),
+          profileId: hexBytes(lotusProfileId),
+          tip: hexBytes(lotusTipHash),
+          height: 1n,
+          serviceEpoch: hexBytes(lotusServiceEpoch),
+          generation: 1n,
+        },
+        coverage: {
+          fromHeight: 0n,
+          throughHeight: 1n,
+          complete: true,
+          scope: 'confirmed',
+        },
+        items: [],
+        nextCursor: '',
+        exhausted: true,
+        postingReads: 0n,
+        work: 0n,
+      }).finish(),
+    ).toString('base64'),
+    txHistory: Buffer.from(
+      CoreProto.TxHistoryPage.encode({
+        txs: [],
+        numPages: 0,
+        numTxs: 0,
+      }).finish(),
+    ).toString('base64'),
+  }
+
   // Offline mock relay / RPC / WebSocket responder + CLS tracker
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `
       (() => {
+        const chronikMocksB64 = ${JSON.stringify(chronikMocksB64)};
+        const b64ToBytes = (b64) => {
+          const bin = atob(b64);
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        };
+        const directoryStore = new Map();
+        const getHeader = (headers, name) => {
+          if (!headers) return '';
+          if (typeof headers.get === 'function') return headers.get(name) || '';
+          const lower = name.toLowerCase();
+          for (const [k, v] of Object.entries(headers)) {
+            if (k.toLowerCase() === lower) return String(v || '');
+          }
+          return '';
+        };
+        const strToHex = (s) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('');
+        const chainNetworkTags = {
+          'monad-mainnet': 'MON1',
+          'monad-testnet': 'MONT',
+          'monad-regtest': 'MONR',
+        };
+        const chainHexIds = {
+          'monad-mainnet': '0x8f',
+          'monad-testnet': '0x279f',
+          'monad-regtest': '0x4eaf',
+        };
+
         window.__qaClsScore = 0;
         window.__qaUnfilteredClsScore = 0;
         if (typeof PerformanceObserver !== 'undefined') {
@@ -244,41 +358,273 @@ try {
             obs.observe({ type: 'layout-shift', buffered: true });
           } catch {}
         }
+        const mockResponse = (body, init, reqUrl) => {
+          const res = new Response(body, init);
+          if (reqUrl) {
+            try {
+              Object.defineProperty(res, 'url', { value: reqUrl });
+            } catch {}
+          }
+          return res;
+        };
         const origFetch = window.fetch.bind(window);
         window.fetch = async (input, init) => {
           const url = typeof input === 'string' ? input : (input && input.url) || '';
           if ((url.startsWith(window.location.origin) && !url.includes('/api/')) || url.startsWith('data:') || url.startsWith('blob:')) {
             return origFetch(input, init);
           }
+          const reqMethod = (init?.method || (typeof input === 'object' && input?.method) || 'GET').toUpperCase();
+          const reqHeaders = init?.headers || (typeof input === 'object' ? input?.headers : undefined);
+
           if (url.includes('/api/v1/chain-rpc/')) {
-            return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x0' }), {
+            const parsed = new URL(url, window.location.origin);
+            const parts = parsed.pathname.split('/');
+            const rpcIdx = parts.indexOf('chain-rpc');
+            const chain = rpcIdx >= 0 ? (parts[rpcIdx + 1] || '') : '';
+
+            if (parsed.pathname.includes('/chronik/')) {
+              const sub = parsed.pathname.split('/chronik')[1] || '';
+              let bytes = chronikMocksB64.status;
+              if (sub.startsWith('/block/0')) bytes = chronikMocksB64.block0;
+              else if (sub.startsWith('/block/')) bytes = chronikMocksB64.block1;
+              else if (sub.startsWith('/branches/')) bytes = chronikMocksB64.branchOutputs;
+              else if (sub.includes('/history')) bytes = chronikMocksB64.txHistory;
+              return mockResponse(b64ToBytes(bytes), {
+                status: 200,
+                headers: { 'Content-Type': 'application/x-protobuf' },
+              }, url);
+            }
+
+            if (parsed.pathname.endsWith('/capability/auth')) {
+              const customer = getHeader(reqHeaders, 'x-frank-rpc-customer') || ('0x' + '00'.repeat(20));
+              const tag = chainNetworkTags[chain] || 'MONT';
+              const emptySha256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+              const hex32 = '0'.repeat(64);
+              return mockResponse(JSON.stringify({
+                signing_domain: 'frank:rpc-http-auth:v1',
+                customer,
+                chain,
+                body_sha256: emptySha256,
+                network_tag: strToHex(tag),
+                epoch: hex32,
+                nonce: hex32,
+                token: hex32,
+                expires_at_ms: Date.now() + 3_600_000,
+              }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }, url);
+            }
+
+            if (parsed.pathname.endsWith('/capability')) {
+              return mockResponse(JSON.stringify({
+                rpc_path: '/api/v1/chain-rpc/' + chain + '/rpc',
+                expires_at_ms: Date.now() + 3_600_000,
+              }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }, url);
+            }
+
+            let rpcResult = null;
+            try {
+              const rawBody = init?.body ? (typeof init.body === 'string' ? init.body : new TextDecoder().decode(init.body)) : '';
+              const payload = rawBody ? JSON.parse(rawBody) : null;
+              const mockBlock = {
+                number: '0x1',
+                hash: '0x' + '11'.repeat(32),
+                parentHash: '0x' + '00'.repeat(32),
+                timestamp: '0x65000000',
+                nonce: '0x0000000000000000',
+                difficulty: '0x0',
+                gasLimit: '0x1c9c380',
+                gasUsed: '0x0',
+                miner: '0x' + '00'.repeat(20),
+                extraData: '0x',
+                transactions: [],
+              };
+              const answerOne = (item) => {
+                const m = item?.method || '';
+                let result = '0x0';
+                if (m === 'eth_chainId') result = chainHexIds[chain] || '0x279f';
+                else if (m === 'eth_blockNumber') result = '0x1';
+                else if (m === 'eth_getBlockByNumber' || m === 'eth_getBlockByHash') result = mockBlock;
+                else if (m === 'net_version') result = '10143';
+                return { jsonrpc: '2.0', id: item?.id ?? 1, result };
+              };
+              rpcResult = Array.isArray(payload) ? payload.map(answerOne) : answerOne(payload);
+            } catch {
+              rpcResult = { jsonrpc: '2.0', id: 1, result: '0x0' };
+            }
+            return mockResponse(JSON.stringify(rpcResult), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
-            });
+            }, url);
+          }
+
+          if (url.includes('/api/v1/directory/')) {
+            const parsed = new URL(url, window.location.origin);
+            const key = parsed.pathname;
+            if (reqMethod === 'PUT') {
+              const raw = init?.body instanceof Uint8Array
+                ? init.body
+                : init?.body instanceof ArrayBuffer
+                  ? new Uint8Array(init.body)
+                  : new Uint8Array();
+              directoryStore.set(key, raw);
+              return mockResponse(null, { status: 200 }, url);
+            }
+            const stored = directoryStore.get(key);
+            if (!stored) {
+              return mockResponse(null, { status: 404 }, url);
+            }
+            return mockResponse(stored, {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/vnd.frank.cbor',
+                'x-frank-directory-evidence': key.includes('/statements/') ? 'historical' : 'fresh-current',
+              },
+            }, url);
+          }
+
+          if (url.includes('/api/v1/message/auth/')) {
+            const parsed = new URL(url, window.location.origin);
+            const q = parsed.searchParams;
+            const hex32 = '0'.repeat(64);
+            return mockResponse(JSON.stringify({
+              epoch: hex32,
+              nonce: hex32,
+              expires_at_ms: Date.now() + 60_000,
+              token: hex32,
+              signing_domain: 'frank:mailbox-http-auth:v3',
+              resource: q.get('resource') || 'mailbox',
+              since: q.get('since') !== null ? Number(q.get('since')) : null,
+              cursor: q.get('cursor') || null,
+              limit: q.get('limit') !== null ? Number(q.get('limit')) : null,
+              max_bytes: q.get('max_bytes') !== null ? Number(q.get('max_bytes')) : null,
+              network_tag: strToHex('MONT'),
+            }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }, url);
+          }
+          if (url.includes('/api/v1/message/')) {
+            return mockResponse('--qa-boundary--\\r\\n', {
+              status: 200,
+              headers: { 'Content-Type': 'multipart/mixed; boundary=qa-boundary' },
+            }, url);
           }
           if (url.includes('/api/v1/chains')) {
-            return new Response(JSON.stringify({ chains: [] }), {
+            return mockResponse(JSON.stringify({
+              schema_version: 1,
+              chains: [
+                {
+                  id: 'lotus-testnet',
+                  family: 'bitcoin',
+                  network: 'testnet',
+                  caip2: 'bip122:00000003bcd153666757a5cfe795200b',
+                  native_chain_id: null,
+                  capabilities: ['chronik'],
+                },
+                {
+                  id: 'monad-testnet',
+                  family: 'evm',
+                  network: 'testnet',
+                  caip2: 'eip155:10143',
+                  native_chain_id: '10143',
+                  capabilities: ['json-rpc'],
+                },
+              ],
+            }), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
-            });
+            }, url);
           }
           if (url.includes('/api/v1/relay/info')) {
-            return new Response(JSON.stringify({ ok: true, relays: [] }), {
+            const bindingExpiry = (BigInt(Date.now() + 90 * 86_400_000) * 1_000_000n).toString();
+            const parsedOrigin = new URL(url, window.location.origin).origin;
+            return mockResponse(JSON.stringify({
+              ok: true,
+              relays: [],
+              network: 'monad-testnet',
+              relayId: '11'.repeat(32),
+              endpoint: parsedOrigin,
+              relayKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+              bindingExpiry,
+              forwarding: false,
+            }), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
-            });
+            }, url);
           }
-          return new Response(JSON.stringify({ ok: true, entries: [], messages: [], posts: [] }), {
+          return mockResponse(JSON.stringify({ ok: true, entries: [], messages: [], posts: [] }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
-          });
+          }, url);
+        };
+        const OrigXHR = window.XMLHttpRequest;
+        window.XMLHttpRequest = class MockXHR extends OrigXHR {
+          open(method, url, async = true, user, password) {
+            this.__qaMethod = String(method || 'GET').toUpperCase();
+            this.__qaUrl = String(url || '');
+            this.__qaHeaders = {};
+            return super.open(method, url, async, user, password);
+          }
+          setRequestHeader(name, value) {
+            if (this.__qaUrl && this.__qaUrl.includes('/api/v1/')) {
+              this.__qaHeaders[name] = value;
+              return;
+            }
+            return super.setRequestHeader(name, value);
+          }
+          send(body) {
+            if (!this.__qaUrl || !this.__qaUrl.includes('/api/v1/')) {
+              return super.send(body);
+            }
+            window.fetch(this.__qaUrl, {
+              method: this.__qaMethod,
+              headers: this.__qaHeaders,
+              body: body ?? undefined,
+            }).then(async (res) => {
+              const buf = await res.arrayBuffer();
+              const text = new TextDecoder().decode(buf);
+              Object.defineProperty(this, 'readyState', { value: 4, configurable: true });
+              Object.defineProperty(this, 'status', { value: res.status, configurable: true });
+              Object.defineProperty(this, 'statusText', { value: 'OK', configurable: true });
+              Object.defineProperty(this, 'responseURL', { value: res.url || this.__qaUrl, configurable: true });
+              Object.defineProperty(this, 'responseText', { value: text, configurable: true });
+              const respVal = this.responseType === 'arraybuffer'
+                ? buf
+                : this.responseType === 'json'
+                  ? (() => { try { return JSON.parse(text); } catch { return null; } })()
+                  : text;
+              Object.defineProperty(this, 'response', { value: respVal, configurable: true });
+              this.getAllResponseHeaders = () => {
+                const lines = [];
+                res.headers.forEach((v, k) => lines.push(k + ': ' + v));
+                return lines.join('\\r\\n');
+              };
+              this.getResponseHeader = (k) => res.headers.get(k);
+              this.dispatchEvent(new Event('readystatechange'));
+              this.onreadystatechange?.(new Event('readystatechange'));
+              this.dispatchEvent(new Event('load'));
+              this.onload?.(new Event('load'));
+              this.dispatchEvent(new Event('loadend'));
+              this.onloadend?.(new Event('loadend'));
+            }).catch(() => {
+              Object.defineProperty(this, 'readyState', { value: 4, configurable: true });
+              Object.defineProperty(this, 'status', { value: 0, configurable: true });
+              this.dispatchEvent(new Event('error'));
+              this.onerror?.(new Event('error'));
+            });
+          }
         };
         const OrigWS = window.WebSocket;
         window.WebSocket = class MockWebSocket extends EventTarget {
           constructor(url, protocols) {
             super();
             const str = String(url || '');
-            if (str.startsWith('ws://127.0.0.1') || str.startsWith('ws://localhost')) {
+            if (!str.includes('/api/v1/') && (str.startsWith('ws://127.0.0.1') || str.startsWith('ws://localhost'))) {
               return new OrigWS(url, protocols);
             }
             this.url = str;

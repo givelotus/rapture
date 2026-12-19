@@ -844,3 +844,9 @@ body.body--dark {
     min-height: 44px;
   }
 }
+
+@media (max-width: 600px) {
+  [data-testid='chat-list-qr-btn'] {
+    display: none;
+  }
+}
