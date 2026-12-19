@@ -46,6 +46,7 @@
           flat
           dense
           icon="help_outline"
+          class="wallet-header-about-avu"
           :aria-label="$t('walletPanel.aboutAvu')"
           :tooltip="$t('walletPanel.aboutAvu')"
           data-testid="wallet-about-avu"
@@ -58,6 +59,7 @@
           round
           dense
           icon="edit"
+          class="wallet-header-rename"
           :aria-label="$t('walletPanel.renameWallet')"
           :tooltip="$t('walletPanel.renameWallet')"
           data-testid="wallet-rename-action"
@@ -93,6 +95,28 @@
               <tempo-path-usd-panel
                 v-if="!selectedHasNativeCoin && walletStatus === 'available'"
               />
+              <div
+                v-if="
+                  (selectedHasNativeCoin || walletStatus !== 'available') &&
+                  narrow
+                "
+                class="q-px-md q-pt-sm q-pb-xs"
+              >
+                <select
+                  v-model="activeTab"
+                  class="wallet-tab-select full-width"
+                  :aria-label="$t('walletPanel.tabsLabel')"
+                  data-testid="wallet-tab-select"
+                >
+                  <option
+                    v-for="item in walletTabItems"
+                    :key="item.value"
+                    :value="item.value"
+                  >
+                    {{ item.label }}
+                  </option>
+                </select>
+              </div>
               <UiTabs
                 v-else
                 v-model="activeTab"
@@ -133,7 +157,7 @@
                   data-panel="balance"
                   class="q-pa-none"
                 >
-                  <UiCardSection class="q-py-sm">
+                  <UiCardSection class="q-py-sm wallet-balance-section">
                     <div
                       class="text-subtitle1 text-center"
                       :class="
@@ -241,39 +265,6 @@
                       v-if="canBreakDownBalance && showBreakdown"
                       class="q-mt-xs q-mb-sm"
                     />
-                    <UiTooltip :text="$t('walletPanel.avuTooltip')">
-                      <div
-                        class="text-caption text-primary cursor-pointer flex items-center justify-center q-gutter-xs q-mt-xs wallet-avu-tap-target"
-                        data-testid="wallet-unit-rate-avu"
-                        role="button"
-                        tabindex="0"
-                        @keydown.enter="openAvuDetails"
-                        @keydown.space.prevent="openAvuDetails"
-                        @click="openAvuDetails"
-                      >
-                        <span>{{
-                          currentUnitRateAvu || $t('walletPanel.aboutAvu')
-                        }}</span>
-                        <UiIcon name="help_outline" size="14px" />
-                      </div>
-                    </UiTooltip>
-                    <UiTooltip
-                      v-if="currentWalletAvu"
-                      :text="$t('walletPanel.avuTooltip')"
-                    >
-                      <div
-                        class="text-caption wallet-muted text-center q-mt-xs cursor-pointer flex items-center justify-center q-gutter-xs"
-                        data-testid="wallet-balance-avu"
-                        role="button"
-                        tabindex="0"
-                        @keydown.enter="openAvuDetails"
-                        @keydown.space.prevent="openAvuDetails"
-                        @click="openAvuDetails"
-                      >
-                        <span>{{ currentWalletAvu }}</span>
-                        <UiIcon name="help_outline" size="14px" />
-                      </div>
-                    </UiTooltip>
                     <div
                       v-if="currentWalletHasError && balanceObservation"
                       class="text-negative text-caption text-center"
@@ -301,66 +292,109 @@
                     </UiBanner>
                   </UiCardSection>
                   <UiCardSection v-else class="q-py-sm">
-                    <div class="row wallet-receive-address-row">
-                      <UiInput
-                        class="fit wallet-receive-address-input"
-                        dense
-                        filled
-                        autocomplete="off"
-                        :loading="addressAvailability === 'loading'"
-                        v-model="displayAddress"
-                        readonly
-                      >
-                        <template #append>
-                          <UiButton
-                            dense
-                            color="primary"
-                            flat
-                            round
-                            icon="qr_code_2"
-                            :aria-label="$t('walletPanel.receiveQrCode')"
-                            :disable="!displayAddress"
-                            data-testid="wallet-toggle-qr"
-                            @click="showReceiveQr = !showReceiveQr"
-                          />
-                          <UiButton
-                            dense
-                            color="primary"
-                            flat
-                            round
-                            icon="content_copy"
-                            :aria-label="$t('a11y.copyAddress')"
-                            :disable="!displayAddress"
-                            data-testid="wallet-copy-address"
-                            @click="copyAddress"
-                          />
-                        </template>
-                      </UiInput>
+                    <div v-if="narrow" class="q-mb-sm">
+                      <UiButton
+                        outline
+                        no-caps
+                        color="primary"
+                        class="full-width"
+                        :icon="showReceive ? 'expand_less' : 'qr_code_2'"
+                        :label="
+                          showReceive
+                            ? 'Hide receive address'
+                            : 'Show receive address'
+                        "
+                        :aria-expanded="showReceive"
+                        data-testid="wallet-receive-toggle"
+                        @click="showReceive = !showReceive"
+                      />
                     </div>
-                    <div
-                      v-show="showReceiveQr"
-                      class="row justify-center items-center q-mt-sm"
-                      data-testid="wallet-qr-container"
-                    >
+                    <div v-show="!narrow || showReceive">
+                      <div class="row wallet-receive-address-row">
+                        <UiInput
+                          class="fit wallet-receive-address-input"
+                          dense
+                          filled
+                          autocomplete="off"
+                          :loading="addressAvailability === 'loading'"
+                          v-model="displayAddress"
+                          readonly
+                        >
+                          <template #append>
+                            <UiButton
+                              dense
+                              color="primary"
+                              flat
+                              round
+                              icon="qr_code_2"
+                              :aria-label="$t('walletPanel.receiveQrCode')"
+                              :disable="!displayAddress"
+                              data-testid="wallet-toggle-qr"
+                              @click="showReceiveQr = !showReceiveQr"
+                            />
+                            <UiButton
+                              dense
+                              color="primary"
+                              flat
+                              round
+                              icon="content_copy"
+                              :aria-label="$t('a11y.copyAddress')"
+                              :disable="!displayAddress"
+                              data-testid="wallet-copy-address"
+                              @click="copyAddress"
+                            />
+                          </template>
+                        </UiInput>
+                      </div>
                       <div
-                        class="q-pa-sm bg-white rounded-borders shadow-1 text-center"
+                        v-show="showReceiveQr"
+                        class="row justify-center items-center q-mt-sm"
+                        data-testid="wallet-qr-container"
                       >
-                        <qrcode-vue
-                          v-if="displayAddress"
-                          style="margin-left: auto; margin-right: auto"
-                          :value="displayAddress"
-                          :size="180"
-                          level="H"
-                          data-testid="wallet-qr"
-                        />
-                        <UiSkeleton
-                          v-else
-                          size="180px"
-                          square
-                          data-testid="wallet-qr-skeleton"
-                        />
+                        <div
+                          class="q-pa-sm bg-white rounded-borders shadow-1 text-center"
+                        >
+                          <qrcode-vue
+                            v-if="displayAddress"
+                            style="margin-left: auto; margin-right: auto"
+                            :value="displayAddress"
+                            :size="180"
+                            level="H"
+                            data-testid="wallet-qr"
+                          />
+                          <UiSkeleton
+                            v-else
+                            size="180px"
+                            square
+                            data-testid="wallet-qr-skeleton"
+                          />
+                        </div>
                       </div>
                     </div>
+                    <UiCardActions
+                      align="right"
+                      class="q-px-none q-pt-md bg-transparent"
+                    >
+                      <UiButton
+                        v-show="!narrow || showMore"
+                        no-caps
+                        outline
+                        color="primary"
+                        :label="$t('walletPanel.sendToContact')"
+                        :disable="!supportsHeldContactPayments"
+                        data-testid="wallet-contact-send-action"
+                        @click="openSendContact"
+                      />
+                      <UiButton
+                        no-caps
+                        :label="$t(sendLabel.key, sendLabel.params ?? {})"
+                        color="primary"
+                        :disable="!sendChainIdentifier"
+                        data-testid="wallet-send-action"
+                        data-test="wallet-legacy-send-action"
+                        @click="openSend"
+                      />
+                    </UiCardActions>
                     <div
                       v-if="
                         addressAvailability === 'discovery-unavailable' ||
@@ -388,266 +422,300 @@
                         @click="addressRetry++"
                       />
                     </div>
-                    <UiCardActions
-                      align="right"
-                      class="q-px-none q-pt-md bg-transparent"
-                    >
-                      <UiButton
-                        no-caps
-                        outline
-                        color="primary"
-                        :label="$t('walletPanel.sendToContact')"
-                        :disable="!supportsHeldContactPayments"
-                        data-testid="wallet-contact-send-action"
-                        @click="openSendContact"
-                      />
-                      <UiButton
-                        no-caps
-                        :label="$t(sendLabel.key, sendLabel.params ?? {})"
-                        color="primary"
-                        :disable="!sendChainIdentifier"
-                        data-testid="wallet-send-action"
-                        data-test="wallet-legacy-send-action"
-                        @click="openSend"
-                      />
-                    </UiCardActions>
                     <held-contact-payments v-if="supportsHeldContactPayments" />
                   </UiCardSection>
 
-                  <!-- Assets & Tokens Card -->
-                  <div class="q-px-md q-pt-md">
-                    <UiCard
+                  <div class="q-px-md q-pt-sm">
+                    <UiButton
+                      v-if="narrow"
                       flat
-                      bordered
-                      class="q-pa-md bg-transparent"
-                      data-testid="wallet-tokens-card"
-                    >
-                      <div class="row items-center justify-between q-mb-sm">
-                        <div class="row items-center q-gutter-x-xs">
-                          <UiIcon
-                            name="account_balance_wallet"
-                            size="18px"
-                            color="primary"
-                          />
-                          <span class="text-subtitle2 text-weight-bold">
-                            {{ $t('walletPanel.assetsAndTokens') }}
-                          </span>
+                      dense
+                      no-caps
+                      color="primary"
+                      :icon-right="showMore ? 'expand_less' : 'expand_more'"
+                      :label="`${$t('walletPanel.assetsAndTokens')} & ${$t('walletPanel.aboutAvu')}`"
+                      :aria-expanded="showMore"
+                      data-testid="wallet-more-toggle"
+                      @click="showMore = !showMore"
+                    />
+                  </div>
+                  <div v-show="!narrow || showMore" class="q-px-md q-pt-sm">
+                    <div class="q-pt-xs">
+                      <UiTooltip :text="$t('walletPanel.avuTooltip')">
+                        <div
+                          class="text-caption text-primary cursor-pointer flex items-center justify-center q-gutter-xs q-mt-xs wallet-avu-tap-target"
+                          data-testid="wallet-unit-rate-avu"
+                          role="button"
+                          tabindex="0"
+                          @keydown.enter="openAvuDetails"
+                          @keydown.space.prevent="openAvuDetails"
+                          @click="openAvuDetails"
+                        >
+                          <span>{{
+                            currentUnitRateAvu || $t('walletPanel.aboutAvu')
+                          }}</span>
+                          <UiIcon name="help_outline" size="14px" />
                         </div>
-                        <UiBadge
-                          outline
-                          color="primary"
-                          class="text-bold"
-                          data-testid="wallet-asset-count"
-                        >
-                          {{
-                            $t(
-                              assetCount === 1
-                                ? 'walletPanel.assetCountSingular'
-                                : 'walletPanel.assetCountPlural',
-                              { count: assetCount },
-                            )
-                          }}
-                        </UiBadge>
-                      </div>
-
-                      <p
-                        v-if="tokenStatusKey"
-                        role="status"
-                        class="text-caption wallet-muted"
-                        data-testid="wallet-token-status"
+                      </UiTooltip>
+                      <UiTooltip
+                        v-if="currentWalletAvu"
+                        :text="$t('walletPanel.avuTooltip')"
                       >
-                        {{ $t(tokenStatusKey) }}
-                      </p>
-
-                      <UiList separator class="rounded-borders">
-                        <UiListItem
-                          v-if="nativeAsset"
-                          class="wallet-asset-row"
-                          :data-testid="`wallet-token-item-${nativeAsset.unit.toLowerCase()}`"
-                          data-native-asset
+                        <div
+                          class="text-caption wallet-muted text-center q-mt-xs cursor-pointer flex items-center justify-center q-gutter-xs"
+                          data-testid="wallet-balance-avu"
+                          role="button"
+                          tabindex="0"
+                          @keydown.enter="openAvuDetails"
+                          @keydown.space.prevent="openAvuDetails"
+                          @click="openAvuDetails"
                         >
-                          <template #avatar>
-                            <UiAvatar
-                              size="36px"
+                          <span>{{ currentWalletAvu }}</span>
+                          <UiIcon name="help_outline" size="14px" />
+                        </div>
+                      </UiTooltip>
+                    </div>
+                    <!-- Assets & Tokens Card -->
+                    <div class="q-pt-sm">
+                      <UiCard
+                        flat
+                        bordered
+                        class="q-pa-md bg-transparent"
+                        data-testid="wallet-tokens-card"
+                      >
+                        <div class="row items-center justify-between q-mb-sm">
+                          <div class="row items-center q-gutter-x-xs">
+                            <UiIcon
+                              name="account_balance_wallet"
+                              size="18px"
                               color="primary"
-                              text-color="white"
-                              icon="toll"
                             />
-                          </template>
-                          <div class="wallet-asset-description">
-                            <div class="wallet-asset-title text-weight-bold">
-                              {{ nativeAsset.unit }}
-                              <span
-                                class="text-caption wallet-muted font-weight-normal"
-                              >
-                                · {{ nativeAsset.name }}
-                              </span>
-                            </div>
-                            <div
-                              class="text-caption wallet-asset-helper wallet-muted"
-                            >
-                              {{ $t('walletPanel.nativeCoin') }}
-                            </div>
+                            <span class="text-subtitle2 text-weight-bold">
+                              {{ $t('walletPanel.assetsAndTokens') }}
+                            </span>
                           </div>
-                          <template #side>
-                            <div class="wallet-asset-amount">
-                              <div
-                                class="text-weight-bolder text-right"
-                                :title="balanceTitle"
-                              >
-                                {{
-                                  balanceObservation
-                                    ? currentWalletHasError ||
-                                      balanceObservation.stale
-                                      ? $t('walletPanel.balanceStale', {
-                                          balance: displayAmountText(
-                                            balanceObservation.formattedBalance,
-                                          ),
-                                        })
-                                      : displayAmountText(
-                                          balanceObservation.formattedBalance,
-                                        )
-                                    : $t(
-                                        balancePresentation.status === 'loading'
-                                          ? 'walletPanel.balanceLoading'
-                                          : balancePresentation.status ===
-                                              'pending'
-                                            ? 'walletPanel.balancePending'
-                                            : balanceUnavailableKey,
-                                      )
-                                }}
-                              </div>
-                              <div
-                                v-if="
-                                  !currentWalletHasError && currentWalletAvu
-                                "
-                                class="text-caption wallet-muted text-right"
-                              >
-                                {{ currentWalletAvu }}
-                              </div>
-                            </div>
-                          </template>
-                        </UiListItem>
-                        <UiListItem
-                          v-for="token in nonNativeTokens"
-                          :key="token.id"
-                          class="wallet-asset-row"
-                          :data-testid="`wallet-token-item-${token.symbol.toLowerCase()}`"
+                          <UiBadge
+                            outline
+                            color="primary"
+                            class="text-bold"
+                            data-testid="wallet-asset-count"
+                          >
+                            {{
+                              $t(
+                                assetCount === 1
+                                  ? 'walletPanel.assetCountSingular'
+                                  : 'walletPanel.assetCountPlural',
+                                { count: assetCount },
+                              )
+                            }}
+                          </UiBadge>
+                        </div>
+
+                        <p
+                          v-if="tokenStatusKey"
+                          role="status"
+                          class="text-caption wallet-muted"
+                          data-testid="wallet-token-status"
                         >
-                          <template #avatar>
-                            <UiAvatar
-                              size="36px"
-                              :color="token.isNative ? 'primary' : 'accent'"
-                              text-color="white"
-                              :icon="
-                                token.isNative ? 'toll' : 'generating_tokens'
-                              "
-                            />
-                          </template>
-                          <div class="wallet-asset-description">
-                            <div class="wallet-asset-title text-weight-bold">
-                              {{ token.symbol }}
-                              <span
-                                class="text-caption wallet-muted font-weight-normal"
+                          {{ $t(tokenStatusKey) }}
+                        </p>
+
+                        <UiList separator class="rounded-borders">
+                          <UiListItem
+                            v-if="nativeAsset"
+                            class="wallet-asset-row"
+                            :data-testid="`wallet-token-item-${nativeAsset.unit.toLowerCase()}`"
+                            data-native-asset
+                          >
+                            <template #avatar>
+                              <UiAvatar
+                                size="36px"
+                                color="primary"
+                                text-color="white"
+                                icon="toll"
+                              />
+                            </template>
+                            <div class="wallet-asset-description">
+                              <div class="wallet-asset-title text-weight-bold">
+                                {{ nativeAsset.unit }}
+                                <span
+                                  class="text-caption wallet-muted font-weight-normal"
+                                >
+                                  · {{ nativeAsset.name }}
+                                </span>
+                              </div>
+                              <div
+                                class="text-caption wallet-asset-helper wallet-muted"
                               >
-                                · {{ token.name }}
-                              </span>
+                                {{ $t('walletPanel.nativeCoin') }}
+                              </div>
                             </div>
-                            <div
-                              class="text-caption wallet-asset-helper wallet-muted"
-                            >
-                              <template
-                                v-if="!token.isNative && token.mintOrAddress"
+                            <template #side>
+                              <div class="wallet-asset-amount">
+                                <div
+                                  class="text-weight-bolder text-right"
+                                  :title="balanceTitle"
+                                >
+                                  {{
+                                    balanceObservation
+                                      ? currentWalletHasError ||
+                                        balanceObservation.stale
+                                        ? $t('walletPanel.balanceStale', {
+                                            balance: displayAmountText(
+                                              balanceObservation.formattedBalance,
+                                            ),
+                                          })
+                                        : displayAmountText(
+                                            balanceObservation.formattedBalance,
+                                          )
+                                      : $t(
+                                          balancePresentation.status ===
+                                            'loading'
+                                            ? 'walletPanel.balanceLoading'
+                                            : balancePresentation.status ===
+                                                'pending'
+                                              ? 'walletPanel.balancePending'
+                                              : balanceUnavailableKey,
+                                        )
+                                  }}
+                                </div>
+                                <div
+                                  v-if="
+                                    !currentWalletHasError && currentWalletAvu
+                                  "
+                                  class="text-caption wallet-muted text-right"
+                                >
+                                  {{ currentWalletAvu }}
+                                </div>
+                              </div>
+                            </template>
+                          </UiListItem>
+                          <UiListItem
+                            v-for="token in nonNativeTokens"
+                            :key="token.id"
+                            class="wallet-asset-row"
+                            :data-testid="`wallet-token-item-${token.symbol.toLowerCase()}`"
+                          >
+                            <template #avatar>
+                              <UiAvatar
+                                size="36px"
+                                :color="token.isNative ? 'primary' : 'accent'"
+                                text-color="white"
+                                :icon="
+                                  token.isNative ? 'toll' : 'generating_tokens'
+                                "
+                              />
+                            </template>
+                            <div class="wallet-asset-description">
+                              <div class="wallet-asset-title text-weight-bold">
+                                {{ token.symbol }}
+                                <span
+                                  class="text-caption wallet-muted font-weight-normal"
+                                >
+                                  · {{ token.name }}
+                                </span>
+                              </div>
+                              <div
+                                class="text-caption wallet-asset-helper wallet-muted"
+                              >
+                                <template
+                                  v-if="!token.isNative && token.mintOrAddress"
+                                >
+                                  <span class="wallet-asset-helper-label"
+                                    >{{ $t('walletPanel.tokenMint') }}:</span
+                                  >
+                                  <address-text
+                                    :address="token.mintOrAddress"
+                                    copyable
+                                  />
+                                </template>
+                                <span v-else>
+                                  {{ $t('walletPanel.nativeCoin') }}
+                                </span>
+                              </div>
+                            </div>
+                            <template #side>
+                              <div class="wallet-asset-amount">
+                                <div class="text-weight-bolder text-right">
+                                  {{ token.balanceFormatted }}
+                                </div>
+                                <div
+                                  class="text-caption wallet-muted text-right"
+                                >
+                                  {{ token.avuFormatted }}
+                                </div>
+                              </div>
+                            </template>
+                          </UiListItem>
+                          <!-- ERC-20s on the same account, read from the chain. -->
+                          <UiListItem
+                            v-for="token in evmTokens"
+                            :key="token.address"
+                            class="wallet-asset-row"
+                            :data-testid="`wallet-token-item-${token.symbol.toLowerCase()}`"
+                          >
+                            <template #avatar>
+                              <UiAvatar
+                                size="36px"
+                                color="accent"
+                                text-color="white"
+                                icon="generating_tokens"
+                              />
+                            </template>
+                            <div class="wallet-asset-description">
+                              <div class="wallet-asset-title text-weight-bold">
+                                {{ token.symbol }}
+                                <span
+                                  class="text-caption wallet-muted font-weight-normal"
+                                >
+                                  · {{ token.name }}
+                                </span>
+                              </div>
+                              <div
+                                class="text-caption wallet-asset-helper wallet-muted wallet-token-contract"
                               >
                                 <span class="wallet-asset-helper-label"
-                                  >{{ $t('walletPanel.tokenMint') }}:</span
+                                  >{{ $t('walletPanel.tokenContract') }}:</span
                                 >
                                 <address-text
-                                  :address="token.mintOrAddress"
+                                  :address="token.address"
                                   copyable
                                 />
-                              </template>
-                              <span v-else>
-                                {{ $t('walletPanel.nativeCoin') }}
-                              </span>
-                            </div>
-                          </div>
-                          <template #side>
-                            <div class="wallet-asset-amount">
-                              <div class="text-weight-bolder text-right">
-                                {{ token.balanceFormatted }}
-                              </div>
-                              <div class="text-caption wallet-muted text-right">
-                                {{ token.avuFormatted }}
                               </div>
                             </div>
-                          </template>
-                        </UiListItem>
-                        <!-- ERC-20s on the same account, read from the chain. -->
-                        <UiListItem
-                          v-for="token in evmTokens"
-                          :key="token.address"
-                          class="wallet-asset-row"
-                          :data-testid="`wallet-token-item-${token.symbol.toLowerCase()}`"
+                            <template #side>
+                              <div class="wallet-asset-amount">
+                                <div
+                                  class="text-weight-bolder text-right"
+                                  :title="token.exact"
+                                >
+                                  {{ token.balance }}
+                                </div>
+                              </div>
+                            </template>
+                          </UiListItem>
+                        </UiList>
+                        <p
+                          v-if="evmTokenStatus === 'unavailable'"
+                          role="status"
+                          class="text-caption wallet-muted q-mt-sm q-mb-none"
+                          data-testid="wallet-evm-token-status"
                         >
-                          <template #avatar>
-                            <UiAvatar
-                              size="36px"
-                              color="accent"
-                              text-color="white"
-                              icon="generating_tokens"
-                            />
-                          </template>
-                          <div class="wallet-asset-description">
-                            <div class="wallet-asset-title text-weight-bold">
-                              {{ token.symbol }}
-                              <span
-                                class="text-caption wallet-muted font-weight-normal"
-                              >
-                                · {{ token.name }}
-                              </span>
-                            </div>
-                            <div
-                              class="text-caption wallet-asset-helper wallet-muted wallet-token-contract"
-                            >
-                              <span class="wallet-asset-helper-label"
-                                >{{ $t('walletPanel.tokenContract') }}:</span
-                              >
-                              <address-text :address="token.address" copyable />
-                            </div>
-                          </div>
-                          <template #side>
-                            <div class="wallet-asset-amount">
-                              <div
-                                class="text-weight-bolder text-right"
-                                :title="token.exact"
-                              >
-                                {{ token.balance }}
-                              </div>
-                            </div>
-                          </template>
-                        </UiListItem>
-                      </UiList>
-                      <p
-                        v-if="evmTokenStatus === 'unavailable'"
-                        role="status"
-                        class="text-caption wallet-muted q-mt-sm q-mb-none"
-                        data-testid="wallet-evm-token-status"
-                      >
-                        {{ $t('walletPanel.tokenBalancesUnavailable') }}
-                      </p>
-                    </UiCard>
-                  </div>
+                          {{ $t('walletPanel.tokenBalancesUnavailable') }}
+                        </p>
+                      </UiCard>
+                    </div>
 
-                  <!-- dApp Persona EOA & Extension Bridge Card -->
-                  <div
-                    v-if="isMessagingChain && sendChainIdentifier"
-                    class="q-px-md q-py-md"
-                  >
-                    <dapp-bridge-panel
-                      :chain-identifier="sendChainIdentifier"
-                      show-funding-on-web
-                    />
+                    <!-- dApp Persona EOA & Extension Bridge Card -->
+                    <div
+                      v-if="isMessagingChain && sendChainIdentifier"
+                      class="q-px-md q-py-md"
+                    >
+                      <dapp-bridge-panel
+                        :chain-identifier="sendChainIdentifier"
+                        show-funding-on-web
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -851,7 +919,9 @@ import {
 } from 'src/components/wallet/wallet-history'
 import { walletSupport } from 'src/utils/wallet-support'
 import { openUtxoWallet } from 'src/accounts/utxo-wallets'
-import { viewportPageStyle } from 'src/utils/layout'
+import { isNarrowWidth, viewportPageStyle } from 'src/utils/layout'
+import { useBreakpoints } from 'src/utils/platform'
+import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
 
 // One wallet's detail view in the main pane (#570): the Wallet rail tab's drawer shows the
 // wallet list; picking a row lands here for that wallet's info and actions. Stealth payment
@@ -914,6 +984,12 @@ export default defineComponent({
     )
     const isTestnet = computed(() => network.value.isTestnet ?? false)
     const { getCustomName, setCustomName, resetCustomName } = useWalletNames()
+    const breakpoints = useBreakpoints()
+    const narrow = computed(() =>
+      isNarrowWidth(getEffectiveScreenWidth(breakpoints.width.value)),
+    )
+    const showReceive = ref(false)
+    const showMore = ref(false)
     const showRenameDialog = ref(false)
     const renameChain = ref(MAIN_WALLET_ID)
     const renameWalletConfig = computed(() =>
@@ -1419,7 +1495,7 @@ export default defineComponent({
             if (current) displayAddress.value = address
           }
           if (current) addressAvailability.value = 'ready'
-        } catch {
+        } catch (err) {
           if (current) {
             // A local lead address stays visible even when the indexer or Chronik checkpoint
             // check cannot be reached (e.g., eCash offline/unreachable). The unused check can
@@ -1440,7 +1516,7 @@ export default defineComponent({
               ? 'discovery-unavailable'
               : 'unavailable'
             console.error(
-              `wallet-receive-address-unavailable: chain=${capability.entry.id} code=${addressAvailability.value}`,
+              `wallet-receive-address-unavailable: chain=${capability.entry.id} code=${addressAvailability.value} err=${err instanceof Error ? err.message : String(err)}`,
             )
           }
         }
@@ -1507,6 +1583,9 @@ export default defineComponent({
       getCustomName,
       resetCustomName,
       showRenameDialog,
+      narrow,
+      showReceive,
+      showMore,
       renameChain,
       renameWalletConfig,
       openRenameDialog,
@@ -1740,6 +1819,15 @@ export default defineComponent({
     display: none;
   }
 
+  .wallet-header-about-avu,
+  .wallet-header-rename {
+    display: none;
+  }
+
+  .wallet-balance-section {
+    min-height: 84px;
+  }
+
   .wallet-tabs :deep(.ui-tabs__trigger) {
     padding: 6px 4px;
   }
@@ -1765,5 +1853,29 @@ export default defineComponent({
 
 [data-testid='wallet-balance'] {
   min-height: 28px;
+}
+
+.wallet-balance-section {
+  min-height: 64px;
+}
+
+.wallet-more-summary {
+  cursor: pointer;
+  padding: 10px 4px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--ui-text-muted, inherit);
+  user-select: none;
+}
+
+.wallet-tab-select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-overlay-border, rgba(128, 128, 128, 0.35));
+  background: var(--q-color-bg-surface, transparent);
+  color: inherit;
+  font: inherit;
 }
 </style>

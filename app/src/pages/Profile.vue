@@ -601,4 +601,9 @@ export default defineComponent({
 .profile-cancel-btn {
   color: var(--q-color-text-secondary, var(--q-color-text));
 }
+@media (max-width: 600px) {
+  .profile-cancel-btn {
+    display: none;
+  }
+}
 </style>

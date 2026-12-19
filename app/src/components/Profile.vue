@@ -2,7 +2,24 @@
   <div class="column no-wrap profile-component-root">
     <div class="profile-layout">
       <div class="profile-navigation">
+        <div v-if="narrow" class="q-px-md q-pt-sm">
+          <select
+            v-model="tab"
+            class="profile-tab-select full-width"
+            aria-label="Profile section"
+            data-test="profile-tab-select"
+          >
+            <option
+              v-for="item in tabItems"
+              :key="item.value"
+              :value="item.value"
+            >
+              {{ item.label }}
+            </option>
+          </select>
+        </div>
         <UiTabs
+          v-else
           v-model="tab"
           :items="tabItems"
           decoupled
@@ -70,155 +87,174 @@
                     data-test="profile-input-username"
                   />
                 </div>
-                <div class="profile-field">
-                  <UiInput
-                    outlined
-                    v-model="internalLocation"
-                    :label="$t('profile.location')"
-                    :hint="$t('profile.locationHint')"
-                    style="width: 100%"
-                    maxlength="100"
-                    data-test="profile-input-location"
-                  >
-                    <template #prepend>
-                      <UiIcon name="place" />
-                    </template>
-                  </UiInput>
-                </div>
-                <div class="profile-field">
-                  <UiInput
-                    v-model="internalBio"
-                    :label="$t('profile.bio')"
-                    :hint="$t('profile.bioHint')"
-                    outlined
-                    style="width: 100%"
-                    autogrow
-                    data-test="profile-input-bio"
-                  />
-                </div>
-                <div class="profile-field">
-                  <div class="profile-select-field">
-                    <label class="ui-input__label">{{
-                      $t('profile.accountType')
-                    }}</label>
-                    <UiSelect
-                      :model-value="String(internalAccountType)"
-                      :options="accountTypeOptions"
-                      :aria-label="$t('profile.accountType')"
-                      trigger-class="full-width"
-                      data-test="profile-select-account-type"
-                      @update:model-value="internalAccountType = Number($event)"
-                    />
-                    <div class="ui-input__bottom">
-                      <div class="ui-input__hint">
-                        {{ $t('profile.accountTypeHint') }}
-                      </div>
-                    </div>
+                <UiButton
+                  v-if="narrow"
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  class="q-mb-sm"
+                  :icon-right="showMore ? 'expand_less' : 'expand_more'"
+                  label="Additional details"
+                  :aria-expanded="showMore"
+                  data-test="profile-more-toggle"
+                  @click="showMore = !showMore"
+                />
+                <div v-show="!narrow || showMore" class="profile-more-fields">
+                  <div class="profile-field">
+                    <UiInput
+                      outlined
+                      v-model="internalLocation"
+                      :label="$t('profile.location')"
+                      :hint="$t('profile.locationHint')"
+                      style="width: 100%"
+                      maxlength="100"
+                      data-test="profile-input-location"
+                    >
+                      <template #prepend>
+                        <UiIcon name="place" />
+                      </template>
+                    </UiInput>
                   </div>
-                </div>
-                <div
-                  v-if="internalAccountType === 1 || internalAccountType === 2"
-                  class="profile-field"
-                >
-                  <div class="profile-select-field">
-                    <label class="ui-input__label">{{
-                      $t('profile.botRole')
-                    }}</label>
-                    <div class="row items-center no-wrap q-gutter-xs">
+                  <div class="profile-field">
+                    <UiInput
+                      v-model="internalBio"
+                      :label="$t('profile.bio')"
+                      :hint="$t('profile.bioHint')"
+                      outlined
+                      style="width: 100%"
+                      autogrow
+                      data-test="profile-input-bio"
+                    />
+                  </div>
+                  <div class="profile-field">
+                    <div class="profile-select-field">
+                      <label class="ui-input__label">{{
+                        $t('profile.accountType')
+                      }}</label>
                       <UiSelect
-                        :model-value="
-                          internalBotRole !== undefined
-                            ? String(internalBotRole)
-                            : undefined
+                        :model-value="String(internalAccountType)"
+                        :options="accountTypeOptions"
+                        :aria-label="$t('profile.accountType')"
+                        trigger-class="full-width"
+                        data-test="profile-select-account-type"
+                        @update:model-value="
+                          internalAccountType = Number($event)
                         "
-                        :options="botRoleOptions"
-                        :placeholder="$t('profile.botRole')"
-                        :aria-label="$t('profile.botRole')"
-                        trigger-class="col"
-                        data-test="profile-select-bot-role"
-                        @update:model-value="internalBotRole = Number($event)"
                       />
-                      <UiButton
-                        v-if="internalBotRole !== undefined"
-                        flat
-                        round
-                        dense
-                        size="sm"
-                        icon="close"
-                        :aria-label="$t('close')"
-                        data-test="profile-clear-bot-role"
-                        @click="internalBotRole = undefined"
-                      />
-                    </div>
-                    <div class="ui-input__bottom">
-                      <div class="ui-input__hint">
-                        {{ $t('profile.botRoleHint') }}
+                      <div class="ui-input__bottom">
+                        <div class="ui-input__hint">
+                          {{ $t('profile.accountTypeHint') }}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </div>
-                <div class="profile-field">
-                  <div class="row items-center justify-between q-mb-sm">
-                    <span class="text-subtitle2 text-weight-medium">{{
-                      $t('profile.links')
-                    }}</span>
-                    <UiButton
-                      outline
-                      dense
-                      size="sm"
-                      color="primary"
-                      icon="add"
-                      :label="$t('profile.addLink')"
-                      no-caps
-                      class="profile-add-link-btn"
-                      data-test="profile-add-link"
-                      @click="addLink"
-                    />
                   </div>
                   <div
-                    v-for="(link, index) in internalLinks"
-                    :key="index"
-                    class="q-mb-sm profile-link-row"
-                    data-test="profile-link-row"
+                    v-if="
+                      internalAccountType === 1 || internalAccountType === 2
+                    "
+                    class="profile-field"
                   >
-                    <div class="profile-link-cell profile-link-cell--type">
-                      <UiSelect
-                        v-model="link.type"
-                        :options="linkTypeOptions"
-                        :aria-label="$t('profile.linkType')"
-                        trigger-class="full-width profile-link-type-trigger"
-                        data-test="profile-link-type"
-                      />
+                    <div class="profile-select-field">
+                      <label class="ui-input__label">{{
+                        $t('profile.botRole')
+                      }}</label>
+                      <div class="row items-center no-wrap q-gutter-xs">
+                        <UiSelect
+                          :model-value="
+                            internalBotRole !== undefined
+                              ? String(internalBotRole)
+                              : undefined
+                          "
+                          :options="botRoleOptions"
+                          :placeholder="$t('profile.botRole')"
+                          :aria-label="$t('profile.botRole')"
+                          trigger-class="col"
+                          data-test="profile-select-bot-role"
+                          @update:model-value="internalBotRole = Number($event)"
+                        />
+                        <UiButton
+                          v-if="internalBotRole !== undefined"
+                          flat
+                          round
+                          dense
+                          size="sm"
+                          icon="close"
+                          :aria-label="$t('close')"
+                          data-test="profile-clear-bot-role"
+                          @click="internalBotRole = undefined"
+                        />
+                      </div>
+                      <div class="ui-input__bottom">
+                        <div class="ui-input__hint">
+                          {{ $t('profile.botRoleHint') }}
+                        </div>
+                      </div>
                     </div>
-                    <div class="profile-link-cell profile-link-cell--url">
-                      <UiInput
-                        outlined
-                        dense
-                        v-model="link.url"
-                        :placeholder="$t('profile.linkUrl')"
-                        data-test="profile-link-url"
-                      />
-                    </div>
-                    <div class="profile-link-cell profile-link-cell--label">
-                      <UiInput
-                        outlined
-                        dense
-                        v-model="link.label"
-                        :placeholder="$t('profile.linkLabel')"
-                        data-test="profile-link-label"
-                      />
-                    </div>
-                    <div class="profile-link-cell profile-link-cell--remove">
+                  </div>
+                  <div class="profile-field">
+                    <div class="row items-center justify-between q-mb-sm">
+                      <span class="text-subtitle2 text-weight-medium">{{
+                        $t('profile.links')
+                      }}</span>
                       <UiButton
-                        flat
-                        round
+                        outline
                         dense
-                        color="negative"
-                        icon="delete"
-                        :aria-label="$t('profile.removeLink')"
-                        data-test="profile-remove-link"
-                        @click="removeLink(index)"
+                        size="sm"
+                        color="primary"
+                        icon="add"
+                        :label="$t('profile.addLink')"
+                        no-caps
+                        class="profile-add-link-btn"
+                        data-test="profile-add-link"
+                        @click="addLink"
                       />
+                    </div>
+                    <div
+                      v-for="(link, index) in internalLinks"
+                      :key="index"
+                      class="q-mb-sm profile-link-row"
+                      data-test="profile-link-row"
+                    >
+                      <div class="profile-link-cell profile-link-cell--type">
+                        <UiSelect
+                          v-model="link.type"
+                          :options="linkTypeOptions"
+                          :aria-label="$t('profile.linkType')"
+                          trigger-class="full-width profile-link-type-trigger"
+                          data-test="profile-link-type"
+                        />
+                      </div>
+                      <div class="profile-link-cell profile-link-cell--url">
+                        <UiInput
+                          outlined
+                          dense
+                          v-model="link.url"
+                          :placeholder="$t('profile.linkUrl')"
+                          data-test="profile-link-url"
+                        />
+                      </div>
+                      <div class="profile-link-cell profile-link-cell--label">
+                        <UiInput
+                          outlined
+                          dense
+                          v-model="link.label"
+                          :placeholder="$t('profile.linkLabel')"
+                          data-test="profile-link-label"
+                        />
+                      </div>
+                      <div class="profile-link-cell profile-link-cell--remove">
+                        <UiButton
+                          flat
+                          round
+                          dense
+                          color="negative"
+                          icon="delete"
+                          :aria-label="$t('profile.removeLink')"
+                          data-test="profile-remove-link"
+                          @click="removeLink(index)"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -238,30 +274,32 @@
                   :alt="$t('profile.avatarPreview')"
                   class="profile-avatar-img"
                 />
-                <div class="row justify-center">
+                <div v-show="!narrow || showMore" class="column items-center">
+                  <div class="row justify-center">
+                    <UiButton
+                      flat
+                      round
+                      icon="navigate_before"
+                      :aria-label="$t('a11y.previousAvatar')"
+                      @click="cycleAvatarLeft"
+                    />
+                    <UiButton
+                      flat
+                      round
+                      icon="navigate_next"
+                      :aria-label="$t('a11y.nextAvatar')"
+                      @click="cycleAvatarRight"
+                    />
+                  </div>
                   <UiButton
-                    flat
-                    round
-                    icon="navigate_before"
-                    :aria-label="$t('a11y.previousAvatar')"
-                    @click="cycleAvatarLeft"
-                  />
-                  <UiButton
-                    flat
-                    round
-                    icon="navigate_next"
-                    :aria-label="$t('a11y.nextAvatar')"
-                    @click="cycleAvatarRight"
+                    outline
+                    color="primary"
+                    icon="add_a_photo"
+                    :label="$t('profile.uploadAvatar')"
+                    data-test="profile-choose-avatar-btn"
+                    @click="chooseAvatar"
                   />
                 </div>
-                <UiButton
-                  outline
-                  color="primary"
-                  icon="add_a_photo"
-                  :label="$t('profile.uploadAvatar')"
-                  data-test="profile-choose-avatar-btn"
-                  @click="chooseAvatar"
-                />
               </div>
             </div>
           </div>
@@ -416,6 +454,9 @@ import { useReactiveOwnCanonicalAddress } from '../utils/own-address'
 import { useStampReceiveAddress } from '../composables/useStampReceiveAddress'
 import { addressCopiedNotify, errorNotify } from '../utils/notifications'
 import { navigationIdle, navigationPending } from '../utils/navigation'
+import { isNarrowWidth } from '../utils/layout'
+import { useBreakpoints } from '../utils/platform'
+import { getEffectiveScreenWidth } from '../utils/mobile-viewport-scale'
 
 export type ProfileLinkItem = {
   type: string
@@ -438,6 +479,7 @@ export default defineComponent({
     UiTabs,
   },
   setup() {
+    const breakpoints = useBreakpoints()
     const filePicker = ref<InstanceType<typeof UiInput> | null>(null)
     const chooseAvatar = (event: Event) => filePicker.value?.pickFiles(event)
     const {
@@ -446,6 +488,7 @@ export default defineComponent({
       stampChain,
     } = useStampReceiveAddress()
     return {
+      screenWidth: breakpoints.width,
       filePicker,
       chooseAvatar,
       receiveAddress,
@@ -535,9 +578,13 @@ export default defineComponent({
         (this as { $route?: { query?: { tab?: unknown } } }).$route?.query?.tab,
       ),
       defaultAvatarIndex: Math.floor(Math.random() * defaultAvatars.length),
+      showMore: false,
     }
   },
   computed: {
+    narrow(): boolean {
+      return isNarrowWidth(getEffectiveScreenWidth(this.screenWidth))
+    },
     tabItems(): UiTabItem[] {
       return [
         {
@@ -1050,5 +1097,25 @@ export default defineComponent({
     width: min(100%, 180px);
     justify-self: center;
   }
+}
+
+.profile-more-summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  color: var(--ui-text-muted, inherit);
+  user-select: none;
+}
+
+.profile-tab-select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-overlay-border, rgba(128, 128, 128, 0.35));
+  background: var(--q-color-bg-surface, transparent);
+  color: inherit;
+  font: inherit;
 }
 </style>

@@ -88,51 +88,66 @@
         </UiListItem>
       </UiList>
 
-      <UiCombobox
-        v-model="relayBaseUrl"
-        :options="relayOptions"
-        allow-custom
-        :loading="discoveringRelays"
-        :label="$t('groupChat.hostingRelayLabel')"
-        data-test="group-relay-input"
-        data-testid="group-relay-select"
-        @create-value="onCreateRelayOrigin"
-        @update:search-term="relayInput = $event"
-      />
-      <div
-        v-if="discoveryFailed"
-        class="text-caption"
-        role="status"
-        data-test="group-relay-discovery-error"
-      >
-        {{ $t('groupChat.discoveryFailed') }}
+      <div class="new-group-advanced">
+        <UiButton
+          flat
+          dense
+          no-caps
+          color="primary"
+          :icon-right="showAdvanced ? 'expand_less' : 'expand_more'"
+          label="Relay & pricing options"
+          :aria-expanded="showAdvanced"
+          data-test="group-advanced-toggle"
+          @click="showAdvanced = !showAdvanced"
+        />
+        <div v-show="showAdvanced" class="q-gutter-sm q-pt-xs">
+          <UiCombobox
+            v-model="relayBaseUrl"
+            :options="relayOptions"
+            allow-custom
+            :loading="discoveringRelays"
+            :label="$t('groupChat.hostingRelayLabel')"
+            data-test="group-relay-input"
+            data-testid="group-relay-select"
+            @create-value="onCreateRelayOrigin"
+            @update:search-term="relayInput = $event"
+          />
+          <div
+            v-if="discoveryFailed"
+            class="text-caption"
+            role="status"
+            data-test="group-relay-discovery-error"
+          >
+            {{ $t('groupChat.discoveryFailed') }}
+          </div>
+          <!-- The creator sets what one write costs; members see it before they write. -->
+          <UiInput
+            v-model="writePrice"
+            filled
+            dense
+            inputmode="decimal"
+            :disable="!relayTerms"
+            :label="$t('groupChat.writePriceInputLabel', { unit: priceUnit })"
+            :hint="
+              relayTerms
+                ? $t('groupChat.writePriceHint', { minimum: minimumLabel })
+                : termsFailed
+                  ? $t('groupChat.writePriceTermsFailed')
+                  : ''
+            "
+            :error="priceInvalid"
+            :error-message="
+              $t('groupChat.writePriceInvalid', { minimum: minimumLabel })
+            "
+            data-test="group-write-price-input"
+            data-testid="group-write-price-input"
+          >
+            <template v-if="loadingTerms" #append>
+              <UiSpinner size="16px" color="primary" />
+            </template>
+          </UiInput>
+        </div>
       </div>
-      <!-- The creator sets what one write costs; members see it before they write. -->
-      <UiInput
-        v-model="writePrice"
-        filled
-        dense
-        inputmode="decimal"
-        :disable="!relayTerms"
-        :label="$t('groupChat.writePriceInputLabel', { unit: priceUnit })"
-        :hint="
-          relayTerms
-            ? $t('groupChat.writePriceHint', { minimum: minimumLabel })
-            : termsFailed
-              ? $t('groupChat.writePriceTermsFailed')
-              : ''
-        "
-        :error="priceInvalid"
-        :error-message="
-          $t('groupChat.writePriceInvalid', { minimum: minimumLabel })
-        "
-        data-test="group-write-price-input"
-        data-testid="group-write-price-input"
-      >
-        <template v-if="loadingTerms" #append>
-          <UiSpinner size="16px" color="primary" />
-        </template>
-      </UiInput>
     </UiCardSection>
 
     <UiBanner
@@ -260,6 +275,7 @@ export default defineComponent({
         typeof window !== 'undefined' ? window.innerWidth : 1024,
       ),
     )
+    const showAdvanced = ref(!narrow)
     const groupName = ref('')
     const memberFilter = ref('')
     const selectedAddresses = ref<string[]>(
@@ -594,6 +610,7 @@ export default defineComponent({
       displayMemberLabel,
       cancel,
       narrow,
+      showAdvanced,
       creationError,
       submitCreateGroup,
       writePrice,
@@ -619,6 +636,19 @@ export default defineComponent({
 }
 .new-group-form :deep(.ui-btn--round) {
   min-width: 44px;
+}
+.new-group-form :deep(.ui-combobox__control),
+.new-group-form :deep(.ui-combobox__input),
+.new-group-form :deep(.ui-combobox__toggle) {
+  min-height: 44px;
+}
+.new-group-advanced__summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--q-color-text-secondary);
+  user-select: none;
 }
 .new-group-form :deep(.ui-list-item) {
   min-height: 44px;
