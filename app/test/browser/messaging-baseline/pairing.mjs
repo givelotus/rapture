@@ -18,7 +18,7 @@ export async function runPairing({ main, openPage, origin, report }) {
     )
   const ready = page =>
     page.until(
-      'window.__messagingBaseline?.state.ready && document.querySelector("[data-test=account-sync-send]")',
+      'Boolean(window.__messagingBaseline?.state.ready && document.querySelector("[data-test=account-sync-send]"))',
     )
   const count = (list, type) => list.filter(event => event.type === type).length
   const create = async (mode, sharedContext = false) => {
@@ -57,7 +57,7 @@ export async function runPairing({ main, openPage, origin, report }) {
     assert.equal(await pin(page), undefined)
     assert.equal(count(await events(page), 'offer'), 0)
     await page.evaluate('window.__pairingFixture.releaseExport()')
-    await page.until('document.querySelector("[data-test=sync-sender-pin]")')
+    await page.until('!!document.querySelector("[data-test=sync-sender-pin]")')
     const value = await pin(page)
     assert.match(value, /^\d{6}$/)
     const binding = await page.evaluate(`(()=>{
@@ -123,7 +123,7 @@ export async function runPairing({ main, openPage, origin, report }) {
   const web = await create('web')
   await navigate(web, 'tab')
   await ready(web)
-  await web.until('document.querySelector("[data-test=sync-sender-error]")')
+  await web.until('!!document.querySelector("[data-test=sync-sender-error]")')
   assert.equal(count(await events(web), 'export'), 0)
   assert.equal(count(await events(web), 'offer'), 0)
   await probe(web)
@@ -138,7 +138,7 @@ export async function runPairing({ main, openPage, origin, report }) {
   await receiver.call('Page.navigate', {
     url: origin + '/fixture/pairing-focus',
   })
-  await receiver.until('document.querySelector("input")')
+  await receiver.until('!!document.querySelector("input")')
   await probe(receiver)
   await main.evaluate(
     'window.__pairingFocus=[];addEventListener("focus",()=>window.__pairingFocus.push("focus"));addEventListener("blur",()=>window.__pairingFocus.push("blur"))',
@@ -182,7 +182,7 @@ export async function runPairing({ main, openPage, origin, report }) {
         'window.__pairingFixture.acknowledgePromotion(false)',
       )
       await popup.until(
-        'document.querySelector("[role=alert]") && document.querySelector("[data-test=sync-promotion-retry]")',
+        'Boolean(document.querySelector("[role=alert]") && document.querySelector("[data-test=sync-promotion-retry]"))',
       )
       assert.equal(count(await events(popup), 'export'), 0)
       await popup.evaluate(
