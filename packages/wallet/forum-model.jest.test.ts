@@ -145,15 +145,38 @@ it('reads an actual native view emitted by the historical relay after verifying 
     chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
     genesis: '14027b3cbe7691fbfdc1630045e31ea2aba4bf592c8ef8c132f390fb00000000',
   }
+  const genesisBlock = getBytes('0x' + binding.genesis)
+    .reverse()
+    .reduce((hex, byte) => hex + byte.toString(16).padStart(2, '0'), '')
   const verification = {
     binding,
-    advertisedAlias: `bip122:${binding.genesis.slice(0, 32)}`,
-    genesisBlock: getBytes('0x' + binding.genesis)
-      .reverse()
-      .reduce((hex, byte) => hex + byte.toString(16).padStart(2, '0'), ''),
+    advertisedAlias: `bip122:${genesisBlock.slice(0, 32)}`,
+    genesisBlock,
   }
   const { chain, historical } = lotusForumTestnetBinding(verification)
   expect(historical).toBe(true)
+  // Also tolerate pre-#2318 relays advertising the digest-order (little-endian) prefix.
+  expect(
+    lotusForumTestnetBinding({
+      ...verification,
+      advertisedAlias: `bip122:${binding.genesis.slice(0, 32)}`,
+    }),
+  ).toEqual({ chain, historical: true })
+  // Active lotus-testnet canonical big-endian CAIP-2 (matching docs/protocol/chains/v1.json).
+  const activeChain = lotusForumReadChain('testnet')
+  const activeGenesisBlock = getBytes('0x' + activeChain.genesisHash)
+    .reverse()
+    .reduce((hex, byte) => hex + byte.toString(16).padStart(2, '0'), '')
+  expect(
+    lotusForumTestnetBinding({
+      binding: {
+        chainId: activeChain.chainId,
+        genesis: activeChain.genesisHash,
+      },
+      advertisedAlias: `bip122:${activeGenesisBlock.slice(0, 32)}`,
+      genesisBlock: activeGenesisBlock,
+    }),
+  ).toEqual({ chain: activeChain, historical: false })
   // The relay at 7e9f28b373ff emitted this view through Owner::view after its mock node accepted the burn.
   const fixture = readFileSync(
     resolve(__dirname, 'fixtures/historical-lotus-forum-view.hex'),

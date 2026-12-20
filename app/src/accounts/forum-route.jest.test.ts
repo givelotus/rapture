@@ -34,12 +34,13 @@ jest.mock('@frank/wallet/lotus/topic-operations', () => ({
 jest.mock('./relay-wallet-route')
 
 function setIndexBinding(chainId: string, genesis: string) {
+  const genesisBlock = Buffer.from(genesis, 'hex').reverse().toString('hex')
   jest
     .mocked(requireRelayForumAlias)
-    .mockResolvedValue(`bip122:${genesis.slice(0, 32)}`)
+    .mockResolvedValue(`bip122:${genesisBlock.slice(0, 32)}`)
   jest.mocked(readLotusForumIndexBinding).mockResolvedValue({
     binding: { chainId, genesis, profileId: '00'.repeat(32) },
-    genesisBlock: Buffer.from(genesis, 'hex').reverse().toString('hex'),
+    genesisBlock,
   })
 }
 

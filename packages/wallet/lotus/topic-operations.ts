@@ -120,10 +120,15 @@ export function lotusForumTestnetBinding(params: {
       params.binding?.chainId === candidate.chainId &&
       params.binding.genesis === candidate.genesisHash,
   )
+  const canonicalAlias = `bip122:${params.genesisBlock.slice(0, 32)}`
+  // Tolerate pre-#2318 relays that advertised the digest-order (little-endian) genesis prefix
+  // while still cryptographically verifying both `params.binding` and `params.genesisBlock`.
+  const legacyDigestAlias = `bip122:${chain?.genesisHash.slice(0, 32) ?? ''}`
   if (
     !chain ||
     toHex(fromHex(params.genesisBlock, 32).reverse()) !== chain.genesisHash ||
-    params.advertisedAlias !== `bip122:${chain.genesisHash.slice(0, 32)}`
+    (params.advertisedAlias !== canonicalAlias &&
+      params.advertisedAlias !== legacyDigestAlias)
   ) {
     throw new Error(
       'The server did not confirm the Lotus testnet for this forum',
