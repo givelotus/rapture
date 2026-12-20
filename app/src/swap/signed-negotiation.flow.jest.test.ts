@@ -88,8 +88,8 @@ jest.mock('../utils/identity-session', () => ({
   ensureConversationIdSalt: async () => undefined,
 }))
 jest.mock('../utils/clients', () => ({ useMonadWallet: () => mockWallet }))
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: async () => mockWallet,
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: async () => mockWallet,
 }))
 jest.mock('../utils/webpush-sync', () => ({
   ...jest.requireActual('../utils/webpush-sync'),

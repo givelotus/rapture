@@ -8,12 +8,12 @@ import {
   UnsupportedContactPaymentRecordError,
 } from '@frank/wallet/chain'
 import HeldContactPayments from './HeldContactPayments.vue'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import enUS from '../../i18n/en-us'
 import { errorNotify } from 'src/utils/notifications'
 
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('src/utils/notifications', () => ({ errorNotify: jest.fn() }))
 
@@ -60,7 +60,7 @@ describe('HeldContactPayments', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     payments = []
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       getContactPayments: () => payments,
       settleContactPayment,
     })

@@ -164,8 +164,8 @@ jest.mock('vue-router', () => ({
   useRoute: () => ({ path: '/wallet/solana', query: {} }),
   useRouter: () => ({ push: jest.fn() }),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('src/composables/useSwapHistory', () => ({
   useSwapHistory: () => ({

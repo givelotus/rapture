@@ -36,8 +36,8 @@ jest.mock('@frank/wallet/chain', () => ({
 jest.mock('src/utils/avatar', () => ({
   profileAvatar: (avatar: string | null) => avatar ?? 'default-avatar',
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: () => Promise.reject(new Error('no wallet')),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: () => Promise.reject(new Error('no wallet')),
 }))
 
 function t(key: string): string {

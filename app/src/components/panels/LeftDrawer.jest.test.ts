@@ -59,8 +59,8 @@ const mockForumStore = {
 jest.mock('src/stores/forum', () => ({
   useForumStore: () => mockForumStore,
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(() => Promise.resolve({})),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(() => Promise.resolve({})),
 }))
 // The drawer shows the main balance (the configured base wallet, else the messaging chain's).
 jest.mock('src/composables/useChainBalance', () => ({

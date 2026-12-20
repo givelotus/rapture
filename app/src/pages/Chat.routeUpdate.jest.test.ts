@@ -31,8 +31,8 @@ jest.mock('../utils/notifications', () => ({
   insufficientStampNotify: jest.fn(),
   desktopNotify: jest.fn(),
 }))
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 
 import { TextDecoder, TextEncoder } from 'util'

@@ -7,9 +7,9 @@ import { reactive } from 'vue'
 import ForumLayout from './ForumLayout.vue'
 import { useForumStore } from 'src/stores/forum'
 import {
-  peekActiveWallet,
-  useActiveWallet,
-} from 'src/composables/useActiveWallet'
+  peekAccountWallet,
+  useAccountWallet,
+} from 'src/composables/useAccountWallet'
 import enUS from '../i18n/en-us'
 
 const mockFetchByTopic = jest.fn()
@@ -31,9 +31,9 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-jest.mock('src/composables/useActiveWallet', () => ({
-  peekActiveWallet: jest.fn(),
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  peekAccountWallet: jest.fn(),
+  useAccountWallet: jest.fn(),
 }))
 
 function t(messages: unknown, key: string): string {
@@ -69,7 +69,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     process.on('unhandledRejection', onUnhandled)
     mockDiscoverTopics.mockResolvedValue([])
     mockFetchByTopic.mockResolvedValue([])
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(testWallet)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(testWallet)
   })
 
   afterEach(() => {
@@ -168,7 +168,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
   }
 
   it('keeps public pull refresh pending until its query finishes without initializing custody', async () => {
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(undefined)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(undefined)
     const store = useForumStore()
     store.setSelectedTopic('memes')
     mockFetchByTopic.mockResolvedValue([])
@@ -189,7 +189,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
       wrapper.vm as unknown as { pullToRefresh(done?: () => void): void }
     ).pullToRefresh(done)
     await flushPromises()
-    expect(useActiveWallet).not.toHaveBeenCalled()
+    expect(useAccountWallet).not.toHaveBeenCalled()
     expect(mockFetchByTopic).toHaveBeenLastCalledWith(
       expect.objectContaining({ wallet: undefined }),
     )
@@ -372,7 +372,7 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
 
     // Trigger manual refresh
     const clickPromise = refreshBtn.trigger('click')
-    // Wait for peekActiveWallet to resolve and fetchByTopic to be invoked
+    // Wait for peekAccountWallet to resolve and fetchByTopic to be invoked
     await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(store.isRefreshing).toBe(true)

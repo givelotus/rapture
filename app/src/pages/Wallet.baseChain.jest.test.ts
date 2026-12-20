@@ -75,9 +75,9 @@ jest.mock('../accounts/session', () => ({
     getCachedChainAddress: () => undefined,
   },
 }))
-const mockUseActiveWallet = jest.fn()
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: () => mockUseActiveWallet(),
+const mockUseAccountWallet = jest.fn()
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: () => mockUseAccountWallet(),
 }))
 jest.mock('src/composables/useBalance', () => ({
   useBalance: () => ({
@@ -211,7 +211,7 @@ describe('Wallet page with Lotus as the main balance', () => {
   beforeEach(() => {
     mockOpenUtxoWallet.mockClear()
     mockGetChainAddress.mockClear()
-    mockUseActiveWallet.mockReset()
+    mockUseAccountWallet.mockReset()
     mockRouterPush.mockReset()
     mockRequestedChains.length = 0
   })
@@ -240,7 +240,7 @@ describe('Wallet page with Lotus as the main balance', () => {
     )
     // Nothing of the messaging chain's wallet is read for the main balance's page.
     expect(mockGetChainAddress).not.toHaveBeenCalled()
-    expect(mockUseActiveWallet).not.toHaveBeenCalled()
+    expect(mockUseAccountWallet).not.toHaveBeenCalled()
 
     const history = wrapper.getComponent(NativeTransferHistory)
     expect(history.props('chainIdentifier')).toBe(LOTUS)
@@ -354,7 +354,7 @@ describe('Wallet page with Lotus as the main balance', () => {
     expect(vm.isPrimaryStampChain).toBe(true)
     expect(vm.isMessagingChain).toBe(false)
     expect(mockOpenUtxoWallet).toHaveBeenCalledWith(LOTUS)
-    expect(mockUseActiveWallet).not.toHaveBeenCalled()
+    expect(mockUseAccountWallet).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="wallet-address"]').text()).toContain(
       ADDRESS,
     )

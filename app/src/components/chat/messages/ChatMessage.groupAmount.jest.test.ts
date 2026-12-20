@@ -28,8 +28,8 @@ jest.mock('../../../utils/clients', () => ({
     refreshReceivedPayments: async () => [],
   }),
 }))
-jest.mock('../../../composables/useActiveWallet', () => ({
-  useActiveWallet: () => ({}),
+jest.mock('../../../composables/useAccountWallet', () => ({
+  useAccountWallet: () => ({}),
 }))
 jest.mock('../../../utils/notifications', () => ({ errorNotify: jest.fn() }))
 // The selected network is deliberately not the group payment's: the bubble must not use it.

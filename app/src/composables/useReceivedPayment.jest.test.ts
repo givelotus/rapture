@@ -4,7 +4,7 @@ import { defineComponent, h, reactive, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import type { ReceivedPayment } from '@frank/wallet/chain/chain-wallet'
 import { useReceivedPayment } from './useReceivedPayment'
-import { peekActiveWallet, useActiveWallet } from './useActiveWallet'
+import { peekAccountWallet, useAccountWallet } from './useAccountWallet'
 import { receivedValueRevision } from '../utils/message-receipts'
 
 const mockSessionState = reactive({
@@ -22,9 +22,9 @@ jest.mock('../accounts/session', () => ({
 jest.mock('../utils/message-receipts', () => ({
   receivedValueRevision: jest.requireActual('vue').ref(0),
 }))
-jest.mock('./useActiveWallet', () => ({
-  peekActiveWallet: jest.fn(),
-  useActiveWallet: jest.fn(),
+jest.mock('./useAccountWallet', () => ({
+  peekAccountWallet: jest.fn(),
+  useAccountWallet: jest.fn(),
 }))
 
 const RECHECK_MS = 10
@@ -66,8 +66,8 @@ describe('useReceivedPayment', () => {
     jest.clearAllMocks()
     mockSessionState.status = 'ready'
     mockSessionState.revision++
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(wallet)
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(wallet)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(wallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(wallet)
   })
 
   it('has nothing to say when the wallet holds no coin for the item, and asks the chain nothing', async () => {
@@ -130,7 +130,7 @@ describe('useReceivedPayment', () => {
     const { wrapper, payment } = harness(undefined)
     await flushPromises()
     expect(payment()).toBeUndefined()
-    expect(peekActiveWallet).not.toHaveBeenCalled()
+    expect(peekAccountWallet).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -211,7 +211,7 @@ describe('useReceivedPayment', () => {
       spendable: false,
     })
     expect(wallet.refreshReceivedPayments).not.toHaveBeenCalled()
-    expect(useActiveWallet).not.toHaveBeenCalled()
+    expect(useAccountWallet).not.toHaveBeenCalled()
     wallet.getReceivedPayments.mockImplementationOnce(() => {
       throw new Error('snapshot unavailable')
     })
@@ -351,7 +351,7 @@ describe('useReceivedPayment', () => {
       ]),
       refreshReceivedPayments: jest.fn(),
     }
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(next)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(next)
     key.value = nextKey
     mockSessionState.revision++
     expect(payment.value?.ephemeralPubKey).toBe(nextKey)
@@ -365,7 +365,7 @@ describe('useReceivedPayment', () => {
   })
 
   it('a locked wallet stays unopened until a ready owner is published', async () => {
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(undefined)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(undefined)
     const { wrapper, payment } = harness(KEY)
     await flushPromises()
     expect(payment()).toBeUndefined()
@@ -378,7 +378,7 @@ describe('useReceivedPayment', () => {
         spendable: true,
       }),
     ])
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(wallet)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(wallet)
     mockSessionState.revision++
     expect(payment()?.status).toBe('received')
     expect(wallet.refreshReceivedPayments).not.toHaveBeenCalled()

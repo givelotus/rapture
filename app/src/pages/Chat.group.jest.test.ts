@@ -58,8 +58,8 @@ jest.mock('../utils/notifications', () => ({
   insufficientStampNotify: jest.fn(),
   desktopNotify: jest.fn(),
 }))
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 const mockOwn = '0x1a1A1A1A1a1A1A1a1A1a1a1a1a1a1a1A1A1a1a1a'
 jest.mock('../utils/own-address', () => ({

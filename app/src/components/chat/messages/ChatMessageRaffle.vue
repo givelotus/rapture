@@ -167,7 +167,7 @@ import {
 import { verifyRaffleDrawAgainstThread } from '@frank/wallet/message-item-plugins/raffle/draw'
 
 import { useChatStore } from '../../../stores/chats'
-import { useActiveWallet } from '../../../composables/useActiveWallet'
+import { useAccountWallet } from '../../../composables/useAccountWallet'
 import { useBalance } from '../../../composables/useBalance'
 import { errorNotify } from '../../../utils/notifications'
 import { UiButton } from '../../ui'
@@ -220,7 +220,7 @@ export default defineComponent({
   async mounted() {
     if (this.item.action !== 'draw') return
     try {
-      const wallet = await useActiveWallet()
+      const wallet = await useAccountWallet()
       this.myAddress = wallet.identity.displayAddress
     } catch {
       // Not fatal -- just means the win/lose framing below falls back to "Winner: <address>" only.

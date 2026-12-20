@@ -60,8 +60,8 @@ jest.mock('@frank/wallet/chain', () => ({
     toDisplayAmount: (n: bigint) => n.toString(),
   },
 }))
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 
 jest.mock('../utils/own-address', () => ({
@@ -87,7 +87,7 @@ import { makeError } from 'ethers'
 import { recordEvmRpcFailure } from '@frank/wallet/evm-rpc-failure'
 import { activeChain } from '@frank/wallet/chain'
 import { accountStatus, accountSession } from '../accounts/session'
-import { useActiveWallet } from '../composables/useActiveWallet'
+import { useAccountWallet } from '../composables/useAccountWallet'
 import {
   commitmentOf,
   dealerStep,
@@ -239,7 +239,7 @@ describe('Chat.vue sendFollowUpItems outcome (#310)', () => {
 describe('Chat.vue priced action availability and custody affinity', () => {
   beforeEach(() => {
     jest.mocked(errorNotify).mockReset()
-    jest.mocked(useActiveWallet).mockReset()
+    jest.mocked(useAccountWallet).mockReset()
   })
 
   it('handles an unavailable automatic default before email financial preparation', async () => {
@@ -260,7 +260,7 @@ describe('Chat.vue priced action availability and custody affinity', () => {
       { safeMessage: 'localized missing rate' },
     )
     expect(self.sendDirectMessage).not.toHaveBeenCalled()
-    expect(useActiveWallet).not.toHaveBeenCalled()
+    expect(useAccountWallet).not.toHaveBeenCalled()
     expect(self.message).toBe('retained draft')
     expect(self.sendingMessage).toBe(false)
   })
@@ -271,7 +271,7 @@ describe('Chat.vue priced action availability and custody affinity', () => {
     const original = mockWallet
     mockWallet = { id: 'blocked' }
     jest
-      .mocked(useActiveWallet)
+      .mocked(useAccountWallet)
       .mockImplementation(async () => mockWallet as never)
     const conversation = { id: 'email-1', name: 'alice@example.com' }
     const self = fakeThis({
@@ -303,7 +303,7 @@ describe('Chat.vue priced action availability and custody affinity', () => {
     const original = mockWallet
     mockWallet = { id: 'explicit-free' }
     jest
-      .mocked(useActiveWallet)
+      .mocked(useAccountWallet)
       .mockImplementation(async () => mockWallet as never)
     const conversation = { id: 'email-1', name: 'alice@example.com' }
     const self = fakeThis({

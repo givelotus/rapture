@@ -196,7 +196,7 @@ import { storeToRefs } from 'pinia'
 
 import { useForumStore } from 'src/stores/forum'
 import { useTopicStore } from 'src/stores/topics'
-import { peekActiveWallet } from 'src/composables/useActiveWallet'
+import { peekAccountWallet } from 'src/composables/useAccountWallet'
 import { accountStatus } from 'src/accounts/session'
 import { activeChain } from '@frank/wallet/chain'
 
@@ -595,7 +595,7 @@ export default defineComponent({
     },
     async refreshContent() {
       try {
-        const wallet = peekActiveWallet()
+        const wallet = peekAccountWallet()
         const applied = await this.refreshMessages({
           wallet,
           topic: this.selectedTopic,

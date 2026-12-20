@@ -13,7 +13,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import Send from './Send.vue'
 import SendContact from './SendContact.vue'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useContactStore } from 'src/stores/contacts'
 import { errorNotify } from 'src/utils/notifications'
 import { resetNavigationForTests } from '../utils/navigation'
@@ -109,8 +109,8 @@ jest.mock('src/stores/chats', () => ({
     getStampWei: () => 0n,
   }),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('src/composables/useBalance', () => ({
   useBalance: () => ({
@@ -525,7 +525,7 @@ describe('Send to Contact: Review is a step', () => {
   }
 
   beforeEach(() => {
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(wallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(wallet)
     mockPrepare.mockResolvedValue({
       stampValue: 0n,
       item: { type: 'stealth' },
@@ -678,7 +678,7 @@ describe('Send to Contact: Review is a step', () => {
       txHash: '0xabc',
     })
     mockSendMessage.mockResolvedValueOnce({ state: 'failed', reason: 'error' })
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       ...wallet,
       getContactPayments: () => [
         { ephemeralPubKey: '02ab', state: 'released', holdsFunds: false },
@@ -702,7 +702,7 @@ describe('Send to Contact: Review is a step', () => {
 
   it('a failed message whose payment the wallet still holds is told as saved, to retry', async () => {
     mockSendMessage.mockResolvedValueOnce({ state: 'failed', reason: 'error' })
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       ...wallet,
       getContactPayments: () => [
         { ephemeralPubKey: '02ab', state: 'prepared', holdsFunds: true },

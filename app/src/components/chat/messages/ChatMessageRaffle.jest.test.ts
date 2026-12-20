@@ -21,8 +21,8 @@ const store: { activeConversation: { messages: any[] } } = reactive({
 }) as any
 
 jest.mock('../../../stores/chats', () => ({ useChatStore: () => store }))
-jest.mock('../../../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => ({
+jest.mock('../../../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => ({
     identity: { displayAddress: '0xa1' },
   })),
 }))

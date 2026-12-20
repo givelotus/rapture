@@ -876,7 +876,7 @@ import {
   type UiTabItem,
 } from 'src/components/ui'
 import { useTranslate } from 'src/composables/useTranslate'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useChainBalance } from 'src/composables/useChainBalance'
 import { useBalance } from 'src/composables/useBalance'
 import { getActiveStampChainId } from 'src/composables/useStampChain'
@@ -1483,7 +1483,7 @@ export default defineComponent({
                 if (history && current && load === loads)
                   nativeOperations.value = history
               }
-              void useActiveWallet()
+              void useAccountWallet()
                 .then(async wallet => {
                   if (!current) return
                   const chainIdentifier = capturedChain.chainIdentifier

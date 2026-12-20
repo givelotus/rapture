@@ -38,8 +38,8 @@ jest.mock('@frank/wallet/chain', () => {
   }
   return { ...chain, getActiveChain: () => chain.activeChain }
 })
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('../utils/own-address', () => ({
   getOwnCanonicalAddress: async () => '0xMe',

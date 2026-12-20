@@ -36,8 +36,8 @@ const storeInputs = {
     'export const useTranslate=()=>((key:string)=>key)',
   'src/stores/topics':
     'export const useTopicStore=()=>({refreshDiscoveredTopics:async()=>{}})',
-  'src/composables/useActiveWallet':
-    'export const useActiveWallet=async()=>undefined;export const peekActiveWallet=()=>undefined',
+  'src/composables/useAccountWallet':
+    'export const useAccountWallet=async()=>undefined;export const peekAccountWallet=()=>undefined',
 }
 const bundle = await build({
   stdin: {

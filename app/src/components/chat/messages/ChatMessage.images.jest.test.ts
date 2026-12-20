@@ -28,8 +28,8 @@ jest.mock('../../dialogs/DeleteMessageDialog.vue', () => ({
 }))
 jest.mock('../../dialogs/TransactionDialog.vue', () => ({ template: '<i />' }))
 jest.mock('../../../utils/clients', () => ({ useMonadWallet: () => ({}) }))
-jest.mock('../../../composables/useActiveWallet', () => ({
-  useActiveWallet: () => ({}),
+jest.mock('../../../composables/useAccountWallet', () => ({
+  useAccountWallet: () => ({}),
 }))
 jest.mock('../../../utils/notifications', () => ({ errorNotify: jest.fn() }))
 jest.mock('@frank/wallet/chain', () => ({

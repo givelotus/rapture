@@ -47,8 +47,8 @@ jest.mock('src/composables/useStampChain', () => {
     }),
   }
 })
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 
 import { messages } from 'src/i18n'

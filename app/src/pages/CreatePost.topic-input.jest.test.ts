@@ -6,7 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import CreatePost from './CreatePost.vue'
 import { UiCombobox, UiForm } from 'src/components/ui'
 import { useForumStore } from 'src/stores/forum'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 
 const mockTopicPost = jest.fn()
 const mockFetchOne = jest.fn()
@@ -31,8 +31,8 @@ jest.mock('@frank/wallet/chain', () => ({
     },
   },
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('src/stores/wallet', () => ({
   useWalletStore: () =>
@@ -90,7 +90,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = jest.fn()
   jest.clearAllMocks()
   jest
-    .mocked(useActiveWallet)
+    .mocked(useAccountWallet)
     .mockRejectedValue(new Error('Wallet unavailable for topic-only test'))
 })
 

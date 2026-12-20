@@ -27,9 +27,9 @@ jest.mock('../utils/notifications', () => ({
 }))
 
 // Only the wallet handle is faked; the real own-address.ts (lazy import, parse/format) runs.
-const mockUseActiveWallet = jest.fn()
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: () => mockUseActiveWallet(),
+const mockUseAccountWallet = jest.fn()
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: () => mockUseAccountWallet(),
 }))
 
 // The relay's name store, the only source of a contact's @username.
@@ -69,8 +69,8 @@ describe('stores/contacts.ts (ticket #42)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     jest.restoreAllMocks()
-    mockUseActiveWallet.mockReset()
-    mockUseActiveWallet.mockRejectedValue(new Error('wallet not initialized'))
+    mockUseAccountWallet.mockReset()
+    mockUseAccountWallet.mockRejectedValue(new Error('wallet not initialized'))
     // By default the relay cannot be asked, so contacts keep whatever handle they had.
     mockRelayHandleOf.mockReset()
     mockRelayHandleOf.mockResolvedValue(undefined)
@@ -377,7 +377,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
       'adds the current identity through the ordinary contact path (%s)',
       async spelling => {
         const contacts = useContactStore()
-        mockUseActiveWallet.mockResolvedValue({
+        mockUseAccountWallet.mockResolvedValue({
           identity: { address: { raw: ADDRESS } },
         })
         const fetchProfileSpy = jest
@@ -1349,7 +1349,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
     })
 
     it('never adds the user as their own default contact', async () => {
-      mockUseActiveWallet.mockResolvedValue({
+      mockUseAccountWallet.mockResolvedValue({
         identity: { address: activeChain.parseAddress(DEFAULTS[0].address) },
       })
       const contacts = useContactStore()

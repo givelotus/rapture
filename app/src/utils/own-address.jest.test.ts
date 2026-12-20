@@ -13,10 +13,10 @@ import {
 } from './own-address'
 
 // Only the wallet handle is faked; the lazy import, parse and format are the real ones.
-const mockUseActiveWallet = jest.fn()
+const mockUseAccountWallet = jest.fn()
 let mockAccountStatus: { revision: number; status: string }
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: () => mockUseActiveWallet(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: () => mockUseAccountWallet(),
 }))
 jest.mock('../accounts/session', () => ({
   get accountStatus() {
@@ -34,8 +34,8 @@ describe('utils/own-address.ts', () => {
   let consoleError: jest.SpyInstance
   beforeEach(() => {
     mockAccountStatus = reactive({ revision: 1, status: 'ready' })
-    mockUseActiveWallet.mockReset()
-    mockUseActiveWallet.mockResolvedValue({
+    mockUseAccountWallet.mockReset()
+    mockUseAccountWallet.mockResolvedValue({
       identity: { address: { raw: OWN } },
     })
     consoleError = jest
@@ -69,14 +69,14 @@ describe('utils/own-address.ts', () => {
   })
 
   it('fails open, without an error, when the wallet is unavailable', async () => {
-    mockUseActiveWallet.mockRejectedValue(new Error('wallet not initialized'))
+    mockUseAccountWallet.mockRejectedValue(new Error('wallet not initialized'))
     expect(await resolveOwnAddress()).toEqual({ address: null })
     expect(await isOwnAddress(OWN)).toBe(false)
     expect(consoleError).not.toHaveBeenCalled()
   })
 
   it('fails open but observably when the wallet handle has the wrong shape', async () => {
-    mockUseActiveWallet.mockResolvedValue({
+    mockUseAccountWallet.mockResolvedValue({
       identiti: { address: { raw: OWN } },
     })
 
@@ -94,7 +94,7 @@ describe('utils/own-address.ts', () => {
     )
     let resolveFirst: ((wallet: unknown) => void) | undefined
     let resolveSecond: ((wallet: unknown) => void) | undefined
-    mockUseActiveWallet
+    mockUseAccountWallet
       .mockReturnValueOnce(
         new Promise(resolve => {
           resolveFirst = resolve
@@ -129,7 +129,7 @@ describe('utils/own-address.ts', () => {
     const STEALTH1 = '0x3333333333333333333333333333333333333333'
     const RECV = '0x4444444444444444444444444444444444444444'
 
-    mockUseActiveWallet.mockResolvedValue({
+    mockUseAccountWallet.mockResolvedValue({
       identity: { address: { raw: OWN } },
       getReceiveAddress: async () => ({ raw: RECV }),
       pool: {
@@ -174,7 +174,7 @@ describe('utils/own-address.ts', () => {
       address: string
       status: string
     }[] = []
-    mockUseActiveWallet.mockImplementation(async () => ({
+    mockUseAccountWallet.mockImplementation(async () => ({
       identity: { address: { raw: OWN } },
       pool: { records: () => currentSubAccounts },
     }))

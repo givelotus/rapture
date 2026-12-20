@@ -5,7 +5,7 @@ import ProfilePage from './Profile.vue'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { useProfileStore } from 'src/stores/my-profile'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { accountStatus } from '../accounts/session'
 import * as evmChain from '@frank/wallet/chain/evm-chain'
 import type { NativeWalletHandle } from '@frank/wallet/chain'
@@ -37,8 +37,8 @@ jest.mock('src/stores/my-profile', () => ({
   })),
 }))
 
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 
 jest.mock('@frank/wallet/evm-identity', () => {
@@ -194,7 +194,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const wrapper = mount(ProfilePage, {
       global: {
@@ -226,7 +226,7 @@ describe('Profile.vue', () => {
   it('does not save over a published profile the relay has not answered for yet', async () => {
     const { ownProfileCheck } = await import('src/utils/own-profile')
     const owner = '0x1234567890123456789012345678901234567890'
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       identity: { address: { raw: owner } },
       relayBaseUrl: 'https://127.0.0.1:18443',
     })
@@ -289,7 +289,7 @@ describe('Profile.vue', () => {
   })
 
   it('does not publish old form fields if the account switches while the wallet is opening', async () => {
-    ;(useActiveWallet as jest.Mock).mockImplementation(async () => {
+    ;(useAccountWallet as jest.Mock).mockImplementation(async () => {
       ;(accountStatus as { revision: number }).revision = 2
       return {
         identity: {
@@ -314,7 +314,7 @@ describe('Profile.vue', () => {
   })
 
   it('never claims a stale form username with another account wallet', async () => {
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       identity: {
         address: { raw: '0x7777777777777777777777777777777777777777' },
       },
@@ -365,7 +365,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const compressedAvatar = 'data:image/webp;base64,TINY'
     HTMLCanvasElement.prototype.getContext = jest.fn(() => ({
@@ -430,7 +430,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const wrapper = mount(ProfilePage, {
       global: {
@@ -471,7 +471,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const wrapper = mount(ProfilePage, {
       global: {
@@ -533,7 +533,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const wrapper = mount(ProfilePage, {
       global: {
@@ -563,7 +563,7 @@ describe('Profile.vue', () => {
   ] as const)(
     'a username the relay refuses as %s is shown on the field and nothing is saved or published',
     async (code, message) => {
-      ;(useActiveWallet as jest.Mock).mockResolvedValue({
+      ;(useAccountWallet as jest.Mock).mockResolvedValue({
         identity: {
           address: { raw: '0x1234567890123456789012345678901234567890' },
         },
@@ -609,7 +609,7 @@ describe('Profile.vue', () => {
   )
 
   it('claims the username only after the local checks pass, so a rejected avatar cannot leave the relay renamed', async () => {
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       identity: {
         address: { raw: '0x1234567890123456789012345678901234567890' },
       },
@@ -638,7 +638,7 @@ describe('Profile.vue', () => {
   })
 
   it('does not save a username when there is no unlocked account to claim it with', async () => {
-    ;(useActiveWallet as jest.Mock).mockRejectedValue(new Error('locked'))
+    ;(useAccountWallet as jest.Mock).mockRejectedValue(new Error('locked'))
     const wrapper = mount(ProfilePage, {
       global: {
         mocks: {
@@ -665,7 +665,7 @@ describe('Profile.vue', () => {
   })
 
   it('records the name the relay confirmed and passes it to the editor', async () => {
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       identity: {
         address: { raw: '0x1234567890123456789012345678901234567890' },
       },
@@ -720,7 +720,7 @@ describe('Profile.vue', () => {
   })
 
   it('claims no username when none is entered', async () => {
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       identity: {
         address: { raw: '0x1234567890123456789012345678901234567890' },
       },
@@ -747,7 +747,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
     const toastPositiveSpy = jest.spyOn(toastController, 'positive')
 
     const wrapper = mount(ProfilePage, {
@@ -793,7 +793,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const wrapper = mount(ProfilePage, {
       global: {
@@ -838,7 +838,7 @@ describe('Profile.vue', () => {
       },
       relayBaseUrl: 'https://127.0.0.1:18443',
     }
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
 
     const wrapper = mount(ProfilePage, {
       global: {
@@ -947,12 +947,12 @@ describe('profile protocol field admission', () => {
     HTMLCanvasElement.prototype.getContext = jest.fn(() => null)
     clearOwnUsername()
     jest
-      .mocked(useActiveWallet)
+      .mocked(useAccountWallet)
       .mockResolvedValue(
         Object.assign(
           jest.createMockFromModule<
-            Awaited<ReturnType<typeof useActiveWallet>>
-          >('src/composables/useActiveWallet'),
+            Awaited<ReturnType<typeof useAccountWallet>>
+          >('src/composables/useAccountWallet'),
           { identity, relayBaseUrl: 'https://relay.example.test' },
         ),
       )
@@ -1026,7 +1026,7 @@ describe('profile protocol field admission', () => {
       expect(errorNotify).toHaveBeenCalled()
       expect(claimUsername).not.toHaveBeenCalled()
       expect(mockSetRelayData).not.toHaveBeenCalled()
-      expect(useActiveWallet).not.toHaveBeenCalled()
+      expect(useAccountWallet).not.toHaveBeenCalled()
       expect(registerMonadIdentityCbor).not.toHaveBeenCalled()
       wrapper.unmount()
     },
@@ -1043,7 +1043,7 @@ describe('profile protocol field admission', () => {
     expect(errorNotify).toHaveBeenCalled()
     expect(claimUsername).not.toHaveBeenCalled()
     expect(mockSetRelayData).not.toHaveBeenCalled()
-    expect(useActiveWallet).not.toHaveBeenCalled()
+    expect(useAccountWallet).not.toHaveBeenCalled()
     expect(registerMonadIdentityCbor).not.toHaveBeenCalled()
     expect(wrapper.vm.accountType).toBeNull()
     wrapper.unmount()
@@ -1055,17 +1055,17 @@ describe('profile protocol field admission', () => {
       release = resolve
     })
     const wallet = Object.assign(
-      jest.createMockFromModule<Awaited<ReturnType<typeof useActiveWallet>>>(
-        'src/composables/useActiveWallet',
+      jest.createMockFromModule<Awaited<ReturnType<typeof useAccountWallet>>>(
+        'src/composables/useAccountWallet',
       ),
       { identity },
     )
-    jest.mocked(useActiveWallet).mockImplementationOnce(async () => {
+    jest.mocked(useAccountWallet).mockImplementationOnce(async () => {
       await ready
       return wallet
     })
     await wrapper.get('[data-test="profile-update"]').trigger('click')
-    expect(useActiveWallet).toHaveBeenCalledTimes(1)
+    expect(useAccountWallet).toHaveBeenCalledTimes(1)
     accountStatus.revision += 1
     release?.()
     await new Promise(resolve => setTimeout(resolve, 0))
@@ -1146,7 +1146,7 @@ describe('mounted profile during real background synchronization', () => {
       useStore.mockReturnValue(
         store as unknown as ReturnType<typeof useProfileStore>,
       )
-      const walletImpl = jest.mocked(useActiveWallet).getMockImplementation()
+      const walletImpl = jest.mocked(useAccountWallet).getMockImplementation()
       const wallet = {
         identity,
         relayBaseUrl: 'https://127.0.0.1:18443',
@@ -1193,7 +1193,7 @@ describe('mounted profile during real background synchronization', () => {
           ? { name: 'Alice', address: identity.address }
           : undefined,
       )
-      ;(useActiveWallet as jest.Mock).mockResolvedValue(wallet)
+      ;(useAccountWallet as jest.Mock).mockResolvedValue(wallet)
       ownProfileCheck.unchecked = null
       await configureMessagingForTest(deps)
       let wrapper: ReturnType<typeof mount> | undefined
@@ -1246,7 +1246,7 @@ describe('mounted profile during real background synchronization', () => {
         read.mockReset()
         salt.mockRestore()
         useStore.mockImplementation(previousStore!)
-        jest.mocked(useActiveWallet).mockImplementation(walletImpl!)
+        jest.mocked(useAccountWallet).mockImplementation(walletImpl!)
       }
     },
   )

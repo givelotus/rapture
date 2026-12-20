@@ -47,8 +47,8 @@ jest.mock('@frank/wallet/chain', () => ({
     nativeTransfers: { getBalance: jest.fn(async () => 0n) },
   },
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(
     () => new Promise(() => undefined) /* never opens: not needed here */,
   ),
 }))

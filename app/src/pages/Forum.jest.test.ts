@@ -6,7 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import Forum from './Forum.vue'
 import { useForumStore } from 'src/stores/forum'
-import { peekActiveWallet } from 'src/composables/useActiveWallet'
+import { peekAccountWallet } from 'src/composables/useAccountWallet'
 import type { WalletHandle } from '@frank/wallet/chain'
 import { createChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import type { ForumMessage } from '@frank/wallet/forum-model'
@@ -56,8 +56,8 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-jest.mock('src/composables/useActiveWallet', () => ({
-  peekActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  peekAccountWallet: jest.fn(),
 }))
 
 function t(messages: unknown, key: string): string {
@@ -110,7 +110,7 @@ describe('Forum.vue outage and degraded states (#533)', () => {
     unhandledRejections = []
     process.on('unhandledRejection', onUnhandled)
     mockDiscoverTopics.mockResolvedValue([])
-    ;(peekActiveWallet as jest.Mock).mockReturnValue(testWallet)
+    ;(peekAccountWallet as jest.Mock).mockReturnValue(testWallet)
   })
 
   afterEach(() => {

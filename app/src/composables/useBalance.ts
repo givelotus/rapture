@@ -35,7 +35,7 @@ import {
 } from '@frank/wallet/chain'
 import { accountStatus } from '../accounts/session'
 import { messagingState } from '../utils/messaging-state'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { isWalletNotReady } from 'src/composables/wallet-not-ready'
 import { formatDisplayAmount, formatRawAmount } from 'src/utils/chain-amount'
 
@@ -232,7 +232,7 @@ async function fetchBalance(
   const isCurrent = () => id === requestId && currentWalletKey() === key
   let retryObservation = false
   try {
-    const wallet = await useActiveWallet()
+    const wallet = await useAccountWallet()
     if (!isCurrent()) return
     if (typeof activeChain?.nativeTransfers?.getBalance !== 'function') return
     const walletWithObs = wallet as {

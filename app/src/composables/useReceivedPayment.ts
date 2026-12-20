@@ -2,7 +2,7 @@ import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import type { ReceivedPayment } from '@frank/wallet/chain/chain-wallet'
 import { accountSession } from '../accounts/session'
 import { receivedValueRevision } from '../utils/message-receipts'
-import { peekActiveWallet } from './useActiveWallet'
+import { peekAccountWallet } from './useAccountWallet'
 
 /** Payments (by one-time address) the user has been told did not arrive, this session. */
 const notified = new Set<string>()
@@ -10,7 +10,7 @@ const notified = new Set<string>()
 /** How often a payment the chain has not shown yet is looked at again. */
 export const RECEIVED_PAYMENT_RECHECK_MS = 8_000
 
-type ReadyWallet = NonNullable<ReturnType<typeof peekActiveWallet>>
+type ReadyWallet = NonNullable<ReturnType<typeof peekAccountWallet>>
 
 // Synchronous card watchers share one indexed public read for this invalidation turn.
 // Mount/key/session changes and pending recovery still read the current owner directly.
@@ -102,7 +102,7 @@ export function useReceivedPayment(
   const look = async () => {
     clearTimer()
     const key = wanted()
-    const wallet = key ? peekActiveWallet() : undefined
+    const wallet = key ? peekAccountWallet() : undefined
     if (stopped || !wallet) return
     const token = generation
     const read = ++viewRead
@@ -110,7 +110,7 @@ export function useReceivedPayment(
       !stopped &&
       token === generation &&
       key === wanted() &&
-      wallet === peekActiveWallet()
+      wallet === peekAccountWallet()
     let retry = true
     try {
       const known = pick(wallet.getReceivedPayments?.() ?? [], key)
@@ -139,7 +139,7 @@ export function useReceivedPayment(
     if (!mounted || stopped) return
     ++viewRead
     const key = wanted()
-    const wallet = key ? peekActiveWallet() : undefined
+    const wallet = key ? peekAccountWallet() : undefined
     if (!wallet) return
     try {
       payment.value = paymentAtRevision(wallet, key)

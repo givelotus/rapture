@@ -31,8 +31,8 @@ jest.mock('../../dialogs/TransactionDialog.vue', () => ({ template: '<i />' }))
 jest.mock('../../../utils/clients', () => ({
   useMonadWallet: () => ({ wallet: true }),
 }))
-jest.mock('../../../composables/useActiveWallet', () => ({
-  useActiveWallet: () => ({}),
+jest.mock('../../../composables/useAccountWallet', () => ({
+  useAccountWallet: () => ({}),
 }))
 const openChat = jest.fn()
 jest.mock('../../../utils/routes', () => ({
