@@ -33,8 +33,8 @@ jest.mock('src/stores/topics', () => ({
     refreshDiscoveredTopics: jest.fn(),
   }),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => ({})),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => ({})),
 }))
 jest.mock('src/utils/notifications', () => ({ errorNotify: jest.fn() }))
 jest.mock('../components/panels/ForumDrawer.vue', () => ({

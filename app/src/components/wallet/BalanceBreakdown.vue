@@ -97,7 +97,7 @@
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { activeChain } from '@frank/wallet/chain'
 import { UiSpinner } from 'src/components/ui'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import {
   breakdownFromParts,
   readBalanceBreakdown,
@@ -126,7 +126,7 @@ export default defineComponent({
     >({ kind: 'loading' })
     onMounted(async () => {
       try {
-        const wallet = (await useActiveWallet()) as {
+        const wallet = (await useAccountWallet()) as {
           getBalanceParts?: unknown
           getReceiveAddress?(): Promise<{ raw: string }>
           identity?: { address?: { raw?: string } }

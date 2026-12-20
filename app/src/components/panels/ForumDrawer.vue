@@ -124,7 +124,7 @@ import { storeToRefs } from 'pinia'
 import { computed, defineComponent, onMounted } from 'vue'
 
 import { sortModes, SortMode } from '../../utils/sorting'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useStampChain } from 'src/composables/useStampChain'
 import { showForumTopic } from 'src/utils/forum-topic'
 import {
@@ -264,7 +264,7 @@ export default defineComponent({
         await this.$router.push('/forum')
       }
       try {
-        const wallet = await useActiveWallet()
+        const wallet = await useAccountWallet()
         await this.refreshMessages({ wallet, topic: this.selectedTopic })
       } catch {
         // Handled: forumStore records outageStatus; no unhandled browser exception

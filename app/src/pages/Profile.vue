@@ -111,7 +111,7 @@ import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { accountStatus } from '../accounts/session'
 
 import { useProfileStore } from 'src/stores/my-profile'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import {
   MonadIdentity,
@@ -487,7 +487,7 @@ export default defineComponent({
       try {
         let wallet
         try {
-          wallet = await useActiveWallet()
+          wallet = await useAccountWallet()
         } catch {
           // No active wallet: local profile updated, nothing to publish to relay
         }

@@ -46,8 +46,8 @@ jest.mock('../utils/notifications', () => ({
   errorNotify: jest.fn(),
   insufficientStampNotify: jest.fn(),
 }))
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: () => ({}),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: () => ({}),
 }))
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {

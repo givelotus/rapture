@@ -26,10 +26,11 @@ export async function resolveOwnAddress(): Promise<OwnAddressResult> {
   try {
     // Loaded lazily: the wallet store opens its persistent UTXO database on import, which the
     // contact store (imported everywhere) must not do as a side effect.
-    const { useActiveWallet } = await import('src/composables/useActiveWallet')
+    const { useAccountWallet } =
+      await import('src/composables/useAccountWallet')
     let wallet
     try {
-      wallet = await useActiveWallet()
+      wallet = await useAccountWallet()
     } catch {
       return { address: null } // wallet not initialized (no seed phrase yet)
     }
@@ -114,13 +115,14 @@ export async function isOwnAddress(address: string): Promise<boolean> {
  */
 export async function resolveOwnAddresses(): Promise<string[]> {
   try {
-    const { useActiveWallet } = await import('src/composables/useActiveWallet')
-    let wallet: Awaited<ReturnType<typeof useActiveWallet>> & {
+    const { useAccountWallet } =
+      await import('src/composables/useAccountWallet')
+    let wallet: Awaited<ReturnType<typeof useAccountWallet>> & {
       pool?: { records?: () => Iterable<{ address?: unknown }> }
       changePool?: { records?: () => Iterable<{ address?: unknown }> }
     }
     try {
-      wallet = await useActiveWallet()
+      wallet = await useAccountWallet()
     } catch {
       return []
     }

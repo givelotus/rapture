@@ -15,7 +15,7 @@ import fr from 'src/i18n/fr-fr'
 import { BurnRefreshError } from 'src/utils/burn-refresh-error'
 import { errorNotify, infoNotify } from 'src/utils/notifications'
 import { useForumStore } from 'src/stores/forum'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { accountStatus } from '../accounts/session'
 
 const mockPutMessage = jest.fn()
@@ -128,8 +128,8 @@ jest.mock('src/stores/forum', () => ({
 jest.mock('src/stores/topics', () => ({
   useTopicStore: () => ({ getTopics: ['stamp', 'news', 'help'] }),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => ({
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => ({
     identity: { address: { raw: '0xaaa' }, displayAddress: '0xaaa' },
   })),
 }))
@@ -375,7 +375,7 @@ beforeEach(() => {
   window.localStorage.clear()
   jest.clearAllMocks()
   jest
-    .mocked(useActiveWallet)
+    .mocked(useAccountWallet)
     .mockReturnValue(Promise.resolve(makeWallet()) as never)
   ;(accountStatus as { revision: number }).revision = 1
   const forum = useForumStore() as unknown as {
@@ -982,7 +982,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     // therefore reaches post(), whose guard must still prevent an empty-topic burn.
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(useActiveWallet).not.toHaveBeenCalled()
+    expect(useAccountWallet).not.toHaveBeenCalled()
     expect(mockPutMessage).not.toHaveBeenCalled()
 
     forum.index = { 'late-parent': { topic: 'news' } }
@@ -1039,7 +1039,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(useActiveWallet).not.toHaveBeenCalled()
+      expect(useAccountWallet).not.toHaveBeenCalled()
       expect(mockPutMessage).not.toHaveBeenCalled()
     },
   )
@@ -1075,7 +1075,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
   it('keeps the complete submitted entry and topic across a deferred wallet lookup', async () => {
     const { wrapper } = mountPage()
     let resolveWallet!: (wallet: { identity: object }) => void
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveWallet = resolve
       }),
@@ -1120,7 +1120,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
   it('keeps the authorized offering across a deferred wallet lookup', async () => {
     const { wrapper } = mountPage()
     let resolveWallet!: (wallet: { identity: object }) => void
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveWallet = resolve
       }),
@@ -1156,7 +1156,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     }
     const { page, router } = await mountRoutedPage('/new-post/parentA')
     let resolveWallet!: (wallet: { identity: object }) => void
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveWallet = resolve
       }),
@@ -1203,7 +1203,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     }
     const { page, router } = await mountRoutedPage('/new-post/parentA')
     let resolveWallet!: (wallet: { identity: object }) => void
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveWallet = resolve
       }),
@@ -1237,7 +1237,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     let resolveOriginalWallet!: (wallet: { identity: object }) => void
     let resolveRemountedWallet!: (wallet: { identity: object }) => void
     let finishPost!: () => void
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveOriginalWallet = resolve
       }),
@@ -1250,7 +1250,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     await flushPromises()
     await router.push('/outside')
     await flushPromises()
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveRemountedWallet = resolve
       }),
@@ -1290,7 +1290,7 @@ describe('CreatePost selected-topic default (ticket #414)', () => {
     const { page, router } = await mountRoutedPage('/new-post/parentA')
     const originalUid = (page().vm as unknown as { $: { uid: number } }).$.uid
     let resolveWallet!: (wallet: { identity: object }) => void
-    jest.mocked(useActiveWallet).mockReturnValue(
+    jest.mocked(useAccountWallet).mockReturnValue(
       new Promise(resolve => {
         resolveWallet = resolve
       }),
@@ -1478,7 +1478,7 @@ describe('CreatePost preparation status', () => {
     const walletB = makeWallet('0xbbb')
     const walletAPromise = Promise.resolve(walletA)
     const walletBPromise = Promise.resolve(walletB)
-    jest.mocked(useActiveWallet).mockReturnValue(walletAPromise as never)
+    jest.mocked(useAccountWallet).mockReturnValue(walletAPromise as never)
     forum.index = { parent: { topic: 'news' } }
     const { page, router } = await mountRoutedPage('/new-post/parent')
     let finishA!: () => void
@@ -1495,7 +1495,7 @@ describe('CreatePost preparation status', () => {
     await flushPromises()
     expect(page().vm).toMatchObject({ posting: true })
 
-    jest.mocked(useActiveWallet).mockReturnValue(walletBPromise as never)
+    jest.mocked(useAccountWallet).mockReturnValue(walletBPromise as never)
     walletStore.revision = 2
     await flushPromises()
     expect(page().vm).toMatchObject({ posting: false })
@@ -1503,7 +1503,7 @@ describe('CreatePost preparation status', () => {
     await flushPromises()
     expect(page().vm).toMatchObject({ posting: true })
 
-    jest.mocked(useActiveWallet).mockReturnValue(walletAPromise as never)
+    jest.mocked(useAccountWallet).mockReturnValue(walletAPromise as never)
     walletStore.revision = 1
     await flushPromises()
     expect(page().vm).toMatchObject({ posting: true })

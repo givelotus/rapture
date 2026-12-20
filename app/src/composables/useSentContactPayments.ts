@@ -5,7 +5,7 @@ import {
   type ContactPaymentInfo,
 } from '@frank/wallet/chain'
 import { accountStatus } from 'src/accounts/session'
-import { useActiveWallet } from './useActiveWallet'
+import { useAccountWallet } from './useAccountWallet'
 
 /** Read-only view of the contact-payment owner's journal. Never settles or retries a payment. */
 export function useSentContactPayments(enabled: () => boolean) {
@@ -26,7 +26,7 @@ export function useSentContactPayments(enabled: () => boolean) {
     const chainIdentifier = activeChain.chainIdentifier
     try {
       if (!enabled()) return
-      const wallet = await useActiveWallet()
+      const wallet = await useAccountWallet()
       if (
         stopped ||
         admitted !== generation ||

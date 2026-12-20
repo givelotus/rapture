@@ -235,7 +235,7 @@ import { showForumTopic } from '../utils/forum-topic'
 
 import { accountStatus } from 'src/accounts/session'
 import { useForumStore } from 'src/stores/forum'
-import { peekActiveWallet } from 'src/composables/useActiveWallet'
+import { peekAccountWallet } from 'src/composables/useAccountWallet'
 import { useStampChain } from 'src/composables/useStampChain'
 import { sortPostsByMode } from '../utils/sorting'
 
@@ -285,7 +285,7 @@ export default defineComponent({
     }
     const retryRefresh = async () => {
       try {
-        const wallet = peekActiveWallet()
+        const wallet = peekAccountWallet()
         await forumStore.refreshMessages({
           wallet,
           topic: selectedTopic.value,

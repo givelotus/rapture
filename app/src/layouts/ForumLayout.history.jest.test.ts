@@ -44,9 +44,9 @@ jest.mock('@frank/wallet/chain', () => ({
     },
   },
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  peekActiveWallet: () => undefined,
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  peekAccountWallet: () => undefined,
+  useAccountWallet: jest.fn(),
 }))
 
 const t = (key: string) =>

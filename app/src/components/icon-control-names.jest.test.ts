@@ -90,8 +90,8 @@ jest.mock('src/stores/forum', () => ({
       isOwnPost: jest.fn(() => false),
     }),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => ({
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => ({
     identity: { address: { raw: '0xsyntheticowner' } },
   })),
 }))

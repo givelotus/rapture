@@ -44,8 +44,8 @@ jest.mock('src/stores/contacts', () => ({
     haveContact: () => false,
   }),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: async () => ({ identity: {} }),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: async () => ({ identity: {} }),
 }))
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {

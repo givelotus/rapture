@@ -4,8 +4,8 @@ jest.mock('@frank/cashweb/relay/username-client', () => ({
   usernamesOfAddresses: jest.fn(),
 }))
 // username-claim pulls in the wallet composable, which needs a browser account session.
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 
 import {

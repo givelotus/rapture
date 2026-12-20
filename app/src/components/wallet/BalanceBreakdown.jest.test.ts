@@ -3,9 +3,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { formatEther, parseEther } from 'ethers'
 
-const mockUseActiveWallet = jest.fn()
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: () => mockUseActiveWallet(),
+const mockUseAccountWallet = jest.fn()
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: () => mockUseAccountWallet(),
 }))
 jest.mock('@frank/wallet/chain', () => ({
   activeChain: {
@@ -81,7 +81,7 @@ function mountBreakdown() {
 
 describe('BalanceBreakdown', () => {
   it('shows an unavailable breakdown for a family without typed parts and never a fabricated zero', async () => {
-    mockUseActiveWallet.mockResolvedValue({
+    mockUseAccountWallet.mockResolvedValue({
       getBalance: async () => parseEther('0.24'),
       getContractCallFunds: async () => ({
         mainBalance: parseEther('0.04'),
@@ -99,7 +99,7 @@ describe('BalanceBreakdown', () => {
   })
 
   it('shows the below-floor subset without adding it again to owned total', async () => {
-    mockUseActiveWallet.mockResolvedValue(
+    mockUseAccountWallet.mockResolvedValue(
       partsWallet({
         main: parseEther('0.04'),
         profile: 0n,
@@ -137,7 +137,7 @@ describe('BalanceBreakdown', () => {
       tooSmall: 0n,
       tooSmallCount: 0,
     })
-    mockUseActiveWallet.mockResolvedValue(chain.wallet)
+    mockUseAccountWallet.mockResolvedValue(chain.wallet)
     // The Wallet page: its balance headline and the breakdown under it.
     let balance: ReturnType<typeof useBalance> | undefined
     const Page = defineComponent({
@@ -178,7 +178,7 @@ describe('BalanceBreakdown', () => {
   })
 
   it('says so when the wallet cannot be read, instead of showing an empty list', async () => {
-    mockUseActiveWallet.mockRejectedValue(new Error('locked'))
+    mockUseAccountWallet.mockRejectedValue(new Error('locked'))
     const wrapper = mountBreakdown()
     await flushPromises()
     expect(

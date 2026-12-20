@@ -55,7 +55,7 @@ import {
   UnsupportedContactPaymentRecordError,
 } from '@frank/wallet/chain'
 import type { ContactPaymentInfo } from '@frank/wallet/chain'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { errorNotify } from 'src/utils/notifications'
 
 /** How often the list is read again from the wallet (no request is made by reading it). */
@@ -81,7 +81,7 @@ export default defineComponent({
 
     const read = async () => {
       try {
-        const wallet = await useActiveWallet()
+        const wallet = await useAccountWallet()
         if (stopped) return
         payments.value = (wallet.getContactPayments?.() ?? []).filter(
           // `planned`: saved before (or while) its transfer was signed, then left unfinished.
@@ -100,7 +100,7 @@ export default defineComponent({
     const finish = async (payment: ContactPaymentInfo) => {
       busy.value = payment.ephemeralPubKey
       try {
-        const wallet = await useActiveWallet()
+        const wallet = await useAccountWallet()
         await wallet.settleContactPayment?.(payment.ephemeralPubKey)
       } catch (error) {
         // The wallet's answer is shown, never swallowed: why it could not finish the payment.

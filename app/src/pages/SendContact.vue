@@ -448,7 +448,7 @@ import {
 } from '@frank/wallet/chain'
 import { useChatStore } from 'src/stores/chats'
 import { useMonadWallet } from 'src/utils/clients'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useBalance } from 'src/composables/useBalance'
 import { useStampChain } from 'src/composables/useStampChain'
 import { useContactStore } from 'src/stores/contacts'
@@ -524,7 +524,7 @@ export default defineComponent({
     const recoveryRepayment = computed(
       () => recoveryReview.value?.purpose === 'repay-stamp',
     )
-    let recoveryWallet: Awaited<ReturnType<typeof useActiveWallet>> | undefined
+    let recoveryWallet: Awaited<ReturnType<typeof useAccountWallet>> | undefined
     // What a payment to a contact can draw on: the wallet's own figure, not the shown total.
     const {
       formattedSpendable,
@@ -563,7 +563,7 @@ export default defineComponent({
         return
       }
       try {
-        const wallet = await useActiveWallet()
+        const wallet = await useAccountWallet()
         floorWei.value =
           (await activeChain.directMessages?.minimumStamp?.({ wallet })) ?? 0n
       } catch {
@@ -714,7 +714,7 @@ export default defineComponent({
       if (recoveryMode) {
         void (async () => {
           try {
-            const wallet = await useActiveWallet()
+            const wallet = await useAccountWallet()
             if (
               recoveryChain !== activeChain.chainIdentifier ||
               !/^[0-9a-f]{64}$/.test(recoveryDigest) ||
@@ -765,7 +765,7 @@ export default defineComponent({
       const stampValue = chatStore.getStampWei(selectedContactAddress.value)
       void (async () => {
         try {
-          const wallet = await useActiveWallet()
+          const wallet = await useAccountWallet()
           if (!wallet.quoteContactPayment)
             throw new Error($t('sendContactDialog.noFeeQuote'))
           const quoted = await wallet.quoteContactPayment({
@@ -925,7 +925,7 @@ export default defineComponent({
           if (!reviewed || quote.value.state !== 'known') return
           sending.value = true
           try {
-            const wallet = await useActiveWallet()
+            const wallet = await useAccountWallet()
             if (
               wallet !== recoveryWallet ||
               activeChain.chainIdentifier !== recoveryChain ||
@@ -979,7 +979,7 @@ export default defineComponent({
         let prepared: PreparedContactPayment | undefined
 
         try {
-          const wallet = await useActiveWallet()
+          const wallet = await useAccountWallet()
 
           if (!wallet.prepareContactPayment) {
             throw new Error('sendToContact is not supported on this chain')

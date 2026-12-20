@@ -11,8 +11,8 @@ const mockRoute = { path: '/forum' }
 const mockRouterPush = jest.fn()
 const mockRouterReplace = jest.fn()
 
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(() => Promise.resolve({})),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(() => Promise.resolve({})),
 }))
 
 const defaultMockStampChain = {

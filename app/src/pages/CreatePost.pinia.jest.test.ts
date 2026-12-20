@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import CreatePost from './CreatePost.vue'
 import { useForumStore } from 'src/stores/forum'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import type { ForumMessage } from '@frank/wallet/forum-model'
 import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
 import { TopicPostAbandonedError } from '@frank/wallet/topic-post-client'
@@ -33,8 +33,8 @@ jest.mock('@frank/wallet/chain', () => ({
     },
   },
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('src/stores/wallet', () => ({
   useWalletStore: () =>
@@ -133,7 +133,7 @@ function mountRealPage(pinia: ReturnType<typeof createPinia>) {
 
 beforeEach(() => {
   jest.clearAllMocks()
-  jest.mocked(useActiveWallet).mockResolvedValue(wallet as never)
+  jest.mocked(useAccountWallet).mockResolvedValue(wallet as never)
 })
 
 it('uses the production forum store for same-wallet distinct destinations and a nested-reply parent', async () => {
@@ -241,7 +241,7 @@ it('keeps an unknown paid outcome reserved across a Pinia remount and rebuilt wa
       displayAddress: '0xUnknown',
     },
   }
-  jest.mocked(useActiveWallet).mockResolvedValue(originalWallet as never)
+  jest.mocked(useAccountWallet).mockResolvedValue(originalWallet as never)
   const abandoned = new TopicPostAbandonedError(
     'The paid post outcome is unknown',
     'feedface',
@@ -279,7 +279,7 @@ it('keeps an unknown paid outcome reserved across a Pinia remount and rebuilt wa
       displayAddress: '0xunknown',
     },
   }
-  jest.mocked(useActiveWallet).mockResolvedValue(rebuiltWallet as never)
+  jest.mocked(useAccountWallet).mockResolvedValue(rebuiltWallet as never)
   const remountedPinia = createPinia()
   setActivePinia(remountedPinia)
   const remounted = mountRealPage(remountedPinia)
@@ -318,7 +318,7 @@ it('releases a definitive failure so a rebuilt same-wallet handle can retry', as
   const originalWallet = {
     identity: { address: { raw: '0xRetry' }, displayAddress: '0xRetry' },
   }
-  jest.mocked(useActiveWallet).mockResolvedValue(originalWallet as never)
+  jest.mocked(useAccountWallet).mockResolvedValue(originalWallet as never)
   mockTopicPost.mockRejectedValueOnce(new Error('Nothing was sent'))
   const firstPinia = createPinia()
   setActivePinia(firstPinia)
@@ -334,7 +334,7 @@ it('releases a definitive failure so a rebuilt same-wallet handle can retry', as
   const rebuiltWallet = {
     identity: { address: { raw: '0xretry' }, displayAddress: '0xretry' },
   }
-  jest.mocked(useActiveWallet).mockResolvedValue(rebuiltWallet as never)
+  jest.mocked(useAccountWallet).mockResolvedValue(rebuiltWallet as never)
   mockTopicPost.mockResolvedValueOnce({ payloadDigest: 'retry-succeeded' })
   mockFetchOne.mockResolvedValueOnce(message('retry-succeeded', 'stamp'))
   const remountedPinia = createPinia()

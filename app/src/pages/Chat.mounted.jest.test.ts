@@ -28,8 +28,8 @@ jest.mock('../utils/notifications', () => ({
   desktopNotify: jest.fn(),
 }))
 // The active wallet, as the own-address lookup reads it.
-jest.mock('../composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => mockUseMonadWallet()),
+jest.mock('../composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => mockUseMonadWallet()),
 }))
 
 // jsdom has no TextEncoder/TextDecoder (the wallet/relay modules Chat.vue imports need them).

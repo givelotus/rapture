@@ -4,7 +4,7 @@ import { defineComponent } from 'vue'
 import { useSentContactPayments } from './useSentContactPayments'
 import { accountStatus } from 'src/accounts/session'
 import { setActiveChain } from '@frank/wallet/chain'
-import { useActiveWallet } from './useActiveWallet'
+import { useAccountWallet } from './useAccountWallet'
 
 jest.mock('src/accounts/session', () => ({
   accountStatus: jest.requireActual('vue').reactive({ revision: 0 }),
@@ -24,11 +24,11 @@ jest.mock('@frank/wallet/chain', () => {
     },
   }
 })
-jest.mock('./useActiveWallet', () => ({ useActiveWallet: jest.fn() }))
+jest.mock('./useAccountWallet', () => ({ useAccountWallet: jest.fn() }))
 
 it('reads the existing owner snapshot without recovery effects and rejects a wallet returned after a session switch', async () => {
   let release!: (wallet: unknown) => void
-  jest.mocked(useActiveWallet).mockImplementation(
+  jest.mocked(useAccountWallet).mockImplementation(
     () =>
       new Promise(resolve => {
         release = resolve
@@ -57,7 +57,7 @@ it('clears a paid cache immediately on a chain-only switch and rejects an old A 
     chainIdentifier: 'monad-testnet',
     getContactPayments: () => [paid],
   }
-  jest.mocked(useActiveWallet).mockResolvedValue(currentWallet as never)
+  jest.mocked(useAccountWallet).mockResolvedValue(currentWallet as never)
   const wrapper = mount(
     defineComponent({
       setup: () => useSentContactPayments(() => true),
@@ -67,7 +67,7 @@ it('clears a paid cache immediately on a chain-only switch and rejects an old A 
   try {
     await flushPromises()
     expect(wrapper.vm.sentContactPayments).toEqual([paid])
-    jest.mocked(useActiveWallet).mockImplementationOnce(
+    jest.mocked(useAccountWallet).mockImplementationOnce(
       () =>
         new Promise(resolve => {
           releaseOld = resolve

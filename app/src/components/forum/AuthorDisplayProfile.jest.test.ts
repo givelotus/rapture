@@ -42,8 +42,8 @@ jest.mock('src/utils/own-address', () => ({
   useReactiveOwnCanonicalAddress: () => mockOwnAddress,
   useReactiveOwnAddresses: () => mockOwnAddresses,
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 jest.mock('./ForumMessageReplies.vue', () => ({ template: '<div />' }))
 

@@ -21,8 +21,8 @@ jest.doMock(nestedDevtoolsApiPath, () => ({ setupDevtoolsPlugin: jest.fn() }))
 jest.mock('../../adapters/level-utxo-store', () => ({
   store: Promise.resolve({}),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => {
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => {
     throw new Error('No wallet needed for host navigation')
   }),
 }))

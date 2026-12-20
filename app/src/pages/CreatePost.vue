@@ -361,7 +361,7 @@ import {
   type PostAttachment,
 } from 'src/utils/post-editor'
 import { useForumStore } from 'src/stores/forum'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import type { ChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import {
   getActiveStampChain,
@@ -695,7 +695,7 @@ export default defineComponent({
         this.walletRevision === revision
       this.refreshingStatus = true
       try {
-        const wallet = await useActiveWallet()
+        const wallet = await useAccountWallet()
         if (!current()) return
         await useForumStore().refreshOperationStatus({ wallet })
         // Reconciliation does not prove which session reservation completed; retain unknown
@@ -757,9 +757,9 @@ export default defineComponent({
       const requestedDestination = this.submissionDestination(parentDigest)
       const requestedEpoch = this.routeEpoch
       const requestedWalletRevision = this.walletRevision
-      let walletPromise: ReturnType<typeof useActiveWallet>
+      let walletPromise: ReturnType<typeof useAccountWallet>
       try {
-        walletPromise = useActiveWallet()
+        walletPromise = useAccountWallet()
         const wallet = await walletPromise
         if (
           !this.componentMounted ||
@@ -997,10 +997,10 @@ export default defineComponent({
         url: this.url ? this.url : undefined,
         message: expandAttachmentTokens(this.message, this.attachments),
       }
-      let walletPromise: ReturnType<typeof useActiveWallet>
+      let walletPromise: ReturnType<typeof useAccountWallet>
       let wallet: WalletHandle
       try {
-        walletPromise = useActiveWallet()
+        walletPromise = useAccountWallet()
         wallet = await walletPromise
       } catch (err) {
         // Wallet text is not shown; the notice is the generic one.

@@ -21,7 +21,7 @@ import en from '../i18n/en-us'
 import fr from '../i18n/fr-fr'
 const mockGetChainAddress = jest.fn(async (chain: string) => {
   if (chain.startsWith('monad-')) {
-    const wallet = await mockUseActiveWallet()
+    const wallet = await mockUseAccountWallet()
     return wallet.getReceiveAddress
       ? (await wallet.getReceiveAddress()).raw
       : wallet.identity.displayAddress
@@ -100,7 +100,7 @@ const mockSwapRows = ref<SwapActivityRow[]>([])
 jest.mock('src/swap/useSwapActivity', () => ({
   useSwapActivity: () => ({ rows: mockSwapRows }),
 }))
-const mockUseActiveWallet = jest.fn()
+const mockUseAccountWallet = jest.fn()
 const mockRoute = ref<{ query: Record<string, string>; path: string }>({
   query: { chain: 'monad' },
   path: '/wallet',
@@ -193,8 +193,8 @@ jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: jest.fn(),
   errorNotify: jest.fn(),
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: (...args: unknown[]) => mockUseActiveWallet(...args),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: (...args: unknown[]) => mockUseAccountWallet(...args),
 }))
 
 import Wallet from './Wallet.vue'
@@ -305,8 +305,8 @@ describe('Wallet detail page (#570)', () => {
     mockRouterPush.mockReset()
     mockCopyToClipboard.mockReset()
     mockCopyToClipboard.mockResolvedValue(undefined)
-    mockUseActiveWallet.mockReset()
-    mockUseActiveWallet.mockResolvedValue(mockWallet)
+    mockUseAccountWallet.mockReset()
+    mockUseAccountWallet.mockResolvedValue(mockWallet)
     mockGetCachedChainAddress.mockReset()
     mockGetCachedChainAddress.mockReturnValue(undefined)
     mockOpenUtxoWallet.mockClear()
@@ -680,7 +680,7 @@ describe('Wallet detail page (#570)', () => {
     expect(copy.attributes('disabled')).toBeDefined()
     await copy.trigger('click')
     expect(mockCopyToClipboard).not.toHaveBeenCalled()
-    mockUseActiveWallet.mockResolvedValue({
+    mockUseAccountWallet.mockResolvedValue({
       identity: { displayAddress: '0xauthB' },
       getReceiveAddress: async () => ({ raw: '0xreceiveB' }),
     })
@@ -695,14 +695,14 @@ describe('Wallet detail page (#570)', () => {
 
   it('ignores delayed acquisition of account A after account B is displayed', async () => {
     let finish!: (wallet: typeof mockWallet) => void
-    mockUseActiveWallet.mockImplementationOnce(
+    mockUseAccountWallet.mockImplementationOnce(
       () =>
         new Promise(resolve => {
           finish = resolve
         }),
     )
     const wrapper = mountWallet()
-    mockUseActiveWallet.mockResolvedValue({
+    mockUseAccountWallet.mockResolvedValue({
       identity: { displayAddress: '0xauthB' },
     })
     session.revision++
@@ -719,7 +719,7 @@ describe('Wallet detail page (#570)', () => {
     await flush()
     session.status = 'unavailable'
     expect(wrapper.vm.displayAddress).toBe('')
-    mockUseActiveWallet.mockRejectedValueOnce(new Error('locked'))
+    mockUseAccountWallet.mockRejectedValueOnce(new Error('locked'))
     session.status = 'ready'
     await flush()
     expect(wrapper.vm.displayAddress).toBe('')
@@ -818,7 +818,7 @@ describe('Wallet detail page (#570)', () => {
 
   it('does not copy an address that never loaded', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    mockUseActiveWallet.mockRejectedValueOnce(new Error('no wallet'))
+    mockUseAccountWallet.mockRejectedValueOnce(new Error('no wallet'))
     const wrapper = mountWallet()
     await flush()
 
@@ -1396,7 +1396,7 @@ describe('Wallet detail page (#570)', () => {
       const forbidden = jest.fn(() => {
         throw new Error('financial effect from history')
       })
-      mockUseActiveWallet.mockResolvedValue({
+      mockUseAccountWallet.mockResolvedValue({
         family: 'evm',
         chainIdentifier: 'monad-testnet',
         identity: { displayAddress: '0xabc' },
@@ -1457,7 +1457,7 @@ describe('Wallet detail page (#570)', () => {
         )
         expect(getNativeOperations).toHaveBeenCalledTimes(1)
         expect(forbidden).not.toHaveBeenCalled()
-        mockUseActiveWallet.mockResolvedValue({
+        mockUseAccountWallet.mockResolvedValue({
           family: 'evm',
           chainIdentifier: 'monad-testnet',
           identity: { displayAddress: 'replacement' },
@@ -1493,7 +1493,7 @@ describe('Wallet detail page (#570)', () => {
       const forbidden = jest.fn(() => {
         throw new Error('financial effect from history')
       })
-      mockUseActiveWallet.mockResolvedValue({
+      mockUseAccountWallet.mockResolvedValue({
         family: 'evm',
         chainIdentifier: 'monad-testnet',
         identity: { displayAddress: '0xabc' },
@@ -1735,14 +1735,14 @@ describe('Wallet detail page (#570)', () => {
     expect(
       wrapper.get('[data-testid="wallet-native-operations"]').text(),
     ).toContain('nativeOperation.unsupported')
-    expect(mockUseActiveWallet).not.toHaveBeenCalled()
+    expect(mockUseAccountWallet).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
   it('clears native evidence when the selected network changes during owner acquisition', async () => {
     const fixture = await includedNativeTransfer()
     let finish!: (wallet: unknown) => void
-    mockUseActiveWallet.mockImplementationOnce(
+    mockUseAccountWallet.mockImplementationOnce(
       () =>
         new Promise(resolve => {
           finish = resolve
@@ -1782,13 +1782,13 @@ describe('Wallet detail page (#570)', () => {
       }
       let releaseOld!: (wallet: unknown) => void
       if (phase === 'acquiring') {
-        mockUseActiveWallet.mockImplementationOnce(
+        mockUseAccountWallet.mockImplementationOnce(
           () =>
             new Promise(resolve => {
               releaseOld = resolve
             }),
         )
-      } else mockUseActiveWallet.mockResolvedValue(oldOwner)
+      } else mockUseAccountWallet.mockResolvedValue(oldOwner)
       const wrapper = mountWallet()
       try {
         await flush()
@@ -1798,7 +1798,7 @@ describe('Wallet detail page (#570)', () => {
           ).toContain(fixture.hash)
         // A pending replacement prevents a new row from disguising a stale old row.
         let releaseNew!: (wallet: unknown) => void
-        mockUseActiveWallet.mockImplementationOnce(
+        mockUseAccountWallet.mockImplementationOnce(
           () =>
             new Promise(resolve => {
               releaseNew = resolve
@@ -1823,7 +1823,7 @@ describe('Wallet detail page (#570)', () => {
         ).not.toContain(fixture.hash)
         if (phase === 'acquiring')
           expect(oldOwner.getNativeOperations).not.toHaveBeenCalled()
-        expect(mockUseActiveWallet).toHaveBeenCalledTimes(
+        expect(mockUseAccountWallet).toHaveBeenCalledTimes(
           phase === 'visible' ? 3 : 2,
         )
         releaseNew({
@@ -1841,10 +1841,10 @@ describe('Wallet detail page (#570)', () => {
         ).toBe(false)
       } finally {
         wrapper.unmount()
-        const calls = mockUseActiveWallet.mock.calls.length
+        const calls = mockUseAccountWallet.mock.calls.length
         setActiveChain(original)
         await flush()
-        expect(mockUseActiveWallet).toHaveBeenCalledTimes(calls)
+        expect(mockUseAccountWallet).toHaveBeenCalledTimes(calls)
         await fixture.close()
       }
     },

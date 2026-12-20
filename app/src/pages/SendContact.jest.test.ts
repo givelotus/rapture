@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import SendContact from './SendContact.vue'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useContactStore } from 'src/stores/contacts'
 import {
   sentTransactionNotify,
@@ -90,8 +90,8 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(),
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(),
 }))
 
 jest.mock('src/composables/useStampChain', () => {
@@ -245,7 +245,7 @@ describe('SendContact.vue (dual-send model)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     jest.clearAllMocks()
-    ;(useActiveWallet as jest.Mock).mockResolvedValue(mockWallet)
+    ;(useAccountWallet as jest.Mock).mockResolvedValue(mockWallet)
     mockRoute.query = {}
     mockCapacity = {
       loaded: true,
@@ -410,7 +410,7 @@ describe('SendContact.vue (dual-send model)', () => {
 
   it('a wallet switch during fee review cannot authorize either a replacement or a new payment', async () => {
     const wrapper = await mountRecovery()
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({ ...mockWallet })
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({ ...mockWallet })
     await wrapper.find('[data-test="review-confirm-button"]').trigger('click')
     await flushPromises()
     expect(mockApproveRecovery).not.toHaveBeenCalled()
@@ -594,7 +594,7 @@ describe('SendContact.vue (dual-send model)', () => {
         totalWei: PREPARED.value + 100_000_000_000_000n,
         floorWei: 1n,
       })
-      ;(useActiveWallet as jest.Mock).mockResolvedValue({
+      ;(useAccountWallet as jest.Mock).mockResolvedValue({
         ...mockWallet,
         quoteContactPayment,
       })
@@ -746,7 +746,7 @@ describe('SendContact.vue (dual-send model)', () => {
       totalWei: 1_554_242_000_000_000_000n,
       floorWei: 21_420_000_000_000_000n,
     })
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       ...mockWallet,
       quoteContactPayment,
     })
@@ -779,7 +779,7 @@ describe('SendContact.vue (dual-send model)', () => {
   })
 
   it('Confirm bounds the payment and its stamp by the network fee the review showed', async () => {
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       ...mockWallet,
       quoteContactPayment: jest.fn().mockResolvedValue({
         valueWei: 1_500_000_000_000_000_000n,
@@ -819,7 +819,7 @@ describe('SendContact.vue (dual-send model)', () => {
     // The fee the network asks now: the first quote's, until the fee rises.
     let current = quotes[0]
     const quoteContactPayment = jest.fn(async () => current)
-    ;(useActiveWallet as jest.Mock).mockResolvedValue({
+    ;(useAccountWallet as jest.Mock).mockResolvedValue({
       ...mockWallet,
       quoteContactPayment,
     })
@@ -871,7 +871,7 @@ describe('SendContact.vue (dual-send model)', () => {
     // No stamp chosen for the chat: the wallet's quote names its default, and that is sent.
     mockStampWei = undefined
     try {
-      ;(useActiveWallet as jest.Mock).mockResolvedValue({
+      ;(useAccountWallet as jest.Mock).mockResolvedValue({
         ...mockWallet,
         quoteContactPayment: jest.fn().mockResolvedValue({
           valueWei: 1_500_000_000_000_000_000n,

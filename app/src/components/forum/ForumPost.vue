@@ -263,7 +263,7 @@ import { parseGameAnnouncement } from 'src/utils/game-announcement'
 import { MessageWithReplies, useForumStore } from 'src/stores/forum'
 import { useContactStore } from 'src/stores/contacts'
 import { useProfileStore } from 'src/stores/my-profile'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
+import { useAccountWallet } from 'src/composables/useAccountWallet'
 import {
   notifyBurnFailure,
   BurnRefreshError,
@@ -642,7 +642,7 @@ export default defineComponent({
             this.setStampPreparationStatus?.(slow)
           }, FORUM_SLOW_MS)
           try {
-            const wallet = await useActiveWallet()
+            const wallet = await useAccountWallet()
             if (
               !this.voteActive ||
               this.message.payloadDigest !== digest ||

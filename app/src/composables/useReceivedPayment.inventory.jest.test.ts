@@ -2,7 +2,7 @@
 import { defineComponent, h, reactive, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { useReceivedPayment } from './useReceivedPayment'
-import { peekActiveWallet } from './useActiveWallet'
+import { peekAccountWallet } from './useAccountWallet'
 import { receivedValueRevision } from '../utils/message-receipts'
 import {
   EvmCoinList,
@@ -35,9 +35,9 @@ jest.mock('../accounts/session', () => ({
 jest.mock('../utils/message-receipts', () => ({
   receivedValueRevision: jest.requireActual('vue').ref(0),
 }))
-jest.mock('./useActiveWallet', () => ({
-  peekActiveWallet: jest.fn(),
-  useActiveWallet: jest.fn(),
+jest.mock('./useAccountWallet', () => ({
+  peekAccountWallet: jest.fn(),
+  useAccountWallet: jest.fn(),
 }))
 it.each([8, 16, 32])(
   'indexes one real inventory snapshot per revision for %i mounted cards',
@@ -97,7 +97,7 @@ it.each([8, 16, 32])(
     const refresh = jest.fn(() => {
       throw new Error('Recovery forbidden for received cards')
     })
-    ;(peekActiveWallet as jest.Mock).mockReturnValue({
+    ;(peekAccountWallet as jest.Mock).mockReturnValue({
       getReceivedPayments: manager.getReceivedPayments,
       refreshReceivedPayments: refresh,
     })

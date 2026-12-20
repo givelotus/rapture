@@ -5,7 +5,7 @@ import {
 } from '@frank/cashweb/relay/username-client'
 import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
-import { useActiveWallet } from '../composables/useActiveWallet'
+import { useAccountWallet } from '../composables/useAccountWallet'
 
 /** There is no unlocked account to sign a username claim with. */
 export class NoWalletForUsernameError extends Error {
@@ -42,9 +42,9 @@ export async function claimOwnUsername(
   username: string,
   expectedOwner?: string,
 ): Promise<string> {
-  let wallet: Awaited<ReturnType<typeof useActiveWallet>>
+  let wallet: Awaited<ReturnType<typeof useAccountWallet>>
   try {
-    wallet = await useActiveWallet()
+    wallet = await useAccountWallet()
   } catch {
     throw new NoWalletForUsernameError()
   }

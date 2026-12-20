@@ -33,8 +33,8 @@ jest.mock('../../../utils/clients', () => ({
     refreshReceivedPayments: mockRefresh,
   }),
 }))
-jest.mock('../../../composables/useActiveWallet', () => ({
-  useActiveWallet: () => ({}),
+jest.mock('../../../composables/useAccountWallet', () => ({
+  useAccountWallet: () => ({}),
 }))
 jest.mock('../../../utils/notifications', () => ({ errorNotify: jest.fn() }))
 jest.mock('@frank/wallet/chain', () => ({

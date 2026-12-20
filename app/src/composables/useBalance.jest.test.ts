@@ -37,8 +37,8 @@ jest.mock('@frank/wallet/chain', () => ({
 }))
 let mockChainHealth: { reachable: boolean } = { reachable: true }
 // Like the real one: memoized per seed, so a seed change yields a different promise.
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(
     () => (mockWallets[mockSeed] ??= Promise.resolve({ seed: mockSeed })),
   ),
 }))
@@ -103,12 +103,13 @@ describe('useBalance', () => {
   })
 
   it('waits quietly (no error log) while no seed exists yet, then loads once it does', async () => {
-    const useActiveWallet = jest.requireMock('src/composables/useActiveWallet')
-      .useActiveWallet as jest.Mock
+    const useAccountWallet = jest.requireMock(
+      'src/composables/useAccountWallet',
+    ).useAccountWallet as jest.Mock
     const debugSpy = jest
       .spyOn(console, 'debug')
       .mockImplementation(() => undefined)
-    useActiveWallet.mockImplementation(() => {
+    useAccountWallet.mockImplementation(() => {
       throw walletNotReadyError('no seed phrase set')
     })
     try {
@@ -118,14 +119,14 @@ describe('useBalance', () => {
       expect(debugSpy).toHaveBeenCalled()
       expect(mockGetBalance).not.toHaveBeenCalled()
 
-      useActiveWallet.mockImplementation(
+      useAccountWallet.mockImplementation(
         () => (mockWallets[mockSeed] ??= Promise.resolve({ seed: mockSeed })),
       )
       await refresh()
       await advance(0)
       expect(wrapper.text()).toBe('1 MON')
     } finally {
-      useActiveWallet.mockImplementation(
+      useAccountWallet.mockImplementation(
         () => (mockWallets[mockSeed] ??= Promise.resolve({ seed: mockSeed })),
       )
     }

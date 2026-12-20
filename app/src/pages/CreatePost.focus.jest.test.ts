@@ -48,8 +48,8 @@ jest.mock('@frank/wallet/chain', () => ({
     },
   },
 }))
-jest.mock('src/composables/useActiveWallet', () => ({
-  useActiveWallet: jest.fn(async () => ({
+jest.mock('src/composables/useAccountWallet', () => ({
+  useAccountWallet: jest.fn(async () => ({
     identity: { address: { raw: '0xaaa' }, displayAddress: '0xaaa' },
   })),
 }))
