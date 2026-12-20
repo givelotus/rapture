@@ -117,6 +117,10 @@ function varint(value: bigint): number[] {
                 ...CoreProto.BlockInfo.decode(empty),
                 height: block.height,
                 hash: fromHex(block.expected).reverse(),
+                sumInputSats: '0',
+                sumCoinbaseOutputSats: '0',
+                sumNormalOutputSats: '0',
+                sumBurnedSats: '0',
               },
             }).finish(),
           )

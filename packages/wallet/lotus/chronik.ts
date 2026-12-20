@@ -9,29 +9,25 @@
  *   too. Those routes print ids byte-reversed; this file converts, so everything above it uses
  *   wire-order ids.
  * - The checkpoint check uses core Chronik `GET /block/:height`.
- * - The fee inputs come from status fields 11 and 14. The installed client library
- *   omits them, so the wallet reads those fields directly from the same response.
+ * - The fee inputs and mempool/frozen branch outputs come from `@givelotus/chronik-client`
+ *   (`client.status()` and `client.branchOutputs()`).
  *
  * The base URL is a relay's `/api/v1/chain-rpc/<chain>/chronik` proxy or, in tests, the node's own
  * Chronik. Nothing here parses a transaction.
  */
 import {
+  type BranchMatch,
   ChronikBroadcastRefusedError,
   ChronikClient,
   ChronikHttpError,
-  LotusProto,
   type LotusOutputRecord,
   type LotusSnapshot,
   type LotusSnapshotSession,
+  reverseHex32,
 } from '@givelotus/chronik-client'
 
 import type { LotusFeeRate } from './fees'
-import {
-  fromHex,
-  legacyChronikTxid,
-  toHex,
-  type LotusChainBinding,
-} from './network'
+import type { LotusChainBinding } from './network'
 
 export type { LotusFeeRate } from './fees'
 
@@ -136,172 +132,34 @@ function matchesSingleKeyhash(
   )
 }
 
-const TX_STATUS_FROZEN = 1n
-
-function readProtoFields(
-  buffer: Uint8Array,
-  malformed: () => Error,
-  visit: (field: number, value: bigint | Uint8Array) => void,
-): void {
-  const varint = (at: number): [bigint, number] => {
-    let value = 0n
-    for (let shift = 0n; shift < 70n; shift += 7n) {
-      const byte = buffer[at++]
-      if (byte === undefined || (shift === 63n && byte > 1)) throw malformed()
-      value |= BigInt(byte & 0x7f) << shift
-      if ((byte & 0x80) === 0) return [value, at]
-    }
-    throw malformed()
-  }
-  let at = 0
-  while (at < buffer.length) {
-    let tag: bigint
-    ;[tag, at] = varint(at)
-    if (tag < 8n || tag > 0xffff_ffffn) throw malformed()
-    const field = Number(tag >> 3n)
-    const wire = Number(tag & 7n)
-    if (wire === 0) {
-      let value: bigint
-      ;[value, at] = varint(at)
-      visit(field, value)
-    } else if (wire === 2) {
-      let length: bigint
-      ;[length, at] = varint(at)
-      const end = at + Number(length)
-      if (length > BigInt(buffer.length - at)) throw malformed()
-      visit(field, buffer.subarray(at, end))
-      at = end
-    } else if (wire === 1 || wire === 5) {
-      at += wire === 1 ? 8 : 4
-      if (at > buffer.length) throw malformed()
-    } else throw malformed()
-  }
-}
-
-/**
- * Decode mempool outputs (`BranchQueryResponse.unconfirmed_items`, field 9) from a
- * `/branches/outputs` protobuf reply. By default only Snowstorm-frozen outputs
- * (`TX_STATUS_FROZEN = 1`) are included; pass `{ includeUnfrozen: true }` to also decode
- * plain unconfirmed mempool outputs (`TX_STATUS_UNCONFIRMED = 0`, `frozen: false`) for
- * immediate pending-balance display on networks below Snowstorm quorum.
- */
-export function decodeMempoolBranchOutputs(
+function selectMempoolCoins(
   roots: readonly string[],
-  bytes: Uint8Array,
-  options?: { includeUnfrozen?: boolean; includeBranchRoot?: boolean },
+  matches: readonly BranchMatch[],
+  options: { includeUnfrozen: boolean; includeBranchRoot: boolean },
 ): LotusIndexedCoin[] {
-  const includeUnfrozen = options?.includeUnfrozen === true
-  const malformed = () =>
-    new Error('Lotus Chronik returned a malformed branch outputs response')
   const coins: LotusIndexedCoin[] = []
-  readProtoFields(bytes, malformed, (field, value) => {
-    if (field !== 9 || !(value instanceof Uint8Array)) return
-    let recordBytes: Uint8Array | undefined
-    readProtoFields(value, malformed, (matchField, matchVal) => {
-      if (matchField === 1 && matchVal instanceof Uint8Array)
-        recordBytes = matchVal
-    })
-    if (!recordBytes) return
-    let txStatus = 0n
-    let hasUnconfirmedSpend = false
-    readProtoFields(recordBytes, malformed, (recField, recVal) => {
-      if (recField === 17 && typeof recVal === 'bigint') txStatus = recVal
-      if (recField === 18 && recVal instanceof Uint8Array)
-        hasUnconfirmedSpend = true
-    })
-    const isFrozen = txStatus === TX_STATUS_FROZEN
-    if (!isFrozen && !includeUnfrozen) return
-    const raw = LotusProto.LotusOutputRecord.decode(recordBytes)
-    const txid = toHex(raw.txid)
-    if (!HASH32.test(txid)) return
-    const normalized: LotusOutputRecord = {
-      txid,
-      outIdx: raw.outIdx,
-      flags: raw.flags,
-      value: raw.value,
-      hasToken: raw.hasToken,
-      tokenId: toHex(raw.tokenId),
-      isBurn: raw.isBurn,
-      hasState: raw.hasState,
-      stateRoot: toHex(raw.stateRoot),
-      branches: raw.branches.map(branch => toHex(branch)),
-      paths: raw.paths.map(path => [...path.indices]),
-      isLegacy: raw.isLegacy,
-      legacyScript: toHex(raw.legacyScript),
-      creation: undefined,
-      spend: undefined,
-    }
-    const matchedRoot = roots.find(root =>
-      matchesSingleKeyhash(root, normalized),
+  for (const { record } of matches) {
+    const isFrozen = record.txStatus === 'frozen'
+    if (
+      !isFrozen &&
+      (!options.includeUnfrozen || record.txStatus !== 'unconfirmed')
     )
-    if (!matchedRoot) return
+      continue
+    if (!HASH32.test(record.txid)) continue
+    const matchedRoot = roots.find(root => matchesSingleKeyhash(root, record))
+    if (!matchedRoot) continue
     coins.push({
-      txid,
-      outIdx: raw.outIdx,
-      value: raw.value,
+      txid: record.txid,
+      outIdx: record.outIdx,
+      value: record.value,
       height: -1,
       coinbase: false,
-      spent: hasUnconfirmedSpend,
+      spent: record.unconfirmedSpend !== undefined,
       frozen: isFrozen,
-      ...(options?.includeBranchRoot ? { branchRoot: matchedRoot } : {}),
+      ...(options.includeBranchRoot ? { branchRoot: matchedRoot } : {}),
     })
-  })
-  return coins
-}
-
-/**
- * Decode Snowstorm-frozen mempool outputs (`BranchQueryResponse.unconfirmed_items`, field 9,
- * with `LotusOutputRecord.tx_status == TX_STATUS_FROZEN (1)`) from a `/branches/outputs`
- * protobuf reply. Plain unfrozen mempool outputs (`TX_STATUS_UNCONFIRMED = 0`) are ignored.
- */
-export function decodeFrozenBranchOutputs(
-  root: string,
-  bytes: Uint8Array,
-): LotusIndexedCoin[] {
-  return decodeMempoolBranchOutputs([root], bytes, { includeUnfrozen: false })
-}
-
-/** Read the relay rate, floor rate, dust limit, and quoted tip identity. */
-export function decodeLotusStatusFeeRate(
-  bytes: Uint8Array,
-): LotusFeeRate | undefined {
-  const malformed = () => new Error('Lotus Chronik returned a malformed status')
-  let message: Uint8Array | undefined
-  let dustLimitAtoms = 0n
-  readProtoFields(bytes, malformed, (field, value) => {
-    if (field === 11 && value instanceof Uint8Array) message = value
-    if (field === 14 && typeof value === 'bigint') dustLimitAtoms = value
-  })
-  if (!message) return undefined
-  let atomsPerKcu = 0n
-  let floorAtomsPerKcu = 0n
-  let height = 0n
-  let tipBlockId: string | undefined
-  readProtoFields(message, malformed, (field, value) => {
-    if (field === 4) {
-      if (!(value instanceof Uint8Array) || value.length !== 32)
-        throw malformed()
-      tipBlockId = toHex(value)
-    }
-    if (typeof value !== 'bigint') return
-    if (field === 1) atomsPerKcu = value
-    if (field === 2) height = value
-    if (field === 3) floorAtomsPerKcu = value
-  })
-  if (
-    floorAtomsPerKcu <= 0n ||
-    floorAtomsPerKcu > atomsPerKcu ||
-    dustLimitAtoms <= 0n
-  )
-    return undefined
-  if (height > BigInt(Number.MAX_SAFE_INTEGER)) throw malformed()
-  return {
-    atomsPerKcu,
-    floorAtomsPerKcu,
-    dustLimitAtoms,
-    height: Number(height),
-    ...(tipBlockId === undefined ? {} : { tipBlockId }),
   }
+  return coins
 }
 
 export function chronikLotusIndexer(params: {
@@ -320,6 +178,11 @@ export function chronikLotusIndexer(params: {
   const client = new ChronikClient({
     baseUrl: base,
     fetch: doFetch,
+  })
+  const nativeClient = new ChronikClient({
+    baseUrl: base,
+    fetch: doFetch,
+    coreHashOrder: 'native',
   })
 
   const readCoinSnapshot = async (
@@ -474,82 +337,40 @@ export function chronikLotusIndexer(params: {
     listUnspent: async root => (await readCoinSnapshot(root)).listUnspent(root),
     listOutputs: async root => (await readCoinSnapshot(root)).listOutputs(root),
     async listFrozenOutputs(root) {
-      const body = LotusProto.BranchQueryRequest.encode({
-        anyBranch: [fromHex(root, 32)],
-        positions: [],
+      const result = await client.branchOutputs({
+        anyBranch: [root],
         pageSize: 100,
-        cursor: '',
-      }).finish()
-      const response = await doFetch(`${base}/branches/outputs`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-protobuf',
-          'accept': 'application/x-protobuf',
-        },
-        body: Uint8Array.from(body),
       })
-      if (!response.ok) {
-        throw new Error(
-          `Lotus Chronik POST /branches/outputs failed: HTTP ${response.status}`,
-        )
-      }
-      const contentType = (response.headers.get('content-type') ?? '')
-        .split(';')[0]!
-        .trim()
-      if (contentType.toLowerCase() !== 'application/x-protobuf') {
-        throw new Error(
-          'Lotus Chronik returned a branch outputs response that is not Protobuf',
-        )
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      return decodeFrozenBranchOutputs(root, bytes)
+      return selectMempoolCoins([root], result.unconfirmedItems, {
+        includeUnfrozen: false,
+        includeBranchRoot: false,
+      })
     },
     async listMempoolOutputs(roots) {
       if (roots.length === 0) return []
-      const body = LotusProto.BranchQueryRequest.encode({
-        anyBranch: roots.map(root => fromHex(root, 32)),
-        positions: [],
+      const result = await client.branchOutputs({
+        anyBranch: roots,
         pageSize: 100,
-        cursor: '',
-      }).finish()
-      const response = await doFetch(`${base}/branches/outputs`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-protobuf',
-          'accept': 'application/x-protobuf',
-        },
-        body: Uint8Array.from(body),
       })
-      if (!response.ok) {
-        throw new Error(
-          `Lotus Chronik POST /branches/outputs failed: HTTP ${response.status}`,
-        )
-      }
-      const contentType = (response.headers.get('content-type') ?? '')
-        .split(';')[0]!
-        .trim()
-      if (contentType.toLowerCase() !== 'application/x-protobuf') {
-        throw new Error(
-          'Lotus Chronik returned a branch outputs response that is not Protobuf',
-        )
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      return decodeMempoolBranchOutputs(roots, bytes, {
+      return selectMempoolCoins(roots, result.unconfirmedItems, {
         includeUnfrozen: true,
         includeBranchRoot: true,
       }).filter(coin => !coin.spent)
     },
     hasHistory: async root => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {
-      // The current node takes native digests. Some older nodes take display
-      // order at this route. In both cases client 0.1 displays the reply reversed.
-      const displayTxid = legacyChronikTxid(txid)
-      for (const pathTxid of new Set([txid, displayTxid])) {
+      // Some nodes take native digests at `/tx/:id`, others take display order.
+      const displayTxid = reverseHex32(txid)
+      const lookups: ReadonlyArray<readonly [ChronikClient, string]> =
+        displayTxid === txid
+          ? [[nativeClient, txid]]
+          : [
+              [nativeClient, txid],
+              [client, displayTxid],
+            ]
+      for (const [txClient, pathTxid] of lookups) {
         try {
-          const tx = await client.tx(pathTxid)
-          if (tx.txid !== displayTxid) {
-            throw new Error('Lotus Chronik returned a different transaction')
-          }
+          const tx = await txClient.tx(pathTxid)
           return tx.block === undefined ? 'pending' : 'confirmed'
         } catch (err) {
           // A redacted protobuf 404 is a confirmed miss. A bare 404 may mean
@@ -566,7 +387,7 @@ export function chronikLotusIndexer(params: {
       return 'unknown'
     },
     async broadcast(rawHex, expectedTxid) {
-      const displayTxid = legacyChronikTxid(expectedTxid)
+      const displayTxid = reverseHex32(expectedTxid)
       try {
         const result = await client.broadcastTx(rawHex)
         if (!/^[0-9a-f]{64}$/i.test(result.txid)) {
@@ -621,45 +442,54 @@ export function chronikLotusIndexer(params: {
       return height
     },
     async feeRate(expected) {
-      const response = await doFetch(`${base}/status`, {
-        method: 'GET',
-        headers: { accept: 'application/x-protobuf' },
-      })
-      if (!response.ok)
-        throw new Error(
-          `Lotus Chronik status request failed: HTTP ${response.status}`,
-        )
-      const contentType = (response.headers.get('content-type') ?? '')
-        .split(';')[0]!
-        .trim()
-      if (contentType.toLowerCase() !== 'application/x-protobuf')
-        throw new Error('Lotus Chronik returned a status that is not Protobuf')
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      const quote = decodeLotusStatusFeeRate(bytes)
-      if (!quote) return undefined
-      const { authoritativeAnchor, binding } =
-        LotusProto.LotusStatusResponse.decode(bytes)
+      const status = await client.status()
+      const quote = status.feeRate
+      const dustLimitAtoms = status.dustLimitAtoms
+      if (
+        !quote ||
+        dustLimitAtoms === undefined ||
+        quote.floorAtomsPerKcu <= 0n ||
+        quote.floorAtomsPerKcu > quote.atomsPerKcu ||
+        dustLimitAtoms <= 0n
+      ) {
+        return undefined
+      }
+      if (
+        quote.height > BigInt(Number.MAX_SAFE_INTEGER) ||
+        (quote.blockId !== undefined && !HASH32.test(quote.blockId))
+      ) {
+        throw new Error('Lotus Chronik returned a malformed status')
+      }
       if (
         expected &&
-        (!binding ||
-          toHex(binding.chainId) !== expected.chainId ||
-          toHex(binding.genesis) !== expected.genesis)
+        (!status.binding ||
+          status.binding.chainId !== expected.chainId ||
+          status.binding.genesis !== expected.genesis)
       ) {
         return undefined
       }
       // The authoritative tip and the quote can represent different chain views.
+      const anchor = status.authoritativeAnchor
       if (
-        authoritativeAnchor?.blockId.length !== 32 ||
-        authoritativeAnchor.height !== BigInt(quote.height)
+        !anchor ||
+        !HASH32.test(anchor.blockId) ||
+        anchor.height !== quote.height
       ) {
         return undefined
       }
-      const tipBlockId = toHex(authoritativeAnchor.blockId)
+      const tipBlockId = anchor.blockId
       // Older nodes supply only the quote height. Use the independent digest when present
       // even when both heights are equal, since a replacement block may have the same height.
-      if (quote.tipBlockId !== undefined && quote.tipBlockId !== tipBlockId)
+      if (quote.blockId !== undefined && quote.blockId !== tipBlockId) {
         return undefined
-      return { ...quote, tipBlockId }
+      }
+      return {
+        atomsPerKcu: quote.atomsPerKcu,
+        floorAtomsPerKcu: quote.floorAtomsPerKcu,
+        dustLimitAtoms,
+        height: Number(quote.height),
+        tipBlockId,
+      }
     },
   }
 }

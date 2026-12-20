@@ -7,11 +7,7 @@ const {
 } = CoreProto
 
 import { getChainRegistryEntry } from '../chain/chains-registry'
-import {
-  chronikLotusIndexer,
-  decodeFrozenBranchOutputs,
-  LotusBroadcastRefused,
-} from './chronik'
+import { chronikLotusIndexer, LotusBroadcastRefused } from './chronik'
 import { fromHex, legacyChronikTxid, signKeyhashPayment } from './network'
 import { LotusWallet } from './wallet'
 
@@ -51,6 +47,7 @@ test('distinguishes a mempool transaction, confirmation, and a failed upstream',
     .bool(true)
     .finish() // TxInput.is_mint, field 12 of the new core wire.
   const tx = {
+    ...CoreProto.Tx.decode(new Uint8Array()),
     txid: fromHex(txid),
     version: 7,
     inputs: [],
@@ -76,9 +73,11 @@ test('distinguishes a mempool transaction, confirmation, and a failed upstream',
     tokenFailedParsings: [],
     tokenStatus: 0,
     isFinal: false,
+    txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
   }
   const confirmed = {
     ...tx,
+    txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
     block: {
       height: 103,
       hash: new Uint8Array(32),
@@ -472,15 +471,17 @@ test('listFrozenOutputs decodes TX_STATUS_FROZEN unconfirmed_items and ignores p
   const spentFrozenTxid = '22'.repeat(32)
   const plainUnconfirmedTxid = '33'.repeat(32)
 
-  const encodeRecord = (params: {
+  const makeMatch = (params: {
     txidHex: string
     outIdx: number
     value: bigint
     branchRoot: string
-    txStatus: number
+    txStatus: CoreProto.TxStatus
     hasUnconfirmedSpend?: boolean
-  }) => {
-    const writer = LotusProto.LotusOutputRecord.encode({
+  }) => ({
+    matchingPositions: [0],
+    record: {
+      ...LotusProto.LotusOutputRecord.decode(new Uint8Array()),
       txid: fromHex(params.txidHex),
       outIdx: params.outIdx,
       flags: 0,
@@ -496,73 +497,65 @@ test('listFrozenOutputs decodes TX_STATUS_FROZEN unconfirmed_items and ignores p
       legacyScript: new Uint8Array(0),
       creation: undefined,
       spend: undefined,
-    })
-    // Field 17 (varint): tx_status (tag = (17 << 3) | 0 = 136)
-    writer.uint32((17 << 3) | 0).uint32(params.txStatus)
-    if (params.hasUnconfirmedSpend) {
-      // Field 18 (bytes): unconfirmed_spend (tag = (18 << 3) | 2 = 146)
-      writer.uint32((18 << 3) | 2).bytes(new Uint8Array([0x08, 0x01]))
-    }
-    return writer.finish()
-  }
+      txStatus: params.txStatus,
+      ...(params.hasUnconfirmedSpend
+        ? {
+            unconfirmedSpend: {
+              txid: fromHex('aa'.repeat(32)),
+              inputIndex: 0,
+              txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+            },
+          }
+        : {}),
+    },
+  })
 
-  const encodeBranchMatch = (recordBytes: Uint8Array) => {
-    const writer = LotusProto.BranchMatch.encode({
-      record: undefined,
-      matchingPositions: [0],
-    })
-    // Field 1 (bytes): record (tag = (1 << 3) | 2 = 10)
-    writer.uint32((1 << 3) | 2).bytes(recordBytes)
-    return writer.finish()
-  }
-
-  const responseWriter = LotusProto.BranchQueryResponse.encode({
+  const responseBytes = LotusProto.BranchQueryResponse.encode({
     snapshotToken: '',
     snapshot: undefined,
     coverage: undefined,
     items: [],
+    unconfirmedItems: [
+      makeMatch({
+        txidHex: frozenTxid,
+        outIdx: 0,
+        value: 28_950n,
+        branchRoot: root,
+        txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN,
+      }),
+      makeMatch({
+        txidHex: spentFrozenTxid,
+        outIdx: 1,
+        value: 14_300n,
+        branchRoot: root,
+        txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN,
+        hasUnconfirmedSpend: true,
+      }),
+      makeMatch({
+        txidHex: plainUnconfirmedTxid,
+        outIdx: 0,
+        value: 50_000n,
+        branchRoot: root,
+        txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+      }),
+      makeMatch({
+        txidHex: '44'.repeat(32),
+        outIdx: 0,
+        value: 50_000n,
+        branchRoot: otherRoot,
+        txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN,
+      }),
+    ],
     nextCursor: '',
     exhausted: true,
     postingReads: 1n,
     work: 1n,
-  })
-  // Field 9 (bytes): unconfirmed_items (tag = (9 << 3) | 2 = 74)
-  for (const rec of [
-    encodeRecord({
-      txidHex: frozenTxid,
-      outIdx: 0,
-      value: 28_950n,
-      branchRoot: root,
-      txStatus: 1,
-    }),
-    encodeRecord({
-      txidHex: spentFrozenTxid,
-      outIdx: 1,
-      value: 14_300n,
-      branchRoot: root,
-      txStatus: 1,
-      hasUnconfirmedSpend: true,
-    }),
-    encodeRecord({
-      txidHex: plainUnconfirmedTxid,
-      outIdx: 0,
-      value: 50_000n,
-      branchRoot: root,
-      txStatus: 0,
-    }),
-    encodeRecord({
-      txidHex: '44'.repeat(32),
-      outIdx: 0,
-      value: 50_000n,
-      branchRoot: otherRoot,
-      txStatus: 1,
-    }),
-  ]) {
-    responseWriter.uint32((9 << 3) | 2).bytes(encodeBranchMatch(rec))
-  }
-  const responseBytes = responseWriter.finish()
+  }).finish()
 
-  expect(decodeFrozenBranchOutputs(root, responseBytes)).toEqual([
+  const fetch = jest.fn(() => Promise.resolve(protobuf(responseBytes)))
+  const indexer = chronikLotusIndexer({ url: base, fetch })
+  const frozen = await indexer.listFrozenOutputs!(root)
+  expect(frozen).toEqual([
     {
       txid: frozenTxid,
       outIdx: 0,
@@ -582,11 +575,6 @@ test('listFrozenOutputs decodes TX_STATUS_FROZEN unconfirmed_items and ignores p
       frozen: true,
     },
   ])
-
-  const fetch = jest.fn(() => Promise.resolve(protobuf(responseBytes)))
-  const indexer = chronikLotusIndexer({ url: base, fetch })
-  const frozen = await indexer.listFrozenOutputs!(root)
-  expect(frozen).toHaveLength(2)
   expect(fetch).toHaveBeenCalledWith(
     `${base}/branches/outputs`,
     expect.objectContaining({ method: 'POST' }),
@@ -804,6 +792,7 @@ test('findRootsWithHistory keeps anyBranch filter immutable across paginated pag
       items: [
         {
           record: {
+            ...LotusProto.LotusOutputRecord.decode(new Uint8Array()),
             txid: fromHex('99'.repeat(32)),
             outIdx: 0,
             flags: 0,
@@ -825,10 +814,12 @@ test('findRootsWithHistory keeps anyBranch filter immutable across paginated pag
               txhash: new Uint8Array(32),
             },
             spend: undefined,
+            txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
           },
           matchingPositions: [0],
         },
       ],
+      unconfirmedItems: [],
       nextCursor,
       exhausted,
       postingReads: 1n,
@@ -847,6 +838,7 @@ test('findRootsWithHistory keeps anyBranch filter immutable across paginated pag
             snapshot: snapshotMeta,
             coverage,
             items: [],
+            unconfirmedItems: [],
             nextCursor: '',
             exhausted: true,
             postingReads: 0n,

@@ -105,6 +105,10 @@ function mockLotus(rpcHash: string, broadcastOrder: 'native' | 'reversed') {
                 ...CoreProto.BlockInfo.decode(empty),
                 height: 1,
                 hash: fromHex(blockDigest),
+                sumInputSats: '0',
+                sumCoinbaseOutputSats: '0',
+                sumNormalOutputSats: '0',
+                sumBurnedSats: '0',
               },
             }).finish(),
           )

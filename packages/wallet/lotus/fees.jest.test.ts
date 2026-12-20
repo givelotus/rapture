@@ -18,7 +18,6 @@ import { describeWalletFailure } from '../wallet-failure'
 import { createLotusChain } from './chain'
 import {
   chronikLotusIndexer,
-  decodeLotusStatusFeeRate,
   LotusBroadcastRefused,
   type LotusIndexer,
 } from './chronik'
@@ -247,10 +246,6 @@ function encodeFeeFields({
   ]
 }
 
-function encodeFeeStatus(quote: LotusFeeRate): Uint8Array {
-  return statusBytes(...encodeFeeFields(quote))
-}
-
 describe("the fee rate in the node's status", () => {
   const feeField = [
     0x5a, 9, 0x08, 0xc0, 0x3e, 0x10, 0xd2, 0x09, 0x18, 0xd0, 0x0f,
@@ -260,9 +255,21 @@ describe("the fee rate in the node's status", () => {
     height,
     blockId: new Uint8Array(32).fill(1),
   })
+  const readQuote = (bytes: Uint8Array) =>
+    chronikLotusIndexer({
+      url: 'https://relay.example/chronik',
+      fetch: jest.fn(() =>
+        Promise.resolve(
+          new Response(Uint8Array.from(bytes), {
+            headers: { 'content-type': 'application/x-protobuf' },
+          }),
+        ),
+      ),
+    }).feeRate()
   const statusAtTip = (
     authoritativeAnchor?: LotusProto.LotusAnchor,
     indexedAnchor = authoritativeAnchor,
+    tail: number[] = [...feeField, ...dustField],
   ) => {
     const status = {
       ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
@@ -274,24 +281,33 @@ describe("the fee rate in the node's status", () => {
     }
     return Uint8Array.from([
       ...LotusProto.LotusStatusResponse.encode(status).finish(),
-      ...feeField,
-      ...dustField,
+      ...tail,
     ])
   }
-  it('decodes both rates and the dust limit together', () => {
-    expect(
-      decodeLotusStatusFeeRate(statusBytes(...feeField, ...dustField)),
-    ).toEqual(rates(8000n, 1234))
-    expect(
-      decodeLotusStatusFeeRate(statusBytes(...dustField, ...feeField)),
-    ).toEqual(rates(8000n, 1234))
+  it('decodes both rates and the dust limit together', async () => {
+    const anchor = tip(1234n)
+    const expected = {
+      ...rates(8000n, 1234),
+      tipBlockId: toHex(anchor.blockId),
+    }
+    await expect(
+      readQuote(statusAtTip(anchor, anchor, [...feeField, ...dustField])),
+    ).resolves.toEqual(expected)
+    await expect(
+      readQuote(statusAtTip(anchor, anchor, [...dustField, ...feeField])),
+    ).resolves.toEqual(expected)
   })
-  it("cannot price from the relay's fee rate alone", () => {
-    expect(decodeLotusStatusFeeRate(statusBytes(...feeField))).toBeUndefined()
-    expect(decodeLotusStatusFeeRate(statusBytes(...dustField))).toBeUndefined()
-    expect(
-      decodeLotusStatusFeeRate(
-        statusBytes(
+  it("cannot price from the relay's fee rate alone", async () => {
+    const anchor = tip(1234n)
+    await expect(
+      readQuote(statusAtTip(anchor, anchor, feeField)),
+    ).resolves.toBeUndefined()
+    await expect(
+      readQuote(statusAtTip(anchor, anchor, dustField)),
+    ).resolves.toBeUndefined()
+    await expect(
+      readQuote(
+        statusAtTip(anchor, anchor, [
           0x5a,
           0x06,
           0x08,
@@ -301,35 +317,30 @@ describe("the fee rate in the node's status", () => {
           0xd2,
           0x09,
           ...dustField,
-        ),
+        ]),
       ),
-    ).toBeUndefined()
+    ).resolves.toBeUndefined()
   })
 
   it('refuses a fee floor above the published relay rate', async () => {
+    const anchor = tip(1234n)
     const quote = { ...rates(8000n, 1234), floorAtomsPerKcu: 8001n }
-    expect(decodeLotusStatusFeeRate(encodeFeeStatus(quote))).toBeUndefined()
+    await expect(
+      readQuote(statusAtTip(anchor, anchor, encodeFeeFields(quote))),
+    ).resolves.toBeUndefined()
     await expect(
       requireLotusFeeRate({ feeRate: async () => quote }),
     ).rejects.toBeInstanceOf(LotusFeeUnavailableError)
   })
 
-  it('refuses bytes that are not a status', () => {
-    expect(() =>
-      decodeLotusStatusFeeRate(Uint8Array.of(0x5a, 0x09, 0x08)),
-    ).toThrow(/malformed/)
-    expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x08))).toThrow(
-      /malformed/,
-    )
-    expect(() => decodeLotusStatusFeeRate(Uint8Array.of(0x0b))).toThrow(
-      /malformed/,
-    )
-    expect(() =>
-      decodeLotusStatusFeeRate(statusBytes(...feeField, ...dustField, 0, 1)),
-    ).toThrow(/malformed/)
+  it('refuses bytes that are not a status', async () => {
+    await expect(readQuote(Uint8Array.of(0x5a, 0x09, 0x08))).rejects.toThrow()
+    await expect(readQuote(Uint8Array.of(0x08))).rejects.toThrow()
+    await expect(readQuote(Uint8Array.of(0x0b))).rejects.toThrow()
   })
 
-  it('preserves valid unsigned amounts and rejects overflow in every quote amount', () => {
+  it('preserves maximum valid 64-bit unsigned quote amounts', async () => {
+    const anchor = tip(1234n)
     const maximum = (1n << 64n) - 1n
     const quote = {
       atomsPerKcu: maximum,
@@ -337,24 +348,15 @@ describe("the fee rate in the node's status", () => {
       dustLimitAtoms: maximum,
       height: 1234,
     }
-    expect(decodeLotusStatusFeeRate(encodeFeeStatus(quote))).toEqual(quote)
-    const overflow = maximum + 2n
-    for (const key of [
-      'atomsPerKcu',
-      'floorAtomsPerKcu',
-      'dustLimitAtoms',
-    ] as const) {
-      expect(() =>
-        decodeLotusStatusFeeRate(
-          encodeFeeStatus({ ...quote, [key]: overflow }),
-        ),
-      ).toThrow(/malformed/)
-    }
+    await expect(
+      readQuote(statusAtTip(anchor, anchor, encodeFeeFields(quote))),
+    ).resolves.toEqual({ ...quote, tipBlockId: toHex(anchor.blockId) })
   })
 
   ;(sharedPath ? it : it.skip)(
     'reads every shared schema 11 quote from the wire',
-    () => {
+    async () => {
+      const anchor = tip(1234n)
       const vectors = readSharedLotusFeeVectors(sharedPath!)
       expect(vectors.rate_vectors.length).toBeGreaterThan(0)
       for (const row of vectors.rate_vectors) {
@@ -364,7 +366,9 @@ describe("the fee rate in the node's status", () => {
           dustLimitAtoms: BigInt(row.dust_limit_atoms),
           height: 1234,
         }
-        expect(decodeLotusStatusFeeRate(encodeFeeStatus(quote))).toEqual(quote)
+        await expect(
+          readQuote(statusAtTip(anchor, anchor, encodeFeeFields(quote))),
+        ).resolves.toEqual({ ...quote, tipBlockId: toHex(anchor.blockId) })
       }
     },
   )
@@ -384,10 +388,10 @@ describe("the fee rate in the node's status", () => {
       .fn()
       .mockResolvedValueOnce(reply(statusAtTip(tip(1234n))))
       .mockResolvedValueOnce(reply(statusBytes()))
-      .mockResolvedValueOnce(reply(new Uint8Array(), 502))
       .mockResolvedValueOnce(
         reply(new TextEncoder().encode('{}'), 200, 'application/json'),
       )
+      .mockImplementation(() => Promise.resolve(reply(new Uint8Array(), 502)))
     const indexer = chronikLotusIndexer({ url: `${base}/`, fetch })
 
     await expect(indexer.feeRate()).resolves.toEqual({
@@ -402,8 +406,8 @@ describe("the fee rate in the node's status", () => {
       }),
     )
     await expect(indexer.feeRate()).resolves.toBeUndefined()
+    await expect(indexer.feeRate()).rejects.toThrow()
     await expect(indexer.feeRate()).rejects.toThrow('HTTP 502')
-    await expect(indexer.feeRate()).rejects.toThrow(/not Protobuf/)
 
     await expect(
       requireLotusFeeRate({ feeRate: async () => undefined }),

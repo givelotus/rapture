@@ -182,6 +182,7 @@ describe('Lotus wallet payment-code support', () => {
       legacyScript: new Uint8Array(0),
       creation: undefined,
       spend: undefined,
+      txStatus: 2,
     }
     const burn = {
       ...baseRecord,
@@ -267,6 +268,7 @@ describe('Lotus wallet payment-code support', () => {
           snapshot: undefined,
           coverage: undefined,
           items,
+          unconfirmedItems: [],
           nextCursor: '',
           exhausted: true,
           postingReads: 0n,
@@ -368,6 +370,7 @@ describe('Lotus wallet payment-code support', () => {
       legacyScript: new Uint8Array(0),
       creation: undefined,
       spend: undefined,
+      txStatus: 2,
     }
     const burn = {
       ...baseRecord,
@@ -451,6 +454,7 @@ describe('Lotus wallet payment-code support', () => {
           snapshot: undefined,
           coverage: undefined,
           items,
+          unconfirmedItems: [],
           nextCursor: '',
           exhausted: true,
           postingReads: 0n,
