@@ -127,10 +127,11 @@ export function feeFor(shape: LotusCostShape, rates: LotusFeeRate): bigint {
 
 /**
  * Static VM charge of one keyhash spend (`DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG` with
- * arguments signature and x-only key): 256 cost units, which includes the 210 of the signature
- * check and 1 per script byte. It does not depend on the transaction's other inputs or outputs.
+ * arguments signature and x-only key): 366 cost units, which includes the 320 of the signature
+ * check (lotusd PR #812) and 1 per script byte. It does not depend on the transaction's other
+ * inputs or outputs.
  */
-export const KEYHASH_INVOCATION_CU = 256n
+export const KEYHASH_INVOCATION_CU = 366n
 
 const KEYHASH_INPUT: LotusCostInput = (() => {
   const template = lotusKeyhashTemplate(new Uint8Array(32))
@@ -207,7 +208,7 @@ export function keyhashPaymentShape(
   )
 }
 
-/** `C_tx` of the standard keyhash payment (1 input, 2 outputs: 287 bytes, 830 cost units). */
+/** `C_tx` of the standard keyhash payment (1 input, 2 outputs: 287 bytes, 940 cost units). */
 export function keyhashPaymentCost(inputs: number, outputs: number): bigint {
   return transactionCost(keyhashPaymentShape(inputs, outputs))
 }

@@ -445,11 +445,11 @@ describe('IdentityQrDialog', () => {
       expect(fundBearer).toHaveBeenCalledTimes(1)
       expect(fundedRecipient).toMatch(/^txpi1[a-z0-9]+$/)
       // 5 XPI gift + 1 XPI reply stamp + the claim transaction's network fee at the rate read
-      // from the network (740 cost units at 8 atoms each).
-      expect(fundedAmount).toBe(6_000_000n + 5_920n)
+      // from the network (850 cost units at 8 atoms each).
+      expect(fundedAmount).toBe(6_000_000n + 6_800n)
       expect(
         wrapper.get('[data-test="claim-link-funding-summary"]').text(),
-      ).toContain('6.00592')
+      ).toContain('6.0068')
 
       const output = wrapper.get('[data-test="generated-claim-link-output"]')
       const url = output.text().trim()

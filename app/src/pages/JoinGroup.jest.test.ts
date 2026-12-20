@@ -22,10 +22,8 @@ jest.mock('vue-router', () => ({
   }),
 }))
 
-jest.mock('vue-i18n', () => ({
-  useI18n: () => ({
-    t: (key: string) => key,
-  }),
+jest.mock('../composables/useTranslate', () => ({
+  useTranslate: () => (key: string) => key,
 }))
 
 const mockGetPreview = jest.fn()
