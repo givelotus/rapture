@@ -772,7 +772,7 @@ export const rawEnUS = {
     receiveAddressUnavailable:
       'The receive address is unavailable for this account and network. Retry opening it.',
     retryAddress: 'Retry address',
-    unableCopyAddress: 'Unable to copy the Monad address',
+    unableCopyAddress: 'Unable to copy the wallet address',
     ecash: 'eCash',
     ecashTestnet: 'eCash Testnet',
     solana: 'Solana',
@@ -1798,11 +1798,11 @@ export const rawEnUS = {
     walletStatus: 'Wallet Status',
     balanceUnavailable: 'Balance unavailable. Retrying.',
     noFundsHint:
-      'Your balance is 0. This app uses testnet MON, which has no real value. The demo faucet funds new profiles automatically; if nothing arrives after a minute, ask the demo operator to send testnet MON to the address below.',
+      'Your balance is 0. Send {ticker} to the address below to fund your wallet.',
     close: 'Close',
     addressCopied: 'Address copied to clipboard',
     failedLoadBalance: 'Could not load wallet balance',
-    unableCopyAddress: 'Unable to copy the Monad address',
+    unableCopyAddress: 'Unable to copy the wallet address',
   },
   walletHistory: {
     ecashSend: {

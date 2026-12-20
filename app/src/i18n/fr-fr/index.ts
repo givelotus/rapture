@@ -792,7 +792,7 @@ export const rawFrFR = {
     receiveAddressUnavailable:
       'L’adresse de réception est indisponible pour ce compte et ce réseau. Réessayez de l’ouvrir.',
     retryAddress: 'Réessayer l’adresse',
-    unableCopyAddress: 'Impossible de copier l’adresse Monad',
+    unableCopyAddress: 'Impossible de copier l’adresse du portefeuille',
     ecash: 'eCash',
     ecashTestnet: 'eCash Testnet',
     solana: 'Solana',
@@ -1851,10 +1851,10 @@ export const rawFrFR = {
     walletStatus: 'État du portefeuille',
     balanceUnavailable: 'Solde indisponible. Nouvelle tentative.',
     noFundsHint:
-      "Votre solde est de 0. Cette application utilise des MON de testnet, sans valeur réelle. Le faucet de démonstration alimente automatiquement les nouveaux profils ; si rien n'arrive après une minute, demandez à l'opérateur de la démo d'envoyer des MON de testnet à l'adresse ci-dessous.",
+      'Votre solde est de 0. Envoyez des {ticker} à l’adresse ci-dessous pour alimenter votre portefeuille.',
     addressCopied: 'Adresse copiée dans le presse-papiers',
     failedLoadBalance: 'Impossible de charger le solde du portefeuille',
-    unableCopyAddress: 'Impossible de copier l’adresse Monad',
+    unableCopyAddress: 'Impossible de copier l’adresse du portefeuille',
   },
   walletHistory: {
     ecashSend: {
