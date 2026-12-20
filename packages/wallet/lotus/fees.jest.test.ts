@@ -23,7 +23,7 @@ import {
 } from './chronik'
 import {
   feeFor,
-  KEYHASH_INVOCATION_CU,
+  KEYHASH_WITNESS_CU,
   keyhashPaymentCost,
   keyhashPaymentFee,
   keyhashPaymentShape,
@@ -70,9 +70,9 @@ const burn = (branches: number): LotusOutputSpec => ({
   ),
 })
 
-const rates = (atomsPerKcu: bigint, height = 200): LotusFeeRate => ({
-  atomsPerKcu,
-  floorAtomsPerKcu: (atomsPerKcu + 3n) / 4n,
+const rates = (relayAtomsPerKcu: bigint, height = 200): LotusFeeRate => ({
+  relayAtomsPerKcu,
+  floorAtomsPerKcu: (relayAtomsPerKcu + 3n) / 4n,
   dustLimitAtoms: 10_000n,
   height,
 })
@@ -88,7 +88,7 @@ describe('the reset fee rule', () => {
     const shape = keyhashPaymentShape(1, 2)
     expect(shape.wireBytes).toBe(287)
     expect(shape.wireBytes).toBe(keyhashPaymentSize(1, 2))
-    expect(KEYHASH_INVOCATION_CU).toBe(366n)
+    expect(KEYHASH_WITNESS_CU).toBe(366n)
     expect(transactionCost(shape)).toBe(940n)
     expect(keyhashPaymentCost(1, 2)).toBe(940n)
     expect(keyhashPaymentFee(1, 2, rates(14_800n))).toBe(13_912n)
@@ -116,7 +116,7 @@ describe('the reset fee rule', () => {
             row.coins_spent,
             row.coins_created,
             {
-              atomsPerKcu: BigInt(row.rate_per_kcu),
+              relayAtomsPerKcu: BigInt(row.rate_per_kcu),
               floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
               dustLimitAtoms: BigInt(row.dust_limit_atoms),
               height: 0,
@@ -132,7 +132,7 @@ describe('the reset fee rule', () => {
         )
         expect(
           keyhashPaymentFee(row.coins_spent, row.coins_created, {
-            atomsPerKcu: BigInt(row.rate_per_kcu),
+            relayAtomsPerKcu: BigInt(row.rate_per_kcu),
             floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
             dustLimitAtoms: BigInt(row.inputs.dust_limit_atoms),
             height: 0,
@@ -222,20 +222,20 @@ function unsignedVarint(value: bigint): number[] {
 }
 
 function encodeFeeFields({
-  atomsPerKcu,
+  relayAtomsPerKcu,
   floorAtomsPerKcu,
   dustLimitAtoms,
   height,
-  tipBlockId,
+  blockId,
 }: LotusFeeRate): number[] {
   const rate = [
     0x08,
-    ...unsignedVarint(atomsPerKcu),
+    ...unsignedVarint(relayAtomsPerKcu),
     0x10,
     ...unsignedVarint(BigInt(height)),
     0x18,
     ...unsignedVarint(floorAtomsPerKcu),
-    ...(tipBlockId ? [0x22, 32, ...fromHex(tipBlockId, 32)] : []),
+    ...(blockId ? [0x22, 32, ...fromHex(blockId, 32)] : []),
   ]
   return [
     0x5a,
@@ -288,7 +288,7 @@ describe("the fee rate in the node's status", () => {
     const anchor = tip(1234n)
     const expected = {
       ...rates(8000n, 1234),
-      tipBlockId: toHex(anchor.blockId),
+      blockId: toHex(anchor.blockId),
     }
     await expect(
       readQuote(statusAtTip(anchor, anchor, [...feeField, ...dustField])),
@@ -343,14 +343,14 @@ describe("the fee rate in the node's status", () => {
     const anchor = tip(1234n)
     const maximum = (1n << 64n) - 1n
     const quote = {
-      atomsPerKcu: maximum,
+      relayAtomsPerKcu: maximum,
       floorAtomsPerKcu: maximum,
       dustLimitAtoms: maximum,
       height: 1234,
     }
     await expect(
       readQuote(statusAtTip(anchor, anchor, encodeFeeFields(quote))),
-    ).resolves.toEqual({ ...quote, tipBlockId: toHex(anchor.blockId) })
+    ).resolves.toEqual({ ...quote, blockId: toHex(anchor.blockId) })
   })
 
   ;(sharedPath ? it : it.skip)(
@@ -361,14 +361,14 @@ describe("the fee rate in the node's status", () => {
       expect(vectors.rate_vectors.length).toBeGreaterThan(0)
       for (const row of vectors.rate_vectors) {
         const quote = {
-          atomsPerKcu: BigInt(row.rate_per_kcu),
+          relayAtomsPerKcu: BigInt(row.rate_per_kcu),
           floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
           dustLimitAtoms: BigInt(row.dust_limit_atoms),
           height: 1234,
         }
         await expect(
           readQuote(statusAtTip(anchor, anchor, encodeFeeFields(quote))),
-        ).resolves.toEqual({ ...quote, tipBlockId: toHex(anchor.blockId) })
+        ).resolves.toEqual({ ...quote, blockId: toHex(anchor.blockId) })
       }
     },
   )
@@ -396,7 +396,7 @@ describe("the fee rate in the node's status", () => {
 
     await expect(indexer.feeRate()).resolves.toEqual({
       ...rates(8000n, 1234),
-      tipBlockId: toHex(tip(1234n).blockId),
+      blockId: toHex(tip(1234n).blockId),
     })
     expect(fetch).toHaveBeenCalledWith(
       `${base}/status`,
@@ -441,7 +441,7 @@ describe("the fee rate in the node's status", () => {
     await expect(indexer.feeRate()).resolves.toBeUndefined()
     await expect(indexer.feeRate()).resolves.toEqual({
       ...rates(8000n, 1234),
-      tipBlockId: toHex(tip(1234n).blockId),
+      blockId: toHex(tip(1234n).blockId),
     })
     expect(fetch).toHaveBeenCalledTimes(4)
   })
@@ -463,7 +463,7 @@ describe("the fee rate in the node's status", () => {
           ...base,
           ...encodeFeeFields({
             ...rates(8000n, 1234),
-            tipBlockId: toHex(blockId),
+            blockId: toHex(blockId),
           }),
         ]),
         { headers: { 'content-type': 'application/x-protobuf' } },
@@ -474,7 +474,7 @@ describe("the fee rate in the node's status", () => {
     await expect(indexer.feeRate()).resolves.toBeUndefined()
     await expect(indexer.feeRate()).resolves.toEqual({
       ...rates(8000n, 1234),
-      tipBlockId: toHex(anchor.blockId),
+      blockId: toHex(anchor.blockId),
     })
   })
 })
@@ -531,7 +531,7 @@ describe("planning at the node's rate", () => {
       expect(vectors.rate_vectors.length).toBeGreaterThan(0)
       for (const row of vectors.rate_vectors) {
         const quote: LotusFeeRate = {
-          atomsPerKcu: BigInt(row.rate_per_kcu),
+          relayAtomsPerKcu: BigInt(row.rate_per_kcu),
           floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
           dustLimitAtoms: BigInt(row.dust_limit_atoms),
           height: 0,

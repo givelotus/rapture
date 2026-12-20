@@ -32,6 +32,6 @@ module.exports = {
   },
   testPathIgnorePatterns: ['/node_modules/'],
   transformIgnorePatterns: [
-    '/node_modules/(?!superjson/|copy-anything/|is-what/)',
+    '/node_modules/(?!@givelotus/compiler/|superjson/|copy-anything/|is-what/)',
   ],
 }

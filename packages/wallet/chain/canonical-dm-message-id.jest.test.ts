@@ -298,7 +298,7 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
       blockHash: async () => checkpoint.expected,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: 8000n,
+        relayAtomsPerKcu: 8000n,
         floorAtomsPerKcu: 2000n,
         dustLimitAtoms: 1000n,
         height: 200,

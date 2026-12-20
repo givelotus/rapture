@@ -7,6 +7,7 @@ const esModules = [
   'copy-anything',
   'is-what',
   'reka-ui',
+  '@givelotus/compiler',
   '@givelotus/ui',
   '@vueuse',
   '@floating-ui',

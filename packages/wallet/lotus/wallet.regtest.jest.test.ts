@@ -784,7 +784,7 @@ suite('Lotus wallet on a real regtest node', () => {
             .uint32(90)
             .fork()
             .uint32(8)
-            .uint64(quote.atomsPerKcu)
+            .uint64(quote.relayAtomsPerKcu)
             .uint32(16)
             .uint64(BigInt(quote.height))
             .uint32(24)

@@ -14,7 +14,11 @@ import { SigningKey, Transaction, computeAddress } from 'ethers'
 
 import { getChainRegistryEntry } from '../chain/chains-registry'
 import { LotusBroadcastRefused } from '../lotus/chronik'
-import { keyhashPaymentFee, LotusFeeUnavailableError } from '../lotus/fees'
+import {
+  keyhashPaymentFee,
+  LotusFeeUnavailableError,
+  type LotusFeeRate,
+} from '../lotus/fees'
 import {
   fromHex,
   keyhashPaymentSize,
@@ -49,7 +53,7 @@ import {
 const BRAND_ORIGIN = 'https://app.rapture.im'
 /** The Lotus fee rate the fake node reports: atoms per 1,000 cost units (a quiet chain). */
 const LOTUS_TEST_FEE_RATE = {
-  atomsPerKcu: 8000n,
+  relayAtomsPerKcu: 8000n,
   floorAtomsPerKcu: 2000n,
   dustLimitAtoms: 546n,
   height: 200,
@@ -363,7 +367,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         giftAmountAtomic: 5_000_000n,
         lotusFeeRate: {
           ...LOTUS_TEST_FEE_RATE,
-          atomsPerKcu: 16_000n,
+          relayAtomsPerKcu: 16_000n,
           floorAtomsPerKcu: 4_000n,
         },
       })
@@ -773,9 +777,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       ]
       const sweep = (indexer: {
         broadcast: (raw: string) => Promise<void>
-        feeRate?: () => Promise<
-          { atomsPerKcu: bigint; height: number } | undefined
-        >
+        feeRate?: () => Promise<LotusFeeRate | undefined>
       }) =>
         sweepLotusClaimBearer({
           seedBytes: fixedSeed16,
@@ -843,7 +845,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       it('quotes again once when the node refuses the fee as too low, and pays the new fee', async () => {
         const increasedRate = {
           ...LOTUS_TEST_FEE_RATE,
-          atomsPerKcu: 16_000n,
+          relayAtomsPerKcu: 16_000n,
           floorAtomsPerKcu: 4_000n,
         }
         const rates = [LOTUS_TEST_FEE_RATE, increasedRate]
@@ -891,7 +893,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         // Still refused after the one fresh quote: reported, never a third attempt.
         const increasedRate = {
           ...LOTUS_TEST_FEE_RATE,
-          atomsPerKcu: 16_000n,
+          relayAtomsPerKcu: 16_000n,
           floorAtomsPerKcu: 4_000n,
         }
         const rising = [LOTUS_TEST_FEE_RATE, increasedRate]

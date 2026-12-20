@@ -142,7 +142,7 @@ describe('lotusCommitmentOutput', () => {
 
 /** The network's fee rate the fake node reports: atoms per 1,000 cost units. */
 const RATE = {
-  atomsPerKcu: 8000n,
+  relayAtomsPerKcu: 8000n,
   floorAtomsPerKcu: 2000n,
   dustLimitAtoms: 546n,
   height: 200,
@@ -243,7 +243,7 @@ describe('LotusWallet.sendNative with a commitment', () => {
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: 8000n,
+        relayAtomsPerKcu: 8000n,
         floorAtomsPerKcu: (8000n + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,

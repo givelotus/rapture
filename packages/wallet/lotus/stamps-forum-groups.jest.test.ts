@@ -132,7 +132,7 @@ function makeMockIndexer() {
       return fee.rate === undefined
         ? undefined
         : {
-            atomsPerKcu: fee.rate,
+            relayAtomsPerKcu: fee.rate,
             floorAtomsPerKcu: 2_000n,
             dustLimitAtoms: 1_000n,
             height: 200,

@@ -88,7 +88,7 @@ describe('Lotus wallet payment-code support', () => {
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: 8000n,
+        relayAtomsPerKcu: 8000n,
         floorAtomsPerKcu: (8000n + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,
@@ -289,7 +289,7 @@ describe('Lotus wallet payment-code support', () => {
         height === checkpoint.height ? checkpoint.hash : tipHash,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: 8000n,
+        relayAtomsPerKcu: 8000n,
         floorAtomsPerKcu: (8000n + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,
@@ -473,7 +473,7 @@ describe('Lotus wallet payment-code support', () => {
         height === checkpoint.height ? checkpoint.hash : '88'.repeat(32),
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: 8000n,
+        relayAtomsPerKcu: 8000n,
         floorAtomsPerKcu: (8000n + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,

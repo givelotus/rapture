@@ -1732,10 +1732,26 @@
   dependencies:
     "@bufbuild/protobuf" "^2.2.5"
 
-"@givelotus/lotus-wallet@^0.2.0":
-  version "0.2.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.2.0.tgz#a870aafa1ad5f262381aabc81a754ab409b25748"
-  integrity sha512-RnI666ZKK+uyA09yWZ8dlJzLr729GNsMUUVakXcDbCAwc13gYij9MEUt7Q3yQpb2d4H0w2D0R6NToXH3f7EgYw==
+"@givelotus/compiler@^0.5.0":
+  version "0.5.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/compiler/-/compiler-0.5.0.tgz#45cc01e423479b3eb3b733eabf8cdfca1173d8b2"
+  integrity sha512-4dlx7jFTtzXYop5b+dnUdYfSlPhVV9GU2t7HAdoGoOuN7px+bQZPu2n5QH5Ys5pM7AK2+JeczmQLFJTaYCMyWQ==
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
+"@givelotus/lotus-wallet@^0.3.0":
+  version "0.3.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.3.0.tgz#de06efc69d632078482889e4b0b53f2eeec3b549"
+  integrity sha512-7kBSsD3dW1ok7OKRmChl7TlR5c1cf2oZzmzbaoHQB4KtQiXlkQfW0Pj/zRa4EprN0y9+AXC+6b1c1HAztwZ9rA==
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
+"@givelotus/nakamoto@0.3.0":
+  version "0.3.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.3.0.tgz#c071e11b68ed750f654bf9603d4e7e243b327abc"
+  integrity sha512-bpyl/vFa4j8h1Hc9zW+iKrI2fH2h2Cl2DG+A/EhsqYiSTyY71v2y0Og+Ouc1Wq+Qnb+iZfenpngGbTSI432NpA==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
