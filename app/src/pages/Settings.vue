@@ -81,7 +81,7 @@
                   icon="qr_code_2"
                   :aria-label="$t('profileDialog.identityQr')"
                   data-test="settings-row-identity-qr"
-                  @click="openRoute('/profile?tab=identity')"
+                  @click="openRoute('/profile?tab=receive')"
                 />
               </div>
             </div>

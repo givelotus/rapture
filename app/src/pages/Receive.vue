@@ -77,7 +77,7 @@
 
 <script lang="ts">
 import { goBack } from 'src/utils/navigation'
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
 
 import QrcodeVue from 'qrcode.vue'
@@ -92,49 +92,24 @@ import {
   UiPageContainer,
   UiSeparator,
 } from 'src/components/ui'
-import { useActiveWallet } from 'src/composables/useActiveWallet'
-import { useBalance } from 'src/composables/useBalance'
+import { useMainBalance } from 'src/composables/useChainBalance'
+import { useStampReceiveAddress } from 'src/composables/useStampReceiveAddress'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
-import { activeChain } from '@frank/wallet/chain'
-import { accountStatus } from '../accounts/session'
 
 export default defineComponent({
   setup() {
     const router = useRouter()
-    // Shared with the drawer: one polling loop, so this page refreshes without a reload.
-    const { formattedBalance, exactBalance, loaded, isEmpty, hasError } =
-      useBalance()
+    // Follow the active Stamp chain's ChainAdapter for both balance and receive address.
+    const { formattedBalance, exactBalance, loaded, hasError, balance } =
+      useMainBalance()
+    const { address: stampAddress } = useStampReceiveAddress(() => true)
     // An em dash (not "0") until the first successful fetch: an unloaded or failed balance must
     // not look like a real zero.
     const balanceText = computed(() =>
       loaded.value ? formattedBalance.value : '\u2014',
     )
-    const displayAddress = ref('')
-
-    watch(
-      () => [accountStatus.status, accountStatus.revision],
-      async ([status], _previous, onCleanup) => {
-        displayAddress.value = ''
-        if (status !== 'ready') return
-        let current = true
-        onCleanup(() => {
-          current = false
-        })
-        try {
-          const wallet = await useActiveWallet()
-          if (!current) return
-          const address = await wallet.getReceiveAddress()
-          if (current)
-            displayAddress.value = activeChain.addressToString(address)
-        } catch (err) {
-          if (current)
-            errorNotify(err, {
-              fallbackKey: 'receiveBitcoinDialog.failedLoadBalance',
-            })
-        }
-      },
-      { immediate: true, flush: 'sync' },
-    )
+    const isEmpty = computed(() => loaded.value && balance.value === 0n)
+    const displayAddress = computed(() => stampAddress.value)
 
     return {
       displayAddress,

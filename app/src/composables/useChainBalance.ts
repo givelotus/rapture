@@ -933,6 +933,7 @@ export function useMainBalance() {
   const { stampChain } = useStampChain()
   const main = useChainBalance(computed(() => stampChain.value.chainId))
   return {
+    balance: main.balance,
     formattedBalance: main.formattedBalance,
     unconfirmedIncoming: main.unconfirmedIncoming,
     formattedUnconfirmedIncoming: main.formattedUnconfirmedIncoming,

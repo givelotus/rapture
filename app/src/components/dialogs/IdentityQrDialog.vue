@@ -674,6 +674,7 @@ import QrcodeVue from 'qrcode.vue'
 import { copyToClipboard } from 'src/utils/clipboard'
 import type { IScannerControls } from '@zxing/browser'
 import { getOwnCanonicalAddress } from 'src/utils/own-address'
+import { useStampChain } from 'src/composables/useStampChain'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
 import { ownUsername } from 'src/utils/own-username'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
@@ -682,10 +683,8 @@ import { isDevicePairingUri } from '@frank/wallet/device-pairing'
 import { getActiveBrand } from 'src/config/brand'
 import { createNativeTransferContext } from 'src/accounts/native-transfer'
 import {
-  activeChain,
   getChainRegistryEntry,
   loadMonadChainConfigFromEnv,
-  onActiveChainChange,
 } from '@frank/wallet/chain'
 import {
   chronikLotusIndexer,
@@ -842,20 +841,14 @@ export default defineComponent({
       avatar?: string
     }>({})
 
-    const liveActiveChainId = ref(activeChain.chainIdentifier)
-    const stopActiveChainWatch = onActiveChainChange(nextChain => {
-      liveActiveChainId.value = nextChain.chainIdentifier
-    })
-
+    const { stampChain, stampReceiveAddress } = useStampChain()
     const effectiveChainIdentifier = computed(
-      () => props.chainIdentifier || liveActiveChainId.value,
+      () => props.chainIdentifier || stampChain.value.chainId,
     )
 
     const showClaimLinkCreator = ref(false)
     const claimLinkAmount = ref(
-      defaultStaticStampForChain(
-        props.chainIdentifier || activeChain.chainIdentifier,
-      ),
+      defaultStaticStampForChain(effectiveChainIdentifier.value),
     )
     const claimLinkNote = ref('')
     const generatedClaimLinkUrl = ref('')
@@ -1155,7 +1148,6 @@ export default defineComponent({
     }
     onBeforeUnmount(() => {
       disposed = true
-      stopActiveChainWatch()
       stopScanner()
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -1163,7 +1155,7 @@ export default defineComponent({
     })
 
     const resolvedAddress = computed(
-      () => props.address || internalAddress.value,
+      () => props.address || stampReceiveAddress.value || internalAddress.value,
     )
 
     const displayName = computed(() => {

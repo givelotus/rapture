@@ -493,7 +493,7 @@ describe('Settings list and section navigation', () => {
     expect(profileRow.element.contains(identityQr.element)).toBe(false)
     await identityQr.trigger('click')
     await settle(router)
-    expect(router.currentRoute.value.fullPath).toBe('/profile?tab=identity')
+    expect(router.currentRoute.value.fullPath).toBe('/profile?tab=receive')
   })
 
   it('the list header has the title and the menu control that toggles the drawer', async () => {
