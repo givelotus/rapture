@@ -359,7 +359,7 @@ describe('IdentityQrDialog', () => {
           getBalance: async () => 1_500_000n, // below 5 XPI gift + 1 XPI reply stamp + sweep fee
           estimateFundingFee: async () => 200n,
           sweepFeeRate: async () => ({
-            atomsPerKcu: 8000n,
+            relayAtomsPerKcu: 8000n,
             floorAtomsPerKcu: 2000n,
             dustLimitAtoms: 546n,
             height: 200,
@@ -418,7 +418,7 @@ describe('IdentityQrDialog', () => {
           getBalance: async () => 25_000_000n,
           estimateFundingFee: async () => 200n,
           sweepFeeRate: async () => ({
-            atomsPerKcu: 8000n,
+            relayAtomsPerKcu: 8000n,
             floorAtomsPerKcu: 2000n,
             dustLimitAtoms: 546n,
             height: 200,

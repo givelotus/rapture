@@ -395,7 +395,7 @@ describe('planLotusSend', () => {
   })
   /** The network's fee rate: atoms per 1,000 cost units. */
   const rate = {
-    atomsPerKcu: 8000n,
+    relayAtomsPerKcu: 8000n,
     floorAtomsPerKcu: 2000n,
     dustLimitAtoms: 546n,
     height: 200,
@@ -410,7 +410,7 @@ describe('planLotusSend', () => {
     expect(
       keyhashPaymentFee(1, 2, {
         ...rate,
-        atomsPerKcu: 16000n,
+        relayAtomsPerKcu: 16000n,
         floorAtomsPerKcu: 4000n,
       }),
     ).toBe(15_040n)

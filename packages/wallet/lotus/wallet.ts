@@ -47,6 +47,10 @@ import {
   ChronikClient,
   type LotusOutputRecord,
 } from '@givelotus/chronik-client'
+import {
+  LOTUS_ACCOUNT_PATH,
+  LOTUS_COINBASE_MATURITY,
+} from '@givelotus/lotus-wallet'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { blake3 } from '@noble/hashes/blake3'
 import { sha256 } from '@noble/hashes/sha2'
@@ -104,10 +108,8 @@ import {
 } from './network'
 
 /** BIP44 account under the Bitcoin-family domain root: SLIP-44 coin type 10605 (Lotus). */
-export const LOTUS_ACCOUNT_PATH = "m/44'/10605'/0'"
+export { LOTUS_ACCOUNT_PATH, LOTUS_COINBASE_MATURITY }
 const ADDRESS_GAP = 20
-/** A coinbase output may be spent by a block this many above its own (the node rule `nSpendHeight - height >= 100`). */
-export const LOTUS_COINBASE_MATURITY = 100
 
 /** The network a registry row lets the wallet build for, or an explicit refusal. */
 export function lotusNetworkOf(chainIdentifier: string): LotusNetwork {
@@ -1167,7 +1169,7 @@ export class LotusWallet implements NativeWalletHandle {
     const tip = this.confirmedCoinTip
     if (
       tip &&
-      (feeRate.height !== tip.height || feeRate.tipBlockId !== tip.blockId)
+      (feeRate.height !== tip.height || feeRate.blockId !== tip.blockId)
     ) {
       throw new LotusFeeUnavailableError()
     }

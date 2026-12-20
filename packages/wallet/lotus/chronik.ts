@@ -477,18 +477,18 @@ export function chronikLotusIndexer(params: {
       ) {
         return undefined
       }
-      const tipBlockId = anchor.blockId
+      const blockId = anchor.blockId
       // Older nodes supply only the quote height. Use the independent digest when present
       // even when both heights are equal, since a replacement block may have the same height.
-      if (quote.blockId !== undefined && quote.blockId !== tipBlockId) {
+      if (quote.blockId !== undefined && quote.blockId !== blockId) {
         return undefined
       }
       return {
-        atomsPerKcu: quote.atomsPerKcu,
+        relayAtomsPerKcu: quote.atomsPerKcu,
         floorAtomsPerKcu: quote.floorAtomsPerKcu,
         dustLimitAtoms,
         height: Number(quote.height),
-        tipBlockId,
+        blockId: quote.blockId ?? blockId,
       }
     },
   }

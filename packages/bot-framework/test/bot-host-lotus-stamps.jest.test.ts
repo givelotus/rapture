@@ -173,7 +173,7 @@ function createMockIndexer(
     blockHash: async () => CHECKPOINT_HASH,
     tipHeight: async () => 200,
     feeRate: async () => ({
-      atomsPerKcu: LOW_FEE_RATE,
+      relayAtomsPerKcu: LOW_FEE_RATE,
       floorAtomsPerKcu: (LOW_FEE_RATE + 3n) / 4n,
       dustLimitAtoms: 546n,
       height: 200,
@@ -707,7 +707,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       blockHash: async () => testnetHash,
       tipHeight: async () => 500,
       feeRate: async () => ({
-        atomsPerKcu: LOW_FEE_RATE,
+        relayAtomsPerKcu: LOW_FEE_RATE,
         floorAtomsPerKcu: (LOW_FEE_RATE + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 500,
@@ -831,7 +831,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       blockHash: async () => CHECKPOINT_HASH,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: LOW_FEE_RATE,
+        relayAtomsPerKcu: LOW_FEE_RATE,
         floorAtomsPerKcu: (LOW_FEE_RATE + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,
@@ -933,7 +933,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
             : [],
         // Rates from the shared Lotus keyhash-payment-1in-2out vector at I=1.
         feeRate: async () => ({
-          atomsPerKcu: 14_800n,
+          relayAtomsPerKcu: 14_800n,
           floorAtomsPerKcu: 3_700n,
           dustLimitAtoms: 10_000n,
           height: 200,
@@ -1023,7 +1023,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       blockHash: async () => CHECKPOINT_HASH,
       tipHeight: async () => 200,
       feeRate: async () => ({
-        atomsPerKcu: LOW_FEE_RATE,
+        relayAtomsPerKcu: LOW_FEE_RATE,
         floorAtomsPerKcu: (LOW_FEE_RATE + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,

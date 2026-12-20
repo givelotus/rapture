@@ -13,18 +13,26 @@
  * boundaries.
  */
 import { reverseHex32 } from '@givelotus/chronik-client'
-
 import {
-  privateKeyFromSecretBytes,
-  publicFromPrivate,
-  signingKey,
-} from '@frank/nakamoto'
+  defaultLotusTransactionSigner,
+  keyhashTransactionSize,
+  LOTUS_REGTEST as SDK_LOTUS_REGTEST,
+  LOTUS_TESTNET as SDK_LOTUS_TESTNET,
+  LotusUnsupportedNetworkError,
+  type KeyhashSpend,
+  type LotusChainDescriptor as WalletLotusChainDescriptor,
+  type LotusOutputSpec,
+  type NativeBurnOutput,
+  type NativeOutput,
+  type SignedNativeTransaction,
+} from '@givelotus/lotus-wallet'
+
+import { privateKeyFromSecretBytes, publicFromPrivate } from '@frank/nakamoto'
 import {
   blake3Hash,
   decodeLotusAddress,
   decodeLotusPaymentCodeAddress,
   encodeLotusKeyhashAddress,
-  encodeLotusOutput,
   LOTUS_MAX_MONEY,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
@@ -33,24 +41,23 @@ import {
   lotusKeyhashTemplate,
   lotusMoneyRange,
   lotusTemplatePaymentSize,
-  signLotusTransaction,
   type LotusChainDescriptor,
   type LotusOutput,
 } from '@frank/nakamoto/lotus'
 import type { LotusPaymentCode } from '@frank/nakamoto/lotus'
-import { randomBytes } from '@noble/hashes/utils'
 import { getChainRegistryEntry } from '../chain/chains-registry'
 
-export type LotusNetwork = 'regtest' | 'testnet'
-
-export class LotusUnsupportedNetworkError extends Error {
-  constructor(readonly requested: string) {
-    super(
-      `Lotus native transactions are unavailable on ${JSON.stringify(requested)}`,
-    )
-    this.name = 'LotusUnsupportedNetworkError'
-  }
+export {
+  keyhashTransactionSize,
+  LotusUnsupportedNetworkError,
+  type KeyhashSpend,
+  type LotusOutputSpec,
+  type NativeBurnOutput,
+  type NativeOutput,
+  type SignedNativeTransaction,
 }
+
+export type LotusNetwork = 'regtest' | 'testnet'
 
 /** Boundary check for any network value that reaches the wallet from outside it. */
 export function requireLotusNetwork(network: string): LotusNetwork {
@@ -261,32 +268,6 @@ export const LOTUS_TOPIC_VOTE_DOWN_TAG_HEX: string = toHex(
   LOTUS_TOPIC_VOTE_DOWN_TAG,
 )
 
-/** One coin the wallet spends, with the key that owns it (its type-1 program is the coin's only branch). */
-export interface KeyhashSpend {
-  readonly txid: string
-  readonly outIdx: number
-  readonly value: bigint
-  /** 32-byte secp256k1 secret. */
-  readonly secret: Uint8Array
-}
-
-/** A native spendable output: one branch root (hex), path `[[0]]`. */
-export interface NativeOutput {
-  readonly value: bigint
-  readonly root: string
-}
-
-/** A native `IS_BURN` commitment output with an empty path list and up to four distinct roots. */
-export interface NativeBurnOutput {
-  readonly kind: 'burn'
-  readonly value: bigint
-  readonly branches: readonly string[]
-}
-
-/** Either a plain spendable native output or a native `IS_BURN` commitment output. */
-export type LotusOutputSpec =
-  ({ readonly kind?: 'spendable' } & NativeOutput) | NativeBurnOutput
-
 /** C16a applies independently to the native amounts on each side of a transaction. */
 export function sumLotusNativeAmounts(
   amounts: readonly { readonly value: bigint }[],
@@ -306,13 +287,6 @@ export function sumLotusNativeAmounts(
   return total
 }
 
-export interface SignedNativeTransaction {
-  readonly txid: string
-  readonly txhash: string
-  readonly raw: string
-  readonly size: number
-}
-
 const ANY_KEYHASH_TEMPLATE = lotusKeyhashTemplate(new Uint8Array(32))
 
 /** Exact signed size of an ordinary keyhash payment, known before signing (FULL signatures). */
@@ -328,12 +302,6 @@ const oneBranch = (value: bigint, root: string): LotusOutput => ({
   branches: [fromHex(root, 32)],
   paths: [[0]],
 })
-
-const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusOutput({
-  value: 0n,
-  branches: [new Uint8Array(32)],
-  paths: [[0]],
-}).length
 
 /** Convert a wallet-level output spec into nakamoto's `LotusOutput`. */
 export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
@@ -352,78 +320,39 @@ export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
   return oneBranch(spec.value, spec.root)
 }
 
-/**
- * Exact signed byte size of a Lotus v7 transaction spending `inputCount` type-1 keyhash coins
- * into arbitrary native outputs (spendable outputs and/or `IS_BURN` commitment outputs).
- */
-export function keyhashTransactionSize(
-  inputCount: number,
-  outputs: readonly LotusOutputSpec[],
-): number {
-  const baseWithOneSpendable = keyhashPaymentSize(inputCount, 1)
-  const outputsBytes = outputs.reduce(
-    (sum, spec) => sum + encodeLotusOutput(toLotusOutput(spec)).length,
-    0,
-  )
-  return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes
+function walletDescriptorFor(
+  network: LotusNetwork,
+): WalletLotusChainDescriptor {
+  requireLotusNetwork(network)
+  if (network === 'regtest') return SDK_LOTUS_REGTEST
+  const { chainId, genesisHash } = lotusChain('testnet')
+  const { caip2 } = getChainRegistryEntry(LOTUS_TESTNET.protocolId)!
+  return Object.freeze({ ...SDK_LOTUS_TESTNET, chainId, genesisHash, caip2 })
 }
 
 /**
- * Build and sign a Lotus v7 transaction through nakamoto: every input is a type-1 keyhash coin
- * (FULL signatures), and outputs may mix plain spendable outputs and `IS_BURN` commitment outputs.
+ * Build and sign a Lotus v7 transaction through `@givelotus/lotus-wallet`: every input is a type-1
+ * keyhash coin (FULL signatures), and outputs may mix plain spendable outputs and `IS_BURN`
+ * commitment outputs.
  */
 export function signKeyhashTransaction(params: {
   readonly network: LotusNetwork
   readonly inputs: readonly KeyhashSpend[]
   readonly outputs: readonly LotusOutputSpec[]
 }): SignedNativeTransaction {
-  const chain = lotusChain(params.network)
+  const descriptor = walletDescriptorFor(params.network)
   if (params.inputs.length === 0 || params.outputs.length === 0)
     throw new Error('A transaction needs an input and an output')
   const totalIn = sumLotusNativeAmounts(params.inputs, 'input')
   const totalOut = sumLotusNativeAmounts(params.outputs, 'output')
   if (totalOut > totalIn) throw new Error('Outputs exceed inputs')
-  const encodedOutputs = params.outputs.map(toLotusOutput)
-  // Fresh BIP340 auxiliary randomness per transaction.
-  const aux = randomBytes(32)
-  try {
-    const inputs = params.inputs.map(spend => {
-      const key = privateKeyFromSecretBytes(spend.secret, true)
-      if (!key.ok) throw new Error(`Invalid Lotus key: ${key.error.code}`)
-      const signer = signingKey('schnorr', { key: key.value, aux })
-      key.value.bytes.fill(0)
-      if (!signer.ok) throw new Error(`Invalid Lotus key: ${signer.error.code}`)
-      const destination = lotusKeyhashDestination(
-        params.network,
-        signer.value.publicKey,
-      )
-      return {
-        prevTxid: fromHex(spend.txid, 32),
-        prevIndex: spend.outIdx,
-        coin: oneBranch(spend.value, destination.root),
-        template: destination.template,
-        signer: signer.value,
-      }
-    })
-    const signed = signLotusTransaction({
-      chain,
-      inputs,
-      outputs: encodedOutputs,
-    })
-    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs)
-    if (signed.raw.length !== expectedSize)
-      throw new Error(
-        `Unexpected native transaction size (${signed.raw.length} !== ${expectedSize})`,
-      )
-    return {
-      txid: toHex(signed.txid),
-      txhash: toHex(signed.txhash),
-      raw: toHex(signed.raw),
-      size: signed.raw.length,
-    }
-  } finally {
-    aux.fill(0)
-  }
+  for (const spend of params.inputs) fromHex(spend.txid, 32)
+  for (const spec of params.outputs) toLotusOutput(spec)
+  return defaultLotusTransactionSigner({
+    descriptor,
+    inputs: params.inputs,
+    outputs: params.outputs,
+  })
 }
 
 /**

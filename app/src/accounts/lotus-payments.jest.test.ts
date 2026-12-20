@@ -74,7 +74,7 @@ async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
     },
     async feeRate() {
       return {
-        atomsPerKcu: 8000n,
+        relayAtomsPerKcu: 8000n,
         floorAtomsPerKcu: (8000n + 3n) / 4n,
         dustLimitAtoms: 546n,
         height: 200,
