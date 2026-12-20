@@ -2,6 +2,7 @@ import { createServer, Server } from 'http'
 
 import type { BotContext, BotMessageContext } from '@frank/bot-framework'
 import { MessageItem } from '@frank/cashweb/types/messages'
+import { stampOfferNetworkItem } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 
 import { STUB_REPLY_PREFIX } from '../qwen-reply'
 import { BlackjackDealerBot } from '../src/bots/blackjack-bot'
@@ -177,7 +178,12 @@ describe('classifyReply: each bot is judged on what it said', () => {
 
   it("blackjack: the real dealer's answer passes, as a free dealer challenge with its game ID, commitment and table", async () => {
     const reply = await realReply(new BlackjackDealerBot(), 'deal me in')
-    expect(reply.items.map(i => i.type)).toEqual(['blackjack-hand', 'text'])
+    expect(reply.items.map(i => i.type)).toEqual([
+      'blackjack-hand',
+      'application',
+      'text',
+    ])
+    expect(reply.items[1]).toEqual(stampOfferNetworkItem('monad-testnet'))
     const challenge = reply.items[0] as unknown as { gameId: string }
     expect(classifyReply('blackjack', reply, STUB)).toEqual({
       name: 'blackjack',
@@ -204,7 +210,7 @@ describe('classifyReply: each bot is judged on what it said', () => {
     )
     fails(
       altered(reply, 'blackjack-hand', i => (i.action = 'accept')),
-      'expected a blackjack-hand challenge, got blackjack-hand:accept,text',
+      'expected a blackjack-hand challenge, got blackjack-hand:accept,application,text',
     )
     fails(
       altered(reply, 'blackjack-hand', i => delete i.gameId),
