@@ -2056,6 +2056,7 @@ export const rawEnUS = {
     notFound: 'Not Found',
   },
   settings: {
+    moreAndAccount: 'More & Account',
     title: 'Settings',
     back: 'Back',
     openMenu: 'Open the menu',
@@ -2166,6 +2167,8 @@ export const rawEnUS = {
     invalidNotificationFeeThreshold: 'Enter an amount of 0 or more.',
   },
   profile: {
+    sectionLabel: 'Profile section',
+    additionalDetails: 'Additional details',
     name: 'Display Name',
     seedEntry: 'Recovery phrase',
     importSeed: 'Recover past memories',
@@ -2990,6 +2993,7 @@ export const rawEnUS = {
     addByAddressBtn: 'Add Address',
     selectedMembersCount: '{count} selected',
     hostingRelayLabel: 'Hosting Relay',
+    relayPricingOptions: 'Relay & pricing options',
     cancel: 'Cancel',
     createGroupBtn: 'Create Group',
     creatingGroup: 'Creating group…',
