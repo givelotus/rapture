@@ -162,7 +162,11 @@ export function useAccountSyncSender() {
       promoting.value = false
     }
   }
+  const syncAvailable =
+    Boolean(ACCOUNT_SYNC_WEB_ORIGIN) &&
+    (extension || isFrankWebAppOrigin(window.location.origin))
   onMounted(() => {
+    if (!syncAvailable) return
     if (needsPersistentView) void promoteToPersistentView()
     else void showPin()
   })
@@ -287,6 +291,7 @@ export function useAccountSyncSender() {
     busy,
     error,
     complete,
+    syncAvailable,
     showPin,
     cancel,
     needsPersistentView,

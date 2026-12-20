@@ -5,6 +5,7 @@
 
 import { mount, flushPromises } from '@vue/test-utils'
 import IdentityQrDialog from './IdentityQrDialog.vue'
+import * as extensionRuntime from '../../../src-bex/runtime-adapter'
 import { setOwnUsername } from 'src/utils/own-username'
 import { parseClaimLink } from '../../../../packages/wallet/claim-link'
 import enUS from '../../i18n/en-us'
@@ -101,20 +102,49 @@ describe('IdentityQrDialog', () => {
   }
 
   it.each([true, false])(
-    'exposes source sync without a runtime override (inline=%s)',
+    'exposes browser-extension sync when available without a runtime override (inline=%s)',
     async inline => {
-      const wrapper = mountDialog({ inline })
-      await flushPromises()
-      expect(
-        wrapper
-          .get('[data-test="sync-account-bridge-btn"]')
-          .attributes('label'),
-      ).toBe(enUS.accountSync.send)
-      expect(wrapper.find('[data-test="identity-qr-sync-pin"]').exists()).toBe(
-        false,
-      )
-      expect(mockBackupCodex32).not.toHaveBeenCalled()
-      wrapper.unmount()
+      const syncSpy = jest
+        .spyOn(extensionRuntime, 'isAccountSyncAvailable')
+        .mockReturnValue(true)
+      try {
+        const wrapper = mountDialog({ inline })
+        await flushPromises()
+        expect(
+          wrapper
+            .get('[data-test="sync-account-bridge-btn"]')
+            .attributes('label'),
+        ).toBe(enUS.accountSync.send)
+        expect(
+          wrapper.find('[data-test="identity-qr-sync-pin"]').exists(),
+        ).toBe(false)
+        expect(mockBackupCodex32).not.toHaveBeenCalled()
+        wrapper.unmount()
+      } finally {
+        syncSpy.mockRestore()
+      }
+    },
+  )
+
+  it.each([true, false])(
+    'hides browser-extension sync button when PIN sync is unavailable on this runtime (inline=%s)',
+    async inline => {
+      const syncSpy = jest
+        .spyOn(extensionRuntime, 'isAccountSyncAvailable')
+        .mockReturnValue(false)
+      try {
+        const wrapper = mountDialog({ inline })
+        await flushPromises()
+        expect(
+          wrapper.find('[data-test="sync-account-bridge-btn"]').exists(),
+        ).toBe(false)
+        expect(
+          wrapper.find('[data-test="open-dapp-bridge-btn"]').exists(),
+        ).toBe(true)
+        wrapper.unmount()
+      } finally {
+        syncSpy.mockRestore()
+      }
     },
   )
 
@@ -125,22 +155,29 @@ describe('IdentityQrDialog', () => {
     it.each([true, false])(
       'navigates once and only closes the dialog (inline=%s)',
       async inline => {
-        const push = jest.fn()
-        const wrapper = mountDialog(
-          { inline },
-          { mocks: { $t: translator(enUS), $router: { push } } },
-        )
-        await wrapper.get(`[data-test="${button}"]`).trigger('click')
-        expect(push).toHaveBeenCalledTimes(1)
-        expect(push).toHaveBeenCalledWith(destination)
-        expect(wrapper.emitted('update:modelValue')).toEqual(
-          inline ? undefined : [[false]],
-        )
-        expect(mockBackupCodex32).not.toHaveBeenCalled()
-        expect(
-          wrapper.find('[data-test="identity-qr-sync-pin"]').exists(),
-        ).toBe(false)
-        wrapper.unmount()
+        const syncSpy = jest
+          .spyOn(extensionRuntime, 'isAccountSyncAvailable')
+          .mockReturnValue(true)
+        try {
+          const push = jest.fn()
+          const wrapper = mountDialog(
+            { inline },
+            { mocks: { $t: translator(enUS), $router: { push } } },
+          )
+          await wrapper.get(`[data-test="${button}"]`).trigger('click')
+          expect(push).toHaveBeenCalledTimes(1)
+          expect(push).toHaveBeenCalledWith(destination)
+          expect(wrapper.emitted('update:modelValue')).toEqual(
+            inline ? undefined : [[false]],
+          )
+          expect(mockBackupCodex32).not.toHaveBeenCalled()
+          expect(
+            wrapper.find('[data-test="identity-qr-sync-pin"]').exists(),
+          ).toBe(false)
+          wrapper.unmount()
+        } finally {
+          syncSpy.mockRestore()
+        }
       },
     )
   })

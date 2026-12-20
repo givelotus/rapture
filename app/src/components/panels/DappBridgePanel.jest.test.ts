@@ -696,28 +696,59 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     wrapper.unmount()
   })
 
-  it('explains account sync and reports unsupported WalletConnect without claiming pairing', () => {
-    const wrapper = mountPanel({ initialApprovals: [] })
-    expect(
-      wrapper.get('[data-testid="dapp-account-sync-help"]').text(),
-    ).toContain('Sync this account')
-    expect(wrapper.get('[data-testid="dapp-wc-unsupported"]').text()).toContain(
-      'not supported yet',
-    )
-    expect(wrapper.find('[data-testid="dapp-wc-connect-btn"]').exists()).toBe(
-      false,
-    )
-    expect(wrapper.find('[data-testid="dapp-wc-paired-status"]').exists()).toBe(
-      false,
-    )
-    expect(wrapper.find('[data-testid="dapp-approval-card"]').exists()).toBe(
-      false,
-    )
-    expect(
-      wrapper.get('[data-testid="dapp-sync-account-btn"]').attributes('to'),
-    ).toBe('/account-sync/send')
-    expect(wrapper.emitted('wc-connect')).toBeUndefined()
-    wrapper.unmount()
+  it('explains browser-extension account sync when available and reports unsupported WalletConnect', () => {
+    const syncSpy = jest
+      .spyOn(extensionRuntime, 'isAccountSyncAvailable')
+      .mockReturnValue(true)
+    try {
+      const wrapper = mountPanel({ initialApprovals: [] })
+      expect(
+        wrapper.get('[data-testid="dapp-account-sync-help"]').text(),
+      ).toContain('Sync with browser extension')
+      expect(
+        wrapper.get('[data-testid="dapp-wc-unsupported"]').text(),
+      ).toContain('not supported yet')
+      expect(wrapper.find('[data-testid="dapp-wc-connect-btn"]').exists()).toBe(
+        false,
+      )
+      expect(
+        wrapper.find('[data-testid="dapp-wc-paired-status"]').exists(),
+      ).toBe(false)
+      expect(wrapper.find('[data-testid="dapp-approval-card"]').exists()).toBe(
+        false,
+      )
+      expect(
+        wrapper.get('[data-testid="dapp-sync-account-btn"]').attributes('to'),
+      ).toBe('/account-sync/send')
+      expect(wrapper.emitted('wc-connect')).toBeUndefined()
+      wrapper.unmount()
+    } finally {
+      syncSpy.mockRestore()
+    }
+  })
+
+  it('hides browser-extension sync and offers Pair / Add Device when PIN sync is unavailable', () => {
+    const syncSpy = jest
+      .spyOn(extensionRuntime, 'isAccountSyncAvailable')
+      .mockReturnValue(false)
+    try {
+      const wrapper = mountPanel({ initialApprovals: [] })
+      expect(
+        wrapper.find('[data-testid="dapp-sync-account-btn"]').exists(),
+      ).toBe(false)
+      expect(
+        wrapper.find('[data-testid="dapp-account-sync-help"]').exists(),
+      ).toBe(false)
+      expect(
+        wrapper.get('[data-testid="dapp-account-sync-unavailable"]').text(),
+      ).toContain('Pair / Add Device')
+      expect(
+        wrapper.get('[data-testid="dapp-pair-device-btn"]').attributes('to'),
+      ).toBe('/pair')
+      wrapper.unmount()
+    } finally {
+      syncSpy.mockRestore()
+    }
   })
 
   it('scans persona slots in batches the relay accepts, so a slot past the first batch is still found', async () => {

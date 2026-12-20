@@ -598,6 +598,7 @@ export default defineComponent({
         route.path.startsWith('/settings') ||
         route.path.startsWith('/profile') ||
         route.path.startsWith('/backup') ||
+        route.path.startsWith('/account-sync') ||
         route.path.startsWith('/docs') ||
         route.path.startsWith('/about') ||
         route.path.startsWith('/changelog'),
