@@ -52,6 +52,25 @@ jest.mock('src/composables/useActiveWallet', () => ({
     () => new Promise(() => undefined) /* never opens: not needed here */,
   ),
 }))
+jest.mock('src/composables/useChainBalance', () => ({
+  useMainBalance: () => {
+    const { computed } = jest.requireActual('vue')
+    return {
+      balance: computed(() => null),
+      ticker: computed(() => 'tXPI'),
+      formattedBalance: computed(() => '0 tXPI'),
+      exactBalance: computed(() => undefined),
+      loaded: computed(() => false),
+      hasError: computed(() => false),
+    }
+  },
+}))
+jest.mock('src/composables/useStampReceiveAddress', () => ({
+  useStampReceiveAddress: () => {
+    const { computed } = jest.requireActual('vue')
+    return { address: computed(() => '') }
+  },
+}))
 
 const ROUTES = [
   { path: '/', redirect: '/forum' },
