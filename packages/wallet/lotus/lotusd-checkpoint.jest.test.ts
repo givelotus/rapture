@@ -11,6 +11,10 @@ function fixture(rpcCheckpoint: string, wire = digest, height = 1) {
       ...CoreProto.BlockInfo.decode(new Uint8Array()),
       hash: fromHex(wire),
       height,
+      sumInputSats: '0',
+      sumCoinbaseOutputSats: '0',
+      sumNormalOutputSats: '0',
+      sumBurnedSats: '0',
     }
     const body = CoreProto.Block.encode({ blockInfo }).finish()
     return new Response(Uint8Array.from(body), {
@@ -52,6 +56,8 @@ test('refuses a different or ambiguous RPC checkpoint and inconsistent Chronik h
     fixture('aa'.repeat(32), 'aa'.repeat(32)).qualify(),
   ).rejects.toThrow('order could not be verified')
   const { calls, qualify } = fixture(digest, digest, 2)
-  await expect(qualify()).rejects.toThrow('invalid checkpoint block')
+  await expect(qualify()).rejects.toThrow(
+    /does not match the requested block|invalid checkpoint block/,
+  )
   expect(calls).not.toHaveBeenCalled()
 })

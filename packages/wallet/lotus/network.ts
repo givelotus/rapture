@@ -12,6 +12,8 @@
  * Chronik routes; convert with {@link rpcTxid} and {@link legacyChronikTxid} only at those
  * boundaries.
  */
+import { reverseHex32 } from '@givelotus/chronik-client'
+
 import {
   privateKeyFromSecretBytes,
   publicFromPrivate,
@@ -137,7 +139,7 @@ export const LOTUS_RPC_REVERSES_HASHES = true
  * (byte-reversed); `/v2/*` uses digest order. This is not covered by the JSON-RPC fix above.
  */
 export function legacyChronikTxid(txid: string): string {
-  return toHex(fromHex(txid, 32).reverse())
+  return reverseHex32(txid)
 }
 
 /** Node JSON-RPC order <-> wire (digest) order; its own inverse. */

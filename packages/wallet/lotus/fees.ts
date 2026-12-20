@@ -1,4 +1,6 @@
 /** Fees for a Lotus transaction at the parameters published for one chain tip. */
+import { parseIndexedFeeTooLow } from '@givelotus/chronik-client'
+
 import {
   LOTUS_SEQUENCE_FINAL,
   encodeLotusInput,
@@ -292,18 +294,10 @@ export function lotusFeeRefusal(
   reason: string | undefined,
 ): LotusFeeRefusal | undefined {
   if (!reason || !reason.includes('indexed-fee-too-low')) return undefined
-  const number = (key: string) => {
-    const match = new RegExp(`\\b${key}=([0-9]+)\\b`).exec(reason)
-    return match ? BigInt(match[1]!) : undefined
-  }
-  const required = number('required')
-  const paid = number('paid')
-  const rate = number('rate')
-  return {
-    ...(required !== undefined ? { required } : {}),
-    ...(paid !== undefined ? { paid } : {}),
-    ...(rate !== undefined ? { rate } : {}),
-  }
+  const parsed = parseIndexedFeeTooLow(reason)
+  return parsed
+    ? { required: parsed.required, paid: parsed.paid, rate: parsed.atomsPerKcu }
+    : {}
 }
 
 function coins(atoms: bigint, unit: string): string {
