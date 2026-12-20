@@ -765,6 +765,7 @@ export const rawEnUS = {
     tokenBalancesStale:
       'Token balances unavailable. Showing last known balances.',
     balanceStale: '{balance} (last known)',
+    unconfirmedIncomingNote: 'Includes {amount} pending confirmation',
     failedLoadAddress: 'Could not derive wallet address',
     receiveDiscoveryUnavailable:
       'The next unused receive address could not be checked through the relay. Retry when the connection is available.',
@@ -1013,6 +1014,7 @@ export const rawEnUS = {
     themPrefix: 'Them: {text}',
     balance: 'Balance',
     balanceStale: '(last known)',
+    balancePending: '(+{amount} pending)',
     directMessages: 'Direct Messages',
     composeEmail: 'Compose Email',
     openingConversation: 'Opening conversation…',

@@ -396,6 +396,10 @@ function onVisibilityChange() {
   else resume()
 }
 
+function onWindowFocus() {
+  if (!document.hidden && !backgrounded) void fetchBalance(false)
+}
+
 function onAppState(event: Event) {
   const isActive = (event as CustomEvent<{ isActive: boolean }>).detail
     ?.isActive
@@ -441,6 +445,7 @@ function acquire() {
       { flush: 'sync' },
     )
     document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', onWindowFocus)
     window.addEventListener(APP_STATE_EVENT, onAppState)
   }
   // A later consumer shares the running loop: it reads only when nothing recent was read for
@@ -462,6 +467,7 @@ function release() {
   stopSessionWatch?.()
   stopSessionWatch = undefined
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('focus', onWindowFocus)
   window.removeEventListener(APP_STATE_EVENT, onAppState)
   backgrounded = false
   balance.value = null

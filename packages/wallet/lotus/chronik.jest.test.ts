@@ -591,6 +591,126 @@ test('listFrozenOutputs decodes TX_STATUS_FROZEN unconfirmed_items and ignores p
     `${base}/branches/outputs`,
     expect.objectContaining({ method: 'POST' }),
   )
+
+  const mempool = await indexer.listMempoolOutputs!([root])
+  expect(mempool).toEqual([
+    {
+      txid: frozenTxid,
+      outIdx: 0,
+      value: 28_950n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: true,
+      branchRoot: root,
+    },
+    {
+      txid: plainUnconfirmedTxid,
+      outIdx: 0,
+      value: 50_000n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: false,
+      branchRoot: root,
+    },
+  ])
+})
+
+test('LotusWallet tracks unfrozen mempool incoming outputs separately and includes Snowstorm-frozen outputs in getBalance', async () => {
+  const chainIdentifier = 'lotus-regtest'
+  const checkpoint = { height: 1, hash: '22'.repeat(32) }
+  let record: string | undefined
+  let mempool: Array<{
+    txid: string
+    outIdx: number
+    value: bigint
+    height: number
+    coinbase: boolean
+    spent: boolean
+    frozen: boolean
+    branchRoot: string
+  }> = []
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(64).fill(3),
+    storeFor: () => ({
+      load: () => record,
+      save: value => {
+        record = value
+      },
+    }),
+    indexer: {
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listMempoolOutputs: async roots =>
+        mempool.filter(item => roots.includes(item.branchRoot)),
+      hasHistory: async () => false,
+      tipHeight: async () => 10,
+      transactionState: async () => 'pending',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.hash,
+      feeRate: async () => undefined,
+    },
+  })
+  const receiveRoot = (await wallet.getReceiveAddress()).raw
+  expect(receiveRoot).toBeTruthy()
+  // Capture the actual root queried by listMempoolOutputs during sync.
+  let observedRoot = ''
+  const walletWithProbe = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(64).fill(3),
+    storeFor: () => ({
+      load: () => record,
+      save: value => {
+        record = value
+      },
+    }),
+    indexer: {
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listMempoolOutputs: async roots => {
+        observedRoot = roots[0] ?? ''
+        return mempool.filter(item => roots.includes(item.branchRoot))
+      },
+      hasHistory: async () => false,
+      tipHeight: async () => 10,
+      transactionState: async () => 'pending',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.hash,
+      feeRate: async () => undefined,
+    },
+  })
+  await walletWithProbe.getBalance()
+  expect(observedRoot).toHaveLength(64)
+
+  mempool = [
+    {
+      txid: '11'.repeat(32),
+      outIdx: 0,
+      value: 555_555_000_000n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: false,
+      branchRoot: observedRoot,
+    },
+    {
+      txid: '22'.repeat(32),
+      outIdx: 1,
+      value: 10_000n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: true,
+      branchRoot: observedRoot,
+    },
+  ]
+  expect(await walletWithProbe.getBalance()).toBe(10_000n)
+  expect(walletWithProbe.getUnconfirmedIncomingBalance()).toBe(555_555_000_000n)
 })
 
 test('LotusWallet.confirmedStampOutput accepts a Snowstorm-frozen output when not yet mined', async () => {
