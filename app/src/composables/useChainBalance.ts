@@ -73,6 +73,9 @@ export interface ChainBalanceState {
   unavailableReason?: 'relay-unavailable'
   /** The indexer has not returned a balance. Display only; not a zero balance. */
   indexerPending?: boolean
+  /** Unfrozen mempool incoming amount included in `balance` for immediate display. */
+  unconfirmedIncoming?: bigint
+  formattedUnconfirmedIncoming?: string
 }
 
 export interface BalanceObservation {
@@ -334,8 +337,12 @@ function getTokenObservation(chain: string): TokenObservation | undefined {
   return isSolanaChain(chain) ? solanaTokenObservation.value : undefined
 }
 
+/** Fast foreground poll cadence for Lotus chains (our own Chronik proxy, mempool-aware). */
+export const LOTUS_BALANCE_POLL_MS = 3000
+
 let multichainConsumers = 0
 let multichainTimer: ReturnType<typeof setTimeout> | undefined
+let lotusPollTimer: ReturnType<typeof setTimeout> | undefined
 let solanaPending = false
 let multichainBackgrounded = false
 let stopStatusWatch: (() => void) | undefined
@@ -343,6 +350,32 @@ let stopStatusWatch: (() => void) | undefined
 function clearPollingTimer() {
   if (multichainTimer !== undefined) clearTimeout(multichainTimer)
   multichainTimer = undefined
+  if (lotusPollTimer !== undefined) clearTimeout(lotusPollTimer)
+  lotusPollTimer = undefined
+}
+
+function scheduleLotusPolling() {
+  if (lotusPollTimer !== undefined) clearTimeout(lotusPollTimer)
+  lotusPollTimer = undefined
+  if (
+    multichainConsumers === 0 ||
+    typeof document === 'undefined' ||
+    !document ||
+    document.hidden ||
+    multichainBackgrounded
+  )
+    return
+  const lotusChain = [...requestedChains]
+    .map(c => secondaryChainIdentifier(c.value))
+    .find((id): id is string => Boolean(id && id.startsWith('lotus-')))
+  if (!lotusChain) return
+  lotusPollTimer = setTimeout(() => {
+    lotusPollTimer = undefined
+    if (!secondaryPending.has(lotusChain) && backgroundReadDue(lotusChain)) {
+      void fetchChainBalance(lotusChain, false)
+    }
+    scheduleLotusPolling()
+  }, LOTUS_BALANCE_POLL_MS)
 }
 
 function schedulePolling() {
@@ -360,6 +393,7 @@ function schedulePolling() {
     if (secondaryPending.size > 0 || solanaPending) schedulePolling()
     else fetchSecondaryBalances(true)
   }, BALANCE_POLL_MS)
+  scheduleLotusPolling()
 }
 
 export async function fetchChainBalance(
@@ -437,14 +471,24 @@ export async function fetchChainBalance(
       // Every address the wallet owns, not one address.
       const balance = await wallet.getBalance()
       if (!isCurrent()) return
+      const unconfirmedIncoming =
+        (
+          wallet as { getUnconfirmedIncomingBalance?: () => bigint }
+        ).getUnconfirmedIncomingBalance?.() ?? 0n
+      const totalBalance = balance + unconfirmedIncoming
       adapter?.getWallet().setCachedBalance(balance)
       noteBackgroundRead(chainIdentifier, revision, true)
       secondaryStates[chainIdentifier] = {
         revision,
-        balance,
-        formattedBalance: `${formatter.toDisplayAmount(balance)} ${
+        balance: totalBalance,
+        formattedBalance: `${formatter.toDisplayAmount(totalBalance)} ${
           formatter.unit
         }`,
+        unconfirmedIncoming,
+        formattedUnconfirmedIncoming:
+          unconfirmedIncoming > 0n
+            ? `${formatter.toDisplayAmount(unconfirmedIncoming)} ${formatter.unit}`
+            : '',
         loaded: true,
         hasError: false,
         ...(wallet.getBalanceObservation
@@ -613,6 +657,12 @@ function onVisibilityChange() {
   }
 }
 
+function onWindowFocus() {
+  if (!document.hidden && !multichainBackgrounded) {
+    fetchSecondaryBalances(true)
+  }
+}
+
 function onAppState(event: Event) {
   const isActive = (event as CustomEvent<{ isActive: boolean }>).detail
     ?.isActive
@@ -635,6 +685,7 @@ function acquireMultichain() {
     )
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('focus', onWindowFocus)
       window.addEventListener(APP_STATE_EVENT, onAppState)
     }
   }
@@ -650,6 +701,7 @@ function releaseMultichain() {
   stopStatusWatch = undefined
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange)
+    window.removeEventListener('focus', onWindowFocus)
     window.removeEventListener(APP_STATE_EVENT, onAppState)
   }
   multichainBackgrounded = false
@@ -704,6 +756,16 @@ export function useChainBalance(chainRef: Ref<string> | string) {
     return secondaryState(chain.value).hasError
   })
 
+  const unconfirmedIncoming = computed<bigint>(() => {
+    if (isPrimaryChain(chain.value) || isSolanaChain(chain.value)) return 0n
+    return secondaryState(chain.value).unconfirmedIncoming ?? 0n
+  })
+
+  const formattedUnconfirmedIncoming = computed<string>(() => {
+    if (isPrimaryChain(chain.value) || isSolanaChain(chain.value)) return ''
+    return secondaryState(chain.value).formattedUnconfirmedIncoming ?? ''
+  })
+
   const tokens = computed<TokenItem[]>(() => getChainTokens(chain.value))
 
   const presentation = computed(() =>
@@ -715,6 +777,8 @@ export function useChainBalance(chainRef: Ref<string> | string) {
     presentation,
     balance,
     formattedBalance,
+    unconfirmedIncoming,
+    formattedUnconfirmedIncoming,
     tokens,
     loaded,
     hasError,
@@ -870,6 +934,8 @@ export function useMainBalance() {
   const main = useChainBalance(computed(() => stampChain.value.chainId))
   return {
     formattedBalance: main.formattedBalance,
+    unconfirmedIncoming: main.unconfirmedIncoming,
+    formattedUnconfirmedIncoming: main.formattedUnconfirmedIncoming,
     loaded: main.loaded,
     hasError: main.hasError,
     exactBalance: computed(() => {

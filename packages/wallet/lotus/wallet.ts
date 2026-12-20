@@ -841,6 +841,7 @@ export class LotusWallet implements NativeWalletHandle {
   readonly chainIdentifier: string
   readonly networkId: string
   private confirmedCoins: LotusCoin[] = []
+  private unconfirmedIncomingTotal = 0n
   private confirmedCoinTip?: {
     readonly height: number
     readonly blockId: LotusCoinSnapshot['tipBlockId']
@@ -1075,6 +1076,15 @@ export class LotusWallet implements NativeWalletHandle {
     await this.finishPending().catch(() => undefined)
     await this.sync()
     return this.unreservedBalance()
+  }
+
+  /**
+   * Unfrozen mempool outputs (`TX_STATUS_UNCONFIRMED`) paying this wallet's receive/change
+   * addresses, observed during the most recent `sync()`. Shown immediately with a pending-confirmation
+   * note on networks below Snowstorm quorum (e.g. 3-node testnet).
+   */
+  getUnconfirmedIncomingBalance(): bigint {
+    return this.unconfirmedIncomingTotal
   }
 
   private unreservedBalance(): bigint {
@@ -2535,10 +2545,19 @@ export class LotusWallet implements NativeWalletHandle {
     let receiveIndex = this.state.receiveIndex
     let changeIndex = this.state.changeIndex
     const claimedStamps = this.state.claimedStamps ?? []
+    const scannedRoots = new Map<
+      string,
+      { origin: 'receive' | 'change'; secret: Uint8Array }
+    >()
     const read = async (chain: 0 | 1, index: number) => {
-      const found = await reader.listUnspent(this.rootAt(chain, index))
-      if (found.length === 0) return false
+      const root = this.rootAt(chain, index)
       const secret = this.secretAt(chain, index)
+      scannedRoots.set(root, {
+        origin: chain === 0 ? 'receive' : 'change',
+        secret,
+      })
+      const found = await reader.listUnspent(root)
+      if (found.length === 0) return false
       for (const coin of found) {
         // An immature coinbase output is neither balance nor spendable: the next block (tip + 1) must
         // be at least LOTUS_COINBASE_MATURITY above it.
@@ -2626,6 +2645,45 @@ export class LotusWallet implements NativeWalletHandle {
         }
       }
     }
+    // Check mempool outputs (Snowstorm-frozen + plain unconfirmed) in one batched request
+    // so incoming payments show up immediately even before a block is mined.
+    let unconfirmedIncoming = 0n
+    if (this.indexer.listMempoolOutputs && scannedRoots.size > 0) {
+      const mempoolOutputs = await this.indexer
+        .listMempoolOutputs([...scannedRoots.keys()])
+        .catch(() => [] as readonly LotusIndexedCoin[])
+      const knownOutpoints = new Set<string>([
+        ...coins.map(outpointKey),
+        ...this.state.pending.flatMap(send =>
+          (send.changeOutputs ?? []).map(ch =>
+            outpointKey({ txid: send.txid, outIdx: ch.outIdx }),
+          ),
+        ),
+        ...this.state.consumedInputs.map(outpointKey),
+      ])
+      for (const output of mempoolOutputs) {
+        if (output.spent || !lotusMoneyRange(output.value)) continue
+        const key = outpointKey(output)
+        if (knownOutpoints.has(key)) continue
+        knownOutpoints.add(key)
+        const meta = output.branchRoot
+          ? scannedRoots.get(output.branchRoot)
+          : undefined
+        if (output.frozen && meta) {
+          coins.push({
+            txid: output.txid,
+            outIdx: output.outIdx,
+            value: output.value,
+            origin: meta.origin,
+            state: 'unspent',
+            unconfirmed: true,
+            secret: meta.secret,
+          })
+        } else {
+          unconfirmedIncoming += output.value
+        }
+      }
+    }
     await this.exclusive(async () => {
       const nextReceiveIndex = Math.max(receiveIndex, this.state.receiveIndex)
       const nextChangeIndex = Math.max(changeIndex, this.state.changeIndex)
@@ -2648,6 +2706,7 @@ export class LotusWallet implements NativeWalletHandle {
         })
       }
       this.confirmedCoins = coins
+      this.unconfirmedIncomingTotal = unconfirmedIncoming
       this.confirmedCoinTip = snapshot && {
         height: tip,
         blockId: snapshot.tipBlockId,

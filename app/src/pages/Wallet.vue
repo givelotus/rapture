@@ -221,6 +221,18 @@
                       </div>
                     </div>
                     <div
+                      v-if="unconfirmedIncoming > 0n"
+                      class="text-caption text-warning text-center q-mt-xs"
+                      role="status"
+                      data-testid="wallet-unconfirmed-incoming"
+                    >
+                      {{
+                        $t('walletPanel.unconfirmedIncomingNote', {
+                          amount: formattedUnconfirmedIncoming,
+                        })
+                      }}
+                    </div>
+                    <div
                       v-if="canBreakDownBalance && pendingOwnOperations > 0"
                       class="text-caption text-center q-mt-xs"
                       role="status"
@@ -1090,6 +1102,8 @@ export default defineComponent({
       presentation: balancePresentation,
       tokens: activeTokens,
       tokenObservation,
+      unconfirmedIncoming,
+      formattedUnconfirmedIncoming,
       refreshCordoned,
     } = useChainBalance(selectedWallet)
     // The profile address is otherwise read at a slow cadence; opening this page shows it fresh.
@@ -1573,6 +1587,8 @@ export default defineComponent({
       formattedSpendable,
       exactSpendable,
       pendingOwnOperations,
+      unconfirmedIncoming,
+      formattedUnconfirmedIncoming,
       balanceTitle,
       showBreakdown,
       canBreakDownBalance,

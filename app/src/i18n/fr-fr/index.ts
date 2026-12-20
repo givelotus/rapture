@@ -785,6 +785,7 @@ export const rawFrFR = {
     tokenBalancesStale:
       'Soldes de jetons indisponibles. Affichage des derniers soldes connus.',
     balanceStale: '{balance} (dernière valeur connue)',
+    unconfirmedIncomingNote: 'Inclut {amount} en attente de confirmation',
     failedLoadAddress: 'Impossible de dériver l’adresse du portefeuille',
     receiveDiscoveryUnavailable:
       'La prochaine adresse de réception inutilisée n’a pas pu être vérifiée via le relais. Réessayez lorsque la connexion est disponible.',
@@ -1037,6 +1038,7 @@ export const rawFrFR = {
     themPrefix: 'Contact : {text}',
     balance: 'Solde',
     balanceStale: '(dernière valeur connue)',
+    balancePending: '(+{amount} en attente)',
     directMessages: 'Messages privés',
     composeEmail: 'Rédiger un e-mail',
     openingConversation: 'Ouverture de la conversation…',

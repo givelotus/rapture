@@ -47,6 +47,8 @@ export interface LotusIndexedCoin {
   readonly spent?: boolean
   /** True when the output comes from a Snowstorm-frozen mempool transaction (`TX_STATUS_FROZEN`). */
   readonly frozen?: boolean
+  /** Matched single-keyhash branch root when queried in a multi-root mempool batch. */
+  readonly branchRoot?: string
 }
 
 /** The node answered and refused the transaction; it was not accepted by this call. */
@@ -90,6 +92,10 @@ export interface LotusIndexer extends LotusCoinReader {
   ): Promise<LotusCoinSnapshot>
   /** Snowstorm-frozen mempool outputs (`TX_STATUS_FROZEN`) locked to exactly `root`. */
   listFrozenOutputs?(root: string): Promise<readonly LotusIndexedCoin[]>
+  /** Unspent mempool outputs (both `TX_STATUS_UNCONFIRMED` and `TX_STATUS_FROZEN`) locked to any of `roots`. */
+  listMempoolOutputs?(
+    roots: readonly string[],
+  ): Promise<readonly LotusIndexedCoin[]>
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<'confirmed' | 'pending' | 'unknown'>
   /** Submit the signed bytes and verify the reply against their wire-order transaction ID. */
@@ -173,14 +179,18 @@ function readProtoFields(
 }
 
 /**
- * Decode Snowstorm-frozen mempool outputs (`BranchQueryResponse.unconfirmed_items`, field 9,
- * with `LotusOutputRecord.tx_status == TX_STATUS_FROZEN (1)`) from a `/branches/outputs`
- * protobuf reply. Plain unfrozen mempool outputs (`TX_STATUS_UNCONFIRMED = 0`) are ignored.
+ * Decode mempool outputs (`BranchQueryResponse.unconfirmed_items`, field 9) from a
+ * `/branches/outputs` protobuf reply. By default only Snowstorm-frozen outputs
+ * (`TX_STATUS_FROZEN = 1`) are included; pass `{ includeUnfrozen: true }` to also decode
+ * plain unconfirmed mempool outputs (`TX_STATUS_UNCONFIRMED = 0`, `frozen: false`) for
+ * immediate pending-balance display on networks below Snowstorm quorum.
  */
-export function decodeFrozenBranchOutputs(
-  root: string,
+export function decodeMempoolBranchOutputs(
+  roots: readonly string[],
   bytes: Uint8Array,
+  options?: { includeUnfrozen?: boolean; includeBranchRoot?: boolean },
 ): LotusIndexedCoin[] {
+  const includeUnfrozen = options?.includeUnfrozen === true
   const malformed = () =>
     new Error('Lotus Chronik returned a malformed branch outputs response')
   const coins: LotusIndexedCoin[] = []
@@ -199,7 +209,8 @@ export function decodeFrozenBranchOutputs(
       if (recField === 18 && recVal instanceof Uint8Array)
         hasUnconfirmedSpend = true
     })
-    if (txStatus !== TX_STATUS_FROZEN) return
+    const isFrozen = txStatus === TX_STATUS_FROZEN
+    if (!isFrozen && !includeUnfrozen) return
     const raw = LotusProto.LotusOutputRecord.decode(recordBytes)
     const txid = toHex(raw.txid)
     if (!HASH32.test(txid)) return
@@ -220,7 +231,10 @@ export function decodeFrozenBranchOutputs(
       creation: undefined,
       spend: undefined,
     }
-    if (!matchesSingleKeyhash(root, normalized)) return
+    const matchedRoot = roots.find(root =>
+      matchesSingleKeyhash(root, normalized),
+    )
+    if (!matchedRoot) return
     coins.push({
       txid,
       outIdx: raw.outIdx,
@@ -228,10 +242,23 @@ export function decodeFrozenBranchOutputs(
       height: -1,
       coinbase: false,
       spent: hasUnconfirmedSpend,
-      frozen: true,
+      frozen: isFrozen,
+      ...(options?.includeBranchRoot ? { branchRoot: matchedRoot } : {}),
     })
   })
   return coins
+}
+
+/**
+ * Decode Snowstorm-frozen mempool outputs (`BranchQueryResponse.unconfirmed_items`, field 9,
+ * with `LotusOutputRecord.tx_status == TX_STATUS_FROZEN (1)`) from a `/branches/outputs`
+ * protobuf reply. Plain unfrozen mempool outputs (`TX_STATUS_UNCONFIRMED = 0`) are ignored.
+ */
+export function decodeFrozenBranchOutputs(
+  root: string,
+  bytes: Uint8Array,
+): LotusIndexedCoin[] {
+  return decodeMempoolBranchOutputs([root], bytes, { includeUnfrozen: false })
 }
 
 /** Read the relay rate, floor rate, dust limit, and quoted tip identity. */
@@ -476,6 +503,41 @@ export function chronikLotusIndexer(params: {
       }
       const bytes = new Uint8Array(await response.arrayBuffer())
       return decodeFrozenBranchOutputs(root, bytes)
+    },
+    async listMempoolOutputs(roots) {
+      if (roots.length === 0) return []
+      const body = LotusProto.BranchQueryRequest.encode({
+        anyBranch: roots.map(root => fromHex(root, 32)),
+        positions: [],
+        pageSize: 100,
+        cursor: '',
+      }).finish()
+      const response = await doFetch(`${base}/branches/outputs`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-protobuf',
+          'accept': 'application/x-protobuf',
+        },
+        body: Uint8Array.from(body),
+      })
+      if (!response.ok) {
+        throw new Error(
+          `Lotus Chronik POST /branches/outputs failed: HTTP ${response.status}`,
+        )
+      }
+      const contentType = (response.headers.get('content-type') ?? '')
+        .split(';')[0]!
+        .trim()
+      if (contentType.toLowerCase() !== 'application/x-protobuf') {
+        throw new Error(
+          'Lotus Chronik returned a branch outputs response that is not Protobuf',
+        )
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      return decodeMempoolBranchOutputs(roots, bytes, {
+        includeUnfrozen: true,
+        includeBranchRoot: true,
+      }).filter(coin => !coin.spent)
     },
     hasHistory: async root => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {

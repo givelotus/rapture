@@ -301,6 +301,17 @@
                 {{ ' ' + $t('chatList.balanceStale') }}</template
               >
             </div>
+            <div
+              v-if="unconfirmedIncoming > 0n"
+              class="text-caption text-warning"
+              data-testid="drawer-balance-pending"
+            >
+              {{
+                $t('chatList.balancePending', {
+                  amount: formattedUnconfirmedIncoming,
+                })
+              }}
+            </div>
           </div>
           <template #side>
             <div class="row items-center no-wrap">
@@ -509,8 +520,14 @@ export default defineComponent({
       await showForumTopic(router, targetTopic)
     }
 
-    const { formattedBalance, exactBalance, loaded, hasError } =
-      useMainBalance()
+    const {
+      formattedBalance,
+      unconfirmedIncoming,
+      formattedUnconfirmedIncoming,
+      exactBalance,
+      loaded,
+      hasError,
+    } = useMainBalance()
     const balanceText = computed(() =>
       loaded.value ? formattedBalance.value : '\u2014',
     )
@@ -789,6 +806,8 @@ export default defineComponent({
       browseForumTopic,
       totalUnread: totalUnread,
       balanceText,
+      unconfirmedIncoming,
+      formattedUnconfirmedIncoming,
       exactBalance,
       balanceStale,
       loaded,
