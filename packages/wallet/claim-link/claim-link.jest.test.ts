@@ -341,9 +341,9 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       })
       expect(lotusBreakdown.family).toBe('bitcoin')
       const expectedTxSize = keyhashPaymentSize(1, 1)
-      // 1-in/1-out keyhash sweep: 242 bytes, 740 cost units, 8 atoms each.
+      // 1-in/1-out keyhash sweep: 242 bytes, 850 cost units, 8 atoms each.
       const expectedSweepFee = keyhashPaymentFee(1, 1, LOTUS_TEST_FEE_RATE)
-      expect(expectedSweepFee).toBe(5_920n)
+      expect(expectedSweepFee).toBe(6_800n)
       expect(lotusClaimSweepFeeAtoms(1, LOTUS_TEST_FEE_RATE)).toBe(
         expectedSweepFee,
       )
@@ -661,7 +661,7 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
 
       // Priced for this exact 2-in/1-out sweep at the rate the node reported.
       const expectedFee = keyhashPaymentFee(2, 1, LOTUS_TEST_FEE_RATE)
-      expect(expectedFee).toBe(10_318n)
+      expect(expectedFee).toBe(12_078n)
       expect(mockIndexer.feeRate).toHaveBeenCalledTimes(1)
       expect(result.inputCount).toBe(2)
       expect(result.observedBalanceAtomic).toBe(5_000_000n)
@@ -866,8 +866,8 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
         const binding = { chainId: chain.chainId, genesis: chain.genesisHash }
         expect(feeRate.mock.calls).toEqual([[binding], [binding]])
         expect(broadcast).toHaveBeenCalledTimes(2)
-        expect(result.feeAtomic).toBe(11_840n)
-        expect(result.sweptAmountAtomic).toBe(5_000_000n - 11_840n)
+        expect(result.feeAtomic).toBe(13_600n)
+        expect(result.sweptAmountAtomic).toBe(5_000_000n - 13_600n)
         if (result.status === 'swept') expect(result.rawTxHex).toBe(sent[1])
       })
 
