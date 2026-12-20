@@ -934,7 +934,7 @@ export function useMainBalance() {
   const main = useChainBalance(computed(() => stampChain.value.chainId))
   return {
     balance: main.balance,
-    ticker: computed(() => stampChain.value.ticker),
+    ticker: computed(() => stampChain.value.unit),
     formattedBalance: main.formattedBalance,
     unconfirmedIncoming: main.unconfirmedIncoming,
     formattedUnconfirmedIncoming: main.formattedUnconfirmedIncoming,
