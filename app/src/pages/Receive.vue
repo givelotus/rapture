@@ -30,7 +30,7 @@
             class="text-caption text-center q-mt-sm"
             data-testid="receive-no-funds-hint"
           >
-            {{ $t('receiveBitcoinDialog.noFundsHint') }}
+            {{ $t('receiveBitcoinDialog.noFundsHint', { ticker }) }}
           </div>
         </UiCardSection>
         <UiSeparator />
@@ -49,7 +49,7 @@
               class="fit"
               filled
               autogrow
-              v-model="displayAddress"
+              :model-value="displayAddress"
               readonly
             >
               <template #after>
@@ -100,8 +100,14 @@ export default defineComponent({
   setup() {
     const router = useRouter()
     // Follow the active Stamp chain's ChainAdapter for both balance and receive address.
-    const { formattedBalance, exactBalance, loaded, hasError, balance } =
-      useMainBalance()
+    const {
+      formattedBalance,
+      exactBalance,
+      loaded,
+      hasError,
+      balance,
+      ticker,
+    } = useMainBalance()
     const { address: stampAddress } = useStampReceiveAddress(() => true)
     // An em dash (not "0") until the first successful fetch: an unloaded or failed balance must
     // not look like a real zero.
@@ -118,6 +124,7 @@ export default defineComponent({
       loaded,
       isEmpty,
       hasError,
+      ticker,
       close() {
         goBack(router, '/wallet')
       },

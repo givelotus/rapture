@@ -13,6 +13,7 @@ jest.mock('src/utils/clipboard', () => ({
 }))
 
 const mockBalance = ref<bigint | null>(null)
+const mockTicker = ref('tXPI')
 const mockFormattedBalance = ref('0 tXPI')
 const mockExactBalance = ref<string | undefined>(undefined)
 const mockLoaded = ref(false)
@@ -22,6 +23,7 @@ const mockStampAddress = ref('')
 jest.mock('src/composables/useChainBalance', () => ({
   useMainBalance: () => ({
     balance: computed(() => mockBalance.value),
+    ticker: computed(() => mockTicker.value),
     formattedBalance: computed(() => mockFormattedBalance.value),
     exactBalance: computed(() => mockExactBalance.value),
     loaded: computed(() => mockLoaded.value),
@@ -35,11 +37,15 @@ jest.mock('src/composables/useStampReceiveAddress', () => ({
   }),
 }))
 
-function t(key: string): string {
+function t(key: string, params?: Record<string, unknown>): string {
   const value = key
     .split('.')
     .reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], enUS)
-  return typeof value === 'string' ? value : key
+  if (typeof value !== 'string') return key
+  if (!params) return value
+  return value.replace(/\{(\w+)\}/g, (_match, k: string) =>
+    params[k] !== undefined ? String(params[k]) : `{${k}}`,
+  )
 }
 
 jest.mock('vue-router', () => ({
@@ -54,6 +60,7 @@ jest.mock('src/utils/notifications', () => ({
 describe('Receive balance and active stamp-chain address', () => {
   beforeEach(() => {
     mockBalance.value = null
+    mockTicker.value = 'tXPI'
     mockFormattedBalance.value = '0 tXPI'
     mockExactBalance.value = undefined
     mockLoaded.value = false
@@ -113,15 +120,43 @@ describe('Receive balance and active stamp-chain address', () => {
     wrapper.unmount()
   })
 
+  it('exposes the balance as a labelled polite live region that does not re-announce', async () => {
+    const wrapper = mountReceive()
+    const region = wrapper.get('[data-testid="receive-balance"]')
+    expect(region.attributes('role')).toBe('status')
+    expect(region.attributes('aria-live')).toBe('polite')
+    const labelId = region.attributes('aria-labelledby')
+    expect(labelId).toBeTruthy()
+    expect(wrapper.get(`#${labelId}`).text()).toBe('Wallet Status')
+    expect(region.text()).toBe('\u2014')
+
+    const node = region.element
+    mockLoaded.value = true
+    mockBalance.value = 50_000n
+    mockFormattedBalance.value = '0.05 tXPI'
+    await nextTick()
+    expect(wrapper.get('[data-testid="receive-balance"]').element).toBe(node)
+    expect(region.text()).toBe('0.05 tXPI')
+    wrapper.unmount()
+  })
+
   it('shows zero-balance hint only for a real loaded zero balance (#316)', async () => {
     const wrapper = mountReceive()
     const hint = '[data-testid="receive-no-funds-hint"]'
     expect(wrapper.find(hint).exists()).toBe(false)
 
+    // A failed fetch must not look like an empty wallet.
+    mockHasError.value = true
+    await nextTick()
+    expect(wrapper.find(hint).exists()).toBe(false)
+
+    mockHasError.value = false
     mockLoaded.value = true
     mockBalance.value = 0n
     await nextTick()
     expect(wrapper.find(hint).exists()).toBe(true)
+    expect(wrapper.get(hint).text()).toContain('tXPI')
+    expect(wrapper.get(hint).text()).not.toContain('MON')
 
     mockBalance.value = 50_000n
     mockFormattedBalance.value = '0.05 tXPI'

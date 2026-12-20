@@ -841,7 +841,7 @@ export default defineComponent({
       avatar?: string
     }>({})
 
-    const { stampChain, stampReceiveAddress } = useStampChain()
+    const { stampChain } = useStampChain()
     const effectiveChainIdentifier = computed(
       () => props.chainIdentifier || stampChain.value.chainId,
     )
@@ -1155,7 +1155,7 @@ export default defineComponent({
     })
 
     const resolvedAddress = computed(
-      () => props.address || stampReceiveAddress.value || internalAddress.value,
+      () => props.address || internalAddress.value,
     )
 
     const displayName = computed(() => {
