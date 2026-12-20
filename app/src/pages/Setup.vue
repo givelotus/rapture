@@ -1903,7 +1903,7 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
   padding: 4px 8px;
 }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .setup-extension-link {
     min-height: 44px;
     min-width: 44px;

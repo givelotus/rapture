@@ -759,6 +759,64 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
   }
 }
 
+@media (max-width: 1023px) {
+  .ui-combobox__anchor {
+    min-height: 44px;
+  }
+
+  .ui-combobox__input {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .ui-combobox__trigger {
+    min-height: 44px;
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .ui-switch {
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 2px;
+    border-color: transparent;
+    background-color: transparent;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1.5rem;
+      transform: translateY(-50%);
+      border-radius: 9999px;
+      border: 1px solid var(--ui-border-strong);
+      background-color: var(--ui-surface-muted);
+      transition:
+        background-color 0.16s ease,
+        border-color 0.16s ease;
+    }
+
+    &[data-state='checked'] {
+      background-color: transparent;
+      border-color: transparent;
+
+      &::before {
+        background-color: var(--ui-primary);
+        border-color: var(--ui-primary);
+      }
+    }
+
+    .ui-switch__thumb {
+      position: relative;
+      z-index: 1;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ui-combobox__anchor,
   .ui-tabs__trigger,

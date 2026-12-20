@@ -834,14 +834,16 @@ describe('Setup page restore from more shares than the threshold', () => {
     })
     const view = await enterShares('a\nb\nc\nd\ne\nf')
     const report = view.get('[data-test="share-report"]').text()
-    expect(report).toContain('Shard 1 (index q): used.')
+    expect(report).toContain('Backup code 1 (index q): used.')
     expect(report).toContain(
-      'Shard 2 (index p): does not belong to this backup',
+      'Backup code 2 (index p): does not belong to this backup',
     )
-    expect(report).toContain('Shard 3 (set wxyz): from a different backup set.')
-    expect(report).toContain('Shard 4: entered more than once.')
-    expect(report).toContain('Shard 5: could not be read.')
-    expect(report).toContain('Shard 6 (index 9): used.')
+    expect(report).toContain(
+      'Backup code 3 (set wxyz): from a different backup set.',
+    )
+    expect(report).toContain('Backup code 4: entered more than once.')
+    expect(report).toContain('Backup code 5: could not be read.')
+    expect(report).toContain('Backup code 6 (index 9): used.')
     // The pending screen still shows whose account this is before Activate.
     expect(view.get('[data-test="pending-identity-address"]').text()).toBe(
       pendingAccount.pendingIdentityAddress,
@@ -878,7 +880,10 @@ describe('Setup page restore from more shares than the threshold', () => {
       candidates.map(c =>
         c.get('[data-test="restore-candidate-shares"]').text(),
       ),
-    ).toEqual(['Built from shards 1, 3.', 'Built from shards 2, 4.'])
+    ).toEqual([
+      'Built from backup codes 1, 3.',
+      'Built from backup codes 2, 4.',
+    ])
     // Nothing is staged or offered for activation until the user picks.
     expect(mockChoose).not.toHaveBeenCalled()
     expect(view.find('[data-test="activate-account"]').exists()).toBe(false)
@@ -893,9 +898,9 @@ describe('Setup page restore from more shares than the threshold', () => {
     await flushPromises()
     expect(mockChoose).toHaveBeenCalledWith(1, '')
     const report = view.get('[data-test="share-report"]').text()
-    expect(report).toContain('Shard 2 (index p): used.')
+    expect(report).toContain('Backup code 2 (index p): used.')
     expect(report).toContain(
-      'Shard 1 (index q): does not belong to this backup',
+      'Backup code 1 (index q): does not belong to this backup',
     )
     expect(view.find('[data-test="activate-account"]').exists()).toBe(true)
     view.unmount()
@@ -914,7 +919,7 @@ describe('Setup page restore from more shares than the threshold', () => {
     const view = await enterShares('a\nb')
     expect(view.get('[data-test="account-error"]').text()).toBe('refused')
     expect(view.get('[data-test="share-report"]').text()).toContain(
-      'Shard 1: could not be read.',
+      'Backup code 1: could not be read.',
     )
     expect(view.find('[data-test="activate-account"]').exists()).toBe(false)
     view.unmount()

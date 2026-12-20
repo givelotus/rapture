@@ -572,8 +572,10 @@ export default defineComponent({
   min-width: 0;
   max-width: 100%;
   min-height: 0;
-  flex: 1 1 0%;
-  overflow: hidden;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 1.5rem;
 }
 .profile-body :deep(.profile-tab-panel) {
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
