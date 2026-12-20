@@ -156,7 +156,8 @@ print("build log line")
 
     def test_pwa_wallet_profiles(self):
         for network, base_chain in (
-            (None, "lotus-testnet"),
+            (None, ""),
+            ("auto", ""),
             ("lotus-testnet", "lotus-testnet"),
             ("monad-testnet", "monad-testnet"),
         ):
@@ -188,7 +189,6 @@ print("build log line")
         self.register_network(False)
         self.commit_fixture()
         for inputs in (
-            {"component": "pwa"},
             {"component": "pwa", "network": "lotus-testnet"},
             {"component": "pwa", "network": "monad-testnet"},
             {"component": "pwa", "network": "unknown"},
@@ -201,6 +201,18 @@ print("build log line")
                 self.assertEqual(completed.returncode, 64, completed.stderr)
                 self.assertEqual(completed.stdout, "")
                 self.assertFalse(self.call.exists())
+
+    def test_automatic_pwa_does_not_require_a_build_time_network_pin(self):
+        self.register_network(False)
+        self.commit_fixture()
+        completed = self.publish("pwa")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout, f"{REGISTRY}/pwa@{DIGEST}\n")
+        args = json.loads(self.call.read_text())
+        self.assertEqual(
+            [arg for arg in args if arg.startswith("QCLI_FRANK_BASE_CHAIN=")],
+            ["QCLI_FRANK_BASE_CHAIN="],
+        )
 
     def test_release_rejects_local_files_before_docker(self):
         self.register_network(False)

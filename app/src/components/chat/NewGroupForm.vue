@@ -95,7 +95,7 @@
           no-caps
           color="primary"
           :icon-right="showAdvanced ? 'expand_less' : 'expand_more'"
-          label="Relay & pricing options"
+          :label="$t('groupChat.relayPricingOptions')"
           :aria-expanded="showAdvanced"
           data-test="group-advanced-toggle"
           @click="showAdvanced = !showAdvanced"

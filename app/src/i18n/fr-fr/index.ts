@@ -2112,6 +2112,7 @@ export const rawFrFR = {
     notFound: 'Non trouvé',
   },
   settings: {
+    moreAndAccount: 'Autres options et compte',
     title: 'Paramètres',
     back: 'Retour',
     openMenu: 'Ouvrir le menu',
@@ -2226,6 +2227,8 @@ export const rawFrFR = {
       'Saisissez un montant égal ou supérieur à 0.',
   },
   profile: {
+    sectionLabel: 'Section du profil',
+    additionalDetails: 'Détails supplémentaires',
     name: 'Nom affiché',
     seedEntry: 'Phrase de récupération',
     importSeed: 'Rappel des mémoires perdues', //? Recover past memories
@@ -3088,6 +3091,7 @@ export const rawFrFR = {
     retryMemberChange: 'Réessayer',
     dismissMemberChange: 'Ignorer',
     newGroup: 'Nouveau groupe',
+    relayPricingOptions: 'Options de relais et de tarification',
     createGroupTitle: 'Créer un groupe chiffré',
     groupNameLabel: 'Nom du groupe',
     groupNamePlaceholder: 'ex. Ingénierie protocole',

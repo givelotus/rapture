@@ -1419,7 +1419,13 @@ describe('FrankBotHost Reliability Features', () => {
       await (host as any).pollAllBots()
       expect(order).toEqual(['wallet asked', 'reobserve', 'fetch'])
       expect(reconcileAttempts.mock.calls).toEqual([
-        [{ wallet: instance.wallet, payloadDigests: [] }],
+        [
+          {
+            wallet: instance.wallet,
+            payloadDigests: [],
+            lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
+          },
+        ],
       ])
       await (host as any).pollAllBots()
       expect(reconcileAttempts).toHaveBeenCalledTimes(2)
@@ -1500,7 +1506,13 @@ describe('FrankBotHost Reliability Features', () => {
         .mockReturnValue([linkedRow])
       await (host as any).pollAllBots()
       expect(reconcileAttempts.mock.calls).toEqual([
-        [{ wallet: instance.wallet, payloadDigests: ['bb'.repeat(32)] }],
+        [
+          {
+            wallet: instance.wallet,
+            payloadDigests: ['bb'.repeat(32)],
+            lotusStampPayerForNetwork: instance.lotusStampPayerForNetwork,
+          },
+        ],
       ])
     })
 

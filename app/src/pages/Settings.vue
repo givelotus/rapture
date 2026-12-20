@@ -124,7 +124,7 @@
             color="primary"
             class="settings-more-toggle q-mb-sm"
             :icon-right="showMore ? 'expand_less' : 'expand_more'"
-            label="More & Account"
+            :label="$t('settings.moreAndAccount')"
             :aria-expanded="showMore"
             data-test="settings-more-toggle"
             @click="showMore = !showMore"
