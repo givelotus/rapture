@@ -122,7 +122,7 @@
 <script lang="ts">
 import { computed, defineComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
+import { useTranslate } from '../composables/useTranslate'
 import {
   deriveGroupInviteKeys,
   groupConversationUuid,
@@ -168,7 +168,7 @@ export default defineComponent({
   setup() {
     const route = useRoute()
     const router = useRouter()
-    const { t } = useI18n()
+    const t = useTranslate()
     const chatStore = useChatStore()
     const brand = getActiveBrand().productName
 

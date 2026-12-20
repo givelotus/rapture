@@ -719,6 +719,7 @@ export function planLotusOutputs(
     { kind: 'spendable', value: 0n, root: ZERO_ROOT_HEX },
   ]
   for (const coin of candidates) {
+    if (inputs.length >= 256) break
     if (!lotusMoneyRange(coin.value) || coin.value > LOTUS_MAX_MONEY - total)
       continue
     inputs.push(coin)
@@ -793,6 +794,7 @@ function planLotusTopUp(
   let total = 0n
   let best: LotusNativePaymentPlan | undefined
   for (const coin of candidates) {
+    if (inputs.length >= 256) break
     if (!lotusMoneyRange(coin.value) || coin.value > LOTUS_MAX_MONEY - total)
       continue
     inputs.push(coin)

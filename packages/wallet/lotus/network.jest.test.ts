@@ -405,7 +405,7 @@ describe('planLotusSend', () => {
   const value = 1_000_000n
 
   it("prices the standard payment at the network's rate, not by its bytes", () => {
-    expect(fee(1, 2)).toBe(6_640n)
+    expect(fee(1, 2)).toBe(7_520n)
     expect(fee(1, 2)).not.toBe(BigInt(keyhashPaymentSize(1, 2)))
     expect(
       keyhashPaymentFee(1, 2, {
@@ -413,7 +413,7 @@ describe('planLotusSend', () => {
         atomsPerKcu: 16000n,
         floorAtomsPerKcu: 4000n,
       }),
-    ).toBe(13_280n)
+    ).toBe(15_040n)
   })
 
   it('pays change when the remainder is at least dust', () => {

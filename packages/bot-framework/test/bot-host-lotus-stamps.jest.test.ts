@@ -885,11 +885,11 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
   })
 
   it.each([
-    { label: 'funds the target', initial: 552_284n, sentValue: 40_000n },
+    { label: 'funds the target', initial: 553_912n, sentValue: 40_000n },
     {
       label: 'partially funds the target',
       initial: 540_000n,
-      sentValue: 27_716n,
+      sentValue: 26_088n,
     },
     {
       label: 'declines an unaffordable minimum',
@@ -982,9 +982,9 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
           sentValue,
           reserve,
         ])
-        expect(initial - sentValue - reserve).toBe(12_284n)
+        expect(initial - sentValue - reserve).toBe(13_912n)
         expect(transfers).toEqual([
-          expect.objectContaining({ value: sentValue, fee: 12_284n }),
+          expect.objectContaining({ value: sentValue, fee: 13_912n }),
         ])
         expect(await treasury.getBalance()).toBe(reserve)
       } else {

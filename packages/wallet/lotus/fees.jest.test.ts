@@ -89,11 +89,11 @@ describe('the reset fee rule', () => {
     const shape = keyhashPaymentShape(1, 2)
     expect(shape.wireBytes).toBe(287)
     expect(shape.wireBytes).toBe(keyhashPaymentSize(1, 2))
-    expect(KEYHASH_INVOCATION_CU).toBe(256n)
-    expect(transactionCost(shape)).toBe(830n)
-    expect(keyhashPaymentCost(1, 2)).toBe(830n)
-    expect(keyhashPaymentFee(1, 2, rates(14_800n))).toBe(12_284n)
-    expect(keyhashPaymentFee(100, 1, rates(14_800n))).toBe(229_112n)
+    expect(KEYHASH_INVOCATION_CU).toBe(366n)
+    expect(transactionCost(shape)).toBe(940n)
+    expect(keyhashPaymentCost(1, 2)).toBe(940n)
+    expect(keyhashPaymentFee(1, 2, rates(14_800n))).toBe(13_912n)
+    expect(keyhashPaymentFee(100, 1, rates(14_800n))).toBe(269_812n)
     expect(
       keyhashTransactionFee(1, [plain, burn(1), plain], rates(14_800n)),
     ).toBe(
@@ -491,10 +491,10 @@ describe("planning at the node's rate", () => {
   it('prices each candidate set of coins for its own shape, and follows the rate', () => {
     expect(
       planLotusOutputs([coin(5_000_000n)], outputs, rates(8000n)).fee,
-    ).toBe(6_640n)
+    ).toBe(7_520n)
     expect(
       planLotusOutputs([coin(5_000_000n)], outputs, rates(16_000n)).fee,
-    ).toBe(13_280n)
+    ).toBe(15_040n)
     // One coin is short, so a second is added and the fee is the two-input fee.
     const two = planLotusOutputs(
       [coin(600_000n, 1), coin(500_000n, 2)],
@@ -503,8 +503,8 @@ describe("planning at the node's rate", () => {
     )
     expect(two.inputs).toHaveLength(2)
     expect(two.fee).toBe(keyhashPaymentFee(2, 2, rates(8000n)))
-    expect(two.fee).toBe(11_584n)
-    expect(two.change).toBe(1_100_000n - 1_000_000n - 11_584n)
+    expect(two.fee).toBe(13_344n)
+    expect(two.change).toBe(1_100_000n - 1_000_000n - 13_344n)
   })
 
   it('counts burns toward the native transaction output limit', () => {
@@ -839,21 +839,21 @@ describe("LotusWallet and the node's fee", () => {
 
   it("quotes and pays the fee for the transaction's cost at the rate read from the node", async () => {
     const { wallet, node } = await fundedWallet(10_000_000n)
-    expect(await wallet.estimateFee({ recipient, value })).toBe(6_640n)
-    const sent = await wallet.sendNative({ recipient, value, maxFee: 6_640n })
+    expect(await wallet.estimateFee({ recipient, value })).toBe(7_520n)
+    const sent = await wallet.sendNative({ recipient, value, maxFee: 7_520n })
     const tx = decodeLotusTransaction(
       LOTUS_REGTEST,
       fromHex(sent.rawTransactions[0]!),
     )
     expect(tx.outputs).toHaveLength(2)
     expect(10_000_000n - tx.outputs[0]!.value - tx.outputs[1]!.value).toBe(
-      6_640n,
+      7_520n,
     )
     // Read fresh for the quote and again for the send.
     expect(node.rateReads).toBe(2)
     expect((await wallet.getNativeTransfers())[0]).toMatchObject({
       direction: 'sent',
-      fee: 6_640n,
+      fee: 7_520n,
     })
   })
 
@@ -1017,7 +1017,7 @@ describe("LotusWallet and the node's fee", () => {
       sharedPoint,
       childIndex: 0,
       valueAtoms: 30_000n,
-      maxFeeAtoms: 12_284n,
+      maxFeeAtoms: 13_912n,
       broadcast: true,
     }
 
@@ -1046,7 +1046,7 @@ describe("LotusWallet and the node's fee", () => {
 
     fixture.setStatusTip(fixture.otherTip)
     const paid = await payer.payStamp(payment)
-    expect(paid.feeAtoms).toBe(12_284n)
+    expect(paid.feeAtoms).toBe(13_912n)
     expect(paid.rawBytes).toHaveLength(287)
     expect(broadcasts).toEqual([paid.rawBytes])
     const reserved = wallet.pendingSends()
@@ -1071,7 +1071,7 @@ describe("LotusWallet and the node's fee", () => {
 
     fixture.setStatusTip(fixture.firstTip)
     const review = await transfers.estimateLegacyFee!(params)
-    expect(review.totalFee).toBe(12_284n)
+    expect(review.totalFee).toBe(13_912n)
     const held = fixture.holdFeeReply()
     const sending = transfers.send({
       ...params,
@@ -1104,7 +1104,7 @@ describe("LotusWallet and the node's fee", () => {
     expect(signed).toHaveLength(287)
     expect(decoded.outputs.map(output => output.value)).toEqual([
       40_000n,
-      1_947_716n,
+      1_946_088n,
     ])
     expect(onSigned).toHaveBeenCalledTimes(1)
     expect(broadcasts).toEqual([signed])
@@ -1128,17 +1128,17 @@ describe("LotusWallet and the node's fee", () => {
     const topUp = await wallet.sendNativeUpTo(params)
     const signed = fromHex(topUp.transaction.rawTransactions![0]!)
     const decoded = decodeLotusTransaction(LOTUS_REGTEST, signed)
-    expect(topUp.value).toBe(27_716n)
+    expect(topUp.value).toBe(26_088n)
     expect(signed).toHaveLength(287)
     expect(decoded.outputs.map(output => output.value)).toEqual([
-      27_716n,
+      26_088n,
       500_000n,
     ])
     expect(broadcasts).toEqual([signed])
   })
 
   it('rechecks the minimum balance as concurrent top-ups claim the treasury coins', async () => {
-    const { wallet, node } = await fundedWallet(552_284n)
+    const { wallet, node } = await fundedWallet(553_912n)
     node.rate = rates(14_800n)
     const params = {
       recipient,
@@ -1188,7 +1188,7 @@ describe("LotusWallet and the node's fee", () => {
       .sendNative({ recipient, value, maxFee: reviewed })
       .catch(e => e)
     expect(failure).toBeInstanceOf(NativeFeeExceededError)
-    expect(failure.fee).toBe(13_280n)
+    expect(failure.fee).toBe(15_040n)
     expect(node.broadcasts).toEqual([])
     expect(wallet.pendingSends()).toEqual([])
   })
@@ -1218,7 +1218,7 @@ describe("LotusWallet and the node's fee", () => {
     const { wallet, node } = await fundedWallet(10_000_000n)
     const reviewed = await wallet.estimateFee({ recipient, value })
     node.refuse =
-      'Transaction rejected by mempool: indexed-fee-too-low, required=13280 paid=6640 rate=16000'
+      'Transaction rejected by mempool: indexed-fee-too-low, required=15040 paid=7520 rate=16000'
     const reads = node.rateReads
     // The node moved to a new tip between the quote and the broadcast.
     const broadcast = node.broadcasts
@@ -1231,7 +1231,7 @@ describe("LotusWallet and the node's fee", () => {
       .sendNative({ recipient, value, maxFee: reviewed })
       .catch(e => e)
     expect(failure).toBeInstanceOf(NativeFeeExceededError)
-    expect(failure.fee).toBe(13_280n)
+    expect(failure.fee).toBe(15_040n)
     expect(broadcast).toHaveLength(1)
     // One read for the send, one for the single fresh quote.
     expect(node.rateReads).toBe(reads + 2)
@@ -1250,7 +1250,7 @@ describe("LotusWallet and the node's fee", () => {
       fromHex(sent.rawTransactions[0]!),
     )
     expect(10_000_000n - tx.outputs[0]!.value - tx.outputs[1]!.value).toBe(
-      13_280n,
+      15_040n,
     )
   })
 
