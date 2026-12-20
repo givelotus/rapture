@@ -55,6 +55,7 @@ function fixture() {
     uninstallDirectory: jest.fn<unknown, []>(() => undefined),
     directory: { close: jest.fn<unknown, []>(() => undefined) },
     state: { close: jest.fn<unknown, []>(() => undefined) },
+    closeLotusRecovery: jest.fn<unknown, []>(() => undefined),
     wallet: { close: jest.fn<unknown, []>(() => undefined) },
     tasks: new Set<Promise<unknown>>(),
     pollWaiters: new Set<() => void>(),
@@ -86,6 +87,7 @@ function fixture() {
     instance.uninstallDirectory,
     instance.directory.close,
     instance.state.close,
+    instance.closeLotusRecovery,
     instance.wallet.close,
   ]
   return { host, scheduler, instances, first, second, closes }
@@ -143,6 +145,7 @@ it.each([
   'uninstallDirectory',
   'directory',
   'state',
+  'closeLotusRecovery',
   'wallet',
 ] as const)(
   'a synchronous %s failure does not skip later hooks or sibling cleanup',
@@ -152,8 +155,8 @@ it.each([
     const action =
       stage === 'onStop'
         ? first.definition.onStop
-        : stage === 'uninstallDirectory'
-          ? first.uninstallDirectory
+        : stage === 'uninstallDirectory' || stage === 'closeLotusRecovery'
+          ? first[stage]
           : stage === 'negotiation'
             ? first.negotiation.stop
             : first[stage].close
