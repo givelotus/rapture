@@ -821,7 +821,13 @@ describe('durable retention before dispatch', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1)
       // One pass: its one question to the wallet, about no reply in particular (#1236 Q3).
       expect(mockReconcile.mock.calls).toEqual([
-        [{ wallet: expect.anything(), payloadDigests: [] }],
+        [
+          {
+            wallet: expect.anything(),
+            payloadDigests: [],
+            lotusStampPayerForNetwork: expect.any(Function),
+          },
+        ],
       ])
       expect(reply).toHaveBeenCalledTimes(blocked === 'fetch' ? 0 : 1)
       await open()
