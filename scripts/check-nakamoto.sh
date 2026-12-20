@@ -33,7 +33,7 @@ for package in adaptor-signatures threshold-ecdsa codex32 domain-roots account-r
     if [[ "$package" == domain-roots ]]; then
       yarn check:vectors
     fi
-    ../../node_modules/.bin/prettier --config ../../app/.prettierrc.json --check .
+    ../../node_modules/.bin/prettier --config ../../.prettierrc.json --check .
   )
 done
 

@@ -2644,30 +2644,30 @@ describe('G1b: an outbound job is keyed by the email it carries (21.1)', () => {
 
     // Type only, never run: each line must fail to compile, or `@ts-expect-error` is itself an error.
     const typeOnly = (): void => {
-      // @ts-expect-error a notice takes no scope
       journal.stageNotice({
         sourceKind: 'bounce',
         jobId: 1,
         ...price,
+        // @ts-expect-error a notice takes no scope
         scopeAccount: ALICE,
       })
-      // @ts-expect-error a notice takes no conversation
       journal.stageNotice({
         sourceKind: 'reject',
         payloadDigest: digest('A'),
         ...price,
+        // @ts-expect-error a notice takes no conversation
         conversationId: frankId(1),
       })
-      // @ts-expect-error a notice takes no cover
       journal.stageNotice({
         sourceKind: 'bounce',
         jobId: 1,
         ...price,
+        // @ts-expect-error a notice takes no cover
         cover: { payloadDigest: digest('A'), unit: '1' },
       })
-      // @ts-expect-error a bounce notice is named by its job, not by a digest
       journal.stageNotice({
         sourceKind: 'bounce',
+        // @ts-expect-error a bounce notice is named by its job, not by a digest
         payloadDigest: digest('A'),
         ...price,
       })
