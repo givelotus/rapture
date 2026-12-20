@@ -97,15 +97,15 @@ export const en = {
   the_new_identity_is_different_no_funds:
     '. The new identity is different; no funds, history or remote keys are migrated.',
   choose_how_many_shares_you_must_retain:
-    'Choose how many shards you must retain. Losing too many shards loses access permanently. Keep shards in separate safe places; anyone with the threshold can recover the account.',
+    'Choose how many backup codes you must retain. Losing too many backup codes loses access permanently. Keep backup codes in separate safe places; anyone with the threshold can recover the account.',
   generate_frank_account_backups: 'Generate backups',
   frank_account_backup: 'Frank account backup',
   save_each_share_before_moving_on_exactly:
-    '. Save each shard before moving on. Exactly',
+    '. Save each backup code before moving on. Exactly',
   consistent_shares_are_required_to_confirm:
-    'consistent shards are required to confirm.',
-  frank_account_backup_share: 'Frank account backup shard',
-  copy_this_share: 'Copy this shard',
+    'consistent backup codes are required to confirm.',
+  frank_account_backup_share: 'Frank account backup code',
+  copy_this_share: 'Copy this backup code',
   save_two_independent_copies_of_this_public:
     'Save two independent copies of this public account descriptor with your recovery records. It matches a recovered account, but is not self-authenticating evidence of ownership. Use your independently saved copy when restoring.',
   public_frankdesc_descriptor: 'Public frankdesc descriptor',
@@ -114,33 +114,33 @@ export const en = {
     'I saved two independent copies of the public descriptor.',
   confirm_my_saved_backups: 'Confirm backups',
   enter_the_public_frankdesc_descriptor_from_an:
-    'Enter the public frankdesc descriptor from an independent saved copy first. It is account matching metadata, not self-authenticating proof. Never use a descriptor inferred from the submitted shards.',
+    'Enter the public frankdesc descriptor from an independent saved copy first. It is account matching metadata, not self-authenticating proof. Never use a descriptor inferred from the submitted backup codes.',
   independently_saved_frankdesc_descriptor:
     'Independently saved frankdesc descriptor',
   pin_expected_account: 'Pin expected account',
   re_enter_exactly: 'Re-enter exactly',
   saved_frank_account_backup_shares_we_reconstruct:
-    'saved Frank account backup shards. We reconstruct and compare the complete account before staging.',
+    'saved Frank account backup codes. We reconstruct and compare the complete account before staging.',
   enter_at_least_the_threshold_number_of_shares:
-    'Enter at least the threshold number printed in your backup, one shard per line. Extra shards from the same backup let the app detect a wrong one and tell you which.',
-  share_report_title: 'What the app found in the shards you entered:',
-  share_report_supports: 'Shard {n} (index {index}): used.',
+    'Enter at least the threshold number printed in your backup, one backup code per line. Extra backup codes from the same backup let the app detect a wrong one and tell you which.',
+  share_report_title: 'What the app found in the backup codes you entered:',
+  share_report_supports: 'Backup code {n} (index {index}): used.',
   share_report_inconsistent:
-    'Shard {n} (index {index}): does not belong to this backup. It is wrong or damaged.',
+    'Backup code {n} (index {index}): does not belong to this backup. It is wrong or damaged.',
   share_report_different_set:
-    'Shard {n} (set {identifier}): from a different backup set.',
-  share_report_duplicate: 'Shard {n}: entered more than once.',
+    'Backup code {n} (set {identifier}): from a different backup set.',
+  share_report_duplicate: 'Backup code {n}: entered more than once.',
   share_report_invalid:
-    'Shard {n}: could not be read. Check it for a typing error.',
+    'Backup code {n}: could not be read. Check it for a typing error.',
   restore_choose_explained:
-    'These shards contain complete backups of more than one account. Frank will not choose for you. If you did not expect this, someone may have given you shards of an account they control. Restore only the address you recognise.',
+    'These backup codes contain complete backups of more than one account. Frank will not choose for you. If you did not expect this, someone may have given you backup codes of an account they control. Restore only the address you recognise.',
   restore_choose_identity: 'Account with this identity address:',
-  restore_choose_shares: 'Built from shards {shares}.',
+  restore_choose_shares: 'Built from backup codes {shares}.',
   restore_choose_pick: 'Restore this account',
   expected_account: 'Expected account:',
   insufficient_share_set:
-    'Backup {identifier}: {available} distinct shards available; {required} required.',
-  saved_codex32_shares_one_per_line: 'Saved recovery shards, one per line',
+    'Backup {identifier}: {available} distinct backup codes available; {required} required.',
+  saved_codex32_shares_one_per_line: 'Saved backup codes, one per line',
   display_name: 'Display name',
   display_name_required:
     'Required. This is the name people you message will see; you can change it later in your profile.',
@@ -167,32 +167,33 @@ export const en = {
   backup_account_codex32: 'Backup account',
   threshold_of_total: '{threshold} of {count}',
   codex32_threshold_explainer:
-    'Write down each shard. Any {threshold} of these {count} shards restore the original account secret and its derivation.',
+    'Write down each backup code. Any {threshold} of these {count} backup codes restore your wallet and account.',
   codex32_backup_sets_do_not_mix:
-    'This is a new set. Shards from different sets, including any set you made on this page before, cannot be combined. Changing the scheme or reopening this page makes a different set, so finish writing this one down first.',
+    'This is a new set. Backup codes from different sets, including any set you made on this page before, cannot be combined. Changing the scheme or reopening this page makes a different set, so finish writing this one down first.',
   cancel_scheme: 'Cancel',
   recovery_shares_privacy:
-    'Anyone who sees these shards can take this account. Make sure nobody else can see your screen.',
+    'Anyone who sees these backup codes can take this account. Make sure nobody else can see your screen.',
   codex32_backup_unavailable_for_account:
-    'The original secret needed to issue backup shards is unavailable on this device. Your existing backup remains valid.',
+    'The original secret needed to issue backup codes is unavailable on this device. Your existing backup remains valid.',
   historical_share_keep_both_lines:
-    'Keep the Seed and Check lines together as one paper shard. Enter both lines together when restoring.',
+    'Keep the Seed and Check lines together as one paper backup code. Enter both lines together when restoring.',
   backup_seed_line: 'Seed',
   backup_check_line: 'Check',
-  configure_scheme: 'Configure threshold and shards',
-  custom_threshold_shares: 'Custom threshold and shards',
-  threshold: 'Threshold',
-  total_shares: 'Total shards',
+  configure_scheme: 'Configure backup codes',
+  custom_threshold_shares: 'Custom backup code settings',
+  threshold: 'Required codes',
+  total_shares: 'Total backup codes',
   apply: 'Apply',
-  generating_codex32_backup_shares: 'Generating recovery shards…',
-  share: 'Shard',
+  generating_codex32_backup_shares: 'Generating backup codes…',
+  share: 'Backup code',
   copy_share: 'Copy',
   verify_shards_title: 'Verify backup codes',
   verify_shards_explainer:
-    'Test your saved shards by entering at least the threshold number to verify they reconstruct your account.',
+    'Test your saved backup codes by entering at least the required number to verify they restore your account.',
   verify_shards_button: 'Verify backup codes',
   verify_shards_clear: 'Clear',
-  verify_shards_success: 'Shards verified successfully! Your backup is valid.',
+  verify_shards_success:
+    'Backup codes verified successfully! Your backup is valid.',
   advanced_details: 'Advanced details',
   advanced_options: 'Advanced options',
   relay_server: 'Relay server',
@@ -399,33 +400,33 @@ export const fr = {
   backup_account_codex32: 'Sauvegarder le compte',
   threshold_of_total: '{threshold} sur {count}',
   codex32_threshold_explainer:
-    'Notez chaque part papier. N’importe quelles {threshold} de ces {count} parts restaurent ce compte : la même identité, les mêmes adresses et les mêmes fonds.',
+    'Notez chaque code de secours. N’importe quels {threshold} de ces {count} codes de secours restaurent votre portefeuille et votre compte.',
   codex32_backup_sets_do_not_mix:
-    'Ceci est un nouveau jeu de parts. Les parts de jeux différents, y compris celles d’un jeu créé auparavant sur cette page, ne peuvent pas être combinées. Changer le schéma ou rouvrir cette page crée un jeu différent : terminez d’abord de noter celui-ci.',
+    'Ceci est un nouveau jeu de codes de secours. Les codes de jeux différents, y compris ceux d’un jeu créé auparavant sur cette page, ne peuvent pas être combinés. Changer le schéma ou rouvrir cette page crée un jeu différent : terminez d’abord de noter celui-ci.',
   cancel_scheme: 'Annuler',
   recovery_shares_privacy:
-    'Quiconque voit ces parts peut s’emparer de ce compte. Assurez-vous que personne d’autre ne voit votre écran.',
+    'Quiconque voit ces codes de secours peut s’emparer de ce compte. Assurez-vous que personne d’autre ne voit votre écran.',
   codex32_backup_unavailable_for_account:
-    'Le secret d’origine nécessaire pour créer des parts de sauvegarde est indisponible sur cet appareil. Votre sauvegarde existante reste valide.',
+    'Le secret d’origine nécessaire pour créer des codes de secours est indisponible sur cet appareil. Votre sauvegarde existante reste valide.',
   historical_share_keep_both_lines:
-    'Conservez les lignes Graine et Vérification ensemble comme une seule part papier. Saisissez les deux lignes ensemble lors de la restauration.',
+    'Conservez les lignes Graine et Vérification ensemble comme un seul code de secours papier. Saisissez les deux lignes ensemble lors de la restauration.',
   backup_seed_line: 'Graine',
   backup_check_line: 'Vérification',
-  configure_scheme: 'Configurer le seuil et les parts',
-  custom_threshold_shares: 'Seuil et parts personnalisés',
-  threshold: 'Seuil',
-  total_shares: 'Nombre de parts',
+  configure_scheme: 'Configurer les codes de secours',
+  custom_threshold_shares: 'Paramètres personnalisés des codes de secours',
+  threshold: 'Codes requis',
+  total_shares: 'Nombre total de codes',
   apply: 'Appliquer',
-  generating_codex32_backup_shares: 'Génération des parts de récupération…',
-  share: 'Part',
+  generating_codex32_backup_shares: 'Génération des codes de secours…',
+  share: 'Code de secours',
   copy_share: 'Copier',
   verify_shards_title: 'Vérifier les codes de secours',
   verify_shards_explainer:
-    'Testez vos parts enregistrées en saisissant au moins le nombre seuil pour vérifier qu’elles permettent de reconstituer votre compte.',
+    'Testez vos codes de secours enregistrés en saisissant au moins le nombre requis pour vérifier qu’ils restaurent votre compte.',
   verify_shards_button: 'Vérifier les codes de secours',
   verify_shards_clear: 'Effacer',
   verify_shards_success:
-    'Parts vérifiées avec succès ! Votre sauvegarde est valide.',
+    'Codes de secours vérifiés avec succès ! Votre sauvegarde est valide.',
   advanced_details: 'Détails avancés',
   advanced_options: 'Options avancées',
   relay_server: 'Serveur relais',

@@ -81,9 +81,6 @@
           <div class="text-subtitle2 text-weight-medium">
             {{ personaTitleText }}
           </div>
-          <div class="text-caption dapp-muted" data-testid="dapp-persona-path">
-            {{ activeDerivationPath }}
-          </div>
         </div>
         <div
           class="text-caption text-mono q-mt-xs"
@@ -91,6 +88,20 @@
         >
           {{ activePersonaAddress }}
         </div>
+        <details
+          class="dapp-technical-details q-mt-xs"
+          data-testid="dapp-persona-technical-details"
+        >
+          <summary class="text-caption dapp-muted cursor-pointer">
+            {{ $t('accountRecovery.advanced_details') }}
+          </summary>
+          <div
+            class="text-caption dapp-muted text-mono q-mt-xs"
+            data-testid="dapp-persona-path"
+          >
+            {{ activeDerivationPath }}
+          </div>
+        </details>
 
         <div
           v-if="personaOptionItems.length > 1"

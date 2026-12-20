@@ -2133,7 +2133,7 @@ export const rawEnUS = {
     notificationFeeThresholdAvuHint:
       'Minimum stamp value in AVU (1 AVU = 1 kWh, e.g. 0.01 AVU) required to trigger a push notification (messages below this threshold are still delivered silently to your inbox)',
     allowContactNotificationBypass:
-      'Allow contacts with wakeup tokens to notify without a stamp',
+      'Allow trusted contacts to notify you without a stamp',
     coldVaultTitle: 'Cold-Wallet Auto-Sweep Vault',
     coldVaultSubtitle:
       'Automatically sweep incoming stamps and payments above your hot-wallet ceiling directly (1-hop) to an external MetaMask, Phantom, or Ledger vault address.',
@@ -2282,11 +2282,11 @@ export const rawEnUS = {
     close: 'Close',
   },
   profileDialog: {
-    copyStampAddress: 'Copy Stamp wallet address',
+    copyStampAddress: 'Copy payment address',
     receiveUnavailable: 'Address unavailable',
     receiveScanPrompt: 'Scan to send me {currency}.',
     receiveAddress: 'Receive {currency}',
-    stampWallet: 'Stamp wallet',
+    stampWallet: 'Payment address',
     editProfile: 'Edit profile',
     accountChanged: 'Your account changed. Reopen the profile before saving.',
     cancel: 'Cancel',
@@ -3135,7 +3135,7 @@ export const rawEnUS = {
     personaDefaultSlot: 'Default #0',
     personaBurnerSlot: 'Burner #{index}',
     personaUsed: 'used',
-    defaultPersonaTitle: 'Default dApp Persona EOA',
+    defaultPersonaTitle: 'Default app profile',
     burnerPersonaTitle: 'Burner Persona #{index}',
     personaBalanceLabel: 'Persona Balance',
     walletBalanceLabel: 'Wallet balance',
@@ -3155,14 +3155,14 @@ export const rawEnUS = {
     connectBurnerOptionLabel:
       'Per-Site Unlinkable Persona (Recommended — blocks cross-site tracking)',
     connectPrimaryOptionLabel: 'Shared Primary dApp Persona',
-    connectBurnerCaption: 'Unlinkable Burner EOA shared only with {origin}:',
-    connectPrimaryCaption: 'Shared Primary EOA exposed to {origin}:',
+    connectBurnerCaption: 'Private app profile shared only with {origin}:',
+    connectPrimaryCaption: 'Shared app profile exposed to {origin}:',
     thisSiteFallback: 'this site',
     approveBtn: 'Approve',
     rejectBtn: 'Reject',
     privacySectionTitle: 'Privacy & Provider Visibility',
     privacySectionSubtitle:
-      'Control EIP-6963 provider discovery and view per-site Persona EOA bindings',
+      'Control how websites detect your wallet and view per-site app profile bindings',
     announceAlwaysBtn: 'Always announce',
     announceConnectedOnlyBtn: 'Connected sites only',
     announceStealthBtn: 'Stealth mode',

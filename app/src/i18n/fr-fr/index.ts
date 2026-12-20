@@ -2191,7 +2191,7 @@ export const rawFrFR = {
     notificationFeeThresholdAvuHint:
       'Valeur minimale de timbre en AVU (1 AVU = 1 kWh, ex. 0,01 AVU) requise pour déclencher une notification push (les messages inférieurs à ce seuil sont quand même livrés silencieusement dans votre boîte de réception)',
     allowContactNotificationBypass:
-      'Autoriser les contacts disposant de jetons de réveil à notifier sans timbre',
+      'Autoriser les contacts de confiance à vous notifier sans timbre',
     coldVaultTitle: 'Coffre de balayage automatique (Cold-Wallet)',
     coldVaultSubtitle:
       'Transférez automatiquement les timbres et paiements entrants dépassant votre plafond chaud directement (en 1 saut) vers une adresse externe MetaMask, Phantom ou Ledger.',
@@ -2346,11 +2346,11 @@ export const rawFrFR = {
     close: 'Fermer',
   },
   profileDialog: {
-    copyStampAddress: 'Copier l’adresse du portefeuille de timbres',
+    copyStampAddress: 'Copier l’adresse de paiement',
     receiveUnavailable: 'Adresse indisponible',
     receiveScanPrompt: 'Scannez pour m’envoyer des {currency}.',
     receiveAddress: 'Recevoir des {currency}',
-    stampWallet: 'Portefeuille de timbres',
+    stampWallet: 'Adresse de paiement',
     editProfile: 'Modifier le profil',
     accountChanged:
       'Votre compte a changé. Rouvrez le profil avant de l’enregistrer.',
@@ -3246,7 +3246,7 @@ export const rawFrFR = {
     personaDefaultSlot: 'Par défaut #0',
     personaBurnerSlot: 'Jetable #{index}',
     personaUsed: 'utilisé',
-    defaultPersonaTitle: 'EOA de persona dApp par défaut',
+    defaultPersonaTitle: 'Profil d’application par défaut',
     burnerPersonaTitle: 'Persona jetable #{index}',
     personaBalanceLabel: 'Solde du persona',
     walletBalanceLabel: 'Solde du portefeuille',
@@ -3267,14 +3267,14 @@ export const rawFrFR = {
       'Persona non corrélable par site (Recommandé — bloque le suivi inter-sites)',
     connectPrimaryOptionLabel: 'Persona dApp principal partagé',
     connectBurnerCaption:
-      'EOA jetable non corrélable partagé uniquement avec {origin} :',
-    connectPrimaryCaption: 'EOA principal partagé exposé à {origin} :',
+      'Profil d’application privé partagé uniquement avec {origin} :',
+    connectPrimaryCaption: 'Profil d’application partagé exposé à {origin} :',
     thisSiteFallback: 'ce site',
     approveBtn: 'Approuver',
     rejectBtn: 'Refuser',
     privacySectionTitle: 'Confidentialité & Visibilité du fournisseur',
     privacySectionSubtitle:
-      'Contrôlez la découverte du fournisseur EIP-6963 et consultez les associations d’EOA par site',
+      'Contrôlez la détection du portefeuille par les sites et consultez les associations de profils d’application par site',
     announceAlwaysBtn: 'Toujours annoncer',
     announceConnectedOnlyBtn: 'Sites connectés uniquement',
     announceStealthBtn: 'Mode furtif',
@@ -3293,8 +3293,8 @@ export const rawFrFR = {
     runtimeChromeExtension: 'Extension de navigateur (Panneau latéral Chrome)',
     runtimeFirefoxExtension: 'Extension de navigateur (Barre latérale Firefox)',
     runtimeSafariExtension: 'Extension de navigateur (Popup Safari)',
-    runtimeStandalonePwaHost: 'PWA autonome ({host})',
-    runtimeStandalonePwa: 'PWA autonome',
+    runtimeStandalonePwaHost: 'Application web installée ({host})',
+    runtimeStandalonePwa: 'Application web installée',
   },
   pwaUpdate: {
     ready: 'Une nouvelle version de {brand} est prête.',

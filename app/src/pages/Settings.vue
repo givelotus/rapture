@@ -765,6 +765,7 @@
                 <UiSwitch
                   v-model="allowContactNotificationBypass"
                   :label="$t('settings.allowContactNotificationBypass')"
+                  :aria-label="$t('settings.allowContactNotificationBypass')"
                   data-test="notification-contact-bypass-toggle"
                   @update:model-value="commitAllowContactNotificationBypass"
                 />
@@ -1798,6 +1799,14 @@ export default defineComponent({
   white-space: normal;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  [data-test^='theme-chip-'],
+  [data-test^='ui-scale-chip-'] {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 @media (max-width: 600px) {

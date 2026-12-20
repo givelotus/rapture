@@ -860,11 +860,12 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  flex: 1 1 0%;
+  flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .profile-layout {

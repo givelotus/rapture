@@ -847,7 +847,7 @@ export default defineComponent({
   color: var(--q-color-text-secondary);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .contacts-header-action {
     min-width: 44px;
     min-height: 44px;

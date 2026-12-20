@@ -668,7 +668,7 @@ export default defineComponent({
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .chat-list-filters .screener-chip {
     min-height: 44px;
     min-width: 44px;

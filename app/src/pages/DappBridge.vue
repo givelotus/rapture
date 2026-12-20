@@ -103,7 +103,7 @@ export default defineComponent({
   height: 100%;
   min-height: 0 !important;
   overscroll-behavior-y: contain;
-  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .dapp-bridge-page-inner {
