@@ -108,7 +108,8 @@ jest.mock(
 const mockInitialize = jest.fn(async () => undefined)
 jest.mock('./accounts/session', () => {
   // Profile refresh captures the same stable session state as the startup view.
-  const state = { status: 'fresh', revision: 0, account: null }
+  const { reactive } = jest.requireActual<typeof import('vue')>('vue')
+  const state = reactive({ status: 'fresh', revision: 0, account: null })
   return {
     accountStatus: state,
     accountSession: {
@@ -1022,6 +1023,7 @@ describe('visible read-only startup failure', () => {
   // The real root, runtime, boot sequence and oracle store, with store actions called the
   // way a development build calls them; only the network call is replaced.
   it('the mounted app asks its relay for the latest oracle feed, and AVU rates follow', async () => {
+    const { accountStatus } = jest.requireMock('./accounts/session')
     const relay = 'http://127.0.0.1:28198'
     const priorRelay = process.env.MONAD_RELAY_BASE_URL
     const priorFetch = globalThis.fetch
@@ -1051,6 +1053,8 @@ describe('visible read-only startup failure', () => {
       await router.isReady()
       wrapper = mountedRoot(pinia, router, app.config.globalProperties.$status)
       await flushPromises()
+      expect(requested.filter(url => url.includes('/oracle/'))).toEqual([])
+      accountStatus.status = 'ready'
       const oracle = useOracleStore()
       for (let turn = 0; turn < 50 && !oracle.avuHash; turn++) {
         await new NativePromise(resolve => setTimeout(resolve, 0))
@@ -1061,6 +1065,7 @@ describe('visible read-only startup failure', () => {
       expect(oracle.rates.monad).toBeGreaterThan(0)
     } finally {
       wrapper?.unmount()
+      accountStatus.status = 'fresh'
       globalThis.fetch = priorFetch
       if (priorRelay === undefined) delete process.env.MONAD_RELAY_BASE_URL
       else process.env.MONAD_RELAY_BASE_URL = priorRelay

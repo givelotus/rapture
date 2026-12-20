@@ -6,7 +6,7 @@
           <select
             v-model="tab"
             class="profile-tab-select full-width"
-            aria-label="Profile section"
+            :aria-label="$t('profile.sectionLabel')"
             data-test="profile-tab-select"
           >
             <option
@@ -95,7 +95,7 @@
                   color="primary"
                   class="q-mb-sm"
                   :icon-right="showMore ? 'expand_less' : 'expand_more'"
-                  label="Additional details"
+                  :label="$t('profile.additionalDetails')"
                   :aria-expanded="showMore"
                   data-test="profile-more-toggle"
                   @click="showMore = !showMore"
