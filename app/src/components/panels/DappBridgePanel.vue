@@ -458,14 +458,14 @@
           {{ $t('accountSync.title') }}
         </div>
         <p
-          v-if="accountSyncWebOrigin"
+          v-if="accountSyncAvailable"
           class="text-body2 q-mt-sm q-mb-none"
           data-testid="dapp-account-sync-help"
         >
           {{ $t('accountSync.browserHelp', { origin: accountSyncWebOrigin }) }}
         </p>
         <UiButton
-          v-if="accountSyncWebOrigin"
+          v-if="accountSyncAvailable"
           unelevated
           no-caps
           color="primary"
@@ -475,6 +475,24 @@
           to="/account-sync/send"
           data-testid="dapp-sync-account-btn"
         />
+        <template v-else>
+          <p
+            class="text-body2 q-mt-sm q-mb-none"
+            data-testid="dapp-account-sync-unavailable"
+          >
+            {{ $t('accountSync.unavailableSender') }}
+          </p>
+          <UiButton
+            unelevated
+            no-caps
+            color="primary"
+            icon="devices"
+            class="q-mt-md"
+            :label="$t('accountSync.pairAnotherDevice')"
+            to="/pair"
+            data-testid="dapp-pair-device-btn"
+          />
+        </template>
         <div class="text-subtitle2 text-weight-medium q-mt-md">
           {{ $t('accountSync.walletConnectTitle') }}
         </div>
@@ -519,6 +537,7 @@ import {
 import {
   ACCOUNT_SYNC_WEB_ORIGIN,
   getExtensionRuntime,
+  isAccountSyncAvailable,
   onRuntimeMessage,
   RuntimeEnvironmentKind,
   sendRuntimeMessage,
@@ -1747,6 +1766,7 @@ export default defineComponent({
 
     return {
       accountSyncWebOrigin: ACCOUNT_SYNC_WEB_ORIGIN,
+      accountSyncAvailable: isAccountSyncAvailable(),
       ui,
       plugIcon,
       selectedExtensionTarget,

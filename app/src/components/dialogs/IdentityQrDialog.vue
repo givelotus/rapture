@@ -291,6 +291,7 @@
         >
           <div class="identity-qr-sync-grid">
             <UiButton
+              v-if="accountSyncAvailable"
               unelevated
               dense
               no-caps
@@ -613,6 +614,7 @@
         >
           <div class="identity-qr-sync-grid">
             <UiButton
+              v-if="accountSyncAvailable"
               unelevated
               dense
               no-caps
@@ -700,6 +702,7 @@ import {
 } from '../../../../packages/wallet/claim-link'
 import {
   getExtensionRuntime,
+  isAccountSyncAvailable,
   isBrowserExtensionRuntime,
   openCompanionPanel,
   openExtensionTab,
@@ -929,6 +932,10 @@ export default defineComponent({
       }
       return isBrowserExtensionRuntime() || detectExtensionProtocol()
     })
+
+    const accountSyncAvailable = computed<boolean>(
+      () => isExtensionMode.value || isAccountSyncAvailable(),
+    )
 
     const t = (key: string, params?: Record<string, unknown>): string => {
       const fn = instance?.proxy?.$t as
@@ -1473,6 +1480,7 @@ export default defineComponent({
       openCameraScanner,
       closeCameraScanner,
       closeDialog,
+      accountSyncAvailable,
       onModelValueUpdate,
       async copyAddress() {
         if (!resolvedAddress.value) return

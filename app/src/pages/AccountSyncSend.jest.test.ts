@@ -666,4 +666,31 @@ describe('leaving the sync page', () => {
     expect(mockRouter.go).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('hides Show PIN and offers Pair / Add Device and Backup account when PIN sync is unavailable on this runtime', async () => {
+    const runtimeAdapter = await import('../../src-bex/runtime-adapter')
+    const originSpy = jest
+      .spyOn(runtimeAdapter, 'isFrankWebAppOrigin')
+      .mockReturnValue(false)
+    try {
+      const wrapper = renderSender()
+      await flushPromises()
+      expect(wrapper.get('[data-test="sync-unavailable-message"]').text()).toBe(
+        enUS.accountSync.unavailableSender,
+      )
+      expect(
+        wrapper.get('[data-test="sync-pair-device"]').attributes('to'),
+      ).toBe('/pair')
+      expect(
+        wrapper.get('[data-test="sync-backup-account"]').attributes('to'),
+      ).toBe('/backup')
+      expect(wrapper.find('[data-test="sync-show-pin"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="sync-sender-error"]').exists()).toBe(
+        false,
+      )
+      wrapper.unmount()
+    } finally {
+      originSpy.mockRestore()
+    }
+  })
 })

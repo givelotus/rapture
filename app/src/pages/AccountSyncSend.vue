@@ -54,6 +54,31 @@
               @click="promoteToPersistentView"
             />
           </template>
+          <template v-else-if="!syncAvailable">
+            <p role="status" data-test="sync-unavailable-message">
+              {{ $t('accountSync.unavailableSender') }}
+            </p>
+            <div class="row q-gutter-sm q-mt-md">
+              <UiButton
+                unelevated
+                no-caps
+                color="primary"
+                icon="devices"
+                :label="$t('accountSync.pairAnotherDevice')"
+                to="/pair"
+                data-test="sync-pair-device"
+              />
+              <UiButton
+                outline
+                no-caps
+                color="primary"
+                icon="shield"
+                :label="$t('accountSync.backupAccount')"
+                to="/backup"
+                data-test="sync-backup-account"
+              />
+            </div>
+          </template>
           <template v-else>
             <p>{{ $t('accountSync.senderIntro') }}</p>
             <p
@@ -141,6 +166,7 @@ const {
   busy,
   error,
   complete,
+  syncAvailable,
   showPin,
   cancel,
   needsPersistentView,
