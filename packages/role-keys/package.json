@@ -14,7 +14,7 @@
     "test": "jest --runInBand",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.jest.json",
     "check:boundary": "node scripts/check-boundary.mjs",
-    "format": "prettier --config ../../app/.prettierrc.json --check ."
+    "format": "prettier --config ../../.prettierrc.json --check ."
   },
   "dependencies": {
     "@frank/domain-roots": "*",
