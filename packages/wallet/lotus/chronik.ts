@@ -351,15 +351,23 @@ export function chronikLotusIndexer(params: {
     },
     async listMempoolOutputs(roots, options) {
       if (roots.length === 0) return []
-      const result = await client.branchOutputs({
-        anyBranch: roots,
-        pageSize: 100,
-      })
-      const coins = selectMempoolCoins(roots, result.unconfirmedItems, {
-        includeUnfrozen: true,
-        includeBranchRoot: true,
-      })
-      return options?.includeSpent ? coins : coins.filter(coin => !coin.spent)
+      const unique = [...new Set(roots)]
+      const all: LotusIndexedCoin[] = []
+      for (let offset = 0; offset < unique.length; offset += 32) {
+        const chunk = unique.slice(offset, offset + 32)
+        const result = await client.branchOutputs({
+          anyBranch: chunk,
+          pageSize: 100,
+        })
+        const coins = selectMempoolCoins(chunk, result.unconfirmedItems, {
+          includeUnfrozen: true,
+          includeBranchRoot: true,
+        })
+        for (const coin of coins) {
+          if (options?.includeSpent || !coin.spent) all.push(coin)
+        }
+      }
+      return all
     },
     hasHistory: async root => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {

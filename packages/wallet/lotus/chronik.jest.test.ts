@@ -1003,6 +1003,208 @@ test('LotusWallet with allowUnconfirmedIncoming spends unfrozen mempool incoming
   ])
 })
 
+test('LotusWallet.sync prunes evicted or mempool-spent claimedStamps while preserving them on transient errors and confirmed lag', async () => {
+  const { deriveLotusStampSecret } = await import('./wallet')
+  const { LotusBroadcastRefused } = await import('./chronik')
+  const chainIdentifier = 'lotus-regtest'
+  const checkpoint = { height: 1, hash: '22'.repeat(32) }
+  const stampSecret = new Uint8Array(32).fill(0x41)
+  const sharedPoint = new Uint8Array(33)
+  sharedPoint[0] = 0x02
+  sharedPoint.fill(0x42, 1)
+  const derived = deriveLotusStampSecret({
+    network: chainIdentifier,
+    lotusNetwork: 'regtest',
+    stampSecret,
+    sharedPoint,
+    childIndex: 0,
+  })
+  const stampTxid = 'ab'.repeat(32)
+  let record: string | undefined
+  let txStates: Record<string, 'confirmed' | 'pending' | 'unknown' | 'error'> =
+    {
+      [stampTxid]: 'pending',
+    }
+  let mempoolSpent = false
+  let refuseBroadcast = false
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(32).fill(29),
+    deriveStampKey: ({ network, sharedPoint: sp, childIndex, branchRoot }) =>
+      deriveLotusStampSecret({
+        network,
+        lotusNetwork: 'regtest',
+        stampSecret,
+        sharedPoint: sp,
+        childIndex,
+        expectedBranchRoot: branchRoot,
+      }).secret,
+    storeFor: () => ({
+      load: () => record,
+      save: value => {
+        record = value
+      },
+    }),
+    indexer: {
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 50,
+      hasHistory: async () => false,
+      findRootsWithHistory: async () => new Set(),
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listMempoolOutputs: async (roots, options) => {
+        if (!roots.includes(derived.branchRoot)) return []
+        if (txStates[stampTxid] !== 'pending') return []
+        const coin = {
+          txid: stampTxid,
+          outIdx: 0,
+          value: 40_000n,
+          height: -1,
+          coinbase: false,
+          spent: mempoolSpent,
+          frozen: false,
+          branchRoot: derived.branchRoot,
+        }
+        return options?.includeSpent || !coin.spent ? [coin] : []
+      },
+      transactionState: async txid => {
+        const state = txStates[txid] ?? 'unknown'
+        if (state === 'error') throw new Error('Chronik timeout')
+        return state
+      },
+      broadcast: async () => {
+        if (refuseBroadcast) throw new LotusBroadcastRefused('missing-inputs')
+      },
+      feeRate: async () => ({
+        relayAtomsPerKcu: 1n,
+        floorAtomsPerKcu: 1n,
+        dustLimitAtoms: 546n,
+        height: 50,
+      }),
+    },
+  })
+
+  await wallet.claimReceivedStamp({
+    network: chainIdentifier,
+    sharedPoint,
+    childIndex: 0,
+    txid: stampTxid,
+    vout: 0,
+    value: 40_000n,
+    expectedBranchRoot: derived.branchRoot,
+  })
+  expect(await wallet.getBalance()).toBe(40_000n)
+
+  // 1. Transient Chronik error on transactionState must NOT prune the claimed stamp.
+  txStates[stampTxid] = 'error'
+  expect(await wallet.getBalance()).toBe(40_000n)
+
+  // 2. Confirmed-index lag (txState === 'confirmed' while listOutputs is empty) must NOT prune.
+  txStates[stampTxid] = 'confirmed'
+  expect(await wallet.getBalance()).toBe(40_000n)
+
+  // 3. Chain a pending send off the unconfirmed stamp; when both parent and child are evicted,
+  //    finishPending() drops the refused child and sync() prunes the evicted stamp so no
+  //    phantom spendable UTXO remains.
+  txStates[stampTxid] = 'pending'
+  const chained = await wallet.signCustomTransaction({
+    outputs: [{ kind: 'spendable', value: 10_000n, root: 'cc'.repeat(32) }],
+    broadcast: false,
+  })
+  await wallet.markRelaySubmitted(chained.txid)
+  txStates[stampTxid] = 'unknown'
+  txStates[chained.txid] = 'unknown'
+  refuseBroadcast = true
+  expect(await wallet.getBalance()).toBe(0n)
+  expect(wallet.coins()).toEqual([])
+  expect(JSON.parse(record!).claimedStamps).toEqual([])
+
+  // 4. Re-claim a second unconfirmed stamp that is spent externally in mempool (not our pending send):
+  //    sync() prunes it cleanly.
+  const stampTxid2 = 'cd'.repeat(32)
+  txStates[stampTxid2] = 'pending'
+  mempoolSpent = true
+  await wallet.claimReceivedStamp({
+    network: chainIdentifier,
+    sharedPoint,
+    childIndex: 0,
+    txid: stampTxid2,
+    vout: 0,
+    value: 20_000n,
+    expectedBranchRoot: derived.branchRoot,
+  })
+  // Update mock to return stampTxid2 when pending.
+  txStates = { [stampTxid2]: 'pending' }
+  const mempoolWallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(32).fill(29),
+    storeFor: () => ({
+      load: () => record,
+      save: value => {
+        record = value
+      },
+    }),
+    indexer: {
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 50,
+      hasHistory: async () => false,
+      findRootsWithHistory: async () => new Set(),
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listMempoolOutputs: async (roots, options) => {
+        if (!roots.includes(derived.branchRoot)) return []
+        const coin = {
+          txid: stampTxid2,
+          outIdx: 0,
+          value: 20_000n,
+          height: -1,
+          coinbase: false,
+          spent: true,
+          frozen: false,
+          branchRoot: derived.branchRoot,
+        }
+        return options?.includeSpent || !coin.spent ? [coin] : []
+      },
+      transactionState: async () => 'pending',
+      broadcast: async () => undefined,
+      feeRate: async () => undefined,
+    },
+  })
+  expect(await mempoolWallet.getBalance()).toBe(0n)
+  expect(JSON.parse(record!).claimedStamps).toEqual([])
+})
+
+test('listMempoolOutputs chunks queries into batches of 32 roots', async () => {
+  const roots = Array.from({ length: 40 }, (_, i) =>
+    i.toString(16).padStart(64, '0'),
+  )
+  const seenBatchSizes: number[] = []
+  const fetch = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const req = LotusProto.BranchQueryRequest.decode(
+      new Uint8Array(init?.body as ArrayBuffer),
+    )
+    seenBatchSizes.push(req.anyBranch.length)
+    const responseBytes = LotusProto.BranchQueryResponse.encode({
+      snapshotToken: '',
+      snapshot: undefined,
+      coverage: undefined,
+      items: [],
+      unconfirmedItems: [],
+      nextCursor: '',
+      exhausted: true,
+      postingReads: 0n,
+      work: 0n,
+    }).finish()
+    return protobuf(responseBytes)
+  })
+  const indexer = chronikLotusIndexer({ url: base, fetch })
+  expect(await indexer.listMempoolOutputs!(roots)).toEqual([])
+  expect(seenBatchSizes).toEqual([32, 8])
+})
+
 test('findRootsWithHistory keeps anyBranch filter immutable across paginated pages', async () => {
   const rootA = '11'.repeat(32)
   const rootB = '22'.repeat(32)

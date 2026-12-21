@@ -2633,13 +2633,18 @@ export class LotusWallet implements NativeWalletHandle {
     changeIndex = Math.max(changeIndex, discoveredChangeIndex)
     await this.recoverPaymentCodeOutputs(snapshot)
     coins.push(...this.recoveredPaymentCodeCoins)
-    // Reconcile claimed incoming stamps against Chronik confirmed index:
+    // Reconcile claimed incoming stamps against Chronik confirmed index and mempool:
     // - Add confirmed unspent stamps to `coins` (with public derivation metadata only).
     // - NEVER prune a claimed stamp merely because `/branches/utxos` misses it while
     //   `GET /tx/:id` returns `"confirmed"` (the confirmed index can lag `GET /tx/:id`!).
-    // - ONLY prune when `(txid, outIdx)` is in `consumedInputs` OR `/branches/outputs`
-    //   explicitly indexes that exact `(txid, outIdx)` with `spent === true`.
+    // - NEVER prune on transient Chronik lookup errors.
+    // - Prune when `(txid, outIdx)` is in `consumedInputs`, `/branches/outputs` explicitly
+    //   indexes it with `spent === true`, or (when unconfirmed and not reserved by an active
+    //   pending send) Chronik reports the tx as `unknown` (evicted) or spent in mempool.
     const consumedKeys = new Set(this.state.consumedInputs.map(outpointKey))
+    const pendingInputKeys = new Set(
+      this.state.pending.flatMap(send => send.inputs).map(outpointKey),
+    )
     const spentStampKeys = new Set<string>()
     for (const stamp of claimedStamps) {
       const stampKey = outpointKey(stamp)
@@ -2673,6 +2678,23 @@ export class LotusWallet implements NativeWalletHandle {
         )
         if (indexed?.spent === true) {
           spentStampKeys.add(stampKey)
+        } else if (!indexed && !pendingInputKeys.has(stampKey)) {
+          const txState = await this.indexer
+            .transactionState(stamp.txid)
+            .catch(() => undefined)
+          if (txState === 'unknown') {
+            spentStampKeys.add(stampKey)
+          } else if (txState === 'pending' && this.indexer.listMempoolOutputs) {
+            const mempool = await this.indexer
+              .listMempoolOutputs([stamp.branchRoot], { includeSpent: true })
+              .catch(() => undefined)
+            const mempoolMatch = mempool?.find(
+              coin => coin.txid === stamp.txid && coin.outIdx === stamp.outIdx,
+            )
+            if (mempoolMatch?.spent === true) {
+              spentStampKeys.add(stampKey)
+            }
+          }
         }
       }
     }
@@ -2718,16 +2740,22 @@ export class LotusWallet implements NativeWalletHandle {
     await this.exclusive(async () => {
       const nextReceiveIndex = Math.max(receiveIndex, this.state.receiveIndex)
       const nextChangeIndex = Math.max(changeIndex, this.state.changeIndex)
+      const lockedPendingInputs = new Set(
+        this.state.pending.flatMap(send => send.inputs).map(outpointKey),
+      )
+      const prunableStampKeys = new Set(
+        [...spentStampKeys].filter(key => !lockedPendingInputs.has(key)),
+      )
       const nextClaimedStamps =
-        spentStampKeys.size > 0
+        prunableStampKeys.size > 0
           ? (this.state.claimedStamps ?? []).filter(
-              stamp => !spentStampKeys.has(outpointKey(stamp)),
+              stamp => !prunableStampKeys.has(outpointKey(stamp)),
             )
           : this.state.claimedStamps
       if (
         nextReceiveIndex !== this.state.receiveIndex ||
         nextChangeIndex !== this.state.changeIndex ||
-        spentStampKeys.size > 0
+        prunableStampKeys.size > 0
       ) {
         this.persist({
           ...this.state,
