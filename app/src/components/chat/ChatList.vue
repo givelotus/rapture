@@ -646,7 +646,9 @@ export default defineComponent({
 
 .chat-list-toolbar {
   gap: 4px;
-  padding: 8px;
+  padding: 0 8px;
+  min-height: calc(var(--ui-header-height, 50px) - 1px);
+  box-sizing: border-box;
 }
 
 .chat-toolbar-action {
@@ -668,28 +670,12 @@ export default defineComponent({
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 1023px) {
-  .chat-list-filters .screener-chip {
-    min-height: 44px;
-    min-width: 44px;
-    justify-content: center;
-  }
-
-  .chat-search-box {
-    padding: 0 8px;
-  }
-
-  .chat-search-native-input {
-    min-height: 44px;
-  }
-}
-
 .chat-search-box {
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   border: 1px solid rgba(128, 128, 128, 0.3);
   border-radius: 8px;
-  padding: 4px 8px;
+  padding: 2px 8px;
   background: rgba(128, 128, 128, 0.06);
 }
 
@@ -702,6 +688,27 @@ export default defineComponent({
   width: 100%;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 767px), (max-width: 1023px) and (pointer: coarse) {
+  .chat-list-toolbar {
+    padding: 4px 8px;
+  }
+
+  .chat-list-filters .screener-chip {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .chat-search-box {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  .chat-search-native-input {
+    min-height: 42px;
+  }
 }
 
 .screener-chip {
