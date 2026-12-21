@@ -1034,7 +1034,7 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
       expect(lotus.decimals).toBe(6)
       expect(lotus.isTestnet).toBe(true)
       expect(lotus.oracleAsset).toBe('lotus')
-      expect(lotus.defaultStampAtomic).toBe(1_000n)
+      expect(lotus.defaultStampAtomic).toBe(1_000_000n)
       expect(lotus.defaultTopicVoteAtomic).toBe(10_000n)
 
       expect(monad.displayName).toBe('Monad')

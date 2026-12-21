@@ -370,7 +370,7 @@ describe('Settings list and section navigation', () => {
         (lotusWrapper.vm as unknown as { emailGatewayFee: unknown })
           .emailGatewayFee,
       ).toEqual({
-        amount: '0.001',
+        amount: '1',
         unit: 'tXPI',
       })
       lotusWrapper.unmount()
