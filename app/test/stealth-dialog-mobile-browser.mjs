@@ -109,6 +109,8 @@ const stubs = {
     "export const activeChain = { chainIdentifier: 'monad-testnet' }",
   'useBalance':
     "import {ref} from 'vue'; export const useBalance = () => ({ balance: ref(null), loaded: ref(false), hasError: ref(false) })",
+  'useStampChain':
+    "import {ref} from 'vue'; export const useStampChain = () => ({ stampChain: ref({ chainId: 'monad-testnet' }) })",
 }
 const bundle = await build({
   stdin: {
@@ -137,6 +139,10 @@ const bundle = await build({
         }))
         builder.onResolve({ filter: /composables\/useBalance$/ }, () => ({
           path: 'useBalance',
+          namespace: 'stub',
+        }))
+        builder.onResolve({ filter: /composables\/useStampChain$/ }, () => ({
+          path: 'useStampChain',
           namespace: 'stub',
         }))
         builder.onResolve({ filter: /^shell:/ }, args => ({

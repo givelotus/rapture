@@ -1,90 +1,88 @@
 <template>
-  <UiCard
-    class="q-px-sm q-pb-md dialog-medium"
-    data-testid="send-stealth-dialog"
-  >
+  <UiCard class="dialog-medium" data-testid="send-stealth-dialog">
     <UiForm @submit="sendStealth">
-      <UiCardSection class="q-pb-sm">
-        <div class="text-h6 send-stealth-title">
-          {{
-            $t('sendStealthDialog.sendStealthTo') +
-            ' ' +
-            (contact?.profile?.name || contact?.name || address)
-          }}
-        </div>
-        <div class="text-caption send-stealth-muted send-stealth-subtitle">
-          {{ $t('sendStealthDialog.subtitle') }}
-        </div>
-      </UiCardSection>
-      <UiCardSection class="q-pt-none">
-        <div class="text-caption send-stealth-muted q-mb-xs">
-          {{ $t('sendStealthDialog.assetLabel') }}
-        </div>
-        <UiSelect
-          v-model="selectedKey"
-          :options="selectOptions"
-          :disabled="busy"
-          :aria-label="$t('sendStealthDialog.assetLabel')"
-          class="full-width"
-          data-testid="stealth-asset-select"
-        />
-      </UiCardSection>
-      <UiCardSection class="q-pt-none q-pb-xs">
-        <div
-          class="row items-center justify-between no-wrap text-caption send-stealth-muted"
-          data-testid="wallet-balance-row"
-        >
-          <span>{{ $t('sendStealthDialog.balanceLabel') }}</span>
-          <span
-            class="text-right q-ml-sm"
-            :class="
-              availableBalanceAtomic === undefined ? 'text-italic' : 'text-bold'
-            "
-            data-testid="wallet-balance-value"
-            :title="exactBalanceDisplay"
-            aria-live="polite"
-            >{{ currentWalletBalanceDisplay }}</span
+      <UiCardSection class="q-pa-md q-pb-sm">
+        <div class="column q-gutter-y-sm">
+          <div>
+            <div class="text-h6 send-stealth-title">
+              {{
+                $t('sendStealthDialog.sendStealthTo') +
+                ' ' +
+                (contact?.profile?.name || contact?.name || address)
+              }}
+            </div>
+            <div class="text-caption send-stealth-muted send-stealth-subtitle">
+              {{ $t('sendStealthDialog.subtitle') }}
+            </div>
+          </div>
+          <div>
+            <div class="text-caption send-stealth-muted q-mb-xs">
+              {{ $t('sendStealthDialog.assetLabel') }}
+            </div>
+            <UiSelect
+              v-model="selectedKey"
+              :options="selectOptions"
+              :disabled="busy"
+              :aria-label="$t('sendStealthDialog.assetLabel')"
+              class="full-width"
+              data-testid="stealth-asset-select"
+            />
+          </div>
+          <div
+            class="row items-center justify-between no-wrap text-caption send-stealth-muted"
+            data-testid="wallet-balance-row"
           >
+            <span>{{ $t('sendStealthDialog.balanceLabel') }}</span>
+            <span
+              class="text-right q-ml-sm"
+              :class="
+                availableBalanceAtomic === undefined
+                  ? 'text-italic'
+                  : 'text-bold'
+              "
+              data-testid="wallet-balance-value"
+              :title="exactBalanceDisplay"
+              aria-live="polite"
+              >{{ currentWalletBalanceDisplay }}</span
+            >
+          </div>
+          <UiInput
+            v-model="amount"
+            class="text-bold text-h6"
+            type="text"
+            inputmode="decimal"
+            filled
+            dense
+            :disable="busy"
+            :suffix="selectedOption?.unit"
+            :hint="$t('sendStealthDialog.amountHint')"
+            :placeholder="$t('sendStealthDialog.amountPlaceholder')"
+            :error="amountExceedsBalance"
+            :error-message="amountErrorMessage"
+            data-testid="stealth-amount-input"
+            ref="amountInput"
+            @focus="revealFocused"
+          />
+          <UiInput
+            v-model="memo"
+            filled
+            dense
+            :disable="busy"
+            :hint="$t('sendStealthDialog.memoHint')"
+            :placeholder="$t('sendStealthDialog.memoPlaceholder')"
+            data-testid="stealth-memo-input"
+            @focus="revealFocused"
+          />
+          <div
+            v-if="quote.status === 'error' && !quoteErrorStale"
+            role="alert"
+            class="text-negative text-caption"
+            data-testid="stealth-quote-error"
+          >
+            {{ quote.message }}
+          </div>
         </div>
       </UiCardSection>
-      <UiCardSection class="q-py-sm">
-        <UiInput
-          v-model="amount"
-          class="text-bold text-h6"
-          type="text"
-          inputmode="decimal"
-          filled
-          dense
-          :disable="busy"
-          :suffix="selectedOption?.unit"
-          :hint="$t('sendStealthDialog.amountHint')"
-          :placeholder="$t('sendStealthDialog.amountPlaceholder')"
-          :error="amountExceedsBalance"
-          :error-message="amountErrorMessage"
-          data-testid="stealth-amount-input"
-          ref="amountInput"
-          @focus="revealFocused"
-        />
-      </UiCardSection>
-      <UiCardSection class="q-py-sm">
-        <UiInput
-          v-model="memo"
-          filled
-          dense
-          :disable="busy"
-          :hint="$t('sendStealthDialog.memoHint')"
-          :placeholder="$t('sendStealthDialog.memoPlaceholder')"
-          data-testid="stealth-memo-input"
-          @focus="revealFocused"
-        />
-      </UiCardSection>
-      <UiCardSection
-        v-if="quote.status === 'error' && !quoteErrorStale"
-        role="alert"
-        class="text-negative text-caption q-pt-none"
-        data-testid="stealth-quote-error"
-        >{{ quote.message }}</UiCardSection
-      >
       <!-- Sticky: with the phone keyboard open the sheet scrolls, and Send stays in reach of
       the amount instead of below the fold. -->
       <UiCardActions align="right" class="send-stealth-actions">
@@ -108,9 +106,10 @@
   </UiCard>
 </template>
 <script lang="ts">
-import { defineComponent, type PropType } from 'vue'
+import { defineComponent, ref, type PropType } from 'vue'
 import { activeChain } from '@frank/wallet/chain'
 import { useBalance } from '../../composables/useBalance'
+import { useStampChain } from '../../composables/useStampChain'
 import { shortenDisplayAmount } from '../../utils/chain-amount'
 import {
   formatStealthAmount,
@@ -137,6 +136,25 @@ import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 type AvailableState =
   | { readonly key: string; readonly status: 'loading' | 'unknown' | 'error' }
   | { readonly key: string; readonly status: 'ready'; readonly atomic: bigint }
+
+function pickDefaultStealthAssetKey(
+  options: readonly StealthAssetOption[],
+  stampChainId: string | undefined,
+): string {
+  if (stampChainId) {
+    const nativeMatch = options.find(
+      option =>
+        option.chainIdentifier === stampChainId &&
+        option.asset.kind === 'native',
+    )
+    if (nativeMatch) return nativeMatch.key
+    const chainMatch = options.find(
+      option => option.chainIdentifier === stampChainId,
+    )
+    if (chainMatch) return chainMatch.key
+  }
+  return options[0]?.key ?? ''
+}
 
 /** Direct stealth payment composer: select asset, enter amount and optional memo, and send in one step. */
 export default defineComponent({
@@ -177,23 +195,28 @@ export default defineComponent({
     send: (intent: StealthDialogRequest | ReviewedStealthDialogIntent) =>
       intent.amountAtomic > 0n,
   },
-  setup() {
+  setup(props) {
     const {
       balance: activeBalance,
       loaded: balanceLoaded,
       hasError: balanceFailed,
     } = useBalance()
+    const { stampChain } = useStampChain()
     const popupClose = usePopupClose()
+    const selectedKey = ref(
+      pickDefaultStealthAssetKey(props.options, stampChain.value.chainId),
+    )
     return {
       activeBalance,
       balanceLoaded,
       balanceFailed,
+      stampChain,
       popupClose,
+      selectedKey,
     }
   },
   data() {
     return {
-      selectedKey: this.options[0]?.key ?? '',
       amount: '',
       memo: '',
       available: undefined as AvailableState | undefined,
@@ -326,7 +349,10 @@ export default defineComponent({
     },
     options() {
       if (!this.options.some(option => option.key === this.selectedKey))
-        this.selectedKey = this.options[0]?.key ?? ''
+        this.selectedKey = pickDefaultStealthAssetKey(
+          this.options,
+          this.stampChain?.chainId,
+        )
       else void this.refreshAvailable()
     },
   },
