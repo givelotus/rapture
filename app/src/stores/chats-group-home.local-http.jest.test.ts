@@ -65,7 +65,7 @@ run(
       })
       expect(home).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
       // jsdom otherwise picks XHR and enforces browser CORS across fixture origins.
-      axios.defaults.adapter = jest.requireActual('axios/lib/adapters/http')
+      axios.defaults.adapter = 'http'
       const pinia = createPinia().use(developmentBuildActions)
       createApp({}).use(pinia)
       setActivePinia(pinia)
