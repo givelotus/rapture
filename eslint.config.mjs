@@ -58,6 +58,7 @@ export default tseslint.config(
       'packages/bn.js/**',
       'packages/contracts/deployments/**',
       'packages/docs/**',
+      'packages/wallet/solana-crypto-backend/generated/**',
       'app/src-bex/www/**',
       'app/src-capacitor/**',
       'app/src-cordova/**',

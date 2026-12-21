@@ -1,5 +1,5 @@
 /* tslint:disable */
- 
+/* eslint-disable */
 
 /**
  * Experimental private host handle. No key material or arbitrary signing exports.
