@@ -340,10 +340,29 @@ describe('ForumDrawer.vue thread navigation', () => {
 
     expect(vm.chainUnit).toBe('tXPI')
     expect(vm.voteAmountLabel).toBe('Vote Amount (tXPI)')
-    expect(vm.defaultVoteAmountPlaceholder).toBe('0.01')
+    expect(vm.defaultVoteAmountPlaceholder).toBe('1')
+    expect(vm.voteAmountPresets).toEqual([
+      { label: 'Default', value: '' },
+      { label: '1', value: '1' },
+      { label: '10', value: '10' },
+      { label: '100', value: '100' },
+    ])
 
     vm.onSelectPercentile(50)
     await wrapper.vm.$nextTick()
     expect(forum.voteThreshold).toBe('2.5')
+  })
+
+  it('preserves fractional vote amount presets for chains configured with them (monad-testnet)', () => {
+    mockStampChainRef.value = createChainAdapter('monad-testnet')
+    const wrapper = mountDrawer()
+    const vm = wrapper.vm as any
+
+    expect(vm.voteAmountPresets).toEqual([
+      { label: 'Default', value: '' },
+      { label: '0.01', value: '0.01' },
+      { label: '0.1', value: '0.1' },
+      { label: '1', value: '1' },
+    ])
   })
 })

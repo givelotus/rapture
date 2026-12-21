@@ -1,7 +1,7 @@
 <template>
   <div class="column full-height">
     <UiScrollArea class="col">
-      <UiList>
+      <UiList class="q-py-sm">
         <UiListItem>
           <div class="full-width q-px-sm">
             <UiCombobox
@@ -152,12 +152,7 @@ const PERCENTILE_PRESETS = [
   { label: '5%', value: 95 },
 ]
 
-const VOTE_AMOUNT_PRESETS = [
-  { label: 'Default', value: '' },
-  { label: '0.01', value: '0.01' },
-  { label: '0.1', value: '0.1' },
-  { label: '1', value: '1' },
-]
+const DEFAULT_VOTE_AMOUNT_PRESETS: readonly string[] = ['0.01', '0.1', '1']
 
 export default defineComponent({
   setup() {
@@ -236,7 +231,6 @@ export default defineComponent({
       sortModes: sortModes,
       durations: DURATIONS,
       percentilePresets: PERCENTILE_PRESETS,
-      voteAmountPresets: VOTE_AMOUNT_PRESETS,
       sliderPercentile: 0,
     }
   },
@@ -326,6 +320,17 @@ export default defineComponent({
     voteAmountLabel(): string {
       return `Vote Amount (${this.chainUnit})`
     },
+    voteAmountPresets(): Array<{ label: string; value: string }> {
+      const configured = this.stampChain.topicVotePresets
+      const presets =
+        configured && configured.length > 0
+          ? configured
+          : DEFAULT_VOTE_AMOUNT_PRESETS
+      return [
+        { label: 'Default', value: '' },
+        ...presets.map(value => ({ label: value, value })),
+      ]
+    },
     defaultVoteAmountPlaceholder(): string {
       try {
         return this.stampChain.toDisplayAmount(
@@ -334,7 +339,7 @@ export default defineComponent({
       } catch {
         // Fallback below
       }
-      return '0.01'
+      return '1'
     },
     currentPercentile(): number {
       if (

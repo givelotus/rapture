@@ -144,10 +144,11 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
     expect(stampChain.value.networkName).toBe('Lotus Testnet')
     expect(stampChain.value.oracleAsset).toBe('lotus')
     expect(stampChain.value.defaultStampAtomic).toBe(1_000_000n)
-    expect(stampChain.value.defaultTopicVoteAtomic).toBe(10_000n)
+    expect(stampChain.value.defaultTopicVoteAtomic).toBe(1_000_000n)
+    expect(stampChain.value.topicVotePresets).toEqual(['1', '10', '100'])
     expect(stampChain.value.isPrimaryStampChain).toBe(true)
-    expect(stampChain.value.toDisplayAmount(10_000n)).toBe('0.01')
-    expect(stampChain.value.fromDisplayAmount('0.01')).toBe(10_000n)
+    expect(stampChain.value.toDisplayAmount(1_000_000n)).toBe('1')
+    expect(stampChain.value.fromDisplayAmount('1')).toBe(1_000_000n)
     expect(stampReceiveAddress.value).toBe(TEST_LOTUS_TESTNET_ADDR)
     expect(stampChain.value.isValidAddress(stampReceiveAddress.value)).toBe(
       true,
@@ -171,6 +172,7 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
     expect(stampChain.value.oracleAsset).toBe('monad')
     expect(stampChain.value.defaultStampAtomic).toBe(0n)
     expect(stampChain.value.defaultTopicVoteAtomic).toBe(1_000_000_000_000n)
+    expect(stampChain.value.topicVotePresets).toEqual(['0.01', '0.1', '1'])
     expect(stampChain.value.isPrimaryStampChain).toBe(true)
     expect(stampChain.value.toDisplayAmount(10n ** 16n)).toBe('0.01')
     expect(stampChain.value.fromDisplayAmount('0.01')).toBe(10n ** 16n)

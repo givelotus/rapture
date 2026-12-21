@@ -54,6 +54,7 @@ import {
   LotusChainAdapter,
   LOTUS_DEFAULT_STAMP_ATOMIC,
   LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC,
+  LOTUS_TOPIC_VOTE_PRESETS,
   createLotusChainWalletSync,
   type LotusChainId,
 } from './lotus-chain-adapter'
@@ -92,6 +93,7 @@ export {
   LotusChainAdapter,
   LOTUS_DEFAULT_STAMP_ATOMIC,
   LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC,
+  LOTUS_TOPIC_VOTE_PRESETS,
   type LotusChainId,
 }
 
@@ -376,6 +378,7 @@ export interface ChainAdapter {
   readonly oracleAsset?: string
   readonly defaultStampAtomic: bigint
   readonly defaultTopicVoteAtomic: bigint
+  readonly topicVotePresets?: readonly string[]
   readonly rpcUrl: string
   readonly unit: string
   readonly hasNativeCoin: boolean
@@ -1146,6 +1149,7 @@ class EvmChainAdapter implements ChainAdapter {
   readonly oracleAsset?: string
   readonly defaultStampAtomic: bigint
   readonly defaultTopicVoteAtomic: bigint
+  readonly topicVotePresets?: readonly string[]
   readonly rpcUrl: string
   readonly unit: string
   readonly hasNativeCoin: boolean
@@ -1185,6 +1189,7 @@ class EvmChainAdapter implements ChainAdapter {
       entry?.defaultTopicVoteAtomic !== undefined
         ? BigInt(entry.defaultTopicVoteAtomic)
         : 0n
+    this.topicVotePresets = entry?.topicVotePresets
     this.unit =
       unit ??
       entry?.unit ??
@@ -1700,6 +1705,7 @@ class SolanaChainAdapter implements ChainAdapter {
   readonly oracleAsset?: string
   readonly defaultStampAtomic: bigint
   readonly defaultTopicVoteAtomic: bigint
+  readonly topicVotePresets?: readonly string[]
   readonly rpcUrl: string
   readonly unit: string
   readonly hasNativeCoin = true
@@ -1730,6 +1736,7 @@ class SolanaChainAdapter implements ChainAdapter {
       entry?.defaultTopicVoteAtomic !== undefined
         ? BigInt(entry.defaultTopicVoteAtomic)
         : 0n
+    this.topicVotePresets = entry?.topicVotePresets
     this.isPrimaryStampChain = isPrimaryStampChain
     this.unit = entry?.unit ?? (chainId === 'solana-devnet' ? 'dSOL' : 'SOL')
     this.rpcUrl =
@@ -2065,6 +2072,7 @@ class EcashChainAdapter implements ChainAdapter {
   readonly oracleAsset?: string
   readonly defaultStampAtomic: bigint
   readonly defaultTopicVoteAtomic: bigint
+  readonly topicVotePresets?: readonly string[]
   readonly rpcUrl: string
   readonly unit: string
   readonly hasNativeCoin = true
@@ -2096,6 +2104,7 @@ class EcashChainAdapter implements ChainAdapter {
       entry?.defaultTopicVoteAtomic !== undefined
         ? BigInt(entry.defaultTopicVoteAtomic)
         : 0n
+    this.topicVotePresets = entry?.topicVotePresets
     this.isPrimaryStampChain = isPrimaryStampChain
     this.prefix = chainId === 'ecash-mainnet' ? 'ecash' : 'ectest'
     this.unit = entry?.unit ?? (chainId === 'ecash-testnet' ? 'tXEC' : 'XEC')
@@ -2597,6 +2606,7 @@ class BtcFamilyChainAdapter implements ChainAdapter {
   readonly oracleAsset?: string
   readonly defaultStampAtomic: bigint
   readonly defaultTopicVoteAtomic: bigint
+  readonly topicVotePresets?: readonly string[]
   readonly rpcUrl: string
   readonly unit: string
   readonly hasNativeCoin = true
@@ -2645,6 +2655,7 @@ class BtcFamilyChainAdapter implements ChainAdapter {
       entry?.defaultTopicVoteAtomic !== undefined
         ? BigInt(entry.defaultTopicVoteAtomic)
         : 0n
+    this.topicVotePresets = entry?.topicVotePresets
     this.isPrimaryStampChain = isPrimaryStampChain
     this.unit =
       entry?.unit ??

@@ -534,6 +534,64 @@ describe('ForumLayout.vue refresh and rejection handling (#533)', () => {
     const wrapper = mountLayout({ width: 1280 })
     await flushPromises()
     expect(wrapper.find('[data-test="forum-menu"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="forum-back"]').exists()).toBe(false)
+  })
+
+  it.each([
+    { path: '/new-post', params: {}, width: 1280 },
+    { path: '/new-post', params: {}, width: 375 },
+    {
+      path: '/forum/0x1234567890abcdef',
+      params: { payloadDigest: '0x1234567890abcdef' },
+      width: 1280,
+    },
+    {
+      path: '/forum/0x1234567890abcdef',
+      params: { payloadDigest: '0x1234567890abcdef' },
+      width: 375,
+    },
+  ])(
+    'hides hamburger menu whenever back arrow is shown ($path at $width px)',
+    async ({ path, params, width }) => {
+      const wrapper = mountLayout({
+        route: { path, params },
+        width,
+      })
+      await flushPromises()
+      expect(wrapper.find('[data-test="forum-back"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="forum-menu"]').exists()).toBe(false)
+    },
+  )
+
+  it('wires full-width header and bordered right settings drawer classes for Bug #11', async () => {
+    const wrapper = mountLayout({ width: 1280 })
+    await flushPromises()
+    expect(wrapper.find('header.forum-layout-header').exists()).toBe(true)
+    expect(wrapper.find('.forum-settings-drawer').exists()).toBe(true)
+    expect(wrapper.find('.forum-layout-root').classes()).not.toContain(
+      'overflow-hidden',
+    )
+  })
+
+  it('does not intercept wheel events for pull-to-refresh on /new-post (Bug #15)', async () => {
+    const wrapper = mountLayout({
+      route: { path: '/new-post', params: {} },
+      width: 1280,
+    })
+    await flushPromises()
+    const vm = wrapper.vm as unknown as {
+      pullWithWheel(event: WheelEvent): void
+      wheelPullDistance: number
+    }
+    const event = new WheelEvent('wheel', {
+      deltaY: -120,
+      deltaMode: 0,
+      cancelable: true,
+    })
+    const preventDefault = jest.spyOn(event, 'preventDefault')
+    vm.pullWithWheel(event)
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(vm.wheelPullDistance).toBe(0)
   })
 
   it('on a phone keeps both the compact title and manual refresh alongside pull-to-refresh', async () => {

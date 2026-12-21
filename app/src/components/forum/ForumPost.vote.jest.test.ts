@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
 import { shallowMount } from '@vue/test-utils'
+import { ref } from 'vue'
 
 import ForumPost from './ForumPost.vue'
 import { BurnRefreshError } from 'src/utils/burn-refresh-error'
@@ -107,9 +108,35 @@ jest.mock('@frank/wallet/chain', () => ({
     toDisplayAmount: (n: bigint) => n.toString(),
   },
 }))
+const mockStampChain = ref<{
+  unit: string
+  defaultTopicVoteAtomic: bigint
+  toDisplayAmount: (n: bigint) => string
+  fromDisplayAmount: (s: string) => bigint
+}>({
+  unit: 'MON',
+  defaultTopicVoteAtomic: 1_000_000n,
+  toDisplayAmount: (n: bigint) => n.toString(),
+  fromDisplayAmount: (s: string) => BigInt(s),
+})
+jest.mock('src/composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChain,
+  }),
+}))
+const mockOpenExternalUrl = jest.fn()
+jest.mock('src/utils/external-url', () => ({
+  openExternalUrl: (...args: unknown[]) => mockOpenExternalUrl(...args),
+}))
 jest.mock('src/utils/chain-amount', () => ({
-  formatRawAmount: (_chain: unknown, value: string) => `${value} MON`,
-  formatCompactAmount: (_chain: unknown, value: string) => `${value} MON`,
+  formatRawAmount: (
+    chain: { unit: string; toDisplayAmount: (n: bigint) => string },
+    value: string,
+  ) => `${chain.toDisplayAmount(BigInt(value))} ${chain.unit}`,
+  formatCompactAmount: (
+    chain: { unit: string; toDisplayAmount: (n: bigint) => string },
+    value: string,
+  ) => `${chain.toDisplayAmount(BigInt(value))} ${chain.unit}`,
 }))
 // A short "slow" threshold so the test sees the stalled status without waiting 30s.
 jest.mock('src/utils/forum-failure', () => ({
@@ -143,6 +170,7 @@ function mountCard(
     notInStore?: boolean
     poster?: string
     isOwn?: boolean
+    entries?: Array<Record<string, unknown>>
   } = {},
 ) {
   const digest = overrides.payloadDigest ?? 'ab'.repeat(32)
@@ -167,7 +195,9 @@ function mountCard(
         blockNumber: '1',
         transactionIndex: '0',
         replies: [],
-        entries: [{ kind: 'post', title: 't', message: 'm' }],
+        entries: overrides.entries ?? [
+          { kind: 'post', title: 't', message: 'm' },
+        ],
         payloadDigest: digest,
         topic: 'help',
         timestamp: new Date(),
@@ -556,5 +586,116 @@ describe('ForumPost author resolution and display (#1046)', () => {
     // restore
     mockProfile.profile.name = 'Alice Local'
     mockOwnPostDigests.length = 0
+  })
+
+  it('formats vote weights and resolves vote unit from stampChain (Bug #17)', () => {
+    const { createChainAdapter } = jest.requireActual(
+      '@frank/wallet/chain/chain-adapter',
+    )
+    const prev = mockStampChain.value
+    mockStampChain.value = createChainAdapter('lotus-testnet')
+    try {
+      const wrapper = mountCard({ voteWeightWei: '10000000' })
+      expect(wrapper.get('.vote-weight-pill').text()).toBe('10 tXPI')
+      expect(wrapper.get('.vote-weight-pill').attributes('title')).toBe(
+        '10 tXPI',
+      )
+      expect(
+        (
+          wrapper.vm as unknown as { resolveVoteUnitValue(): bigint }
+        ).resolveVoteUnitValue(),
+      ).toBe(1_000_000n)
+    } finally {
+      mockStampChain.value = prev
+    }
+  })
+
+  it('clamps long post bodies in feed mode with Read more / View full post (Bug #18)', async () => {
+    const longBody = 'Line of long post content.\n'.repeat(20)
+    const wrapper = shallowMount(ForumPost, {
+      props: {
+        showReplies: false,
+        message: {
+          poster: '0x1234',
+          topic: 'lotus',
+          voteWeightWei: '1000000',
+          payloadDigest: 'digest-long',
+          timestamp: new Date(),
+          replies: [],
+          entries: [{ kind: 'post', title: 'Long release', message: longBody }],
+        } as never,
+      },
+      global: {
+        mocks: { $t: (key: string) => messages[key] ?? key },
+        stubs: {
+          UiCard: { template: '<div><slot /></div>' },
+          UiCardSection: { template: '<div><slot /></div>' },
+          UiCardActions: { template: '<div><slot /></div>' },
+          UiButton: {
+            props: ['label', 'to'],
+            template: '<button :data-to="to">{{ label }}<slot /></button>',
+          },
+          UiChip: { template: '<span><slot /></span>' },
+          UiIcon: { template: '<i />' },
+          UiSpinner: { template: '<i />' },
+          UiTooltip: { template: '<span><slot /></span>' },
+          AccountBadge: true,
+          ForumParentLink: true,
+          GameAnnouncementCard: true,
+          RouterLink: { template: '<a><slot /></a>' },
+        },
+      },
+    })
+    mountedCards.push(wrapper)
+
+    expect(wrapper.get('[data-test="post-body-content"]').classes()).toContain(
+      'post-body--clamped',
+    )
+    expect(wrapper.find('[data-test="post-read-more"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="post-view-full"]').exists()).toBe(true)
+
+    await wrapper.get('[data-test="post-read-more"]').trigger('click')
+    expect(
+      wrapper.get('[data-test="post-body-content"]').classes(),
+    ).not.toContain('post-body--clamped')
+    expect(wrapper.find('[data-test="post-show-less"]').exists()).toBe(true)
+  })
+
+  it('renders valid post URLs as external links and blocks non-http(s) URLs (Bug #19)', async () => {
+    mockOpenExternalUrl.mockClear()
+    const url = 'https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0'
+    const wrapper = mountCard({
+      entries: [
+        {
+          kind: 'post',
+          title: 'Lotus v20',
+          url,
+          message: 'Release notes',
+        },
+      ],
+    })
+    const link = wrapper.get('[data-test="post-external-link"]')
+    expect(link.attributes('href')).toBe(url)
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(wrapper.get('[data-test="post-url-domain"]').text()).toBe(
+      '(github.com)',
+    )
+    await link.trigger('click')
+    expect(mockOpenExternalUrl).toHaveBeenCalledWith(url)
+
+    const unsafeWrapper = mountCard({
+      entries: [
+        {
+          kind: 'post',
+          title: 'Unsafe',
+          url: 'javascript:alert(1)',
+          message: 'Nope',
+        },
+      ],
+    })
+    expect(
+      unsafeWrapper.find('[data-test="post-external-link"]').exists(),
+    ).toBe(false)
   })
 })

@@ -62,10 +62,16 @@ import type {
 
 export type LotusChainId = 'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest'
 
-/** Fallback default Lotus DM stamp when no oracle rate is available (0.001 XPI = 1,000 atoms). */
+/** Fallback default Lotus DM stamp when no oracle rate is available (1 XPI = 1,000,000 atoms). */
 export const LOTUS_DEFAULT_STAMP_ATOMIC = 1_000_000n
-/** Default Lotus Forum topic post/vote offering (0.01 XPI = 10,000 atoms). */
-export const LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC = 10_000n
+/** Default Lotus Forum topic post/vote offering (1 XPI = 1,000,000 atoms). */
+export const LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC = 1_000_000n
+/** Quick-select Forum vote amount presets for Lotus in display units (whole positive XPI). */
+export const LOTUS_TOPIC_VOTE_PRESETS: readonly string[] = Object.freeze([
+  '1',
+  '10',
+  '100',
+])
 /** Standard Lotus native transaction fee estimate in atoms (1,000 atoms = 0.001 XPI). */
 export const LOTUS_DEFAULT_ESTIMATED_FEE_ATOMIC = 1_000n
 
@@ -435,6 +441,7 @@ export class LotusChainAdapter implements ChainAdapter {
   readonly oracleAsset?: string
   readonly defaultStampAtomic: bigint
   readonly defaultTopicVoteAtomic: bigint
+  readonly topicVotePresets: readonly string[]
   readonly rpcUrl: string
   readonly unit: string
   readonly hasNativeCoin = true
@@ -470,6 +477,7 @@ export class LotusChainAdapter implements ChainAdapter {
       entry?.defaultTopicVoteAtomic !== undefined
         ? BigInt(entry.defaultTopicVoteAtomic)
         : LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC
+    this.topicVotePresets = entry?.topicVotePresets ?? LOTUS_TOPIC_VOTE_PRESETS
     this.unit = entry?.unit ?? LOTUS_UNIT_BY_CHAIN_ID[chainId]
     this.rpcUrl =
       entry?.rpcUrl ?? entry?.rpcUrls?.[0] ?? DEFAULT_LOTUS_RPC_URLS[chainId]

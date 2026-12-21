@@ -3,6 +3,7 @@
 // burn that landed but could not be read back must not invite a retry.
 
 import { shallowMount } from '@vue/test-utils'
+import { ref } from 'vue'
 
 import ForumMessage from './ForumMessage.vue'
 import { BurnRefreshError } from 'src/utils/burn-refresh-error'
@@ -114,9 +115,35 @@ jest.mock('@frank/wallet/chain', () => ({
     toDisplayAmount: (n: bigint) => n.toString(),
   },
 }))
+const mockStampChain = ref<{
+  unit: string
+  defaultTopicVoteAtomic: bigint
+  toDisplayAmount: (n: bigint) => string
+  fromDisplayAmount: (s: string) => bigint
+}>({
+  unit: 'MON',
+  defaultTopicVoteAtomic: 1_000_000n,
+  toDisplayAmount: (n: bigint) => n.toString(),
+  fromDisplayAmount: (s: string) => BigInt(s),
+})
+jest.mock('src/composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChain,
+  }),
+}))
+const mockOpenExternalUrl = jest.fn()
+jest.mock('src/utils/external-url', () => ({
+  openExternalUrl: (...args: unknown[]) => mockOpenExternalUrl(...args),
+}))
 jest.mock('src/utils/chain-amount', () => ({
-  formatRawAmount: (_chain: unknown, value: string) => `${value} MON`,
-  formatCompactAmount: (_chain: unknown, value: string) => `${value} MON`,
+  formatRawAmount: (
+    chain: { unit: string; toDisplayAmount: (n: bigint) => string },
+    value: string,
+  ) => `${chain.toDisplayAmount(BigInt(value))} ${chain.unit}`,
+  formatCompactAmount: (
+    chain: { unit: string; toDisplayAmount: (n: bigint) => string },
+    value: string,
+  ) => `${chain.toDisplayAmount(BigInt(value))} ${chain.unit}`,
 }))
 // A short "slow" threshold so the test sees the stalled status without waiting 30s.
 jest.mock('src/utils/forum-failure', () => ({
@@ -150,6 +177,7 @@ function mountCard(
     notInStore?: boolean
     poster?: string
     isOwn?: boolean
+    entries?: Array<Record<string, unknown>>
   } = {},
 ) {
   const digest = overrides.payloadDigest ?? 'ab'.repeat(32)
@@ -174,7 +202,9 @@ function mountCard(
         blockNumber: '1',
         transactionIndex: '0',
         replies: [],
-        entries: [{ kind: 'post', title: 't', message: 'm' }],
+        entries: overrides.entries ?? [
+          { kind: 'post', title: 't', message: 'm' },
+        ],
         payloadDigest: digest,
         topic: 'help',
         timestamp: new Date(),
@@ -461,9 +491,8 @@ describe('ForumMessage vote handler', () => {
 })
 
 it('preserves a wide default vote exactly in the transient queue', async () => {
-  const chain = jest.requireMock('@frank/wallet/chain').activeChain
-  const previous = chain.defaultTopicVoteValue
-  chain.defaultTopicVoteValue = 9007199254740993n
+  const previous = mockStampChain.value.defaultTopicVoteAtomic
+  mockStampChain.value.defaultTopicVoteAtomic = 9007199254740993n
   try {
     mockAddOffering.mockResolvedValueOnce(undefined)
     const wrapper = mountCard()
@@ -473,7 +502,7 @@ it('preserves a wide default vote exactly in the transient queue', async () => {
     )
     wrapper.unmount()
   } finally {
-    chain.defaultTopicVoteValue = previous
+    mockStampChain.value.defaultTopicVoteAtomic = previous
   }
 })
 it('does not burn queued intent after the card unmounts', async () => {
@@ -680,5 +709,46 @@ describe('ForumMessage author resolution and display (#1046)', () => {
       delete chain.fetchProfile
       relayHandleSpy.mockRestore()
     }
+  })
+
+  it('formats vote weights in tXPI from stampChain instead of activeChain (Bug #17)', () => {
+    const { createChainAdapter } = jest.requireActual(
+      '@frank/wallet/chain/chain-adapter',
+    )
+    const prev = mockStampChain.value
+    mockStampChain.value = createChainAdapter('lotus-testnet')
+    try {
+      const wrapper = mountCard({ voteWeightWei: '10000000' })
+      expect(wrapper.get('.vote-weight-pill').text()).toBe('10 tXPI')
+      expect(wrapper.get('.vote-weight-pill').attributes('title')).toBe(
+        '10 tXPI',
+      )
+    } finally {
+      mockStampChain.value = prev
+    }
+  })
+
+  it('opens post URL externally when title link is clicked and shows domain (Bug #19)', async () => {
+    mockOpenExternalUrl.mockClear()
+    const url = 'https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0'
+    const wrapper = mountCard({
+      entries: [
+        {
+          kind: 'post',
+          title: 'Lotus v20',
+          url,
+          message: 'Release notes',
+        },
+      ],
+    })
+    const link = wrapper.get('[data-test="post-external-link"]')
+    expect(link.attributes('href')).toBe(url)
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(wrapper.get('[data-test="post-url-domain"]').text()).toBe(
+      '(github.com)',
+    )
+    await link.trigger('click')
+    expect(mockOpenExternalUrl).toHaveBeenCalledWith(url)
   })
 })

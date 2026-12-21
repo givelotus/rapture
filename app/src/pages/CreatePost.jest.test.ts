@@ -2121,6 +2121,31 @@ describe('CreatePost markdown editor and image attachment (#1073)', () => {
     )
   }, 10000)
 
+  it('toggles between Write and Preview tabs and renders Offering/Topic in meta grid (Bug #14 & #16)', async () => {
+    const { wrapper } = mountPage()
+    const vm = wrapper.vm as any
+
+    expect(wrapper.find('[data-test="post-meta-grid"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="editor-tab-write"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="editor-tab-preview"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="post-preview-pane"]').exists()).toBe(false)
+    expect(vm.editorTab).toBe('write')
+
+    vm.message = '**Hello world**'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-test="post-preview-pane"]').exists()).toBe(false)
+
+    await wrapper.get('[data-test="editor-tab-preview"]').trigger('click')
+    expect(vm.editorTab).toBe('preview')
+    const previewPane = wrapper.find('[data-test="post-preview-pane"]')
+    expect(previewPane.exists()).toBe(true)
+    expect(previewPane.html()).toContain('Hello world')
+
+    await wrapper.get('[data-test="editor-tab-write"]').trigger('click')
+    expect(vm.editorTab).toBe('write')
+    expect(wrapper.find('[data-test="post-preview-pane"]').exists()).toBe(false)
+  }, 10000)
+
   afterAll(() => {
     jest.setTimeout(1000)
   })

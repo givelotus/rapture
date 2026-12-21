@@ -40,6 +40,7 @@ const clientKeys = new Set([
   'oracleAsset',
   'defaultStampAtomic',
   'defaultTopicVoteAtomic',
+  'topicVotePresets',
   'unit',
   'nativeDecimals',
   'networkTag',

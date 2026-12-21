@@ -1,6 +1,6 @@
 <template>
   <!-- Rendered inside ForumLayout.vue's page container; do not nest a second layout container. -->
-  <UiCard class="q-ma-none q-pa-sm">
+  <UiCard class="create-post-card q-ma-none">
     <div
       v-if="parentDigest && !parentMessage"
       class="q-pa-md"
@@ -26,32 +26,34 @@
         data-test="retry-parent"
       />
     </div>
-    <UiForm @submit="post">
-      <UiCardSection>
-        <UiInput
-          :label="$t('forum.offering')"
-          v-model="offering"
-          data-test="post-offering"
-          :suffix="chainUnit"
-          :rules="[validateOffering]"
-          lazy-rules
-          @update:model-value="offeringEdited = true"
-        />
-        <UiCombobox
-          :label="$t('forum.topic')"
-          :placeholder="$t('forum.topic')"
-          data-test="post-topic"
-          :disabled="!!parentDigest"
-          :model-value="topic"
-          :options="filteredTopics"
-          :empty-text="$t('forum.noResults')"
-          allow-custom
-          :rules="[validateTopicRule]"
-          lazy-rules
-          @update:model-value="setTopic"
-          @update:search-term="onTopicSearchTerm"
-          @create-value="handleCreateTopic"
-        />
+    <UiForm class="create-post-form" @submit="post">
+      <UiCardSection class="create-post-fields">
+        <div class="create-post-meta-grid" data-test="post-meta-grid">
+          <UiInput
+            :label="$t('forum.offering')"
+            v-model="offering"
+            data-test="post-offering"
+            :suffix="chainUnit"
+            :rules="[validateOffering]"
+            lazy-rules
+            @update:model-value="offeringEdited = true"
+          />
+          <UiCombobox
+            :label="$t('forum.topic')"
+            :placeholder="$t('forum.topic')"
+            data-test="post-topic"
+            :disabled="!!parentDigest"
+            :model-value="topic"
+            :options="filteredTopics"
+            :empty-text="$t('forum.noResults')"
+            allow-custom
+            :rules="[validateTopicRule]"
+            lazy-rules
+            @update:model-value="setTopic"
+            @update:search-term="onTopicSearchTerm"
+            @create-value="handleCreateTopic"
+          />
+        </div>
         <UiInput
           :label="$t('forum.postTitle')"
           v-model="title"
@@ -66,134 +68,171 @@
           ]"
           lazy-rules
         />
-        <!-- Ticket feedback (real, direct): the side-by-side Message/Preview split used legacy UI's
-        row/col grid (col-md / col-md-6), which breakpoints off the *viewport* width, not this
-        card's own width -- so it went side-by-side even when the card itself was narrow, squeezing
-        both halves uncomfortably. Stacked vertically instead, always, regardless of viewport. -->
-        <UiCardSection class="col-12 q-pa-none">
-          <div
-            class="post-editor-toolbar row items-center q-gutter-xs q-pt-sm q-pb-xs"
-            role="toolbar"
-            :aria-label="$t('forum.editor.toolbar')"
-          >
-            <UiTooltip :text="$t('forum.editor.bold')">
+        <div class="create-post-editor">
+          <div class="post-editor-header row items-center justify-between">
+            <div
+              class="post-editor-tabs row items-center no-wrap"
+              role="tablist"
+              :aria-label="$t('forum.message')"
+            >
               <UiButton
                 flat
                 dense
-                round
+                no-caps
                 size="sm"
-                icon="format_bold"
-                :aria-label="$t('a11y.formatBold')"
-                data-test="format-bold"
-                @mousedown.prevent
-                @click="applyFormat('bold')"
+                role="tab"
+                :aria-selected="editorTab === 'write'"
+                :color="editorTab === 'write' ? 'primary' : undefined"
+                :class="[
+                  'post-editor-tab',
+                  { 'post-editor-tab--active': editorTab === 'write' },
+                ]"
+                :label="$t('forum.message')"
+                data-test="editor-tab-write"
+                @click="editorTab = 'write'"
               />
-            </UiTooltip>
-            <UiTooltip :text="$t('forum.editor.italic')">
               <UiButton
                 flat
                 dense
-                round
+                no-caps
                 size="sm"
-                icon="format_italic"
-                :aria-label="$t('a11y.formatItalic')"
-                data-test="format-italic"
-                @mousedown.prevent
-                @click="applyFormat('italic')"
+                role="tab"
+                :aria-selected="editorTab === 'preview'"
+                :color="editorTab === 'preview' ? 'primary' : undefined"
+                :class="[
+                  'post-editor-tab',
+                  { 'post-editor-tab--active': editorTab === 'preview' },
+                ]"
+                :label="$t('forum.messagePreview')"
+                data-test="editor-tab-preview"
+                @click="editorTab = 'preview'"
               />
-            </UiTooltip>
-            <UiTooltip :text="$t('forum.editor.heading')">
-              <UiButton
-                flat
-                dense
-                round
-                size="sm"
-                icon="title"
-                :aria-label="$t('a11y.formatHeading')"
-                data-test="format-heading"
-                @mousedown.prevent
-                @click="applyFormat('heading')"
+            </div>
+            <div
+              v-show="editorTab === 'write'"
+              class="post-editor-toolbar row items-center q-gutter-xs"
+              role="toolbar"
+              :aria-label="$t('forum.editor.toolbar')"
+            >
+              <UiTooltip :text="$t('forum.editor.bold')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="format_bold"
+                  :aria-label="$t('a11y.formatBold')"
+                  data-test="format-bold"
+                  @mousedown.prevent
+                  @click="applyFormat('bold')"
+                />
+              </UiTooltip>
+              <UiTooltip :text="$t('forum.editor.italic')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="format_italic"
+                  :aria-label="$t('a11y.formatItalic')"
+                  data-test="format-italic"
+                  @mousedown.prevent
+                  @click="applyFormat('italic')"
+                />
+              </UiTooltip>
+              <UiTooltip :text="$t('forum.editor.heading')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="title"
+                  :aria-label="$t('a11y.formatHeading')"
+                  data-test="format-heading"
+                  @mousedown.prevent
+                  @click="applyFormat('heading')"
+                />
+              </UiTooltip>
+              <UiTooltip :text="$t('forum.editor.quote')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="format_quote"
+                  :aria-label="$t('a11y.formatQuote')"
+                  data-test="format-quote"
+                  @mousedown.prevent
+                  @click="applyFormat('quote')"
+                />
+              </UiTooltip>
+              <UiTooltip :text="$t('forum.editor.code')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="code"
+                  :aria-label="$t('a11y.formatCode')"
+                  data-test="format-code"
+                  @mousedown.prevent
+                  @click="applyFormat('code')"
+                />
+              </UiTooltip>
+              <UiTooltip :text="$t('forum.editor.bullet')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="format_list_bulleted"
+                  :aria-label="$t('a11y.formatBullet')"
+                  data-test="format-bullet"
+                  @mousedown.prevent
+                  @click="applyFormat('bullet')"
+                />
+              </UiTooltip>
+              <UiTooltip :text="$t('forum.editor.link')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="link"
+                  :aria-label="$t('a11y.formatLink')"
+                  data-test="format-link"
+                  @mousedown.prevent
+                  @click="applyFormat('link')"
+                />
+              </UiTooltip>
+              <UiSeparator
+                vertical
+                inset
+                class="q-mx-xs post-editor-toolbar-divider"
               />
-            </UiTooltip>
-            <UiTooltip :text="$t('forum.editor.quote')">
-              <UiButton
-                flat
-                dense
-                round
-                size="sm"
-                icon="format_quote"
-                :aria-label="$t('a11y.formatQuote')"
-                data-test="format-quote"
-                @mousedown.prevent
-                @click="applyFormat('quote')"
+              <UiTooltip :text="$t('forum.editor.attachImage')">
+                <UiButton
+                  flat
+                  dense
+                  round
+                  size="sm"
+                  icon="image"
+                  :aria-label="$t('a11y.attachPostImage')"
+                  :loading="attachingImage"
+                  data-test="attach-post-image"
+                  @mousedown.prevent
+                  @click="triggerImageUpload"
+                />
+              </UiTooltip>
+              <input
+                ref="imageFileInput"
+                type="file"
+                accept="image/*"
+                class="hidden"
+                data-test="post-image-input"
+                @change="onImageFileSelected"
               />
-            </UiTooltip>
-            <UiTooltip :text="$t('forum.editor.code')">
-              <UiButton
-                flat
-                dense
-                round
-                size="sm"
-                icon="code"
-                :aria-label="$t('a11y.formatCode')"
-                data-test="format-code"
-                @mousedown.prevent
-                @click="applyFormat('code')"
-              />
-            </UiTooltip>
-            <UiTooltip :text="$t('forum.editor.bullet')">
-              <UiButton
-                flat
-                dense
-                round
-                size="sm"
-                icon="format_list_bulleted"
-                :aria-label="$t('a11y.formatBullet')"
-                data-test="format-bullet"
-                @mousedown.prevent
-                @click="applyFormat('bullet')"
-              />
-            </UiTooltip>
-            <UiTooltip :text="$t('forum.editor.link')">
-              <UiButton
-                flat
-                dense
-                round
-                size="sm"
-                icon="link"
-                :aria-label="$t('a11y.formatLink')"
-                data-test="format-link"
-                @mousedown.prevent
-                @click="applyFormat('link')"
-              />
-            </UiTooltip>
-            <UiSeparator
-              vertical
-              inset
-              class="q-mx-xs post-editor-toolbar-divider"
-            />
-            <UiTooltip :text="$t('forum.editor.attachImage')">
-              <UiButton
-                flat
-                dense
-                round
-                size="sm"
-                icon="image"
-                :aria-label="$t('a11y.attachPostImage')"
-                :loading="attachingImage"
-                data-test="attach-post-image"
-                @mousedown.prevent
-                @click="triggerImageUpload"
-              />
-            </UiTooltip>
-            <input
-              ref="imageFileInput"
-              type="file"
-              accept="image/*"
-              class="hidden"
-              data-test="post-image-input"
-              @change="onImageFileSelected"
-            />
+            </div>
           </div>
           <div
             v-if="attachments.length > 0"
@@ -210,11 +249,16 @@
                 dense
                 outline
                 color="primary"
+                class="attachment-chip"
                 data-test="attachment-chip"
                 :data-attachment-id="att.id"
                 @remove="removeAttachment(att.id)"
               >
-                <UiAvatar size="18px" square class="q-mr-xs">
+                <UiAvatar
+                  size="18px"
+                  square
+                  class="attachment-chip__thumb q-mr-xs"
+                >
                   <img :src="att.dataUrl" alt="" />
                 </UiAvatar>
                 <span class="ellipsis" style="max-width: 140px">{{
@@ -226,27 +270,37 @@
               </UiChip>
             </UiTooltip>
           </div>
-          <UiInput
-            ref="messageInput"
-            :label="$t('forum.message')"
-            v-model="message"
-            data-test="post-message"
-            type="textarea"
-            @paste="onMessagePaste"
-            @drop.prevent="onMessageDrop"
-          />
-        </UiCardSection>
-
-        <UiCardSection class="col-12 q-pa-none q-pt-md" v-show="message">
-          <div class="text-weight-bold text-caption">
-            {{ $t('forum.messagePreview') }}
+          <div v-show="editorTab === 'write'" class="create-post-write-pane">
+            <UiInput
+              ref="messageInput"
+              :label="$t('forum.message')"
+              v-model="message"
+              data-test="post-message"
+              type="textarea"
+              class="create-post-textarea"
+              @paste="onMessagePaste"
+              @drop.prevent="onMessageDrop"
+            />
           </div>
-          <UiCardSection class="q-pa-none q-pt-xs">
-            <span class="mdstyle" v-external-images v-html="markedMessage" />
-          </UiCardSection>
-        </UiCardSection>
+          <div
+            v-if="editorTab === 'preview'"
+            class="create-post-preview-pane"
+            role="tabpanel"
+            data-test="post-preview-pane"
+          >
+            <span
+              v-if="message.trim()"
+              class="mdstyle"
+              v-external-images
+              v-html="markedMessage"
+            />
+            <span v-else class="text-caption create-post-muted">
+              {{ $t('forum.messagePreview') }}
+            </span>
+          </div>
+        </div>
       </UiCardSection>
-      <UiCardActions align="right">
+      <UiCardActions align="right" class="create-post-actions">
         <div
           v-if="preparationStatus"
           class="text-caption q-mr-sm row items-center"
@@ -479,6 +533,7 @@ export default defineComponent({
       title: savedDraft?.title ?? '',
       url: savedDraft?.url ?? null,
       message: savedDraft?.message ?? '',
+      editorTab: 'write' as 'write' | 'preview',
       parentDigest,
       posting: false,
       attachingImage: false,
@@ -991,10 +1046,11 @@ export default defineComponent({
       )
       const submissionEpoch = this.routeEpoch
       const submissionWalletRevision = this.walletRevision
+      const trimmedUrl = typeof this.url === 'string' ? this.url.trim() : ''
       const entry = {
         kind: 'post' as const,
         title: this.title,
-        url: this.url ? this.url : undefined,
+        url: trimmedUrl || undefined,
         message: expandAttachmentTokens(this.message, this.attachments),
       }
       let walletPromise: ReturnType<typeof useAccountWallet>
@@ -1309,10 +1365,9 @@ export default defineComponent({
     },
     validateUrl(val: string) {
       try {
-        const url = new URL(val)
-        return !!url
-      } catch (err) {
-        console.log(err)
+        const parsed = new URL(val.trim())
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      } catch {
         return false
       }
     },
@@ -1321,6 +1376,104 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.create-post-card {
+  padding: 4px 8px;
+}
+
+.create-post-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.create-post-meta-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(200px, 2fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.create-post-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.post-editor-header {
+  gap: 8px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid
+    var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.2)));
+  padding-bottom: 4px;
+}
+
+.post-editor-tabs {
+  gap: 4px;
+}
+
+.post-editor-tab {
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.post-editor-tab--active {
+  border-bottom-color: var(--q-primary, var(--ui-accent-primary, currentColor));
+  font-weight: 600;
+}
+
+.create-post-textarea :deep(textarea) {
+  min-height: 220px;
+  max-height: 55vh;
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  resize: vertical;
+}
+
+.attachment-chip {
+  align-items: center;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.attachment-chip :deep(.ui-chip__content) {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
+}
+
+.attachment-chip__thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.attachment-chip__thumb :deep(img),
+.attachment-chip__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.create-post-preview-pane {
+  min-height: 220px;
+  padding: 12px;
+  border: 1px solid
+    var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.2)));
+  border-radius: 6px;
+  background: var(--q-color-bg-surface, var(--ui-surface-subtle, transparent));
+  overflow-wrap: break-word;
+}
+
+.create-post-actions {
+  padding: 4px 12px 8px;
+}
+
 .create-post-muted {
   color: var(--q-color-text-secondary);
 }
@@ -1361,6 +1514,13 @@ export default defineComponent({
   font-size: 120%;
   font-weight: bold;
   line-height: inherit;
+}
+
+@media (max-width: 600px) {
+  .create-post-meta-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
 }
 
 @media (max-width: 480px) {

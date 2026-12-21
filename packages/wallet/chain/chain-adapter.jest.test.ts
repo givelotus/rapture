@@ -870,6 +870,7 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
         expect(adapter.defaultTopicVoteAtomic).toBe(
           LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC,
         )
+        expect(adapter.topicVotePresets).toEqual(['1', '10', '100'])
         expect(adapter.hasNativeCoin).toBe(true)
         expect(adapter.rotatesReceiveAddress).toBe(true)
         expect(adapter.getSupportedAssets()).toEqual([
@@ -1035,7 +1036,8 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
       expect(lotus.isTestnet).toBe(true)
       expect(lotus.oracleAsset).toBe('lotus')
       expect(lotus.defaultStampAtomic).toBe(1_000_000n)
-      expect(lotus.defaultTopicVoteAtomic).toBe(10_000n)
+      expect(lotus.defaultTopicVoteAtomic).toBe(1_000_000n)
+      expect(lotus.topicVotePresets).toEqual(['1', '10', '100'])
 
       expect(monad.displayName).toBe('Monad')
       expect(monad.networkName).toBe('Monad Testnet')
@@ -1044,6 +1046,7 @@ describe('Unified ChainAdapter & Multi-Wallet Architecture', () => {
       expect(monad.oracleAsset).toBe('monad')
       expect(monad.defaultStampAtomic).toBe(0n)
       expect(monad.defaultTopicVoteAtomic).toBe(1_000_000_000_000n)
+      expect(monad.topicVotePresets).toEqual(['0.01', '0.1', '1'])
 
       expect(monadRegtest.displayName).toBe('Monad')
       expect(monadRegtest.networkName).toBe('Monad Regtest')
