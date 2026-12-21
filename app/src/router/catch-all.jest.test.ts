@@ -90,9 +90,20 @@ it('the way home replaces the dead entry, so Back does not return to it', async 
   )
   await page.get('[data-test="not-found-home"]').trigger('click')
   for (let i = 0; i < 5; i++) await flushPromises()
-  expect(router.currentRoute.value.path).toBe('/forum')
+  expect(router.currentRoute.value.path).toBe('/chat')
   expect((window.history.state as { position: number }).position).toBe(
     deadPosition,
   )
   page.unmount()
+})
+
+it('root route lands on /chat when signed in and /welcome when signed out', async () => {
+  mockStatus.status = 'ready'
+  await open('/')
+  expect(router.currentRoute.value.path).toBe('/chat')
+  router.options.history.destroy()
+
+  mockStatus.status = 'fresh'
+  await open('/')
+  expect(router.currentRoute.value.path).toBe('/welcome')
 })

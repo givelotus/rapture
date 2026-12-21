@@ -87,7 +87,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { onboardingReturnTarget, returnTo } from '../utils/navigation'
+import {
+  START_TAB,
+  onboardingReturnTarget,
+  returnTo,
+} from '../utils/navigation'
 import SyncPinEntry from '../components/SyncPinEntry.vue'
 import { accountStatus } from '../accounts/session'
 import {
@@ -118,7 +122,7 @@ const onboardingReturn = computed(() =>
 // Back and Cancel return to where the sync was opened from; neither leaves an entry.
 const router = useRouter()
 const backTarget = computed(() => onboardingReturn.value ?? '/welcome')
-const doneTarget = computed(() => onboardingReturn.value ?? '/forum')
+const doneTarget = computed(() => onboardingReturn.value ?? START_TAB)
 const canReceive = computed(() => {
   void accountStatus.status
   return canReceiveSyncedAccount()

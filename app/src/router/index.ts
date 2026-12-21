@@ -17,7 +17,7 @@ import { isChainAddress } from 'src/utils/chain-address'
 import { accountSession, accountStatus } from '../accounts/session'
 import { notePendingChatRoute, takeInterruptedChatRoute } from './pending-chat'
 import { checkDebouncedAppUpdate } from 'src/utils/pwa'
-import { installNavigation } from 'src/utils/navigation'
+import { START_TAB, installNavigation } from 'src/utils/navigation'
 import { installScrollMemory } from 'src/utils/scroll-memory'
 import { isNarrowWidth } from 'src/utils/layout'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
@@ -136,7 +136,7 @@ export default () => {
         (to.path === '/welcome' && to.redirectedFrom?.path === '/')
       ) {
         if (accountStatus.status === 'ready') {
-          return resolveSavedExtensionRoute() ?? '/forum'
+          return resolveSavedExtensionRoute() ?? START_TAB
         }
         return to.path === '/welcome' ? undefined : '/welcome'
       }
