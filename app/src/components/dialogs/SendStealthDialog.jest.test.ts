@@ -384,4 +384,42 @@ describe('multiasset stealth send dialog', () => {
       sections[0].find('[data-testid="stealth-quote-error"]').exists(),
     ).toBe(true)
   })
+
+  it('picks the active stamp chain when options populate from empty, and preserves manual selection on options update', async () => {
+    const lotusOption: StealthAssetOption = {
+      chainIdentifier: 'lotus-testnet',
+      asset: { kind: 'native' },
+      label: 'tXPI · Lotus Testnet',
+      unit: 'tXPI',
+      decimals: 6,
+      nativeUnit: 'tXPI',
+      nativeDecimals: 6,
+      balanceAtomic: 42_500000n,
+      key: stealthAssetKey('lotus-testnet', { kind: 'native' }),
+    }
+    mockStampChain.value = { chainId: 'lotus-testnet' }
+    const wrapper = mountDialog({ options: [] })
+    expect((wrapper.find('select').element as HTMLSelectElement).value).toBe('')
+
+    await wrapper.setProps({ options: [...options, lotusOption] })
+    expect((wrapper.find('select').element as HTMLSelectElement).value).toBe(
+      lotusOption.key,
+    )
+
+    // User manually selects tXEC; updating options while keeping tXEC must preserve the choice.
+    await wrapper.find('select').setValue(options[1].key)
+    expect((wrapper.find('select').element as HTMLSelectElement).value).toBe(
+      options[1].key,
+    )
+    await wrapper.setProps({
+      options: [
+        options[0],
+        { ...options[1], balanceAtomic: 500000n },
+        lotusOption,
+      ],
+    })
+    expect((wrapper.find('select').element as HTMLSelectElement).value).toBe(
+      options[1].key,
+    )
+  })
 })
