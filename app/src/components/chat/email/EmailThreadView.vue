@@ -1274,7 +1274,7 @@
 </template>
 
 <script lang="ts">
-import { getActiveBrand } from 'src/config/brand'
+import { getActiveBrand, getBrandMailDomain } from 'src/config/brand'
 import { defineComponent, type PropType } from 'vue'
 import {
   useChatStore,
@@ -1989,10 +1989,10 @@ export default defineComponent({
         return (
           settings.acceptedEmailGateway?.domain ||
           settings.advertisedEmailGateway?.domain ||
-          'signet.mx'
+          getBrandMailDomain()
         ).trim()
       } catch {
-        return 'signet.mx'
+        return getBrandMailDomain()
       }
     },
     getPreferredGatewayUsername(

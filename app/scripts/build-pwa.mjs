@@ -71,6 +71,12 @@ function writeBrowserConnect(distDir, brand) {
       'import.meta.env': JSON.stringify({
         QCLI_APP_BRAND: brand.id,
         QCLI_APP_BRAND_NAME: brand.productName,
+        ...(brand.defaultMailDomain
+          ? { QCLI_APP_BRAND_MAIL_DOMAIN: brand.defaultMailDomain }
+          : {}),
+        ...(brand.defaultRelayUrl
+          ? { QCLI_APP_BRAND_RELAY_URL: brand.defaultRelayUrl }
+          : {}),
         QCLI_ACCOUNT_SYNC_ORIGIN: brand.accountSyncOrigin ?? '',
       }),
     },

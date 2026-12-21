@@ -21,6 +21,8 @@ export interface AppBrandProfile {
   }
   readonly pwaId?: string
   readonly accountSyncOrigin?: string
+  readonly defaultMailDomain?: string
+  readonly defaultRelayUrl?: string
   readonly docsUrl?: string
   readonly geckoId?: string
   readonly safariAppName?: string
@@ -104,6 +106,18 @@ export function resolveAppBrand(
     (readEnvValue('APP_BRAND_GECKO_ID', env) || '').trim() || base.geckoId
   const docsUrl =
     (readEnvValue('APP_BRAND_DOCS_URL', env) || '').trim() || base.docsUrl
+  const defaultMailDomain =
+    (
+      readEnvValue('APP_BRAND_MAIL_DOMAIN', env) ||
+      readEnvValue('QCLI_APP_BRAND_MAIL_DOMAIN', env) ||
+      ''
+    ).trim() || base.defaultMailDomain
+  const defaultRelayUrl =
+    (
+      readEnvValue('APP_BRAND_RELAY_URL', env) ||
+      readEnvValue('QCLI_APP_BRAND_RELAY_URL', env) ||
+      ''
+    ).trim() || base.defaultRelayUrl
   const themeColor =
     (readEnvValue('APP_BRAND_THEME_COLOR', env) || '').trim() || base.themeColor
   const backgroundColor =
@@ -136,6 +150,8 @@ export function resolveAppBrand(
     ...(base.accountSyncOrigin
       ? { accountSyncOrigin: base.accountSyncOrigin }
       : {}),
+    ...(defaultMailDomain ? { defaultMailDomain } : {}),
+    ...(defaultRelayUrl ? { defaultRelayUrl } : {}),
     ...(docsUrl ? { docsUrl } : {}),
     ...(geckoId ? { geckoId } : {}),
     ...(base.safariAppName ? { safariAppName: base.safariAppName } : {}),
@@ -146,6 +162,8 @@ export function resolveAppBrand(
 }
 
 export const DEFAULT_DOCS_URL = 'https://rapture.im/docs/'
+export const DEFAULT_MAIL_DOMAIN = 'rapture.im'
+export const DEFAULT_RELAY_URL = 'https://relay.rapture.im'
 
 export function getActiveBrand(): AppBrandProfile {
   return resolveAppBrand()
@@ -156,6 +174,19 @@ export function getBrandDocsUrl(
 ): string {
   const raw = brand.docsUrl?.trim() || DEFAULT_DOCS_URL
   return raw.endsWith('/') ? raw : `${raw}/`
+}
+
+export function getBrandMailDomain(
+  brand: Pick<AppBrandProfile, 'defaultMailDomain'> = getActiveBrand(),
+): string {
+  return brand.defaultMailDomain?.trim().toLowerCase() || DEFAULT_MAIL_DOMAIN
+}
+
+export function getBrandRelayUrl(
+  brand: Pick<AppBrandProfile, 'defaultRelayUrl'> = getActiveBrand(),
+): string {
+  const raw = brand.defaultRelayUrl?.trim() || DEFAULT_RELAY_URL
+  return raw.replace(/\/+$/, '')
 }
 
 /**

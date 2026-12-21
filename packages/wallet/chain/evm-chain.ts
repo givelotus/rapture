@@ -420,12 +420,33 @@ export function setCustomRelayBaseUrl(url: string | undefined): void {
   }
 }
 
+function readBrandDefaultRelayUrl(): string | undefined {
+  const raw = readEnv('APP_BRAND_RELAY_URL')?.trim()
+  if (!raw) return undefined
+  try {
+    const parsed = new URL(raw)
+    if (
+      parsed.protocol === 'https:' &&
+      parsed.hostname &&
+      (!parsed.pathname || parsed.pathname === '/') &&
+      !parsed.search &&
+      !parsed.hash
+    ) {
+      return normalizeSignetRelayUrl(parsed.origin)
+    }
+  } catch {
+    // ignore invalid brand relay URL
+  }
+  return undefined
+}
+
 /**
  * Resolves the default build-injected relay base URL.
  */
 export function getDefaultRelayBaseUrl(): string {
   const configured =
     readEnv('MONAD_RELAY_BASE_URL') ?? readEnv('E2E_DEMO_RELAY_URL')
+  const brandRelayUrl = readBrandDefaultRelayUrl()
   const isTauriRuntime =
     typeof window !== 'undefined' &&
     (Boolean(
@@ -442,7 +463,7 @@ export function getDefaultRelayBaseUrl(): string {
   ) {
     return configured
       ? normalizeSignetRelayUrl(configured.replace(/\/+$/, ''))
-      : 'https://relay.rapture.im'
+      : (brandRelayUrl ?? 'https://relay.rapture.im')
   }
   if (
     typeof window !== 'undefined' &&
@@ -479,7 +500,7 @@ export function getDefaultRelayBaseUrl(): string {
       // Production macOS Tauri loads from tauri-plugin-localhost on port 14280, which only serves
       // static assets and never proxies relay APIs.
       if (!isViteDevMode() && window.location.port === '14280') {
-        return 'https://relay.rapture.im'
+        return brandRelayUrl ?? 'https://relay.rapture.im'
       }
       const port = readEnv('FRANK_DEMO_RELAY_PORT') ?? '8098'
       if (window.location.port && window.location.port !== port) {
@@ -507,7 +528,7 @@ export function getDefaultRelayBaseUrl(): string {
       window.location.protocol,
     )
   ) {
-    return 'https://relay.signet.mx'
+    return brandRelayUrl ?? 'https://relay.signet.mx'
   }
   return configured
     ? normalizeSignetRelayUrl(configured)

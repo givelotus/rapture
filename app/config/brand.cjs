@@ -46,6 +46,14 @@ function resolveAppBrand(env = process.env) {
     (env.APP_BRAND_GECKO_ID || '').toString().trim() || base.geckoId
   const docsUrl =
     (env.APP_BRAND_DOCS_URL || '').toString().trim() || base.docsUrl
+  const defaultMailDomain =
+    (env.APP_BRAND_MAIL_DOMAIN || env.QCLI_APP_BRAND_MAIL_DOMAIN || '')
+      .toString()
+      .trim() || base.defaultMailDomain
+  const defaultRelayUrl =
+    (env.APP_BRAND_RELAY_URL || env.QCLI_APP_BRAND_RELAY_URL || '')
+      .toString()
+      .trim() || base.defaultRelayUrl
   const themeColor =
     (env.APP_BRAND_THEME_COLOR || '').toString().trim() || base.themeColor
   const backgroundColor =
@@ -77,6 +85,8 @@ function resolveAppBrand(env = process.env) {
     ...(base.accountSyncOrigin
       ? { accountSyncOrigin: base.accountSyncOrigin }
       : {}),
+    ...(defaultMailDomain ? { defaultMailDomain } : {}),
+    ...(defaultRelayUrl ? { defaultRelayUrl } : {}),
     ...(docsUrl ? { docsUrl } : {}),
     ...(geckoId ? { geckoId } : {}),
     ...(base.safariAppName ? { safariAppName: base.safariAppName } : {}),

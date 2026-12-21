@@ -2,6 +2,8 @@
   "frank": {
     "id": "frank",
     "accountSyncOrigin": "https://signet.mx",
+    "defaultMailDomain": "signet.mx",
+    "defaultRelayUrl": "https://relay.signet.mx",
     "docsUrl": "https://signet.mx/docs/",
     "geckoId": "frank@signet.mx",
     "productName": "Frank",
@@ -110,6 +112,8 @@
   "signet": {
     "id": "signet",
     "accountSyncOrigin": "https://signet.mx",
+    "defaultMailDomain": "signet.mx",
+    "defaultRelayUrl": "https://relay.signet.mx",
     "docsUrl": "https://signet.mx/docs/",
     "geckoId": "signet@signet.mx",
     "productName": "Signet",
@@ -265,6 +269,8 @@
   "rapture": {
     "id": "rapture",
     "accountSyncOrigin": "https://app.rapture.im",
+    "defaultMailDomain": "rapture.im",
+    "defaultRelayUrl": "https://relay.rapture.im",
     "docsUrl": "https://rapture.im/docs/",
     "geckoId": "rapture@rapture.im",
     "productName": "Rapture",

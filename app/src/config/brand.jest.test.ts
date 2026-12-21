@@ -5,8 +5,12 @@ import path from 'path'
 import {
   BUILTIN_BRANDS,
   DEFAULT_DOCS_URL,
+  DEFAULT_MAIL_DOMAIN,
+  DEFAULT_RELAY_URL,
   applyBrandToLocaleMessages,
   getBrandDocsUrl,
+  getBrandMailDomain,
+  getBrandRelayUrl,
   resolveAppBrand,
 } from './brand'
 import zlib from 'zlib'
@@ -159,6 +163,42 @@ describe('Multi-brand whitebox configuration', () => {
         }),
       ),
     ).toBe('https://docs.example.test/docs/')
+  })
+
+  it('resolves brand-specific default mail domains and relay URLs with env overrides', () => {
+    expect(getBrandMailDomain(resolveAppBrand({ APP_BRAND: 'rapture' }))).toBe(
+      'rapture.im',
+    )
+    expect(getBrandRelayUrl(resolveAppBrand({ APP_BRAND: 'rapture' }))).toBe(
+      'https://relay.rapture.im',
+    )
+
+    for (const slug of ['signet', 'frank']) {
+      expect(getBrandMailDomain(resolveAppBrand({ APP_BRAND: slug }))).toBe(
+        'signet.mx',
+      )
+      expect(getBrandRelayUrl(resolveAppBrand({ APP_BRAND: slug }))).toBe(
+        'https://relay.signet.mx',
+      )
+    }
+
+    expect(
+      getBrandMailDomain(resolveAppBrand({ APP_BRAND: 'custom-project' })),
+    ).toBe(DEFAULT_MAIL_DOMAIN)
+    expect(
+      getBrandRelayUrl(resolveAppBrand({ APP_BRAND: 'custom-project' })),
+    ).toBe(DEFAULT_RELAY_URL)
+
+    const overriddenEnv = {
+      APP_BRAND: 'custom-project',
+      APP_BRAND_MAIL_DOMAIN: 'Mail.Example.Test',
+      APP_BRAND_RELAY_URL: 'https://relay.example.test/',
+    }
+    const tsOverridden = resolveAppBrand(overriddenEnv)
+    const cjsOverridden = cjsBrand.resolveAppBrand(overriddenEnv)
+    expect(cjsOverridden).toEqual(tsOverridden)
+    expect(getBrandMailDomain(tsOverridden)).toBe('mail.example.test')
+    expect(getBrandRelayUrl(tsOverridden)).toBe('https://relay.example.test')
   })
 
   it('rewrites English and French locale dictionaries for Plainspoken, Signet, Stamp, and Lotus', () => {

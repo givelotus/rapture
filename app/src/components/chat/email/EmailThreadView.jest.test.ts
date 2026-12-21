@@ -1559,6 +1559,35 @@ describe('EmailThreadView', () => {
         })
       })
 
+      it('falls back to the active brand default mail domain when no gateway domain is stored in settings', () => {
+        const prevBrand = process.env.APP_BRAND
+        const prevMailDomain = process.env.APP_BRAND_MAIL_DOMAIN
+        const settings = useSettingsStore()
+        settings.acceptedEmailGateway = null
+        settings.advertisedEmailGateway = null
+        try {
+          delete process.env.APP_BRAND_MAIL_DOMAIN
+
+          process.env.APP_BRAND = 'rapture'
+          const raptureVm = mountView().vm as any
+          expect(raptureVm.getGatewayDomain()).toBe('rapture.im')
+
+          process.env.APP_BRAND = 'signet'
+          const signetVm = mountView().vm as any
+          expect(signetVm.getGatewayDomain()).toBe('signet.mx')
+
+          process.env.APP_BRAND = 'frank'
+          const frankVm = mountView().vm as any
+          expect(frankVm.getGatewayDomain()).toBe('signet.mx')
+        } finally {
+          if (prevBrand === undefined) delete process.env.APP_BRAND
+          else process.env.APP_BRAND = prevBrand
+          if (prevMailDomain === undefined)
+            delete process.env.APP_BRAND_MAIL_DOMAIN
+          else process.env.APP_BRAND_MAIL_DOMAIN = prevMailDomain
+        }
+      })
+
       it('passes matching contentStyle and contentActiveStyle to q-scroll-area so thumbHidden toggles never shift padding', () => {
         const wrapper = mountView()
         const scrollArea = wrapper.findComponent({ ref: 'emailScroll' })
