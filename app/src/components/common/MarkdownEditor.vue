@@ -92,6 +92,7 @@
       <slot name="preview" :content="modelValue">
         <div
           v-if="modelValue.trim().length > 0"
+          v-external-images
           class="mdstyle markdown-editor__preview-content"
           v-html="renderedPreviewHtml"
         />
