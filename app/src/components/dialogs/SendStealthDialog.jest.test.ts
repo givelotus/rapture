@@ -4,11 +4,17 @@ import { flushPromises, mount } from '@vue/test-utils'
 import SendStealthDialog from './SendStealthDialog.vue'
 const mockActiveBalance = ref<bigint | null>(null)
 const mockBalanceLoaded = ref(false)
+const mockStampChain = ref({ chainId: 'monad-testnet' })
 jest.mock('../../composables/useBalance', () => ({
   useBalance: () => ({
     balance: mockActiveBalance,
     loaded: mockBalanceLoaded,
     formattedSpendable: '',
+  }),
+}))
+jest.mock('../../composables/useStampChain', () => ({
+  useStampChain: () => ({
+    stampChain: mockStampChain,
   }),
 }))
 import enUS from '../../i18n/en-us'
@@ -88,6 +94,10 @@ function mountDialog(props = {}) {
 }
 
 describe('multiasset stealth send dialog', () => {
+  beforeEach(() => {
+    mockStampChain.value = { chainId: 'monad-testnet' }
+  })
+
   it('offers the host supplied canonical native, tXEC and USDC options without a redundant review button', () => {
     const wrapper = mountDialog()
     expect(wrapper.text()).toContain('Qwen')
@@ -311,5 +321,67 @@ describe('multiasset stealth send dialog', () => {
     expect(wrapper.find('[data-testid="stealth-quote-error"]').text()).toBe(
       'Still not sent',
     )
+  })
+
+  it('defaults the selected asset to the active stamp chain when present in options', () => {
+    const lotusOption: StealthAssetOption = {
+      chainIdentifier: 'lotus-testnet',
+      asset: { kind: 'native' },
+      label: 'tXPI · Lotus Testnet',
+      unit: 'tXPI',
+      decimals: 6,
+      nativeUnit: 'tXPI',
+      nativeDecimals: 6,
+      balanceAtomic: 42_500000n,
+      key: stealthAssetKey('lotus-testnet', { kind: 'native' }),
+    }
+    mockStampChain.value = { chainId: 'lotus-testnet' }
+    const wrapper = mountDialog({
+      options: [...options, lotusOption],
+    })
+    expect((wrapper.find('select').element as HTMLSelectElement).value).toBe(
+      lotusOption.key,
+    )
+    expect(wrapper.find('[data-testid="wallet-balance-value"]').text()).toBe(
+      '42.5 tXPI',
+    )
+  })
+
+  it('prefers the native asset on the active stamp chain over a token listed earlier, and falls back to options[0] when absent', () => {
+    const reordered = [options[2], options[1], options[0]] // USDC (monad-testnet), tXEC, MONT (monad-testnet)
+    mockStampChain.value = { chainId: 'monad-testnet' }
+    const nativePreferred = mountDialog({ options: reordered })
+    expect(
+      (nativePreferred.find('select').element as HTMLSelectElement).value,
+    ).toBe(options[0].key)
+
+    mockStampChain.value = { chainId: 'lotus-testnet' }
+    const fallback = mountDialog({ options })
+    expect((fallback.find('select').element as HTMLSelectElement).value).toBe(
+      options[0].key,
+    )
+  })
+
+  it('consolidates the dialog form body into a single UiCardSection with compact vertical spacing', () => {
+    const wrapper = mountDialog({
+      quote: { status: 'error', message: 'Could not be sent' },
+    })
+    const sections = wrapper.findAll('.ui-card__section')
+    expect(sections).toHaveLength(1)
+    expect(
+      sections[0].find('[data-testid="stealth-asset-select"]').exists(),
+    ).toBe(true)
+    expect(
+      sections[0].find('[data-testid="wallet-balance-row"]').exists(),
+    ).toBe(true)
+    expect(
+      sections[0].find('[data-testid="stealth-amount-input"]').exists(),
+    ).toBe(true)
+    expect(
+      sections[0].find('[data-testid="stealth-memo-input"]').exists(),
+    ).toBe(true)
+    expect(
+      sections[0].find('[data-testid="stealth-quote-error"]').exists(),
+    ).toBe(true)
   })
 })
