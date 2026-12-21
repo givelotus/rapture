@@ -27,14 +27,14 @@
     "@solana/rpc-spec-types": "8.4.0",
     "@solana/web3.js": "3.0.0",
     "@solana/webcrypto-ed25519-polyfill": "8.4.0",
-    "axios": "^0.24.0",
+    "axios": "^1.22.0",
     "bip39": "^3.0.2",
     "chronik-client": "4.3.1",
     "ecash-lib": "4.14.1",
     "ecash-wallet": "6.2.1",
     "ethers": "^6.17.0",
     "level": "^7.0.0",
-    "ws": "^8.3.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/jest": "^29",

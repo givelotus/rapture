@@ -19,7 +19,7 @@
     "@frank/codec": "*",
     "@frank/domain-roots": "*",
     "@frank/wallet": "*",
-    "axios": "^0.24.0",
+    "axios": "^1.22.0",
     "bip39": "^3.0.2",
     "commander": "^14.0.3",
     "ethers": "^6.17.0",

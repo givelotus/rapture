@@ -294,7 +294,11 @@ describe('content that may fetch nothing (a direct message)', () => {
 
   it('leaves a placeholder with no source where the Markdown refers to a listed attachment', () => {
     const html = renderMarkdown('a ![cat](attachment:1) b', false, true, ['1'])
-    expect(html).toContain('<img alt="cat" data-attachment="1">')
+    const imgs = pictures(html)
+    expect(imgs).toHaveLength(1)
+    expect(imgs[0]?.getAttribute('alt')).toBe('cat')
+    expect(imgs[0]?.getAttribute('data-attachment')).toBe('1')
+    expect(imgs[0]?.getAttribute('src')).toBeNull()
     expect(sources(html)).toEqual([])
   })
 
