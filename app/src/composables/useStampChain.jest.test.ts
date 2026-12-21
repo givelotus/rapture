@@ -143,7 +143,7 @@ describe('useStampChain() — single-config ChainAdapter unification', () => {
     expect(stampChain.value.displayName).toBe('Lotus')
     expect(stampChain.value.networkName).toBe('Lotus Testnet')
     expect(stampChain.value.oracleAsset).toBe('lotus')
-    expect(stampChain.value.defaultStampAtomic).toBe(1_000n)
+    expect(stampChain.value.defaultStampAtomic).toBe(1_000_000n)
     expect(stampChain.value.defaultTopicVoteAtomic).toBe(10_000n)
     expect(stampChain.value.isPrimaryStampChain).toBe(true)
     expect(stampChain.value.toDisplayAmount(10_000n)).toBe('0.01')

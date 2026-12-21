@@ -43,7 +43,7 @@ import { accountSession } from './session'
 import { openUtxoWallet, peekOpenedUtxoWallets } from './utxo-wallets'
 
 /** Sensible fallback default Lotus DM stamp when no oracle rate is available (0.01 tXPI). */
-export const LOTUS_DEFAULT_STAMP_ATOMS = 10_000n
+export const LOTUS_DEFAULT_STAMP_ATOMS = 1_000_000n
 /** Sensible default Lotus Forum post/vote offering (0.01 tXPI). */
 export const LOTUS_DEFAULT_FORUM_OFFERING_ATOMS = 10_000n
 

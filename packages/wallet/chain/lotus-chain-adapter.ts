@@ -63,7 +63,7 @@ import type {
 export type LotusChainId = 'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest'
 
 /** Fallback default Lotus DM stamp when no oracle rate is available (0.001 XPI = 1,000 atoms). */
-export const LOTUS_DEFAULT_STAMP_ATOMIC = 1_000n
+export const LOTUS_DEFAULT_STAMP_ATOMIC = 1_000_000n
 /** Default Lotus Forum topic post/vote offering (0.01 XPI = 10,000 atoms). */
 export const LOTUS_DEFAULT_TOPIC_VOTE_ATOMIC = 10_000n
 /** Standard Lotus native transaction fee estimate in atoms (1,000 atoms = 0.001 XPI). */
