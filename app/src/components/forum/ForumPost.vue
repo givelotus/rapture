@@ -146,7 +146,7 @@
               no-caps
               size="sm"
               color="primary"
-              label="View full post"
+              :label="viewFullPostLabel"
               :to="`/forum/${message.payloadDigest}`"
               data-test="post-view-full"
             />
@@ -333,6 +333,21 @@ import {
   useReactiveOwnAddresses,
 } from 'src/utils/own-address'
 
+function cleanBodyText(text?: string, title?: string): string {
+  let cleaned = (text ?? '').replace(/<!--\s*GAME_ANNOUNCEMENT:.*?-->/gs, '')
+  const trimmedTitle = String(title ?? '').trim()
+  if (trimmedTitle) {
+    const leadingTrimmed = cleaned.trimStart()
+    if (leadingTrimmed.startsWith(trimmedTitle)) {
+      const rest = leadingTrimmed.slice(trimmedTitle.length)
+      if (rest.startsWith('\n') || rest.startsWith('\r\n')) {
+        cleaned = rest.replace(/^(\r?\n)+/, '')
+      }
+    }
+  }
+  return cleaned
+}
+
 export default defineComponent({
   setup() {
     const forumStore = useForumStore()
@@ -479,25 +494,8 @@ export default defineComponent({
       event.preventDefault()
       openExternalUrl(safe)
     },
-    cleanBodyText(text?: string, title?: string): string {
-      let cleaned = (text ?? '').replace(
-        /<!--\s*GAME_ANNOUNCEMENT:.*?-->/gs,
-        '',
-      )
-      const trimmedTitle = String(title ?? '').trim()
-      if (trimmedTitle) {
-        const leadingTrimmed = cleaned.trimStart()
-        if (leadingTrimmed.startsWith(trimmedTitle)) {
-          const rest = leadingTrimmed.slice(trimmedTitle.length)
-          if (rest.startsWith('\n') || rest.startsWith('\r\n')) {
-            cleaned = rest.replace(/^(\r?\n)+/, '')
-          }
-        }
-      }
-      return cleaned
-    },
     isLongBody(text?: string, title?: string): boolean {
-      const cleaned = this.cleanBodyText(text, title).trim()
+      const cleaned = cleanBodyText(text, title).trim()
       if (!cleaned) return false
       return cleaned.length > 420 || cleaned.split(/\r?\n/).length > 7
     },
@@ -519,7 +517,7 @@ export default defineComponent({
       return t
     },
     markedMessage(text?: string, title?: string) {
-      return renderMarkdown(this.cleanBodyText(text, title), isDarkTheme.value)
+      return renderMarkdown(cleanBodyText(text, title), isDarkTheme.value)
     },
     formatAddress(address?: string): string {
       if (!address || typeof address !== 'string') {
@@ -796,6 +794,9 @@ export default defineComponent({
   computed: {
     submittedByLabel(): string {
       return 'submitted by'
+    },
+    viewFullPostLabel(): string {
+      return 'View full post'
     },
     displayedVoteWeight(): string {
       const storeMessage = this.message?.payloadDigest
