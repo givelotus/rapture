@@ -1,10 +1,13 @@
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import type {
   ActiveChain,
+  DirectMessageLotusWallets,
   WalletHandle,
 } from '@frank/wallet/chain/active-chain'
+import type { LotusWallet } from '@frank/wallet/lotus/wallet'
 import { CreditLedger } from '../ledger/credit-ledger'
 import { MailJournal, MAIL_JOURNAL_FORMAT } from '../ledger/mail-journal'
 import { MIGRATED_MAIL_JOURNAL_FORMAT } from '../ledger/mail-journal-format8-migration'
@@ -75,6 +78,9 @@ export interface JournaledMailHostOptions {
   readonly secureLinkDefaultAuthMode?: SecureMessageAuthMode
   readonly secureMessagePortal?: SecureMessagePortal
   readonly outboundPort?: OutboundMailPort
+  readonly lotusStampPayer?: DirectMessageLotusWallets['lotusStampPayer']
+  readonly lotusStampPayerForNetwork?: DirectMessageLotusWallets['lotusStampPayerForNetwork']
+  readonly lotusWallet?: LotusWallet
   readonly nativeSmtp?: {
     readonly hostname: string
     readonly tlsKey: Buffer
@@ -177,8 +183,18 @@ function requireJournalMode(input: JournaledMailHostOptions): void {
 export function createJournaledMailHost(
   input: JournaledMailHostOptions,
 ): JournaledMailHost {
-  if (input.chain.chainIdentifier !== 'monad-testnet')
-    throw new Error('Mail host chain must be monad-testnet')
+  let descriptor: ReturnType<typeof canonicalNetworkDescriptor>
+  try {
+    descriptor = canonicalNetworkDescriptor(input.chain.chainIdentifier)
+  } catch {
+    throw new Error(
+      `Mail host chain must be a canonical network identifier (got ${input.chain.chainIdentifier})`,
+    )
+  }
+  if (descriptor.network !== input.chain.chainIdentifier)
+    throw new Error(
+      `Mail host chain must be a canonical network identifier (got ${input.chain.chainIdentifier})`,
+    )
   if (!isAbsolute(input.journalFile) || !isAbsolute(input.blobDirectory))
     throw new Error('Mail journal and blob paths must be absolute')
   if (!input.resendApiKey || !input.resendWebhookSecret)
@@ -234,6 +250,12 @@ export function createJournaledMailHost(
       journal,
       blobStore,
       heldAutoResponder,
+      ...(input.lotusStampPayer
+        ? { lotusStampPayer: input.lotusStampPayer }
+        : {}),
+      ...(input.lotusStampPayerForNetwork
+        ? { lotusStampPayerForNetwork: input.lotusStampPayerForNetwork }
+        : {}),
       ...(input.operatorAccountAddress
         ? { operatorAccountAddress: input.operatorAccountAddress }
         : {}),
@@ -352,6 +374,7 @@ export function createJournaledMailHost(
       chain: input.chain,
       wallet: input.wallet,
       journal,
+      ...(input.lotusWallet ? { lotusWallet: input.lotusWallet } : {}),
       handle: message => outboundHandler.handle(message),
     })
     const outbound = new JournaledOutboundWorker({

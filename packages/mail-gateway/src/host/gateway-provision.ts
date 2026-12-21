@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { timingSafeEqual } from 'node:crypto'
 import { dirname, isAbsolute } from 'node:path'
 import { getAddress } from 'ethers'
+import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import { createEvmChain } from '@frank/wallet/chain/evm-chain'
 import { createMonadWalletMaterial } from '@frank/wallet/evm-wallet-material'
 import {
@@ -16,15 +17,23 @@ import {
 } from './gateway-wallet'
 import type { GatewayProvisionConfig } from './gateway-config'
 
-/** One explicit mutation for a genuinely new, unfunded Monad testnet gateway. */
+/** One explicit mutation for a genuinely new, unfunded mail gateway. */
 export async function provisionNewMailGateway(
   config: GatewayProvisionConfig,
 ): Promise<void> {
+  let descriptor: ReturnType<typeof canonicalNetworkDescriptor>
+  try {
+    descriptor = canonicalNetworkDescriptor(
+      config.chain.networkTag ?? config.chain.chainIdentifier,
+    )
+  } catch {
+    throw new Error('Mail provisioning requires a bound canonical wallet')
+  }
   if (
-    config.chain.chainIdentifier !== 'monad-testnet' ||
+    config.chain.chainIdentifier !== descriptor.network ||
     config.chain.requireBoundWalletState !== true
   )
-    throw new Error('Mail provisioning requires a bound Monad testnet wallet')
+    throw new Error('Mail provisioning requires a bound canonical wallet')
   if (
     typeof config.chain.walletStorageLocation !== 'string' ||
     !isAbsolute(config.chain.walletStorageLocation) ||
@@ -43,6 +52,13 @@ export async function provisionNewMailGateway(
       if (!timingSafeEqual(roots[purpose].bytes, backup[purpose].bytes))
         throw new Error('Gateway root backup does not match primary roots')
     }
+    if (
+      Boolean(roots.ecashBch) !== Boolean(backup.ecashBch) ||
+      (roots.ecashBch &&
+        backup.ecashBch &&
+        !timingSafeEqual(roots.ecashBch.bytes, backup.ecashBch.bytes))
+    )
+      throw new Error('Gateway root backup does not match primary roots')
     const material = createMonadWalletMaterial(roots)
     let walletLocation: string
     try {
@@ -108,6 +124,7 @@ export async function provisionNewMailGateway(
       bundle.evm.bytes.fill(0)
       bundle.authentication.bytes.fill(0)
       bundle.messaging.bytes.fill(0)
+      bundle.ecashBch?.bytes.fill(0)
     }
   }
 }

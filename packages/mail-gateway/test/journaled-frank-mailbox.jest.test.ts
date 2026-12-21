@@ -219,4 +219,93 @@ describe('journaled Frank mailbox', () => {
     ).toThrow('another gateway wallet')
     expect(seenSince).toHaveLength(0)
   })
+
+  it('claims incoming Lotus DM stamps into lotusWallet and ignores outbound or other-network stamps', async () => {
+    const sharedPoint = `02${'11'.repeat(32)}`
+    const txHash = 'aa'.repeat(32)
+    const branchRoot = 'bb'.repeat(32)
+    const confirmedStampOutput = jest.fn(async () => ({ spent: false }))
+    const claimReceivedStamp = jest.fn(async () => ({
+      branchRoot,
+      txid: txHash,
+      value: 10_000n,
+    }))
+    const lotusWallet = {
+      chainIdentifier: 'lotus-testnet',
+      confirmedStampOutput,
+      claimReceivedStamp,
+    } as unknown as NonNullable<
+      ConstructorParameters<typeof JournaledFrankMailbox>[0]['lotusWallet']
+    >
+
+    const incomingLotus: DirectMessageReceived = {
+      ...message('lotus-in', 1000),
+      stampSharedPoint: sharedPoint,
+      stampPayments: [
+        {
+          network: 'lotus-testnet',
+          txHash,
+          vout: 0,
+          destinationAddress: branchRoot,
+          valueWei: 10_000n,
+          childIndex: 0,
+        },
+        {
+          network: 'monad-testnet',
+          txHash: 'cc'.repeat(32),
+          destinationAddress: `0x${'1'.repeat(40)}`,
+          valueWei: 10_000n,
+          childIndex: 1,
+        },
+      ],
+    }
+    const outboundLotus: DirectMessageReceived = {
+      ...message('lotus-out', 2000),
+      outbound: true,
+      stampSharedPoint: sharedPoint,
+      stampPayments: [
+        {
+          network: 'lotus-testnet',
+          txHash: 'dd'.repeat(32),
+          vout: 0,
+          destinationAddress: 'ee'.repeat(32),
+          valueWei: 10_000n,
+          childIndex: 0,
+        },
+      ],
+    }
+    inbox = [incomingLotus, outboundLotus]
+
+    const mailbox = new JournaledFrankMailbox({
+      chain,
+      wallet,
+      journal,
+      lotusWallet,
+      handle: async msg => {
+        record(msg)
+      },
+    })
+    const result = await mailbox.pollOnce()
+    expect(result).toEqual({ processed: 2, cursorMs: 2000 })
+    expect(confirmedStampOutput).toHaveBeenCalledTimes(1)
+    expect(confirmedStampOutput).toHaveBeenCalledWith({
+      branchRoot,
+      txid: txHash,
+      vout: 0,
+      value: 10_000n,
+      includeUnconfirmed: true,
+    })
+    expect(claimReceivedStamp).toHaveBeenCalledTimes(1)
+    expect(claimReceivedStamp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        network: 'lotus-testnet',
+        childIndex: 0,
+        txid: txHash,
+        vout: 0,
+        value: 10_000n,
+        expectedBranchRoot: branchRoot,
+      }),
+      { record: true },
+    )
+  })
 })

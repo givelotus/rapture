@@ -88,12 +88,14 @@ export function generateGatewayRoots(input: GenerateGatewayRootsInput): string {
       typeof deriveDomainRoot<'identity-authentication'>
     >
     messaging: ReturnType<typeof deriveDomainRoot<'messaging-encryption'>>
+    ecashBch: ReturnType<typeof deriveDomainRoot<'ecash-bch-wallet'>>
   }
   try {
     roots = {
       evm: deriveDomainRoot(accountRoot, 'evm-wallet'),
       authentication: deriveDomainRoot(accountRoot, 'identity-authentication'),
       messaging: deriveDomainRoot(accountRoot, 'messaging-encryption'),
+      ecashBch: deriveDomainRoot(accountRoot, 'ecash-bch-wallet'),
     }
   } finally {
     accountRoot.fill(0)
@@ -118,6 +120,7 @@ export function generateGatewayRoots(input: GenerateGatewayRootsInput): string {
           'messaging-encryption': Buffer.from(roots.messaging.bytes).toString(
             'hex',
           ),
+          'ecash-bch-wallet': Buffer.from(roots.ecashBch.bytes).toString('hex'),
         },
       }) + '\n',
     )
@@ -135,10 +138,19 @@ export function generateGatewayRoots(input: GenerateGatewayRootsInput): string {
         )
           throw new Error('Gateway roots backup verification failed')
       }
+      if (
+        !first.ecashBch ||
+        !second.ecashBch ||
+        !timingSafeEqual(first.ecashBch.bytes, second.ecashBch.bytes) ||
+        !timingSafeEqual(first.ecashBch.bytes, roots.ecashBch.bytes)
+      )
+        throw new Error('Gateway roots backup verification failed')
     } finally {
-      for (const bundle of [first, second])
+      for (const bundle of [first, second]) {
         for (const purpose of ['evm', 'authentication', 'messaging'] as const)
           bundle[purpose].bytes.fill(0)
+        bundle.ecashBch?.bytes.fill(0)
+      }
     }
     return identity
   } finally {
@@ -146,5 +158,6 @@ export function generateGatewayRoots(input: GenerateGatewayRootsInput): string {
     roots.evm.bytes.fill(0)
     roots.authentication.bytes.fill(0)
     roots.messaging.bytes.fill(0)
+    roots.ecashBch.bytes.fill(0)
   }
 }

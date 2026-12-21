@@ -1,3 +1,4 @@
+import { hkdfSync } from 'node:crypto'
 import {
   closeSync,
   fstatSync,
@@ -12,6 +13,8 @@ import { getAddress, hexlify, randomBytes } from 'ethers'
 import level from 'level'
 
 import { hmacSha256 } from '@frank/crypto-box'
+import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
+import type { DomainRoot } from '@frank/domain-roots'
 import { createEvmChain } from '@frank/wallet/chain/evm-chain'
 import {
   evmWalletStateOwner,
@@ -28,8 +31,16 @@ import {
 } from '@frank/wallet/evm-wallet-material'
 
 const ROOT_REGISTRY = 'frank-domain-roots-v1'
-const NETWORK = 'monad-testnet'
 const ALIAS_LABEL = new TextEncoder().encode('frank/mail-reply-alias/v1')
+const LEGACY_LOTUS_HKDF_SALT = Buffer.from(
+  'frank/mail-gateway-lotus-root/v1',
+  'utf8',
+)
+const LEGACY_LOTUS_HKDF_INFO = Buffer.from('ecash-bch-wallet', 'utf8')
+
+export interface GatewayRootBundle extends MonadRootBundle {
+  readonly ecashBch?: DomainRoot<'ecash-bch-wallet'>
+}
 
 async function existingLevelValue(
   location: string,
@@ -63,9 +74,10 @@ export class GatewayWalletStartRefusal extends Error {
   }
 }
 
-/** The file contains the three typed, account-specific roots. It must be an existing owner-only
- * regular file (0400 or 0600 on Unix). The loader never creates, repairs or logs secret material. */
-export function loadGatewayWalletRoots(path: string): MonadRootBundle {
+/** The file contains the typed, account-specific roots (3 required + optional `ecash-bch-wallet`).
+ * It must be an existing owner-only regular file (0400 or 0600 on Unix). The loader never creates,
+ * repairs or logs secret material. */
+export function loadGatewayWalletRoots(path: string): GatewayRootBundle {
   if (!isAbsolute(path))
     throw new GatewayWalletStartRefusal('root-path-not-absolute')
   let fd: number | undefined
@@ -92,21 +104,33 @@ export function loadGatewayWalletRoots(path: string): MonadRootBundle {
     )
       throw new GatewayWalletStartRefusal('root-file-invalid')
     const record = roots as Record<string, unknown>
-    const purposes = [
+    const requiredPurposes = [
       'evm-wallet',
       'identity-authentication',
       'messaging-encryption',
     ] as const
+    const allowedPurposes = new Set<string>([
+      ...requiredPurposes,
+      'ecash-bch-wallet',
+    ])
+    const keys = Object.keys(record)
     if (
-      Object.keys(record).length !== purposes.length ||
-      purposes.some(
+      keys.some(key => !allowedPurposes.has(key)) ||
+      requiredPurposes.some(
         purpose =>
           typeof record[purpose] !== 'string' ||
           !/^[0-9a-f]{64}$/i.test(record[purpose] as string),
-      )
+      ) ||
+      (record['ecash-bch-wallet'] !== undefined &&
+        (typeof record['ecash-bch-wallet'] !== 'string' ||
+          !/^[0-9a-f]{64}$/i.test(record['ecash-bch-wallet'] as string)))
     )
       throw new GatewayWalletStartRefusal('root-file-invalid')
-    const root = <P extends (typeof purposes)[number]>(purpose: P) => ({
+    const root = <
+      P extends (typeof requiredPurposes)[number] | 'ecash-bch-wallet',
+    >(
+      purpose: P,
+    ) => ({
       registry: ROOT_REGISTRY as typeof ROOT_REGISTRY,
       purpose,
       bytes: new Uint8Array(Buffer.from(record[purpose] as string, 'hex')),
@@ -115,6 +139,9 @@ export function loadGatewayWalletRoots(path: string): MonadRootBundle {
       evm: root('evm-wallet'),
       authentication: root('identity-authentication'),
       messaging: root('messaging-encryption'),
+      ...(record['ecash-bch-wallet'] !== undefined
+        ? { ecashBch: root('ecash-bch-wallet') }
+        : {}),
     }
   } catch (error) {
     if (error instanceof GatewayWalletStartRefusal) throw error
@@ -137,6 +164,8 @@ export interface OpenGatewayWalletResult {
   readonly identityAddress: string
   /** Private, domain-separated HMAC key for deterministic per-conversation reply aliases. */
   replyAliasSalt(): Uint8Array
+  /** 32-byte Lotus/eCash-BCH wallet root. Caller MUST zero the returned buffer after use. */
+  lotusRoot(): Uint8Array
   close(): Promise<void>
 }
 
@@ -161,12 +190,20 @@ async function openGatewayWalletMode(
   mode: 'open' | 'provision',
 ): Promise<OpenGatewayWalletResult> {
   const config = input.chain
+  let descriptor: ReturnType<typeof canonicalNetworkDescriptor>
+  try {
+    descriptor = canonicalNetworkDescriptor(config.networkTag)
+  } catch {
+    throw new GatewayWalletStartRefusal('network-mismatch')
+  }
+  const network = descriptor.network
+  const chainId = BigInt(config.chainId)
   if (
-    config.chainIdentifier !== NETWORK ||
-    config.rpcChain !== NETWORK ||
-    config.networkId !== NETWORK ||
-    config.networkTag !== 'MONT' ||
-    BigInt(config.chainId) !== 10143n
+    config.chainIdentifier !== network ||
+    config.rpcChain !== network ||
+    config.networkId !== network ||
+    config.networkTag !== descriptor.tag ||
+    chainId !== descriptor.chainId
   )
     throw new GatewayWalletStartRefusal('network-mismatch')
   if (
@@ -185,6 +222,7 @@ async function openGatewayWalletMode(
 
   const roots = loadGatewayWalletRoots(input.rootFile)
   let salt: Uint8Array | undefined
+  let lotusRootBytes: Uint8Array | undefined
   let markerPath = ''
   let canonicalBindingId = ''
   try {
@@ -224,8 +262,8 @@ async function openGatewayWalletMode(
       )
       const expectedPoolBinding = evmWalletPoolBindingId(
         material,
-        NETWORK,
-        10143n,
+        network,
+        chainId,
       )
       if (
         poolBinding !== expectedPoolBinding ||
@@ -235,8 +273,8 @@ async function openGatewayWalletMode(
       const nativeBinding = {
         version: 1,
         registry: ROOT_REGISTRY,
-        chainIdentifier: NETWORK,
-        nativeChainId: '10143',
+        chainIdentifier: network,
+        nativeChainId: chainId.toString(),
         mainAddress: material.mainAccount.address.toLowerCase(),
         spend: material.keyring.publicBranchDescriptor(),
         change: material.changeKeyring.publicBranchDescriptor(),
@@ -265,13 +303,13 @@ async function openGatewayWalletMode(
         nativeManifest.version !== 1 ||
         JSON.stringify(nativeManifest.binding) !==
           JSON.stringify({
-            chainIdentifier: NETWORK,
-            nativeChainId: '10143',
+            chainIdentifier: network,
+            nativeChainId: chainId.toString(),
             publicTuple: nativeTuple,
           })
       )
         throw new GatewayWalletStartRefusal('wallet-state-binding-mismatch')
-      const canonical = canonicalWalletPublicBinding(material, NETWORK, 10143n)
+      const canonical = canonicalWalletPublicBinding(material, network, chainId)
       const canonicalBinding = parsedObject(
         await existingLevelValue(
           join(walletLocation, 'canonical-stamp-attempts-v1'),
@@ -295,7 +333,7 @@ async function openGatewayWalletMode(
         if (
           Object.keys(marker).length !== 5 ||
           marker.version !== 1 ||
-          marker.chainIdentifier !== NETWORK ||
+          marker.chainIdentifier !== network ||
           marker.identityAddress !== expectedAddress ||
           marker.canonicalBindingId !== canonical.id ||
           typeof marker.stateId !== 'string' ||
@@ -313,6 +351,17 @@ async function openGatewayWalletMode(
         }
       }
       salt = hmacSha256(ALIAS_LABEL, roots.messaging.bytes)
+      lotusRootBytes = roots.ecashBch
+        ? Uint8Array.from(roots.ecashBch.bytes)
+        : new Uint8Array(
+            hkdfSync(
+              'sha256',
+              roots.evm.bytes,
+              LEGACY_LOTUS_HKDF_SALT,
+              LEGACY_LOTUS_HKDF_INFO,
+              32,
+            ),
+          )
     } finally {
       material.dispose()
     }
@@ -320,7 +369,7 @@ async function openGatewayWalletMode(
     const wallet = (await chain.createWallet(roots)) as EvmChainWalletHandle
     try {
       if (
-        wallet.chainIdentifier !== NETWORK ||
+        wallet.chainIdentifier !== network ||
         getAddress(wallet.identity.displayAddress) !== expectedAddress
       )
         throw new GatewayWalletStartRefusal('opened-wallet-binding-mismatch')
@@ -330,7 +379,7 @@ async function openGatewayWalletMode(
             markerPath,
             JSON.stringify({
               version: 1,
-              chainIdentifier: NETWORK,
+              chainIdentifier: network,
               identityAddress: expectedAddress,
               canonicalBindingId,
               stateId: Buffer.from(randomBytes(32)).toString('hex'),
@@ -344,6 +393,8 @@ async function openGatewayWalletMode(
       let closed = false
       const ownedSalt = salt
       salt = undefined
+      const ownedLotusRoot = lotusRootBytes
+      lotusRootBytes = undefined
       return {
         chain,
         wallet,
@@ -352,6 +403,10 @@ async function openGatewayWalletMode(
           if (closed) throw new GatewayWalletStartRefusal('wallet-closed')
           return new Uint8Array(ownedSalt)
         },
+        lotusRoot() {
+          if (closed) throw new GatewayWalletStartRefusal('wallet-closed')
+          return new Uint8Array(ownedLotusRoot)
+        },
         async close() {
           if (closed) return
           closed = true
@@ -359,6 +414,7 @@ async function openGatewayWalletMode(
             await wallet.close()
           } finally {
             ownedSalt.fill(0)
+            ownedLotusRoot.fill(0)
           }
         },
       }
@@ -370,6 +426,8 @@ async function openGatewayWalletMode(
     roots.evm.bytes.fill(0)
     roots.authentication.bytes.fill(0)
     roots.messaging.bytes.fill(0)
+    roots.ecashBch?.bytes.fill(0)
     salt?.fill(0)
+    lotusRootBytes?.fill(0)
   }
 }

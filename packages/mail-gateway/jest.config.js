@@ -25,6 +25,8 @@ module.exports = {
       },
     ],
   },
-  transformIgnorePatterns: ['/node_modules/(?!kysely)/'],
+  transformIgnorePatterns: [
+    '/node_modules/(?!kysely/|@givelotus/compiler/|superjson/|copy-anything/|is-what/)',
+  ],
   testPathIgnorePatterns: ['/node_modules/'],
 }

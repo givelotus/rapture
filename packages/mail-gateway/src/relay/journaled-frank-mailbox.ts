@@ -4,12 +4,15 @@ import type {
   DirectMessageReceived,
   WalletHandle,
 } from '@frank/wallet/chain/active-chain'
+import { claimIncomingLotusStamps } from '@frank/wallet/lotus/relay-stamp-runtime'
+import type { LotusWallet } from '@frank/wallet/lotus/wallet'
 import { MailJournal } from '../ledger/mail-journal'
 
 export interface JournaledFrankMailboxOptions {
   readonly chain: ActiveChain
   readonly wallet: WalletHandle
   readonly journal: MailJournal
+  readonly lotusWallet?: LotusWallet
   /** Must commit the message disposition and every resulting outbound job before resolving. */
   readonly handle: (message: DirectMessageReceived) => Promise<void>
 }
@@ -23,6 +26,7 @@ export class JournaledFrankMailbox {
   private readonly chain: ActiveChain
   private readonly wallet: WalletHandle
   private readonly journal: MailJournal
+  private readonly lotusWallet?: LotusWallet
   private readonly handle: JournaledFrankMailboxOptions['handle']
   private polling = false
 
@@ -30,6 +34,7 @@ export class JournaledFrankMailbox {
     this.chain = options.chain
     this.wallet = options.wallet
     this.journal = options.journal
+    this.lotusWallet = options.lotusWallet
     this.handle = options.handle
     if (this.chain.chainIdentifier !== this.journal.chainIdentifier) {
       throw new Error('Mail journal and wallet chain identifiers differ')
@@ -91,6 +96,19 @@ export class JournaledFrankMailbox {
           throw new Error('Invalid Frank message timestamp')
         }
         if (!message.outbound) {
+          if (
+            this.lotusWallet &&
+            message.stampPayments.some(
+              payment => payment.network === this.lotusWallet!.chainIdentifier,
+            )
+          ) {
+            await claimIncomingLotusStamps({
+              lotusWallet: this.lotusWallet,
+              digest: message.payloadDigest,
+              stampSharedPoint: message.stampSharedPoint,
+              stampPayments: message.stampPayments,
+            })
+          }
           await this.handle(message)
           if (!this.journal.findFrankInbound(message.payloadDigest)) {
             throw new Error(

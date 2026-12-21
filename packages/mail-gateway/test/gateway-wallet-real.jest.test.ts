@@ -121,14 +121,51 @@ it('real wallet factory refuses empty LevelDB namespaces, then reopens a provisi
     })
     const provisioned = await provisionGatewayWalletAdmission(input)
     const salt = provisioned.replyAliasSalt()
+    const legacyLotusRoot = provisioned.lotusRoot()
+    expect(legacyLotusRoot).toHaveLength(32)
     await provisioned.close()
     const opened = await openGatewayWallet(input)
     expect(opened.replyAliasSalt()).toEqual(salt)
+    expect(opened.lotusRoot()).toEqual(legacyLotusRoot)
+    // Mutating the returned copy must not corrupt the wallet's internal root.
+    const copy = opened.lotusRoot()
+    copy.fill(0)
+    expect(opened.lotusRoot()).toEqual(legacyLotusRoot)
     expect(
       readFileSync(join(walletLocation, 'mail-host-admission.json'), 'utf8'),
     ).toContain(identityAddress)
     await opened.close()
     expect(() => opened.replyAliasSalt()).toThrow('wallet-closed')
+    expect(() => opened.lotusRoot()).toThrow('wallet-closed')
+
+    // Upgrading the root file to include an explicit ecash-bch-wallet root uses it directly.
+    const explicitEcashHex = 'cd'.repeat(32)
+    const fourRootFile = join(directory, 'roots-4.json')
+    writeFileSync(
+      fourRootFile,
+      JSON.stringify({
+        registry: 'frank-domain-roots-v1',
+        roots: {
+          'evm-wallet': Buffer.from(roots.evm.bytes).toString('hex'),
+          'identity-authentication': Buffer.from(
+            roots.authentication.bytes,
+          ).toString('hex'),
+          'messaging-encryption': Buffer.from(roots.messaging.bytes).toString(
+            'hex',
+          ),
+          'ecash-bch-wallet': explicitEcashHex,
+        },
+      }),
+      { mode: 0o600 },
+    )
+    const openedFour = await openGatewayWallet({
+      ...input,
+      rootFile: fourRootFile,
+    })
+    expect(Buffer.from(openedFour.lotusRoot()).toString('hex')).toBe(
+      explicitEcashHex,
+    )
+    await openedFour.close()
     const markerPath = join(walletLocation, 'mail-host-admission.json')
     const originalMarker = readFileSync(markerPath, 'utf8')
     const marker = JSON.parse(originalMarker) as Record<string, unknown>

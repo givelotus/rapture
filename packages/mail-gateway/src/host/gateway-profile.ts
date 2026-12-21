@@ -16,7 +16,9 @@ export function startGatewayProfilePublication(options: {
   relayBaseUrl: string
   chainIdentifier: string
   gatewayDomain: string
+  gatewayBrandName?: string
 }): { close(): Promise<void> } {
+  const brand = options.gatewayBrandName?.trim() || 'Rapture'
   const cancellation = new AbortController()
   let retry: ReturnType<typeof setTimeout> | undefined
   let active: Promise<void> | undefined
@@ -32,8 +34,8 @@ export function startGatewayProfilePublication(options: {
         AbortSignal.timeout(30_000),
       ]),
       profile: {
-        name: 'Frank Email Gateway',
-        bio: `Email bridge between Frank and Internet email at ${options.gatewayDomain}.`,
+        name: `${brand} Email Gateway`,
+        bio: `Email bridge between ${brand} and Internet email at ${options.gatewayDomain}.`,
         avatar: AVATAR,
         bot: true,
         accountType: ACCOUNT_TYPE_SERVICE,

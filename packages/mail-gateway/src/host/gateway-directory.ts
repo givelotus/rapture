@@ -35,10 +35,10 @@ export async function openGatewayDirectory(
 }> {
   if (!isAbsolute(options.storageDirectory))
     throw new Error('Gateway directory storage must be absolute')
-  const descriptor = canonicalNetworkDescriptor('MONT')
-  if (descriptor.network !== 'monad-testnet')
-    throw new Error('Gateway directory network mismatch')
   const wallet = options.wallet
+  const descriptor = canonicalNetworkDescriptor(wallet.chainIdentifier)
+  if (descriptor.network !== wallet.chainIdentifier)
+    throw new Error('Gateway directory network mismatch')
   const directory = openDirectory({
     network: descriptor.network,
     relayBaseUrl: options.relayBaseUrl,

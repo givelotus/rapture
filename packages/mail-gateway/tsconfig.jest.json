@@ -4,5 +4,10 @@
     "module": "commonjs",
     "target": "es2022"
   },
-  "include": ["**/*", "test/**/*", "../wallet/level.d.ts"]
+  "include": [
+    "**/*",
+    "test/**/*",
+    "../wallet/level.d.ts",
+    "../wallet/ecash-wallet-sdk.d.ts"
+  ]
 }

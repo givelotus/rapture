@@ -109,4 +109,78 @@ describe('gateway wallet host admission', () => {
     symlinkSync(rootFile, link)
     expect(() => loadGatewayWalletRoots(link)).toThrow('root-file-unavailable')
   })
+
+  it('loads both legacy 3-root and 4-root (+ ecash-bch-wallet) files and rejects unknown or malformed keys', () => {
+    const legacy = loadGatewayWalletRoots(rootFile)
+    expect(legacy.ecashBch).toBeUndefined()
+
+    const fourRootFile = join(directory, 'roots-4.json')
+    const ecashHex = 'ab'.repeat(32)
+    writeFileSync(
+      fourRootFile,
+      JSON.stringify({
+        registry: 'frank-domain-roots-v1',
+        roots: {
+          'evm-wallet': Buffer.from(legacy.evm.bytes).toString('hex'),
+          'identity-authentication': Buffer.from(
+            legacy.authentication.bytes,
+          ).toString('hex'),
+          'messaging-encryption': Buffer.from(legacy.messaging.bytes).toString(
+            'hex',
+          ),
+          'ecash-bch-wallet': ecashHex,
+        },
+      }),
+      { mode: 0o600 },
+    )
+    const loadedFour = loadGatewayWalletRoots(fourRootFile)
+    expect(loadedFour.ecashBch).toBeDefined()
+    expect(Buffer.from(loadedFour.ecashBch!.bytes).toString('hex')).toBe(
+      ecashHex,
+    )
+
+    const badEcashFile = join(directory, 'roots-bad-ecash.json')
+    writeFileSync(
+      badEcashFile,
+      JSON.stringify({
+        registry: 'frank-domain-roots-v1',
+        roots: {
+          'evm-wallet': Buffer.from(legacy.evm.bytes).toString('hex'),
+          'identity-authentication': Buffer.from(
+            legacy.authentication.bytes,
+          ).toString('hex'),
+          'messaging-encryption': Buffer.from(legacy.messaging.bytes).toString(
+            'hex',
+          ),
+          'ecash-bch-wallet': 'not-hex',
+        },
+      }),
+      { mode: 0o600 },
+    )
+    expect(() => loadGatewayWalletRoots(badEcashFile)).toThrow(
+      'root-file-invalid',
+    )
+
+    const unknownKeyFile = join(directory, 'roots-unknown.json')
+    writeFileSync(
+      unknownKeyFile,
+      JSON.stringify({
+        registry: 'frank-domain-roots-v1',
+        roots: {
+          'evm-wallet': Buffer.from(legacy.evm.bytes).toString('hex'),
+          'identity-authentication': Buffer.from(
+            legacy.authentication.bytes,
+          ).toString('hex'),
+          'messaging-encryption': Buffer.from(legacy.messaging.bytes).toString(
+            'hex',
+          ),
+          'extra-root': ecashHex,
+        },
+      }),
+      { mode: 0o600 },
+    )
+    expect(() => loadGatewayWalletRoots(unknownKeyFile)).toThrow(
+      'root-file-invalid',
+    )
+  })
 })

@@ -3,16 +3,32 @@ import { startMailGateway } from '../src/host/gateway-service'
 import { openGatewayWallet } from '../src/host/gateway-wallet'
 import { openGatewayDirectory } from '../src/host/gateway-directory'
 import { registerMonadIdentityCbor } from '@frank/wallet/evm-identity'
+import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
+import {
+  discoverRelayLotusPaymentStatus,
+  openRelayLotusRuntime,
+} from '@frank/wallet/lotus/relay-stamp-runtime'
 import { createJournaledMailHost } from '../src/host/journaled-mail-host'
 
 jest.mock('@frank/wallet/evm-identity', () => ({
   registerMonadIdentityCbor: jest.fn(),
+}))
+jest.mock('@frank/wallet/chain/evm-chain', () => ({
+  lotusStampKeyDeriverOf: jest.fn(),
+}))
+jest.mock('@frank/wallet/lotus/relay-stamp-runtime', () => ({
+  ...jest.requireActual('@frank/wallet/lotus/relay-stamp-runtime'),
+  discoverRelayLotusPaymentStatus: jest.fn(),
+  openRelayLotusRuntime: jest.fn(),
 }))
 jest.mock('../src/host/gateway-wallet')
 jest.mock('../src/host/gateway-directory')
 jest.mock('../src/host/journaled-mail-host')
 
 const profileRegister = jest.mocked(registerMonadIdentityCbor)
+const mockedLotusDeriver = jest.mocked(lotusStampKeyDeriverOf)
+const mockedLotusDiscovery = jest.mocked(discoverRelayLotusPaymentStatus)
+const mockedOpenLotusRuntime = jest.mocked(openRelayLotusRuntime)
 const walletOpen = jest.mocked(openGatewayWallet)
 const directoryOpen = jest.mocked(openGatewayDirectory)
 const hostCreate = jest.mocked(createJournaledMailHost)
@@ -63,6 +79,8 @@ describe('mail gateway executable lifecycle', () => {
     order.length = 0
     salt.fill(7)
     jest.clearAllMocks()
+    mockedLotusDiscovery.mockResolvedValue({ ok: true, config: undefined })
+    mockedLotusDeriver.mockReturnValue(undefined)
     profileRegister.mockImplementation(async () => {
       order.push('profile publish')
     })
@@ -74,6 +92,7 @@ describe('mail gateway executable lifecycle', () => {
       },
       identityAddress: config.expectedIdentityAddress,
       replyAliasSalt: () => salt,
+      lotusRoot: () => new Uint8Array(32).fill(9),
       close: walletClose,
     } as unknown as Awaited<ReturnType<typeof openGatewayWallet>>)
     hostCreate.mockReturnValue({
@@ -167,8 +186,8 @@ describe('mail gateway executable lifecycle', () => {
       network: 'monad-testnet',
       signal: expect.any(AbortSignal),
       profile: {
-        name: 'Frank Email Gateway',
-        bio: 'Email bridge between Frank and Internet email at signet.mx.',
+        name: 'Rapture Email Gateway',
+        bio: 'Email bridge between Rapture and Internet email at signet.mx.',
         avatar: expect.stringMatching(/^data:image\/png;base64,/),
         bot: true,
         accountType: 2,
@@ -387,5 +406,90 @@ describe('mail gateway executable lifecycle', () => {
     ])
     expect(tlsKey.every(byte => byte === 0)).toBe(true)
     expect(tlsCert.every(byte => byte === 0)).toBe(true)
+  })
+
+  it('opens and wires Lotus stamp runtime when relay discovery returns Lotus, zeroes lotusRoot, and closes it on shutdown', async () => {
+    const lotusRoot = new Uint8Array(32).fill(0x5a)
+    const lotusClose = jest.fn(async () => {
+      order.push('lotus close')
+    })
+    const fakePayer = { chainIdentifier: 'lotus-testnet' }
+    const fakeLotusWallet = { chainIdentifier: 'lotus-testnet' }
+    const fakeDeriver = jest.fn()
+    mockedLotusDiscovery.mockResolvedValueOnce({
+      ok: true,
+      config: { network: 'lotus-testnet' },
+    })
+    mockedLotusDeriver.mockReturnValueOnce(fakeDeriver)
+    mockedOpenLotusRuntime.mockResolvedValueOnce({
+      network: 'lotus-testnet',
+      wallet: fakeLotusWallet,
+      payer: fakePayer,
+      close: lotusClose,
+    } as unknown as Awaited<ReturnType<typeof openRelayLotusRuntime>>)
+    walletOpen.mockResolvedValueOnce({
+      chain: {
+        chainIdentifier: 'monad-testnet',
+        walletStorageLocation: '/private/wallet-state',
+      },
+      wallet: {
+        chainIdentifier: 'monad-testnet',
+        identity: { address: { raw: config.expectedIdentityAddress } },
+      },
+      identityAddress: config.expectedIdentityAddress,
+      replyAliasSalt: () => salt,
+      lotusRoot: () => lotusRoot,
+      close: walletClose,
+    } as unknown as Awaited<ReturnType<typeof openGatewayWallet>>)
+
+    const lotusConfig = {
+      ...config,
+      chain: {
+        chainIdentifier: 'monad-testnet',
+        walletStorageLocation: '/private/wallet-state',
+      },
+      gatewayBrandName: 'Signet',
+    } as unknown as GatewayHostConfig
+
+    const service = await startMailGateway(lotusConfig)
+    expect(mockedOpenLotusRuntime).toHaveBeenCalledWith({
+      network: 'lotus-testnet',
+      checkpoint: undefined,
+      relayBaseUrl: config.relayBaseUrl,
+      storeDir: '/private/wallet-state/lotus',
+      bitcoinRoot: lotusRoot,
+      deriveStampKey: fakeDeriver,
+    })
+    expect(lotusRoot.every(byte => byte === 0)).toBe(true)
+    expect(hostCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lotusStampPayer: fakePayer,
+        lotusWallet: fakeLotusWallet,
+        lotusStampPayerForNetwork: expect.any(Function),
+      }),
+    )
+    const passedResolver = hostCreate.mock.calls[0][0].lotusStampPayerForNetwork
+    expect(await passedResolver?.('lotus-testnet')).toBe(fakePayer)
+    expect(await passedResolver?.('lotus-regtest')).toBeUndefined()
+    expect(profileRegister).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profile: expect.objectContaining({
+          name: 'Signet Email Gateway',
+          bio: 'Email bridge between Signet and Internet email at signet.mx.',
+        }),
+      }),
+    )
+    await service.close()
+    expect(lotusClose).toHaveBeenCalledTimes(1)
+    expect(order).toEqual([
+      'directory publish',
+      'profile publish',
+      'poll',
+      'webhook start',
+      'webhook stop',
+      'directory close',
+      'lotus close',
+      'wallet close',
+    ])
   })
 })
