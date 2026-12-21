@@ -1,10 +1,8 @@
 <template>
   <UiCard class="article-compose-card" data-testid="article-compose-form">
-    <UiCardSection
-      class="row items-center justify-between q-pb-sm article-compose-header"
-    >
+    <UiCardSection class="article-compose-header">
       <div
-        class="text-h6 text-weight-bold"
+        class="text-h6 text-weight-bold article-compose-heading"
         data-testid="article-compose-heading"
       >
         {{ headingText }}
@@ -24,10 +22,7 @@
 
     <UiSeparator />
 
-    <UiCardSection
-      v-if="!showPreview"
-      class="q-gutter-sm article-compose-fields"
-    >
+    <UiCardSection v-if="!showPreview" class="article-compose-fields">
       <UiInput
         v-model="title"
         outlined
@@ -39,69 +34,38 @@
         data-testid="article-compose-title"
       />
 
-      <div class="row q-col-gutter-sm">
-        <div class="col-12 col-sm-7">
-          <UiInput
-            v-model="summary"
-            outlined
-            dense
-            class="article-compose-field"
-            :maxlength="500"
-            :label="summaryLabel"
-            :placeholder="summaryPlaceholder"
-            data-testid="article-compose-summary"
-          />
-        </div>
-        <div class="col-12 col-sm-5">
-          <UiInput
-            v-model="authorName"
-            outlined
-            dense
-            class="article-compose-field"
-            :maxlength="120"
-            :label="authorLabel"
-            :placeholder="authorPlaceholder"
-            data-testid="article-compose-author"
-          />
-        </div>
-      </div>
-
-      <div class="article-editor-box">
-        <div
-          class="article-format-toolbar row items-center q-gutter-xs"
-          role="toolbar"
-          :aria-label="toolbarAriaLabel"
-          data-testid="article-compose-toolbar"
-        >
-          <UiButton
-            v-for="tool in toolbarActions"
-            :key="tool.id"
-            flat
-            dense
-            no-caps
-            size="sm"
-            :icon="tool.icon"
-            :label="tool.shortLabel"
-            :aria-label="tool.ariaLabel"
-            :data-testid="tool.testId"
-            class="article-toolbar-btn"
-            @click="applyMarkdownFormat(tool.id)"
-          />
-        </div>
-
+      <div class="article-compose-meta-grid">
         <UiInput
-          ref="bodyInput"
-          v-model="markdownBody"
+          v-model="summary"
           outlined
-          type="textarea"
-          autogrow
-          class="article-compose-field article-compose-body-field"
-          :input-style="{ minHeight: '180px', lineHeight: '1.6' }"
-          :label="bodyLabel"
-          :placeholder="bodyPlaceholder"
-          data-testid="article-compose-body"
+          dense
+          class="article-compose-field"
+          :maxlength="500"
+          :label="summaryLabel"
+          :placeholder="summaryPlaceholder"
+          data-testid="article-compose-summary"
+        />
+        <UiInput
+          v-model="authorName"
+          outlined
+          dense
+          class="article-compose-field"
+          :maxlength="120"
+          :label="authorLabel"
+          :placeholder="authorPlaceholder"
+          data-testid="article-compose-author"
         />
       </div>
+
+      <MarkdownEditor
+        v-model="markdownBody"
+        :placeholder="bodyPlaceholder"
+        :aria-label="bodyAriaLabel"
+        :empty-preview-text="emptyPreviewText"
+        toolbar-test-id="article-compose-toolbar"
+        toolbar-button-test-id-prefix="article-toolbar-"
+        input-test-id="article-compose-body"
+      />
 
       <UiInput
         v-model="tagsInput"
@@ -144,7 +108,10 @@
 
     <UiSeparator />
 
-    <UiCardActions align="right" class="q-px-md q-py-sm">
+    <UiCardActions
+      align="right"
+      class="q-px-md q-py-sm article-compose-actions"
+    >
       <UiButton
         flat
         no-caps
@@ -177,6 +144,7 @@ import {
   readArticlePayload,
   type ArticlePayload,
 } from '@frank/wallet/message-item-plugins/article'
+import MarkdownEditor from 'src/components/common/MarkdownEditor.vue'
 import {
   UiButton,
   UiCard,
@@ -187,21 +155,11 @@ import {
 } from 'src/components/ui'
 import ArticleReaderPane from './ArticleReaderPane.vue'
 
-type MarkdownFormatAction =
-  'bold' | 'italic' | 'heading' | 'quote' | 'code' | 'list' | 'link'
-
-interface ToolbarButtonDescriptor {
-  id: MarkdownFormatAction
-  icon: string
-  shortLabel: string
-  ariaLabel: string
-  testId: string
-}
-
 export default defineComponent({
   name: 'ArticleComposeForm',
   components: {
     ArticleReaderPane,
+    MarkdownEditor,
     UiButton,
     UiCard,
     UiCardActions,
@@ -277,7 +235,7 @@ export default defineComponent({
     authorPlaceholder(): string {
       return this.translate('article.authorPlaceholder', 'Author or pen name')
     },
-    bodyLabel(): string {
+    bodyAriaLabel(): string {
       return this.translate('article.bodyLabel', 'Markdown Body')
     },
     bodyPlaceholder(): string {
@@ -306,74 +264,6 @@ export default defineComponent({
     },
     sendLabel(): string {
       return this.translate('article.sendArticle', 'Send Article')
-    },
-    toolbarAriaLabel(): string {
-      return this.translate('article.formattingToolbar', 'Formatting toolbar')
-    },
-    toolbarActions(): ToolbarButtonDescriptor[] {
-      return [
-        {
-          id: 'bold',
-          icon: 'format_bold',
-          shortLabel: this.translate('article.formatBoldShort', 'Bold'),
-          ariaLabel: this.translate(
-            'article.formatBoldAria',
-            'Insert bold text',
-          ),
-          testId: 'article-toolbar-bold',
-        },
-        {
-          id: 'italic',
-          icon: 'format_italic',
-          shortLabel: this.translate('article.formatItalicShort', 'Italic'),
-          ariaLabel: this.translate(
-            'article.formatItalicAria',
-            'Insert italic text',
-          ),
-          testId: 'article-toolbar-italic',
-        },
-        {
-          id: 'heading',
-          icon: 'title',
-          shortLabel: this.translate('article.formatHeadingShort', 'Heading'),
-          ariaLabel: this.translate(
-            'article.formatHeadingAria',
-            'Insert heading',
-          ),
-          testId: 'article-toolbar-heading',
-        },
-        {
-          id: 'quote',
-          icon: 'format_quote',
-          shortLabel: this.translate('article.formatQuoteShort', 'Quote'),
-          ariaLabel: this.translate('article.formatQuoteAria', 'Insert quote'),
-          testId: 'article-toolbar-quote',
-        },
-        {
-          id: 'code',
-          icon: 'code',
-          shortLabel: this.translate('article.formatCodeShort', 'Code'),
-          ariaLabel: this.translate('article.formatCodeAria', 'Insert code'),
-          testId: 'article-toolbar-code',
-        },
-        {
-          id: 'list',
-          icon: 'format_list_bulleted',
-          shortLabel: this.translate('article.formatListShort', 'List'),
-          ariaLabel: this.translate(
-            'article.formatListAria',
-            'Insert bullet list',
-          ),
-          testId: 'article-toolbar-list',
-        },
-        {
-          id: 'link',
-          icon: 'link',
-          shortLabel: this.translate('article.formatLinkShort', 'Link'),
-          ariaLabel: this.translate('article.formatLinkAria', 'Insert link'),
-          testId: 'article-toolbar-link',
-        },
-      ]
     },
   },
   methods: {
@@ -409,97 +299,6 @@ export default defineComponent({
         }
       }
       return fallback
-    },
-    resolveTextareaElement(): HTMLTextAreaElement | null {
-      const refObj = this.$refs.bodyInput as
-        | HTMLTextAreaElement
-        | { $el?: HTMLElement; getNativeElement?: () => HTMLElement }
-        | undefined
-      if (!refObj) return null
-      if (
-        typeof HTMLTextAreaElement !== 'undefined' &&
-        refObj instanceof HTMLTextAreaElement
-      ) {
-        return refObj
-      }
-      if (
-        'getNativeElement' in refObj &&
-        typeof refObj.getNativeElement === 'function'
-      ) {
-        const el = refObj.getNativeElement()
-        if (el && el.tagName === 'TEXTAREA') return el as HTMLTextAreaElement
-      }
-      if ('$el' in refObj && refObj.$el) {
-        if (refObj.$el.tagName === 'TEXTAREA') {
-          return refObj.$el as HTMLTextAreaElement
-        }
-        const nested = refObj.$el.querySelector?.('textarea')
-        if (nested) return nested
-      }
-      return null
-    },
-    applyMarkdownFormat(action: MarkdownFormatAction) {
-      const textarea = this.resolveTextareaElement()
-      const current = this.markdownBody
-      const start =
-        textarea && typeof textarea.selectionStart === 'number'
-          ? textarea.selectionStart
-          : current.length
-      const end =
-        textarea && typeof textarea.selectionEnd === 'number'
-          ? textarea.selectionEnd
-          : current.length
-      const selected = current.slice(start, end)
-      const before = current.slice(0, start)
-      const after = current.slice(end)
-      const needsLeadingNewline =
-        before.length > 0 && !before.endsWith('\n') ? '\n' : ''
-
-      let insertion = ''
-      switch (action) {
-        case 'bold':
-          insertion = `**${
-            selected || this.translate('article.sampleBold', 'bold text')
-          }**`
-          break
-        case 'italic':
-          insertion = `*${
-            selected || this.translate('article.sampleItalic', 'italic text')
-          }*`
-          break
-        case 'heading':
-          insertion = `${needsLeadingNewline}## ${
-            selected ||
-            this.translate('article.sampleHeading', 'Section heading')
-          }\n`
-          break
-        case 'quote':
-          insertion = `${needsLeadingNewline}> ${
-            selected || this.translate('article.sampleQuote', 'Quoted insight')
-          }\n`
-          break
-        case 'code':
-          if (selected.includes('\n')) {
-            insertion = `${needsLeadingNewline}\`\`\`\n${selected}\n\`\`\`\n`
-          } else {
-            insertion = `\`${
-              selected || this.translate('article.sampleCode', 'code')
-            }\``
-          }
-          break
-        case 'list':
-          insertion = `${needsLeadingNewline}- ${
-            selected || this.translate('article.sampleListItem', 'List item')
-          }\n`
-          break
-        case 'link':
-          insertion = `[${
-            selected || this.translate('article.sampleLinkText', 'link text')
-          }](https://example.com)`
-          break
-      }
-
-      this.markdownBody = `${before}${insertion}${after}`
     },
     generateArticleId(): string {
       if (this.initialArticleId && this.initialArticleId.trim().length > 0) {
@@ -564,8 +363,11 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .article-compose-card {
-  width: min(720px, 94vw);
-  max-width: 720px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
   border-radius: 18px;
   background: #ffffff;
   color: #0f172a;
@@ -574,10 +376,68 @@ export default defineComponent({
   :deep(.ui-input--outlined .ui-input__control) {
     border-radius: 10px !important;
   }
+}
 
-  :deep(.ui-input--outlined.article-compose-body-field .ui-input__control) {
-    border-top-left-radius: 0 !important;
-    border-top-right-radius: 0 !important;
+.article-compose-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-bottom: 8px;
+}
+
+.article-compose-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.article-compose-preview-btn {
+  flex-shrink: 0;
+}
+
+.article-compose-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.article-compose-meta-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 599px) {
+  .article-compose-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.article-compose-field {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+
+  :deep(.ui-input__inner),
+  :deep(.ui-input__control),
+  :deep(.ui-input__native) {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 }
 
@@ -585,28 +445,22 @@ export default defineComponent({
   color: var(--q-color-text-secondary);
 }
 
-.article-editor-box {
-  border-radius: 10px;
-}
-
-.article-format-toolbar {
-  padding: 6px 8px;
-  background: #f8fafc;
-  border: 1px solid rgba(15, 23, 42, 0.18);
-  border-bottom: none;
-  border-radius: 10px 10px 0 0;
-}
-
-.article-toolbar-btn {
-  border-radius: 6px;
-  color: #334155;
-  font-weight: 600;
-}
-
 .article-compose-preview-section {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: 280px;
   max-height: 68vh;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.article-compose-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .article-compose-submit-btn {
@@ -619,14 +473,5 @@ export default defineComponent({
   background: #0f172a;
   color: #f8fafc;
   border: 1px solid rgba(255, 255, 255, 0.12);
-
-  .article-format-toolbar {
-    background: #1e293b;
-    border-color: rgba(255, 255, 255, 0.18);
-  }
-
-  .article-toolbar-btn {
-    color: #e2e8f0;
-  }
 }
 </style>
