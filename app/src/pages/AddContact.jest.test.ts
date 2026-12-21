@@ -10,15 +10,21 @@ import { OpenHandleError } from '@frank/cashweb/directory'
 import { openChat } from 'src/utils/routes'
 import AddContact from './AddContact.vue'
 
+const DEFAULT_GATEWAY_ADDRESS = '0x3333333333333333333333333333333333333333'
 const mockErrorNotify = jest.fn()
-const mockSettings = {
-  emailGatewayAddress: '0x3333333333333333333333333333333333333333',
+const mockSettings: {
+  emailGatewayAddress: string
+  emailGatewayStatus: 'unavailable' | 'loading' | 'ready' | 'changed' | 'error'
+} = {
+  emailGatewayAddress: DEFAULT_GATEWAY_ADDRESS,
+  emailGatewayStatus: 'ready',
 }
 jest.mock('src/stores/settings', () => ({
   useSettingsStore: () => mockSettings,
 }))
 jest.mock('src/utils/notifications', () => ({
-  errorNotify: (error: Error) => mockErrorNotify(error),
+  errorNotify: (error: Error, options?: unknown) =>
+    mockErrorNotify(error, options),
 }))
 const mockAddContactToStore = jest.fn()
 const mockCreateEmailConversation = jest.fn(
@@ -864,6 +870,8 @@ describe('AddContact latest lookup', () => {
 
   describe('email recipient recognition', () => {
     beforeEach(() => {
+      mockSettings.emailGatewayAddress = DEFAULT_GATEWAY_ADDRESS
+      mockSettings.emailGatewayStatus = 'ready'
       wrapper.unmount()
       wrapper = mountPage({ path: '/new-conversation' })
     })
@@ -1039,7 +1047,7 @@ describe('AddContact latest lookup', () => {
       )
     })
 
-    it('reports email creation failure without selecting or navigating to a fallback', async () => {
+    it('reports email creation failure with a specific gateway error key without navigating', async () => {
       await type(wrapper, 'alice@example.com')
       await settle()
       mockCreateEmailConversation.mockImplementationOnce(() => {
@@ -1050,10 +1058,69 @@ describe('AddContact latest lookup', () => {
         .trigger('click')
       expect(mockErrorNotify).toHaveBeenCalledWith(
         expect.objectContaining({ message: 'Invalid gateway' }),
+        { fallbackKey: 'newContactDialog.emailStartInvalidGateway' },
       )
       expect(mockSetActiveConversation).not.toHaveBeenCalled()
       expect(mockOpenChat).not.toHaveBeenCalled()
       expect(mockCreateConversation).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['unavailable', 'newContactDialog.emailStartGatewayUnavailable'],
+      ['loading', 'newContactDialog.emailStartGatewayLoading'],
+      ['changed', 'newContactDialog.emailStartGatewayChanged'],
+      ['error', 'newContactDialog.emailStartGatewayError'],
+    ] as const)(
+      'reports a specific actionable error when no gateway address is available (%s)',
+      async (status, expectedKey) => {
+        mockSettings.emailGatewayAddress = ''
+        mockSettings.emailGatewayStatus = status
+        await type(wrapper, 'shammah.chancellor@gmail.com')
+        await settle()
+        wrapper.vm.topic = 'Invoice'
+        await settle()
+
+        await wrapper
+          .find('[data-test="start-email-thread-btn"]')
+          .trigger('click')
+
+        expect(mockCreateEmailConversation).not.toHaveBeenCalled()
+        expect(mockErrorNotify).toHaveBeenCalledWith(expect.any(Error), {
+          fallbackKey: expectedKey,
+        })
+        expect(translate(expectedKey)).not.toBe(expectedKey)
+        expect(mockSetActiveConversation).not.toHaveBeenCalled()
+        expect(mockOpenChat).not.toHaveBeenCalled()
+      },
+    )
+
+    it('reports specific error keys for invalid recipient and unexpected creation failures', async () => {
+      await type(wrapper, 'shammah.chancellor@gmail.com')
+      await settle()
+
+      mockCreateEmailConversation.mockImplementationOnce(() => {
+        throw new Error('Invalid email recipient')
+      })
+      await wrapper
+        .find('[data-test="start-email-thread-btn"]')
+        .trigger('click')
+      expect(mockErrorNotify).toHaveBeenLastCalledWith(
+        expect.objectContaining({ message: 'Invalid email recipient' }),
+        { fallbackKey: 'newContactDialog.emailStartInvalidRecipient' },
+      )
+
+      mockCreateEmailConversation.mockImplementationOnce(() => {
+        throw new Error('Storage quota exceeded')
+      })
+      await wrapper
+        .find('[data-test="start-email-thread-btn"]')
+        .trigger('click')
+      expect(mockErrorNotify).toHaveBeenLastCalledWith(
+        expect.objectContaining({ message: 'Storage quota exceeded' }),
+        { fallbackKey: 'newContactDialog.emailStartFailed' },
+      )
+      expect(mockSetActiveConversation).not.toHaveBeenCalled()
+      expect(mockOpenChat).not.toHaveBeenCalled()
     })
 
     it('starts email thread on Enter key when input is an email address', async () => {

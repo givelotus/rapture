@@ -1716,6 +1716,20 @@ export const rawEnUS = {
       'Start Email Thread to {email} (via Frank Email Gateway)',
     sendEmailViaGateway:
       'Compose and send outbound email via Frank Email Gateway',
+    emailStartGatewayLoading:
+      'Still checking this relay for an email gateway. Wait a moment and try again.',
+    emailStartGatewayChanged:
+      'The email gateway for this relay changed. Review and accept the new address in Settings before starting an email thread.',
+    emailStartGatewayError:
+      'Could not reach the email gateway for this relay. Check your connection or set an email gateway address in Settings.',
+    emailStartGatewayUnavailable:
+      'This relay does not have an email gateway configured. Set an email gateway address in Settings to send emails.',
+    emailStartInvalidRecipient:
+      'Enter a valid email address before starting an email thread.',
+    emailStartInvalidGateway:
+      'The configured email gateway address is not valid for this network. Update it in Settings and try again.',
+    emailStartFailed:
+      'Could not start the email thread. Check your email gateway settings and try again.',
   },
   emailThread: {
     unverifiedPeerWarning:

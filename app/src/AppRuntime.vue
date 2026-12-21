@@ -107,7 +107,11 @@ import {
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { accountSession, accountStatus } from './accounts/session'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  activeChain,
+  onActiveChainChange,
+  onCustomRelayChange,
+} from '@frank/wallet/chain'
 import {
   CHAT_SEARCH_SHORTCUT,
   createChatSearchShortcut,
@@ -758,8 +762,22 @@ export default defineComponent({
     )
 
     let gatewayDiscoveryWasActive = false
+    const gatewayRefreshEpoch = ref(0)
+    const bumpGatewayRefresh = () => {
+      gatewayRefreshEpoch.value += 1
+    }
+    const offGatewayChainChange = onActiveChainChange?.(bumpGatewayRefresh)
+    const offGatewayRelayChange = onCustomRelayChange?.(bumpGatewayRefresh)
+    onBeforeUnmount(() => {
+      offGatewayChainChange?.()
+      offGatewayRelayChange?.()
+    })
     watch(
-      [() => accountStatus.status, () => messagingState.status],
+      [
+        () => accountStatus.status,
+        () => messagingState.status,
+        () => gatewayRefreshEpoch.value,
+      ],
       ([account, messaging]) => {
         const wallet = messaging === 'ready' ? messagingWallet() : undefined
         if (account !== 'ready' || !wallet) {
