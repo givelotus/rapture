@@ -5,6 +5,7 @@ import {
   fetchMonadTopicPostView as fetchForumPostView,
 } from '@frank/wallet/evm-topic-tally-client'
 import {
+  lotusForumMainnetBinding,
   lotusForumReadChain,
   lotusForumTestnetBinding,
   readLotusForumIndexBinding,
@@ -14,15 +15,18 @@ import {
   resolveRelayLotusPaymentNetwork,
 } from './relay-wallet-route'
 
-async function readTestnetProfile(relayBaseUrl: string) {
+async function readLotusProfile(
+  relayBaseUrl: string,
+  network: 'lotus-mainnet' | 'lotus-testnet',
+) {
   const origin = relayBaseUrl.replace(/\/+$/, '')
   const [advertisedAlias, indexBinding] = await Promise.all([
-    requireRelayForumAlias(relayBaseUrl),
-    readLotusForumIndexBinding(
-      `${origin}/api/v1/chain-rpc/lotus-testnet/chronik`,
-    ),
+    requireRelayForumAlias(relayBaseUrl, network),
+    readLotusForumIndexBinding(`${origin}/api/v1/chain-rpc/${network}/chronik`),
   ])
-  return lotusForumTestnetBinding({ advertisedAlias, ...indexBinding })
+  return network === 'lotus-mainnet'
+    ? lotusForumMainnetBinding({ advertisedAlias, ...indexBinding })
+    : lotusForumTestnetBinding({ advertisedAlias, ...indexBinding })
 }
 
 /** The relay's payment discovery selects the same forum network for reading and posting. */
@@ -45,8 +49,8 @@ export async function resolveForumRoute() {
   }
 
   const { chain, historical } =
-    network === 'lotus-testnet'
-      ? await readTestnetProfile(relayBaseUrl)
+    network === 'lotus-mainnet' || network === 'lotus-testnet'
+      ? await readLotusProfile(relayBaseUrl, network)
       : { chain: lotusForumReadChain('regtest'), historical: false }
   const options = { relayBaseUrl, policy: { network, lotusChain: chain } }
   const topics: Pick<

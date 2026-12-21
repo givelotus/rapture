@@ -677,7 +677,12 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
       childIndex,
       branchRootHex,
     }) => {
-      const lotusNet = network === 'lotus-testnet' ? 'testnet' : 'regtest'
+      const lotusNet =
+        network === 'lotus-mainnet'
+          ? 'mainnet'
+          : network === 'lotus-testnet'
+            ? 'testnet'
+            : 'regtest'
       const dest = canonicalStampDestination({
         network,
         stampKey: { keyType: 1, keyBytes: stampPub },

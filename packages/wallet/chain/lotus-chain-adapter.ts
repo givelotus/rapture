@@ -77,8 +77,8 @@ export const LOTUS_DEFAULT_ESTIMATED_FEE_ATOMIC = 1_000n
 
 const DEFAULT_LOTUS_RPC_URLS: Readonly<Record<LotusChainId, string>> =
   Object.freeze({
-    'lotus-mainnet': 'https://chronik.lotus.net',
-    'lotus-testnet': 'https://chronik-testnet.lotus.net',
+    'lotus-mainnet': 'https://mainnet.lotus.net',
+    'lotus-testnet': 'https://testnet.lotus.net',
     'lotus-regtest': 'https://chronik-regtest.lotus.local',
   })
 

@@ -109,6 +109,26 @@ export async function readLotusForumIndexBinding(chronikBaseUrl: string) {
   return { binding: status.binding, genesisBlock: genesis.blockInfo.hash }
 }
 
+export function lotusForumMainnetBinding(params: {
+  advertisedAlias: string
+  genesisBlock: string
+  binding: { chainId: string; genesis: string } | undefined
+}): { chain: LotusChainDescriptor; historical: boolean } {
+  const chain = lotusForumReadChain('mainnet')
+  const canonicalAlias = `bip122:${params.genesisBlock.slice(0, 32)}`
+  if (
+    params.binding?.chainId !== chain.chainId ||
+    params.binding?.genesis !== chain.genesisHash ||
+    toHex(fromHex(params.genesisBlock, 32).reverse()) !== chain.genesisHash ||
+    params.advertisedAlias !== canonicalAlias
+  ) {
+    throw new Error(
+      'The server did not confirm the Lotus mainnet for this forum',
+    )
+  }
+  return { chain, historical: false }
+}
+
 export function lotusForumTestnetBinding(params: {
   advertisedAlias: string
   genesisBlock: string

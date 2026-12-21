@@ -170,8 +170,8 @@ pub fn protocol_chain_registry() -> &'static ProtocolChainRegistry {
             );
             assert_eq!(
                 chain.lotus_signing_chain_id.is_some(),
-                chain.id == "lotus-testnet",
-                "only the Lotus testnet row must pin a Lotus signing chain ID"
+                matches!(chain.id.as_str(), "lotus-testnet" | "lotus-mainnet"),
+                "only the Lotus mainnet and testnet rows must pin a Lotus signing chain ID"
             );
             if let Some(signing_chain_id) = &chain.lotus_signing_chain_id {
                 assert!(
@@ -180,7 +180,7 @@ pub fn protocol_chain_registry() -> &'static ProtocolChainRegistry {
                             .bytes()
                             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
                         && signing_chain_id.bytes().any(|byte| byte != b'0'),
-                    "Lotus testnet requires a nonzero 32-byte signing chain ID in lowercase hex"
+                    "Lotus mainnet and testnet require a nonzero 32-byte signing chain ID in lowercase hex"
                 );
             }
             assert!(!chain.allowed_proxy_capabilities.is_empty());
@@ -713,11 +713,13 @@ impl LotusPaymentConf {
     /// in `[registry.bitcoin_proxy]` and valid atom bounds.
     pub fn validate(&self, bitcoin_proxy: &BitcoinProxyConf) -> Result<(), RegistryConfigError> {
         const LOTUS_MAX_MONEY: u64 = 1u64 << 62;
-        if !matches!(self.network.as_str(), "lotus-testnet" | "lotus-regtest")
-            || protocol_chain(&self.network).is_none()
+        if !matches!(
+            self.network.as_str(),
+            "lotus-mainnet" | "lotus-testnet" | "lotus-regtest"
+        ) || protocol_chain(&self.network).is_none()
         {
             return Err(RegistryConfigError::InvalidLotusPayment(format!(
-                "network {:?} must be \"lotus-testnet\" or \"lotus-regtest\"",
+                "network {:?} must be \"lotus-mainnet\", \"lotus-testnet\", or \"lotus-regtest\"",
                 self.network
             )));
         }
@@ -2921,7 +2923,7 @@ continuity_file = "/var/lib/frank/continuity"
     fn protocol_registry_is_unique_and_family_validation_fails_closed() {
         let registry = protocol_chain_registry();
         assert_eq!(registry.schema_version, 1);
-        assert_eq!(registry.chains.len(), 39);
+        assert_eq!(registry.chains.len(), 40);
         assert_eq!(
             super::protocol_chain_by_caip2("eip155:10143")
                 .unwrap()

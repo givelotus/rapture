@@ -643,7 +643,7 @@ describe('chains-registry', () => {
 
     it('verifies protocol registry schema version and chain count', () => {
       expect(protocolRegistry.schema_version).toBe(1)
-      expect(protocolRegistry.chains.length).toBe(39)
+      expect(protocolRegistry.chains.length).toBe(40)
     })
 
     it('agrees with every supported protocol row, including Bitcoin-family probes and capability limits', () => {
@@ -684,6 +684,7 @@ describe('chains-registry', () => {
         'xec-regtest',
         'xec-mainnet',
         'lotus-regtest',
+        'lotus-mainnet',
         'lotus-testnet',
         'solana-devnet',
         'solana-testnet',
@@ -947,6 +948,7 @@ describe('wallet support', () => {
       'xec-testnet': { indexer: 'chronik' },
       'xec-regtest': { indexer: 'chronik' },
       'lotus-regtest': { indexer: 'chronik' },
+      'lotus-mainnet': { indexer: 'chronik' },
       'lotus-testnet': { indexer: 'chronik' },
       'btc-mainnet': { indexer: 'electrum' },
       'btc-testnet': { indexer: 'electrum' },

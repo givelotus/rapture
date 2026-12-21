@@ -231,6 +231,23 @@
       ]
     },
     {
+      "id": "lotus-mainnet",
+      "family": "bitcoin",
+      "network": "mainnet",
+      "caip2": "bip122:00000000000079514549e150a0954d63",
+      "native_chain_id": null,
+      "lotus_signing_chain_id": "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
+      "allowed_proxy_capabilities": ["chronik"],
+      "identity_probes": [
+        {
+          "kind": "block-hash",
+          "capability": "chronik",
+          "height": 0,
+          "expected": "00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324"
+        }
+      ]
+    },
+    {
       "id": "lotus-testnet",
       "family": "bitcoin",
       "network": "testnet",

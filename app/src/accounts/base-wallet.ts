@@ -43,6 +43,7 @@ export const BASE_CHAIN_SETTING = 'QCLI_FRANK_BASE_CHAIN'
  * explicitly configured. Any explicit `QCLI_FRANK_BASE_CHAIN` value (including naming the
  * messaging chain itself, such as `monad-testnet`) takes precedence.
  */
+export const RAPTURE_DEFAULT_MAINNET_BASE_CHAIN = 'lotus-mainnet'
 export const RAPTURE_DEFAULT_TESTNET_BASE_CHAIN = 'lotus-testnet'
 
 /**
@@ -59,8 +60,12 @@ export function resolveMainWalletChain(
   const trimmed = configured?.trim()
   const effective =
     trimmed ||
-    (brandId === 'rapture' && messaging?.isTestnet
-      ? RAPTURE_DEFAULT_TESTNET_BASE_CHAIN
+    (brandId === 'rapture'
+      ? messaging?.isTestnet
+        ? RAPTURE_DEFAULT_TESTNET_BASE_CHAIN
+        : messaging
+          ? RAPTURE_DEFAULT_MAINNET_BASE_CHAIN
+          : undefined
       : undefined)
   const entry = resolveBaseChain(effective)
   if (!entry || entry.id === messaging?.chainIdentifier) return undefined
@@ -71,7 +76,13 @@ export function resolveMainWalletChain(
       entry.id,
       `an EVM base network must be the messaging chain, ${messaging?.chainIdentifier ?? 'unknown'}`,
     )
-  if (entry.isTestnet !== (messaging?.isTestnet ?? false))
+  if (
+    entry.isTestnet !== (messaging?.isTestnet ?? false) &&
+    !(
+      entry.id === 'lotus-mainnet' &&
+      messaging?.chainIdentifier === 'monad-testnet'
+    )
+  )
     throw new UnsupportedBaseChainError(
       entry.id,
       `this build runs on ${messaging?.chainIdentifier ?? 'unknown'}, a ${

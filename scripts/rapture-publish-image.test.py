@@ -76,7 +76,7 @@ print("build log line")
         self.revision = self.git("rev-parse", "HEAD")
 
     def register_network(self, registered):
-        chains = [{"id": "lotus-testnet"}, {"id": "monad-testnet"}] if registered else []
+        chains = [{"id": "lotus-mainnet"}, {"id": "lotus-testnet"}, {"id": "monad-testnet"}] if registered else []
         self.registry_file.write_text(json.dumps({"chains": chains}))
 
     def publish(self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None, brand=None):
@@ -162,6 +162,7 @@ print("build log line")
         for network, base_chain in (
             (None, ""),
             ("auto", ""),
+            ("lotus-mainnet", "lotus-mainnet"),
             ("lotus-testnet", "lotus-testnet"),
             ("monad-testnet", "monad-testnet"),
         ):
@@ -221,6 +222,7 @@ print("build log line")
         self.register_network(False)
         self.commit_fixture()
         for inputs in (
+            {"component": "pwa", "network": "lotus-mainnet"},
             {"component": "pwa", "network": "lotus-testnet"},
             {"component": "pwa", "network": "monad-testnet"},
             {"component": "pwa", "network": "unknown"},
