@@ -750,10 +750,12 @@ import {
 import { useContactStore } from 'src/stores/contacts'
 import { useProfileStore } from 'src/stores/my-profile'
 import { ChatMessage, type Conversation, useChatStore } from 'src/stores/chats'
+import { byDisplayTime } from 'src/stores/chats-domain'
 import type { OutgoingOutcome } from 'src/stores/chats'
 import { groupWritePriceViewLabel } from 'src/utils/group-write-price'
 import { hasOpenOverlay } from 'src/utils/navigation'
 import { useBalance } from 'src/composables/useBalance'
+import { fetchChainBalance } from 'src/composables/useChainBalance'
 import type { ChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import {
   avuToRawCeil,
@@ -788,11 +790,14 @@ function stampChainOf(vm?: { stampChain?: ChainAdapter }): ChainAdapter {
   return vm?.stampChain ?? getActiveStampChain()
 }
 
+const DEFAULT_STAMP_MINIMUM_MULTIPLIER = 4n
+
 function defaultStampForAdapter(
   chain: ChainAdapter,
   minimumAtomic: bigint | undefined,
 ): bigint {
   const minimum = minimumAtomic ?? 0n
+  const floor = minimum * DEFAULT_STAMP_MINIMUM_MULTIPLIER
   let amount = chain.defaultStampAtomic
   const oracleRate = getStampOracleRate()
   if (
@@ -806,12 +811,12 @@ function defaultStampForAdapter(
         oracleRate,
         chain.decimals,
       )
-      amount = quoted > minimum ? quoted : minimum
+      amount = quoted > floor ? quoted : floor
     } catch {
       amount = chain.defaultStampAtomic
     }
   }
-  return amount > minimum ? amount : minimum
+  return amount > floor ? amount : floor
 }
 
 /** Map known send preconditions (unready/unpublished messaging or insufficient balance)
@@ -1937,6 +1942,14 @@ export default defineComponent({
       // The composer's default stamp is only the delivery fee; a stamp the user set is theirs.
       const stampIsDeliveryFee = this.isDefaultStampMode
       if (
+        stampIsDeliveryFee &&
+        stampValue > 0n &&
+        this.minimumStampWei > 0n &&
+        stampValue < this.minimumStampWei
+      ) {
+        stampValue = this.minimumStampWei
+      }
+      if (
         this.availableBalanceWei !== undefined &&
         stampValue > 0n &&
         stampValue > this.availableBalanceWei
@@ -2100,6 +2113,9 @@ export default defineComponent({
         if (typeof this.refreshStampChain === 'function') {
           void this.refreshStampChain()
         }
+        void Promise.resolve(fetchChainBalance(chain.chainId, true)).catch(
+          () => undefined,
+        )
       }
       // After message send, scroll to bottom if not already there
       if (!this.bottom) {
@@ -2142,9 +2158,17 @@ export default defineComponent({
         return
       }
       const chain = stampChainOf(this)
-      const stampValue = chain.fromDisplayAmount(this.stampAmount)
+      let stampValue = chain.fromDisplayAmount(this.stampAmount)
       // The composer's default stamp is only the delivery fee; a stamp the user set is theirs.
       const stampIsDeliveryFee = this.isDefaultStampMode
+      if (
+        stampIsDeliveryFee &&
+        stampValue > 0n &&
+        this.minimumStampWei > 0n &&
+        stampValue < this.minimumStampWei
+      ) {
+        stampValue = this.minimumStampWei
+      }
       if (
         this.availableBalanceWei !== undefined &&
         stampValue > 0n &&
@@ -2261,6 +2285,9 @@ export default defineComponent({
         if (typeof this.refreshStampChain === 'function') {
           void this.refreshStampChain()
         }
+        void Promise.resolve(fetchChainBalance(chain.chainId, true)).catch(
+          () => undefined,
+        )
       }
     },
     closeInlineComposerSheets(): boolean {
@@ -2891,6 +2918,12 @@ export default defineComponent({
       } finally {
         this.stampPreparationStatus = null
         this.sendingMessage = false
+        if (typeof this.refreshStampChain === 'function') {
+          void this.refreshStampChain()
+        }
+        void Promise.resolve(
+          fetchChainBalance(stampChainOf(this).chainId, true),
+        ).catch(() => undefined)
       }
       if (!this.bottom) {
         this.$nextTick(this.buttonScrollBottom)
@@ -3751,8 +3784,13 @@ export default defineComponent({
     },
     visibleMessages(): ChatMessage[] {
       const hidden = this.conversationActions.hiddenActionDigests
-      if (hidden.size === 0) return this.messages
-      return this.messages.filter(m => !hidden.has(m.payloadDigest))
+      const filtered =
+        hidden.size === 0
+          ? this.messages
+          : this.messages.filter(m => !hidden.has(m.payloadDigest))
+      // Keep failed/pending outgoing bubbles at their chronological timestamp so newly sent
+      // messages do not jump upward above older failed bubbles when they confirm.
+      return filtered.length <= 1 ? filtered : [...filtered].sort(byDisplayTime)
     },
     /** This is the account's active device (`stores/leader.ts`). */
     activeDevice(): boolean {
