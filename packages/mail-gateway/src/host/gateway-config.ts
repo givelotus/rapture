@@ -12,6 +12,10 @@ import type { EvmChainConfig } from '@frank/wallet/chain/evm-chain-config'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { registrySpendRule } from '@frank/wallet/chain/evm-spend-rule'
 import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
+import {
+  parseConfiguredLotusPaymentNetwork,
+  type LotusPaymentNetwork,
+} from '@frank/wallet/lotus/relay-stamp-runtime'
 
 export interface GatewayIdentityConfig {
   readonly chain: EvmChainConfig
@@ -34,6 +38,8 @@ export interface GatewayHostConfig extends GatewayIdentityConfig {
   readonly resendWebhookSecret: string
   readonly resendRawOrigins: readonly string[]
   readonly inboundStampValue: bigint
+  readonly paymentNetwork?: LotusPaymentNetwork | 'evm'
+  readonly gatewayBrandName?: string
   readonly webhookHost: string
   readonly webhookPort: number
   readonly pollIntervalMs: number
@@ -181,10 +187,15 @@ export function loadGatewayHostConfig(
     )
   )
     throw new Error('Resend raw origins must be exact HTTPS origins')
-  const stampRaw = required(env, 'FRANK_MAIL_STAMP_WEI')
+  const paymentNetwork = parseConfiguredLotusPaymentNetwork(
+    env.FRANK_PAYMENT_NETWORK ?? env.LOTUS_PAYMENT_NETWORK,
+  )
+  const stampRaw =
+    env.FRANK_MAIL_STAMP_ATOMIC?.trim() || required(env, 'FRANK_MAIL_STAMP_WEI')
   if (!/^[0-9]+$/.test(stampRaw))
     throw new Error('Inbound stamp must be an unsigned base-unit integer')
   const inboundStampValue = BigInt(stampRaw)
+  const gatewayBrandName = env.FRANK_MAIL_BRAND_NAME?.trim() || 'Rapture'
   const journalMode = env.FRANK_MAIL_JOURNAL_MODE ?? 'existing'
   if (journalMode !== 'existing' && journalMode !== 'provision')
     throw new Error('FRANK_MAIL_JOURNAL_MODE must be existing or provision')
@@ -283,6 +294,8 @@ export function loadGatewayHostConfig(
     resendWebhookSecret,
     resendRawOrigins,
     inboundStampValue,
+    ...(paymentNetwork !== undefined ? { paymentNetwork } : {}),
+    gatewayBrandName,
     webhookHost,
     webhookPort,
     pollIntervalMs,

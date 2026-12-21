@@ -951,4 +951,108 @@ describe('journal-backed inbound Frank send', () => {
     expect(admitted.kind).toBe('queued')
     expect(journal.countWaitingFrankSends()).toBe(1)
   })
+
+  it('forwards lotusStampPayer only for paid sends and lotusStampPayerForNetwork across send, attemptOf, deliveryOf, and reconcileAttempts', async () => {
+    ledger.addCredits(SENDER, 2)
+    const fakePayer = {
+      chainIdentifier: 'lotus-testnet',
+    } as unknown as NonNullable<
+      ConstructorParameters<typeof JournaledInboundSend>[0]['lotusStampPayer']
+    >
+    const fakeResolver = jest.fn(async (network: string) =>
+      network === 'lotus-testnet' ? fakePayer : undefined,
+    )
+    const observedSend: Array<Record<string, unknown>> = []
+    const observedAttemptOf: Array<Record<string, unknown>> = []
+    const observedDeliveryOf: Array<Record<string, unknown>> = []
+    const observedReconcile: Array<Record<string, unknown>> = []
+
+    const lotusChain = {
+      chainIdentifier: 'monad-testnet',
+      parseAddress: (input: string) =>
+        /^0x[0-9a-f]{40}$/.test(input) ? { raw: input } : undefined,
+      directMessages: {
+        send: async (params: Record<string, unknown>) => {
+          observedSend.push(params)
+          const onDurable = params.onEnvelopeDurable as (
+            d: string,
+          ) => Promise<void>
+          const digest =
+            (params.stampValue as bigint) > 0n
+              ? DIGEST
+              : crypto
+                  .createHash('sha256')
+                  .update('free-envelope')
+                  .digest('hex')
+          await onDurable(digest)
+          return {
+            payloadDigest: digest,
+            stampValueWei: params.stampValue as bigint,
+            stampPayments: [],
+            preparationTxHashes: [],
+          }
+        },
+        attemptOf: async (params: Record<string, unknown>) => {
+          observedAttemptOf.push(params)
+          return undefined
+        },
+        deliveryOf: async (params: Record<string, unknown>) => {
+          observedDeliveryOf.push(params)
+          return 'delivered'
+        },
+        reconcileAttempts: async (params: Record<string, unknown>) => {
+          observedReconcile.push(params)
+          const digests = params.payloadDigests as string[]
+          return Object.fromEntries(digests.map(d => [d, 'delivered']))
+        },
+      },
+    } as unknown as ActiveChain
+
+    const sender = new JournaledInboundSend({
+      chain: lotusChain,
+      wallet,
+      ledger,
+      journal,
+      lotusStampPayer: fakePayer,
+      lotusStampPayerForNetwork: fakeResolver,
+    })
+
+    const paid = sender.admit(
+      {
+        email: parseRawRfc822(RAW),
+        verifiedTransportId: 'resend:lotus-paid',
+        authenticatedSenderEmail: SENDER,
+      },
+      RECIPIENT,
+      10_000n,
+    )
+    if (paid.kind !== 'queued') throw new Error('expected paid slot')
+    expect(await sender.resume(paid.slot.slotId)).toBe('delivered')
+    expect(observedAttemptOf[0].lotusStampPayer).toBe(fakePayer)
+    expect(observedAttemptOf[0].lotusStampPayerForNetwork).toBe(fakeResolver)
+    expect(observedSend[0].lotusStampPayer).toBe(fakePayer)
+    expect(observedSend[0].lotusStampPayerForNetwork).toBe(fakeResolver)
+    expect(observedReconcile[0].lotusStampPayer).toBe(fakePayer)
+    expect(observedReconcile[0].lotusStampPayerForNetwork).toBe(fakeResolver)
+
+    const freeRaw = Buffer.from(
+      `From: Carol <${SENDER}>\r\nTo: ${RECIPIENT}@gw.example\r\nMessage-ID: <mail-free@mail.example>\r\nSubject: Free\r\n\r\nFree mail.`,
+      'utf8',
+    )
+    const free = sender.admit(
+      {
+        email: parseRawRfc822(freeRaw),
+        verifiedTransportId: 'resend:lotus-free',
+        authenticatedSenderEmail: SENDER,
+      },
+      RECIPIENT,
+      0n,
+    )
+    if (free.kind !== 'queued') throw new Error('expected free slot')
+    expect(await sender.resume(free.slot.slotId)).toBe('delivered')
+    expect(observedSend[1].lotusStampPayer).toBeUndefined()
+    expect(observedSend[1].lotusStampPayerForNetwork).toBe(fakeResolver)
+    expect(observedDeliveryOf[0].lotusStampPayer).toBe(fakePayer)
+    expect(observedDeliveryOf[0].lotusStampPayerForNetwork).toBe(fakeResolver)
+  })
 })

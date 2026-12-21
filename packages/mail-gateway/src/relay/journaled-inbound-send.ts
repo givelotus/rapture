@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto'
 import type {
   ActiveChain,
+  DirectMessageLotusWallets,
   WalletHandle,
 } from '@frank/wallet/chain/active-chain'
 import type { MessageItem } from '@frank/cashweb/types/messages'
@@ -31,7 +32,7 @@ export interface VerifiedInboundMail {
   readonly authenticatedSenderEmail: string
 }
 
-export interface JournaledInboundSendOptions {
+export interface JournaledInboundSendOptions extends DirectMessageLotusWallets {
   readonly chain: ActiveChain
   readonly wallet: WalletHandle
   readonly ledger: CreditLedger
@@ -77,6 +78,8 @@ export class JournaledInboundSend {
     HeldEmailAutoResponder,
     'processHeldEmails'
   >
+  private readonly lotusStampPayer?: DirectMessageLotusWallets['lotusStampPayer']
+  private readonly lotusStampPayerForNetwork?: DirectMessageLotusWallets['lotusStampPayerForNetwork']
 
   constructor(options: JournaledInboundSendOptions) {
     this.chain = options.chain
@@ -88,6 +91,8 @@ export class JournaledInboundSend {
       ?.trim()
       .toLowerCase()
     this.heldAutoResponder = options.heldAutoResponder
+    this.lotusStampPayer = options.lotusStampPayer
+    this.lotusStampPayerForNetwork = options.lotusStampPayerForNetwork
     this.journal.assertCreditLedger(this.ledger)
     if (this.chain.chainIdentifier !== this.journal.chainIdentifier) {
       throw new Error('Mail journal and wallet chain identifiers differ')
@@ -223,6 +228,7 @@ export class JournaledInboundSend {
       const knownDelivery = await this.chain.directMessages.deliveryOf?.({
         wallet: this.wallet,
         payloadDigest: slot.payloadDigest,
+        ...this.lotusWallets(true),
       })
       if (knownDelivery === 'delivered') {
         this.journal.markFrankSendDelivered(slotId)
@@ -238,6 +244,7 @@ export class JournaledInboundSend {
       const known = await this.chain.directMessages.attemptOf?.({
         wallet: this.wallet,
         messageId: slot.frankMessageId,
+        ...this.lotusWallets(true),
       })
       if (known) {
         if (slot.state === 'staged')
@@ -272,14 +279,16 @@ export class JournaledInboundSend {
       }
       if (slot.state === 'staged')
         this.journal.markFrankSendSending(slot.slotId)
+      const stampValue = BigInt(slot.stampValue)
       try {
         const sent = await this.chain.directMessages.send({
           wallet: this.wallet,
           recipient,
           messageId: slot.frankMessageId,
           conversationId: slot.conversationId,
-          stampValue: BigInt(slot.stampValue),
+          stampValue,
           items: [emailItem],
+          ...this.lotusWallets(stampValue > 0n),
           onEnvelopeDurable: async digest => {
             const linked = this.journal.linkFrankSend(slotId, digest)
             if (linked.kind === 'held')
@@ -295,6 +304,7 @@ export class JournaledInboundSend {
         const known = await this.chain.directMessages.attemptOf?.({
           wallet: this.wallet,
           messageId: slot.frankMessageId,
+          ...this.lotusWallets(true),
         })
         if (known && !this.journal.findFrankSend(slotId)?.payloadDigest) {
           const linked = this.journal.linkFrankSend(slotId, known.payloadDigest)
@@ -310,6 +320,7 @@ export class JournaledInboundSend {
       const outcome = await this.chain.directMessages.deliveryOf?.({
         wallet: this.wallet,
         payloadDigest: slot.payloadDigest,
+        ...this.lotusWallets(true),
       })
       if (outcome === 'delivered') {
         this.journal.markFrankSendDelivered(slotId)
@@ -324,6 +335,7 @@ export class JournaledInboundSend {
     const outcomes = await this.chain.directMessages.reconcileAttempts({
       wallet: this.wallet,
       payloadDigests: [slot.payloadDigest],
+      ...this.lotusWallets(true),
       onEnvelopeDurable: async digest => {
         const linked = this.journal.linkFrankSend(slotId, digest)
         if (linked.kind === 'held')
@@ -477,6 +489,17 @@ export class JournaledInboundSend {
     const result = await this.heldAutoResponder.processHeldEmails(limit)
     if (result.errors.length)
       throw new Error(`Held auto-reply failures: ${result.errors.length}`)
+  }
+
+  private lotusWallets(includePayer: boolean): DirectMessageLotusWallets {
+    return {
+      ...(includePayer && this.lotusStampPayer
+        ? { lotusStampPayer: this.lotusStampPayer }
+        : {}),
+      ...(this.lotusStampPayerForNetwork
+        ? { lotusStampPayerForNetwork: this.lotusStampPayerForNetwork }
+        : {}),
+    }
   }
 
   private mailIdFor(slot: FrankSendRecord): string {

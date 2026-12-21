@@ -44,6 +44,14 @@ describe('one-time mail gateway roots generation', () => {
       readFileSync(paths.primaryFile).equals(readFileSync(paths.backupFile)),
     ).toBe(true)
     const roots = loadGatewayWalletRoots(paths.primaryFile)
+    const raw = JSON.parse(readFileSync(paths.primaryFile, 'utf8')) as {
+      roots: Record<string, string>
+    }
+    expect(raw.roots['ecash-bch-wallet']).toMatch(/^[0-9a-f]{64}$/)
+    expect(roots.ecashBch).toBeDefined()
+    expect(Buffer.from(roots.ecashBch!.bytes).toString('hex')).toBe(
+      raw.roots['ecash-bch-wallet'],
+    )
     const material = createMonadWalletMaterial(roots)
     try {
       expect(material.identity.displayAddress).toBe(identity)
@@ -52,6 +60,7 @@ describe('one-time mail gateway roots generation', () => {
       roots.evm.bytes.fill(0)
       roots.authentication.bytes.fill(0)
       roots.messaging.bytes.fill(0)
+      roots.ecashBch?.bytes.fill(0)
     }
   })
 

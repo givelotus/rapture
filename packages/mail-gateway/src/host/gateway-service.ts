@@ -1,3 +1,12 @@
+import { join } from 'node:path'
+import type { DirectMessageLotusWallets } from '@frank/wallet/chain/active-chain'
+import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
+import {
+  discoverRelayLotusPaymentStatus,
+  isLotusPaymentNetwork,
+  openRelayLotusRuntime,
+  type RelayLotusRuntime,
+} from '@frank/wallet/lotus/relay-stamp-runtime'
 import type { GatewayHostConfig } from './gateway-config'
 import { openGatewayWallet } from './gateway-wallet'
 import { openGatewayDirectory } from './gateway-directory'
@@ -23,6 +32,7 @@ export async function startMailGateway(
     clearSmtpCredentials()
     throw error
   }
+  let lotusRuntime: RelayLotusRuntime | undefined
   let host: ReturnType<typeof createJournaledMailHost> | undefined
   let directory: Awaited<ReturnType<typeof openGatewayDirectory>> | undefined
   let profilePublication:
@@ -32,6 +42,53 @@ export async function startMailGateway(
   let activeAutoReplyPass: Promise<void> | undefined
   let closed = false
   try {
+    const lotusDiscovery = await discoverRelayLotusPaymentStatus({
+      relayBaseUrl: config.relayBaseUrl,
+      configured: config.paymentNetwork,
+    })
+    if (
+      !lotusDiscovery.ok &&
+      config.paymentNetwork &&
+      isLotusPaymentNetwork(config.paymentNetwork)
+    ) {
+      throw new Error(
+        `Failed to discover Lotus payment configuration for ${config.paymentNetwork} from ${config.relayBaseUrl}`,
+      )
+    }
+    if (lotusDiscovery.ok && lotusDiscovery.config) {
+      const deriveStampKey = lotusStampKeyDeriverOf(opened.wallet)
+      if (!deriveStampKey) {
+        throw new Error(
+          `Mail gateway cannot open ${lotusDiscovery.config.network} without a custody LotusStampKeyDeriver`,
+        )
+      }
+      if (typeof config.chain.walletStorageLocation !== 'string') {
+        throw new Error(
+          'Mail gateway Lotus runtime requires a durable walletStorageLocation',
+        )
+      }
+      const lotusRoot = opened.lotusRoot()
+      try {
+        lotusRuntime = await openRelayLotusRuntime({
+          network: lotusDiscovery.config.network,
+          checkpoint: lotusDiscovery.config.checkpoint,
+          relayBaseUrl: config.relayBaseUrl,
+          storeDir: join(config.chain.walletStorageLocation, 'lotus'),
+          bitcoinRoot: lotusRoot,
+          deriveStampKey,
+        })
+      } finally {
+        lotusRoot.fill(0)
+      }
+    }
+    const lotusStampPayerForNetwork:
+      DirectMessageLotusWallets['lotusStampPayerForNetwork'] | undefined =
+      lotusRuntime
+        ? async network =>
+            lotusRuntime?.payer.chainIdentifier === network
+              ? lotusRuntime.payer
+              : undefined
+        : undefined
     const mailboxSalt = opened.replyAliasSalt()
     try {
       host = createJournaledMailHost({
@@ -49,6 +106,13 @@ export async function startMailGateway(
         webhookHost: config.webhookHost,
         webhookPort: config.webhookPort,
         relayBaseUrl: config.relayBaseUrl,
+        ...(lotusRuntime
+          ? {
+              lotusStampPayer: lotusRuntime.payer,
+              lotusStampPayerForNetwork,
+              lotusWallet: lotusRuntime.wallet,
+            }
+          : {}),
         ...(config.frankAppUrl ? { frankAppUrl: config.frankAppUrl } : {}),
         ...(config.stripeWebhookSecret
           ? { stripeWebhookSecret: config.stripeWebhookSecret }
@@ -83,6 +147,9 @@ export async function startMailGateway(
       relayBaseUrl: config.relayBaseUrl,
       chainIdentifier: opened.wallet.chainIdentifier,
       gatewayDomain: config.gatewayDomain,
+      ...(config.gatewayBrandName
+        ? { gatewayBrandName: config.gatewayBrandName }
+        : {}),
     })
     await host.runtime.runOnce()
     await host.webhook.start()
@@ -146,9 +213,13 @@ export async function startMailGateway(
             await directory!.close()
           } finally {
             try {
-              await opened.close()
+              await lotusRuntime?.close()
             } finally {
-              clearSmtpCredentials()
+              try {
+                await opened.close()
+              } finally {
+                clearSmtpCredentials()
+              }
             }
           }
         }
@@ -164,9 +235,13 @@ export async function startMailGateway(
         await directory?.close()
       } finally {
         try {
-          await opened.close()
+          await lotusRuntime?.close()
         } finally {
-          clearSmtpCredentials()
+          try {
+            await opened.close()
+          } finally {
+            clearSmtpCredentials()
+          }
         }
       }
     }

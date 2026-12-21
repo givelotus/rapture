@@ -120,4 +120,33 @@ describe('mail executable configuration', () => {
     expect(config.operatorAccountAddress).toBe(operator)
     expect(config.operatorForwardEmail).toBe('admin@signet.mx')
   })
+
+  it('prefers FRANK_MAIL_STAMP_ATOMIC over FRANK_MAIL_STAMP_WEI, parses payment network, and defaults brand name to Rapture', () => {
+    const env = settings(dir)
+    const defaultConfig = loadGatewayHostConfig(env)
+    expect(defaultConfig.paymentNetwork).toBeUndefined()
+    expect(defaultConfig.gatewayBrandName).toBe('Rapture')
+
+    delete env.FRANK_MAIL_STAMP_WEI
+    env.FRANK_MAIL_STAMP_ATOMIC = '50000'
+    env.FRANK_PAYMENT_NETWORK = 'lotus-testnet'
+    env.FRANK_MAIL_BRAND_NAME = 'Signet'
+    const lotusConfig = loadGatewayHostConfig(env)
+    expect(lotusConfig.inboundStampValue).toBe(50_000n)
+    expect(lotusConfig.paymentNetwork).toBe('lotus-testnet')
+    expect(lotusConfig.gatewayBrandName).toBe('Signet')
+
+    env.FRANK_MAIL_STAMP_WEI = '10000000000000000'
+    const overrideConfig = loadGatewayHostConfig(env)
+    expect(overrideConfig.inboundStampValue).toBe(50_000n)
+
+    delete env.FRANK_PAYMENT_NETWORK
+    env.LOTUS_PAYMENT_NETWORK = 'lotus-regtest'
+    expect(loadGatewayHostConfig(env).paymentNetwork).toBe('lotus-regtest')
+
+    env.FRANK_PAYMENT_NETWORK = 'invalid-chain'
+    expect(() => loadGatewayHostConfig(env)).toThrow(
+      'Unsupported payment network',
+    )
+  })
 })
