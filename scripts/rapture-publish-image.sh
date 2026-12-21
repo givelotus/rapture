@@ -5,8 +5,8 @@ set -euo pipefail
 # release job. The caller authenticates Docker to the destination registry and
 # any private base-image registry first.
 # On success stdout contains one registry/image@sha256 reference.
-if [[ $# -lt 4 || $# -gt 5 ]]; then
-  printf 'Usage: %s COMPONENT REVISION REGISTRY RELEASE_TAG [WALLET_NETWORK]\n' "$0" >&2
+if [[ $# -lt 4 || $# -gt 6 ]]; then
+  printf 'Usage: %s COMPONENT REVISION REGISTRY RELEASE_TAG [WALLET_NETWORK] [APP_BRAND]\n' "$0" >&2
   exit 64
 fi
 
@@ -15,6 +15,7 @@ revision="$2"
 registry="$3"
 release_tag="$4"
 wallet_network="${5-auto}"
+app_brand="${6-rapture}"
 
 if [[ ! "$revision" =~ ^[a-f0-9]{40}$ ||
       ! "$registry" =~ ^[a-z0-9][a-z0-9.-]*(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$ ||
@@ -66,10 +67,18 @@ case "$component" in
         exit 64
         ;;
     esac
+    case "$app_brand" in
+      rapture) relay_url="https://relay.rapture.im" ;;
+      signet) relay_url="https://relay.signet.mx" ;;
+      *)
+        printf 'Unknown PWA brand.\n' >&2
+        exit 64
+        ;;
+    esac
     build=(--file app/Dockerfile --target pwa
-      --build-arg APP_BRAND=rapture
+      --build-arg "APP_BRAND=$app_brand"
       --build-arg "QCLI_GIT_COMMIT_HASH=$revision"
-      --build-arg QCLI_MONAD_RELAY_BASE_URL=https://relay.rapture.im
+      --build-arg "QCLI_MONAD_RELAY_BASE_URL=$relay_url"
       --build-arg QCLI_MONAD_RPC_CHAIN=monad-testnet
       --build-arg "QCLI_FRANK_BASE_CHAIN=$base_chain"
       --build-arg QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD)
