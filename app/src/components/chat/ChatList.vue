@@ -707,7 +707,7 @@ export default defineComponent({
   }
 
   .chat-search-native-input {
-    min-height: 42px;
+    min-height: 44px;
   }
 }
 
