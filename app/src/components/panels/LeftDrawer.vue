@@ -1167,9 +1167,9 @@ export default defineComponent({
 }
 
 .drawer-balance-footer {
-  height: 64px;
-  min-height: 64px;
-  max-height: 64px;
+  height: 85px;
+  min-height: 85px;
+  max-height: 85px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1179,8 +1179,8 @@ export default defineComponent({
 }
 
 .drawer-balance-item {
-  min-height: 63px;
-  height: 63px;
+  min-height: 84px;
+  height: 84px;
   max-width: 100%;
   box-sizing: border-box;
 }
