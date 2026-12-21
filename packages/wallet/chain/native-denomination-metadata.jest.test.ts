@@ -29,6 +29,7 @@ it('offers native denomination facts for every configured canonical network with
     'litecoin-mainnet': 8,
     'litecoin-testnet': 8,
     'lotus-regtest': 6,
+    'lotus-mainnet': 6,
     'lotus-testnet': 6,
     'bnb-mainnet': 18,
     'bnb-testnet': 18,

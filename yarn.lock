@@ -1749,10 +1749,10 @@
     "@foundry-rs/anvil-linux-arm64" "1.7.1"
     "@foundry-rs/anvil-win32-amd64" "1.7.1"
 
-"@frank/nakamoto@npm:@givelotus/nakamoto@0.3.0":
-  version "0.3.0"
-  resolved "https://registry.npmjs.org/@givelotus/nakamoto/-/nakamoto-0.3.0.tgz#c071e11b68ed750f654bf9603d4e7e243b327abc"
-  integrity sha512-bpyl/vFa4j8h1Hc9zW+iKrI2fH2h2Cl2DG+A/EhsqYiSTyY71v2y0Og+Ouc1Wq+Qnb+iZfenpngGbTSI432NpA==
+"@frank/nakamoto@npm:@givelotus/nakamoto@0.3.1":
+  version "0.3.1"
+  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.3.1.tgz#5a2400773a4c6581ca1b66e678f854e679ef0914"
+  integrity sha512-Moj7FkATsuD7gG/sb2ARK3HVcTWSw25jsgEsAJSElg/XoUf6YEQya47ZTha6nJGwbvP8OfDqCIl606HSQ68euQ==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
@@ -1780,18 +1780,18 @@
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
-"@givelotus/lotus-wallet@^0.3.0":
-  version "0.3.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.3.0.tgz#de06efc69d632078482889e4b0b53f2eeec3b549"
-  integrity sha512-7kBSsD3dW1ok7OKRmChl7TlR5c1cf2oZzmzbaoHQB4KtQiXlkQfW0Pj/zRa4EprN0y9+AXC+6b1c1HAztwZ9rA==
+"@givelotus/lotus-wallet@^0.3.1":
+  version "0.3.1"
+  resolved "https://registry.yarnpkg.com/@givelotus/lotus-wallet/-/lotus-wallet-0.3.1.tgz#7e9d23c251a61b85970deaf73764d472b18004dc"
+  integrity sha512-cGCKaKjm91SxD7NFviWbhkE2Qg0NQKt+0pcvgWMHgd0qwGwCE5IylAzzhlJbD71EFpn+TgfwoZcxqbBvnwMlQQ==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
-"@givelotus/nakamoto@0.3.0":
-  version "0.3.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.3.0.tgz#c071e11b68ed750f654bf9603d4e7e243b327abc"
-  integrity sha512-bpyl/vFa4j8h1Hc9zW+iKrI2fH2h2Cl2DG+A/EhsqYiSTyY71v2y0Og+Ouc1Wq+Qnb+iZfenpngGbTSI432NpA==
+"@givelotus/nakamoto@0.3.1":
+  version "0.3.1"
+  resolved "https://registry.yarnpkg.com/@givelotus/nakamoto/-/nakamoto-0.3.1.tgz#5a2400773a4c6581ca1b66e678f854e679ef0914"
+  integrity sha512-Moj7FkATsuD7gG/sb2ARK3HVcTWSw25jsgEsAJSElg/XoUf6YEQya47ZTha6nJGwbvP8OfDqCIl606HSQ68euQ==
   dependencies:
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"

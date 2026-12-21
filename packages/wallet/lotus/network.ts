@@ -16,6 +16,7 @@ import { reverseHex32 } from '@givelotus/chronik-client'
 import {
   defaultLotusTransactionSigner,
   keyhashTransactionSize,
+  LOTUS_MAINNET as SDK_LOTUS_MAINNET,
   LOTUS_REGTEST as SDK_LOTUS_REGTEST,
   LOTUS_TESTNET as SDK_LOTUS_TESTNET,
   LotusUnsupportedNetworkError,
@@ -33,6 +34,7 @@ import {
   decodeLotusAddress,
   decodeLotusPaymentCodeAddress,
   encodeLotusKeyhashAddress,
+  LOTUS_ADDRESS_PREFIXES,
   LOTUS_MAX_MONEY,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
@@ -57,11 +59,11 @@ export {
   type SignedNativeTransaction,
 }
 
-export type LotusNetwork = 'regtest' | 'testnet'
+export type LotusNetwork = 'mainnet' | 'testnet' | 'regtest'
 
 /** Boundary check for any network value that reaches the wallet from outside it. */
 export function requireLotusNetwork(network: string): LotusNetwork {
-  if (network !== 'regtest' && network !== 'testnet')
+  if (network !== 'mainnet' && network !== 'testnet' && network !== 'regtest')
     throw new LotusUnsupportedNetworkError(network)
   return network
 }
@@ -97,12 +99,50 @@ function configuredTestnetChain(): LotusChainDescriptor {
   })
 }
 
+function configuredMainnetChain(): LotusChainDescriptor {
+  const entry = getChainRegistryEntry('lotus-mainnet')
+  if (!entry?.lotusSigningChainId)
+    throw new Error(
+      'The chain registry does not pin the Lotus mainnet signing chain ID',
+    )
+  const identityProbes = Object.freeze(
+    entry.identityProbes.filter(probe => probe.kind === 'block-hash'),
+  )
+  const genesis = identityProbes.find(
+    probe => probe.capability === 'chronik' && probe.height === 0,
+  )
+  if (!genesis)
+    throw new Error(
+      'The chain registry does not pin the Lotus mainnet genesis block',
+    )
+  // The registry's legacy block probe uses display order. Signing uses the native digest order.
+  return Object.freeze({
+    ...LOTUS_TESTNET,
+    protocolId: 'lotus-mainnet',
+    network: 'mainnet' as const,
+    chainId: entry.lotusSigningChainId,
+    genesisHash: toHex(fromHex(genesis.expected.toLowerCase(), 32).reverse()),
+    allowedProxyCapabilities: entry.allowedProxyCapabilities,
+    identityProbes,
+    address: Object.freeze({
+      ...LOTUS_TESTNET.address,
+      hrp: 'xpi' as const,
+      checksumConstant: LOTUS_ADDRESS_PREFIXES.xpi.checksumConstant,
+    }),
+  })
+}
+
+let mainnetChain: LotusChainDescriptor | undefined
 let testnetChain: LotusChainDescriptor | undefined
 
 /** The nakamoto descriptor of a network the wallet supports. */
 export function lotusChain(network: LotusNetwork): LotusChainDescriptor {
   requireLotusNetwork(network)
   if (network === 'regtest') return LOTUS_REGTEST
+  if (network === 'mainnet') {
+    mainnetChain ??= configuredMainnetChain()
+    return mainnetChain
+  }
   testnetChain ??= configuredTestnetChain()
   return testnetChain
 }
@@ -325,6 +365,11 @@ function walletDescriptorFor(
 ): WalletLotusChainDescriptor {
   requireLotusNetwork(network)
   if (network === 'regtest') return SDK_LOTUS_REGTEST
+  if (network === 'mainnet') {
+    const { chainId, genesisHash } = lotusChain('mainnet')
+    const { caip2 } = getChainRegistryEntry('lotus-mainnet')!
+    return Object.freeze({ ...SDK_LOTUS_MAINNET, chainId, genesisHash, caip2 })
+  }
   const { chainId, genesisHash } = lotusChain('testnet')
   const { caip2 } = getChainRegistryEntry(LOTUS_TESTNET.protocolId)!
   return Object.freeze({ ...SDK_LOTUS_TESTNET, chainId, genesisHash, caip2 })

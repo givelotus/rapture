@@ -54,7 +54,7 @@ case "$component" in
   pwa)
     case "$wallet_network" in
       auto) base_chain="" ;;
-      lotus-testnet|monad-testnet)
+      lotus-mainnet|lotus-testnet|monad-testnet)
         if ! jq -e --arg network "$wallet_network" \
             'any(.chains[]; .id == $network)' docs/protocol/chains/v1.json >/dev/null; then
           printf 'Wallet network is unavailable in this source revision.\n' >&2

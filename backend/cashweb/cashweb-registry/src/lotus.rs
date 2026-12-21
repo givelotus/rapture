@@ -92,6 +92,18 @@ pub(crate) fn regtest_chain_id() -> [u8; 32] {
     *CHAIN_ID.get_or_init(|| lotus_core::hash::chain_id_from_name("Lotus regtest"))
 }
 
+pub(crate) fn mainnet_chain_id() -> [u8; 32] {
+    static CHAIN_ID: OnceLock<[u8; 32]> = OnceLock::new();
+    *CHAIN_ID.get_or_init(|| {
+        let expected = cashweb_config::protocol_chain("lotus-mainnet")
+            .and_then(|chain| chain.lotus_signing_chain_id.as_deref())
+            .expect("the protocol registry pins the Lotus mainnet signing chain ID");
+        let mut chain_id = [0; 32];
+        hex::decode_to_slice(expected, &mut chain_id).expect("validated signing chain ID");
+        chain_id
+    })
+}
+
 pub(crate) fn testnet_chain_id() -> [u8; 32] {
     static CHAIN_ID: OnceLock<[u8; 32]> = OnceLock::new();
     *CHAIN_ID.get_or_init(|| {
@@ -114,6 +126,7 @@ pub fn lotus_topic_vote_down_tag() -> [u8; 32] {
 /// `None` for any other network.
 pub fn chain_id_for_network(network: &str) -> Option<[u8; 32]> {
     match network {
+        "lotus-mainnet" => Some(mainnet_chain_id()),
         "lotus-regtest" => Some(regtest_chain_id()),
         "lotus-testnet" => Some(testnet_chain_id()),
         _ => None,
@@ -633,6 +646,12 @@ pub(crate) mod test_builder {
 mod tests {
     use super::*;
     use hex_literal::hex;
+
+    #[test]
+    fn lotus_mainnet_signing_id_matches_the_network_name() {
+        let expected = *blake3::hash(b"Lotus/chain\0Lotus mainnet").as_bytes();
+        assert_eq!(chain_id_for_network("lotus-mainnet"), Some(expected));
+    }
 
     #[test]
     fn lotus_testnet_signing_id_matches_the_reset_network_name() {

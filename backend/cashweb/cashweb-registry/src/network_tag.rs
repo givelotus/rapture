@@ -93,6 +93,10 @@ pub const PROTOCOL_NETWORK_TAGS: &[ProtocolNetworkTagEntry] = &[
         chain_id: "xpi-regtest",
     },
     ProtocolNetworkTagEntry {
+        network_tag: b"XP2M",
+        chain_id: "lotus-mainnet",
+    },
+    ProtocolNetworkTagEntry {
         network_tag: b"XP2T",
         chain_id: "lotus-testnet",
     },

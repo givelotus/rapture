@@ -34,12 +34,17 @@ import {
   type LotusWalletStore,
 } from './wallet'
 
-export type LotusPaymentNetwork = 'lotus-testnet' | 'lotus-regtest'
+export type LotusPaymentNetwork =
+  'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest'
 
 export function isLotusPaymentNetwork(
   value: string,
 ): value is LotusPaymentNetwork {
-  return value === 'lotus-testnet' || value === 'lotus-regtest'
+  return (
+    value === 'lotus-mainnet' ||
+    value === 'lotus-testnet' ||
+    value === 'lotus-regtest'
+  )
 }
 
 /**
@@ -67,7 +72,7 @@ export function parseConfiguredLotusPaymentNetwork(
     return 'evm'
   }
   throw new Error(
-    `Unsupported payment network "${raw}" (expected lotus-testnet, lotus-regtest, monad-testnet, or evm)`,
+    `Unsupported payment network "${raw}" (expected lotus-mainnet, lotus-testnet, lotus-regtest, monad-testnet, or evm)`,
   )
 }
 
@@ -136,10 +141,13 @@ export async function discoverRelayLotusPaymentStatus(params: {
   const doFetch = params.fetch ?? fetch
   const relay = params.relayBaseUrl.replace(/\/+$/, '')
 
-  // Testnet has a protocol-pinned checkpoint in the chain registry; if explicitly forced,
+  // Mainnet and testnet have protocol-pinned checkpoints in the chain registry; if explicitly forced,
   // we don't need to block on `/chains`.
-  if (params.configured === 'lotus-testnet') {
-    return { ok: true, config: { network: 'lotus-testnet' } }
+  if (
+    params.configured === 'lotus-mainnet' ||
+    params.configured === 'lotus-testnet'
+  ) {
+    return { ok: true, config: { network: params.configured } }
   }
 
   let doc: RelayChainsDoc | undefined

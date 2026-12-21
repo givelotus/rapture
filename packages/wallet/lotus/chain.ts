@@ -11,6 +11,7 @@ import type {
 import { getChainRegistryEntry } from '../chain/chains-registry'
 import type { LotusWalletAdapter } from '@givelotus/wallet-core'
 import {
+  LOTUS_MAINNET,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   type LotusChainDescriptor,
@@ -24,6 +25,11 @@ export function lotusWalletChainDescriptor(
   chainIdentifier: string,
 ): LotusChainDescriptor {
   const network = lotusNetworkOf(chainIdentifier)
+  if (network === 'mainnet') {
+    const { chainId, genesisHash } = lotusChain(network)
+    const { caip2 } = getChainRegistryEntry(chainIdentifier)!
+    return Object.freeze({ ...LOTUS_MAINNET, chainId, genesisHash, caip2 })
+  }
   if (network === 'testnet') {
     const { chainId, genesisHash } = lotusChain(network)
     const { caip2 } = getChainRegistryEntry(chainIdentifier)!
@@ -146,7 +152,7 @@ export function createLotusChain(config: LotusChainConfig): LotusChain {
     unit: entry.unit,
     networkId: chainIdentifier,
     network,
-    isTestnet: true,
+    isTestnet: entry.isTestnet,
     capabilities: {
       profiles: false,
       directMessages: false,

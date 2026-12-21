@@ -165,7 +165,7 @@ describe('Lotus wallet boundary over @frank/nakamoto', () => {
 
 describe('Supported Lotus networks', () => {
   it('the codec refuses any other network explicitly', () => {
-    for (const network of ['mainnet', 'devnet', '']) {
+    for (const network of ['devnet', 'signet', '']) {
       expect(() => requireLotusNetwork(network)).toThrow(
         LotusUnsupportedNetworkError,
       )

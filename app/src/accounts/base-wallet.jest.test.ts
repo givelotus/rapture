@@ -2,6 +2,7 @@ import { UnsupportedBaseChainError } from '@frank/wallet/chain/base-chain'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import {
   BASE_CHAIN_SETTING,
+  RAPTURE_DEFAULT_MAINNET_BASE_CHAIN,
   RAPTURE_DEFAULT_TESTNET_BASE_CHAIN,
   mainBalanceNetworkNames,
   resolveMainWalletChain,
@@ -37,6 +38,20 @@ describe('the main-balance network the host configures', () => {
       family: 'bitcoin',
       name: 'Lotus Testnet',
     })
+    expect(
+      resolveMainWalletChain('lotus-mainnet', testnetMessaging),
+    ).toMatchObject({
+      id: 'lotus-mainnet',
+      family: 'bitcoin',
+      name: 'Lotus',
+    })
+    expect(
+      resolveMainWalletChain('lotus-mainnet', mainnetMessaging),
+    ).toMatchObject({
+      id: 'lotus-mainnet',
+      family: 'bitcoin',
+      name: 'Lotus',
+    })
   })
 
   it('defaults Rapture testnet builds to Lotus Testnet while allowing explicit overrides and preserving other brands', () => {
@@ -54,10 +69,11 @@ describe('the main-balance network the host configures', () => {
     expect(
       resolveMainWalletChain('lotus-regtest', regtestMessaging, 'rapture')?.id,
     ).toBe('lotus-regtest')
-    // Rapture mainnet builds do not default to a testnet base wallet.
+    // Rapture mainnet builds default to Lotus mainnet.
+    expect(RAPTURE_DEFAULT_MAINNET_BASE_CHAIN).toBe('lotus-mainnet')
     expect(
       resolveMainWalletChain(undefined, mainnetMessaging, 'rapture'),
-    ).toBeUndefined()
+    ).toMatchObject({ id: 'lotus-mainnet', family: 'bitcoin' })
     // Frank and Signet keep the messaging chain as main wallet unless explicitly configured.
     expect(
       resolveMainWalletChain(undefined, testnetMessaging, 'frank'),

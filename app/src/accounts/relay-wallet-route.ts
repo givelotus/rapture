@@ -85,12 +85,17 @@ async function routes(relay: string): Promise<unknown[]> {
   return (await fetchDiscovery(relay)).chains
 }
 
-export type LotusPaymentNetwork = 'lotus-testnet' | 'lotus-regtest'
+export type LotusPaymentNetwork =
+  'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest'
 
 export function isLotusPaymentNetwork(
   network: string,
 ): network is LotusPaymentNetwork {
-  return network === 'lotus-testnet' || network === 'lotus-regtest'
+  return (
+    network === 'lotus-mainnet' ||
+    network === 'lotus-testnet' ||
+    network === 'lotus-regtest'
+  )
 }
 
 /**
@@ -126,25 +131,27 @@ export async function resolveRelayLotusPaymentNetwork(
   return accepted.find(isLotusPaymentNetwork)
 }
 
-/** Discovery for read-only forum history, which may be on the previous verified testnet. */
+/** Discovery for read-only forum history, which may be on Lotus mainnet or testnet. */
 export async function requireRelayForumAlias(
   relayBaseUrl: string,
+  network: 'lotus-mainnet' | 'lotus-testnet' = 'lotus-testnet',
 ): Promise<string> {
+  const expectedNetwork = network === 'lotus-mainnet' ? 'mainnet' : 'testnet'
   const advertised = await routes(relayBaseUrl.replace(/\/+$/, ''))
   const matches = advertised
     .filter(isDiscoveryRoute)
-    .filter(route => route.id === 'lotus-testnet')
+    .filter(route => route.id === network)
   const route = matches[0]
   if (
     matches.length !== 1 ||
     route.family !== 'bitcoin' ||
-    route.network !== 'testnet' ||
+    route.network !== expectedNetwork ||
     !Array.isArray(route.capabilities) ||
     !route.capabilities.includes('chronik') ||
     typeof route.caip2 !== 'string'
   ) {
     throw new Error(
-      'The server did not confirm the Lotus testnet for this forum',
+      `The server did not confirm the Lotus ${expectedNetwork} for this forum`,
     )
   }
   return route.caip2

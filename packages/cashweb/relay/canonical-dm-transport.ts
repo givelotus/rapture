@@ -22,6 +22,7 @@ import {
 import { randomBytes, sha256 } from '@frank/crypto-box'
 import { keccak_256 } from '@noble/hashes/sha3'
 import {
+  LOTUS_ADDRESS_PREFIXES,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   decodeLotusTransaction,
@@ -531,9 +532,13 @@ function account(map: ReadonlyMap<bigint, unknown>, key: number): AccountRef {
     keyBytes: field(value, ACCOUNT_REF.keyBytes, 33),
   }
 }
+const LOTUS_MAINNET_PROTOCOL_ID = 'lotus-mainnet'
+
 export function isLotusStampNetwork(network: string): boolean {
   return (
-    network === LOTUS_TESTNET.protocolId || network === LOTUS_REGTEST.protocolId
+    network === LOTUS_MAINNET_PROTOCOL_ID ||
+    network === LOTUS_TESTNET.protocolId ||
+    network === LOTUS_REGTEST.protocolId
   )
 }
 
@@ -546,8 +551,11 @@ export function mailboxAcceptsDelivery(
   if (paymentNetwork === identityNetwork) return true
   return (
     paymentCount > 0 &&
-    ((identityNetwork === 'monad-testnet' &&
-      paymentNetwork === LOTUS_TESTNET.protocolId) ||
+    (((identityNetwork === 'monad-testnet' ||
+      identityNetwork === 'monad-mainnet') &&
+      paymentNetwork === LOTUS_MAINNET_PROTOCOL_ID) ||
+      (identityNetwork === 'monad-testnet' &&
+        paymentNetwork === LOTUS_TESTNET.protocolId) ||
       (identityNetwork === 'monad-regtest' &&
         paymentNetwork === LOTUS_REGTEST.protocolId))
   )
@@ -561,9 +569,21 @@ function paymentHash(network: string, raw: Uint8Array): string {
   const chain =
     network === LOTUS_REGTEST.protocolId
       ? LOTUS_REGTEST
-      : typeof signingId === 'string'
-        ? lotusTestnetDescriptor(network, signingId)
-        : invalid('Lotus signing network is unavailable')
+      : network === LOTUS_MAINNET_PROTOCOL_ID && typeof signingId === 'string'
+        ? Object.freeze({
+            ...LOTUS_TESTNET,
+            protocolId: LOTUS_MAINNET_PROTOCOL_ID,
+            network: 'mainnet' as const,
+            chainId: signingId,
+            address: Object.freeze({
+              ...LOTUS_TESTNET.address,
+              hrp: 'xpi' as const,
+              checksumConstant: LOTUS_ADDRESS_PREFIXES.xpi.checksumConstant,
+            }),
+          })
+        : typeof signingId === 'string'
+          ? lotusTestnetDescriptor(network, signingId)
+          : invalid('Lotus signing network is unavailable')
   return (
     '0x' +
     toHex(
