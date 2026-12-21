@@ -603,6 +603,42 @@ test('listFrozenOutputs decodes TX_STATUS_FROZEN unconfirmed_items and ignores p
       branchRoot: root,
     },
   ])
+
+  const mempoolWithSpent = await indexer.listMempoolOutputs!([root], {
+    includeSpent: true,
+  })
+  expect(mempoolWithSpent).toEqual([
+    {
+      txid: frozenTxid,
+      outIdx: 0,
+      value: 28_950n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: true,
+      branchRoot: root,
+    },
+    {
+      txid: spentFrozenTxid,
+      outIdx: 1,
+      value: 14_300n,
+      height: -1,
+      coinbase: false,
+      spent: true,
+      frozen: true,
+      branchRoot: root,
+    },
+    {
+      txid: plainUnconfirmedTxid,
+      outIdx: 0,
+      value: 50_000n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: false,
+      branchRoot: root,
+    },
+  ])
 })
 
 test('LotusWallet tracks unfrozen mempool incoming outputs separately and includes Snowstorm-frozen outputs in getBalance', async () => {
@@ -760,6 +796,211 @@ test('LotusWallet.confirmedStampOutput accepts a Snowstorm-frozen output when no
     spent: false,
     frozen: true,
   })
+})
+
+test('LotusWallet.confirmedStampOutput accepts plain unconfirmed mempool outputs when includeUnconfirmed is true', async () => {
+  const chainIdentifier = 'lotus-regtest'
+  const checkpoint = { height: 1, hash: '22'.repeat(32) }
+  const branchRoot = 'bc'.repeat(32)
+  const mempoolTxid = '66'.repeat(32)
+  let spentInMempool = false
+  let record: string | undefined
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(32).fill(23),
+    indexer: {
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 50,
+      hasHistory: async () => false,
+      findRootsWithHistory: async () => new Set(),
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listFrozenOutputs: async () => [],
+      listMempoolOutputs: async (roots, options) => {
+        if (!roots.includes(branchRoot)) return []
+        const coin = {
+          txid: mempoolTxid,
+          outIdx: 0,
+          value: 49_400n,
+          height: -1,
+          coinbase: false,
+          spent: spentInMempool,
+          frozen: false,
+          branchRoot,
+        }
+        return options?.includeSpent || !coin.spent ? [coin] : []
+      },
+      transactionState: async () => 'pending',
+      broadcast: async () => undefined,
+      feeRate: async () => undefined,
+    },
+    storeFor: () => ({
+      load: () => record,
+      save: value => {
+        record = value
+      },
+    }),
+  })
+
+  // Default (confirmed + Snowstorm-frozen only) rejects unfrozen mempool outputs.
+  expect(
+    await wallet.confirmedStampOutput({
+      branchRoot,
+      txid: mempoolTxid,
+      vout: 0,
+      value: 49_400n,
+    }),
+  ).toBeUndefined()
+
+  // With includeUnconfirmed: true, plain unconfirmed mempool outputs are accepted immediately.
+  expect(
+    await wallet.confirmedStampOutput({
+      branchRoot,
+      txid: mempoolTxid,
+      vout: 0,
+      value: 49_400n,
+      includeUnconfirmed: true,
+    }),
+  ).toEqual({
+    txid: mempoolTxid,
+    outIdx: 0,
+    value: 49_400n,
+    height: -1,
+    coinbase: false,
+    spent: false,
+    frozen: false,
+    branchRoot,
+  })
+
+  // Even after a chained spend marks it spent in mempool, re-verification still sees it as spent.
+  spentInMempool = true
+  expect(
+    await wallet.confirmedStampOutput({
+      branchRoot,
+      txid: mempoolTxid,
+      vout: 0,
+      value: 49_400n,
+      includeUnconfirmed: true,
+    }),
+  ).toEqual({
+    txid: mempoolTxid,
+    outIdx: 0,
+    value: 49_400n,
+    height: -1,
+    coinbase: false,
+    spent: true,
+    frozen: false,
+    branchRoot,
+  })
+
+  // Wrong value is still rejected.
+  expect(
+    await wallet.confirmedStampOutput({
+      branchRoot,
+      txid: mempoolTxid,
+      vout: 0,
+      value: 50_000n,
+      includeUnconfirmed: true,
+    }),
+  ).toBeUndefined()
+})
+
+test('LotusWallet with allowUnconfirmedIncoming spends unfrozen mempool incoming outputs immediately', async () => {
+  const chainIdentifier = 'lotus-regtest'
+  const checkpoint = { height: 1, hash: '22'.repeat(32) }
+  let record: string | undefined
+  let observedRoot = ''
+  let mempool: Array<{
+    txid: string
+    outIdx: number
+    value: bigint
+    height: number
+    coinbase: boolean
+    spent: boolean
+    frozen: boolean
+    branchRoot: string
+  }> = []
+
+  const wallet = await LotusWallet.create({
+    chainIdentifier,
+    checkpoint,
+    seed: new Uint8Array(64).fill(7),
+    allowUnconfirmedIncoming: true,
+    storeFor: () => ({
+      load: () => record,
+      save: value => {
+        record = value
+      },
+    }),
+    indexer: {
+      listUnspent: async () => [],
+      listOutputs: async () => [],
+      listMempoolOutputs: async roots => {
+        observedRoot = roots[0] ?? ''
+        return mempool.filter(
+          item => !item.spent && roots.includes(item.branchRoot),
+        )
+      },
+      hasHistory: async () => false,
+      tipHeight: async () => 10,
+      transactionState: async () => 'pending',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.hash,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 1n,
+        floorAtomsPerKcu: 1n,
+        dustLimitAtoms: 546n,
+        height: 10,
+      }),
+    },
+  })
+
+  await wallet.getBalance()
+  expect(observedRoot).toHaveLength(64)
+
+  mempool = [
+    {
+      txid: '77'.repeat(32),
+      outIdx: 0,
+      value: 100_000n,
+      height: -1,
+      coinbase: false,
+      spent: false,
+      frozen: false,
+      branchRoot: observedRoot,
+    },
+  ]
+
+  expect(await wallet.getBalance()).toBe(100_000n)
+  expect(wallet.getUnconfirmedIncomingBalance()).toBe(0n)
+
+  // Immediately chain a send off the unconfirmed incoming UTXO without waiting for confirmation.
+  const firstTx = await wallet.signCustomTransaction({
+    outputs: [{ kind: 'spendable', value: 25_000n, root: '88'.repeat(32) }],
+    broadcast: false,
+  })
+  expect(firstTx.txid).toMatch(/^[0-9a-f]{64}$/)
+  expect(firstTx.inputs).toEqual([
+    { txid: '77'.repeat(32), outIdx: 0, value: 100_000n },
+  ])
+  expect(firstTx.changeOutput).toBeDefined()
+
+  // Chain a second send off the unconfirmed self-change of the first chained send.
+  mempool[0]!.spent = true
+  const secondTx = await wallet.signCustomTransaction({
+    outputs: [{ kind: 'spendable', value: 20_000n, root: '99'.repeat(32) }],
+    broadcast: false,
+  })
+  expect(secondTx.txid).toMatch(/^[0-9a-f]{64}$/)
+  expect(secondTx.inputs).toEqual([
+    {
+      txid: firstTx.txid,
+      outIdx: firstTx.changeOutput!.outIdx,
+      value: firstTx.changeOutput!.value,
+    },
+  ])
 })
 
 test('findRootsWithHistory keeps anyBranch filter immutable across paginated pages', async () => {

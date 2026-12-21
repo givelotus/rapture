@@ -88,9 +88,12 @@ export interface LotusIndexer extends LotusCoinReader {
   ): Promise<LotusCoinSnapshot>
   /** Snowstorm-frozen mempool outputs (`TX_STATUS_FROZEN`) locked to exactly `root`. */
   listFrozenOutputs?(root: string): Promise<readonly LotusIndexedCoin[]>
-  /** Unspent mempool outputs (both `TX_STATUS_UNCONFIRMED` and `TX_STATUS_FROZEN`) locked to any of `roots`. */
+  /** Mempool outputs (both `TX_STATUS_UNCONFIRMED` and `TX_STATUS_FROZEN`) locked to any of `roots`.
+   * Returns only unspent outputs by default; pass `{ includeSpent: true }` to include outputs
+   * already spent in the mempool (e.g. when re-verifying a claimed stamp spent by a chained tx). */
   listMempoolOutputs?(
     roots: readonly string[],
+    options?: { readonly includeSpent?: boolean },
   ): Promise<readonly LotusIndexedCoin[]>
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<'confirmed' | 'pending' | 'unknown'>
@@ -346,16 +349,17 @@ export function chronikLotusIndexer(params: {
         includeBranchRoot: false,
       })
     },
-    async listMempoolOutputs(roots) {
+    async listMempoolOutputs(roots, options) {
       if (roots.length === 0) return []
       const result = await client.branchOutputs({
         anyBranch: roots,
         pageSize: 100,
       })
-      return selectMempoolCoins(roots, result.unconfirmedItems, {
+      const coins = selectMempoolCoins(roots, result.unconfirmedItems, {
         includeUnfrozen: true,
         includeBranchRoot: true,
-      }).filter(coin => !coin.spent)
+      })
+      return options?.includeSpent ? coins : coins.filter(coin => !coin.spent)
     },
     hasHistory: async root => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {
