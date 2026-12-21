@@ -84,16 +84,43 @@ test('welcome landing page is readable without an account', async () => {
   ).toBeUndefined()
 })
 
-test('root redirects to /welcome when not logged in, and /forum when ready', async () => {
+test('root redirects to /welcome when not logged in, and /chat when ready', async () => {
   mockStatus.status = 'fresh'
   expect(await mockGuard({ path: '/', fullPath: '/', params: {} }, {})).toBe(
     '/welcome',
   )
+  expect(
+    await mockGuard(
+      {
+        path: '/welcome',
+        fullPath: '/welcome',
+        params: {},
+        redirectedFrom: { path: '/' },
+      },
+      {},
+    ),
+  ).toBeUndefined()
+  expect(
+    await mockGuard({ path: '/forum', fullPath: '/forum', params: {} }, {}),
+  ).toBeUndefined()
 
   mockStatus.status = 'ready'
   expect(await mockGuard({ path: '/', fullPath: '/', params: {} }, {})).toBe(
-    '/forum',
+    '/chat',
   )
+  // Cold-start redirect: routes.ts initially redirected / -> /welcome before
+  // accountSession.initialize() resolved status to 'ready'.
+  expect(
+    await mockGuard(
+      {
+        path: '/welcome',
+        fullPath: '/welcome',
+        params: {},
+        redirectedFrom: { path: '/' },
+      },
+      {},
+    ),
+  ).toBe('/chat')
 })
 
 test.each(['/', '/welcome', '/forum', '/onboard', '/chat/peer', '/wallet'])(
@@ -173,10 +200,10 @@ test('reopens extension popup/sidepanel/window to the last visited route when ac
       '/chat/0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
     )
 
-    // Non-persistable routes (e.g. /setup or /welcome) fall back to /forum
+    // Non-persistable routes (e.g. /setup or /welcome) fall back to /chat
     store.set('frank:ext-last-route', '/setup')
     expect(await mockGuard({ path: '/', fullPath: '/', params: {} }, {})).toBe(
-      '/forum',
+      '/chat',
     )
   } finally {
     ;(globalThis as any).window = prevWin

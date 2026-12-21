@@ -109,7 +109,7 @@ describe('full-page account receiver', () => {
       enUS.accountSync.done,
     ])
     expect(wrapper.get('[data-test="sync-done"]').attributes('to')).toBe(
-      '/forum',
+      '/chat',
     )
     wrapper.unmount()
   })
@@ -233,7 +233,7 @@ describe('full-page account receiver', () => {
     const other = render()
     mockReceive.mockResolvedValue({ ok: true, bundle })
     await enterPin(other)
-    expect(other.get('[data-test="sync-done"]').attributes('to')).toBe('/forum')
+    expect(other.get('[data-test="sync-done"]').attributes('to')).toBe('/chat')
     other.unmount()
   })
 })

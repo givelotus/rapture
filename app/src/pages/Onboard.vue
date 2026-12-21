@@ -366,6 +366,7 @@ import {
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { shortAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress } from '../utils/own-address'
+import { START_TAB } from '../utils/navigation'
 import {
   getChainRegistryEntry,
   loadMonadChainConfigFromEnv,
@@ -895,7 +896,7 @@ async function completeOnboardingMigration() {
     ''
   ).trim()
 
-  let targetRoute = '/forum'
+  let targetRoute = START_TAB
 
   if (resolvedPeer && isChainAddress(resolvedPeer)) {
     const canonicalPeer = toChainDisplayAddress(resolvedPeer)
@@ -1094,7 +1095,7 @@ function retryFailedClaimSweep() {
     const targetRoute =
       claimSweepState.value.phase === 'error'
         ? claimSweepState.value.targetRoute
-        : '/forum'
+        : START_TAB
     const ok = await executePostActivationClaimSweep(
       activeBearerClaim,
       targetRoute,
@@ -1109,7 +1110,7 @@ async function continueAfterSweepError() {
   const targetRoute =
     claimSweepState.value.phase === 'error'
       ? claimSweepState.value.targetRoute
-      : '/forum'
+      : START_TAB
   await router.replace(targetRoute)
 }
 

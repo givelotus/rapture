@@ -4,6 +4,7 @@ import { resolveSavedExtensionRoute } from './extension-route-persistence'
 import AvuDetails from '../pages/AvuDetails.vue'
 import { NOT_FOUND_ROUTE } from './not-found'
 import { forumTopicLocation } from '../utils/forum-topic'
+import { START_TAB } from '../utils/navigation'
 
 export function createRoutes(): RouteRecordRaw[] {
   const routes: RouteRecordRaw[] = [
@@ -11,7 +12,7 @@ export function createRoutes(): RouteRecordRaw[] {
       path: '/',
       redirect: () =>
         accountStatus.status === 'ready'
-          ? (resolveSavedExtensionRoute() ?? '/forum')
+          ? (resolveSavedExtensionRoute() ?? START_TAB)
           : '/welcome',
       component: () => import('layouts/MainLayout.vue'),
       children: [

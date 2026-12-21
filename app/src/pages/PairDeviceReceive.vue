@@ -380,7 +380,11 @@ import {
 } from '../utils/extension-account-sync'
 import { isAccountSyncAvailable } from '../../src-bex/runtime-adapter'
 import { useTranslate } from '../composables/useTranslate'
-import { onboardingReturnTarget, returnTo } from '../utils/navigation'
+import {
+  START_TAB,
+  onboardingReturnTarget,
+  returnTo,
+} from '../utils/navigation'
 import { viewportPageStyle } from '../utils/layout'
 
 const pageStyleFn = viewportPageStyle as UiPageStyleFn
@@ -404,7 +408,7 @@ const onboardingReturn = computed(() =>
   onboardingReturnTarget(route.query.returnTo),
 )
 const backTarget = computed(() => onboardingReturn.value ?? '/welcome')
-const doneTarget = computed(() => onboardingReturn.value ?? '/forum')
+const doneTarget = computed(() => onboardingReturn.value ?? START_TAB)
 const canReceive = computed(() => {
   void accountStatus.status
   return canReceiveSyncedAccount()
