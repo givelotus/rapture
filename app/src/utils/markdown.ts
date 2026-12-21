@@ -222,6 +222,7 @@ function sanitize(html: string, options: SanitizeOptions = {}): string {
       FORCE_BODY: document,
       RETURN_DOM: true,
     })
+    if (!body) return ''
     body.querySelectorAll(`img[${EXTERNAL_IMAGE_ATTRIBUTE}]`).forEach(image => {
       const placeholder = externalImagePlaceholder(
         body.ownerDocument,

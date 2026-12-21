@@ -49,7 +49,7 @@ component.openURL('https://example.test');
     ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
   )
   expect(diagnostics.map(diagnostic => diagnostic.code)).toEqual([
-    2769, 2345, 2322, 2339, 2339, 2339, 2722,
+    2345, 2345, 2322, 2339, 2339, 2339, 2722,
   ])
   for (const property of ['$wallet', '$relay', '$indexer']) {
     expect(
