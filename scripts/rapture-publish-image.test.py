@@ -79,7 +79,7 @@ print("build log line")
         chains = [{"id": "lotus-testnet"}, {"id": "monad-testnet"}] if registered else []
         self.registry_file.write_text(json.dumps({"chains": chains}))
 
-    def publish(self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None):
+    def publish(self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None, brand=None):
         self.call.unlink(missing_ok=True)
         env = {
             **os.environ,
@@ -99,10 +99,14 @@ print("build log line")
         args = [str(script), component, revision or self.revision, REGISTRY, TAG]
         if network is not None:
             args.append(network)
+        elif brand is not None:
+            args.append("auto")
+        if brand is not None:
+            args.append(brand)
         return subprocess.run(args, capture_output=True, text=True, cwd=cwd, env=env)
 
-    def assert_build(self, component, flags, network=None):
-        completed = self.publish(component, network)
+    def assert_build(self, component, flags, network=None, brand=None):
+        completed = self.publish(component, network, brand=brand)
         image = f"{REGISTRY}/{component}"
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout, f"{image}@{DIGEST}\n")
@@ -184,6 +188,34 @@ print("build log line")
                     ],
                     network,
                 )
+
+    def test_pwa_signet_brand_profile(self):
+        self.assert_build(
+            "pwa",
+            [
+                "--file",
+                "app/Dockerfile",
+                "--target",
+                "pwa",
+                "--build-arg",
+                "APP_BRAND=signet",
+                "--build-arg",
+                f"QCLI_GIT_COMMIT_HASH={self.revision}",
+                "--build-arg",
+                "QCLI_MONAD_RELAY_BASE_URL=https://relay.signet.mx",
+                "--build-arg",
+                "QCLI_MONAD_RPC_CHAIN=monad-testnet",
+                "--build-arg",
+                "QCLI_FRANK_BASE_CHAIN=lotus-testnet",
+                "--build-arg",
+                "QCLI_MONAD_STAMP_BURN_ADDRESS=0x000000000000000000000000000000000000dEaD",
+            ],
+            "lotus-testnet",
+            brand="signet",
+        )
+        rejected = self.publish("pwa", "auto", brand="unknown-brand")
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertFalse(self.call.exists())
 
     def test_unregistered_network_and_wrong_revision_stop_before_docker(self):
         self.register_network(False)
