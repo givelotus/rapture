@@ -19,7 +19,7 @@
 
     <UiPageContainer class="col column no-wrap overflow-hidden">
       <UiPage
-        class="q-px-md q-pt-lg q-pb-xl col overflow-y-auto about-page"
+        class="q-pa-md col overflow-y-auto about-page"
         :style-fn="pageStyle"
       >
         <!-- Hero section -->
@@ -469,6 +469,7 @@ export default defineComponent({
   height: 100%;
   min-height: 0 !important;
   overflow-y: auto;
+  padding: 24px 16px 48px;
 }
 .about-identity-badge {
   color: var(--q-color-text);
