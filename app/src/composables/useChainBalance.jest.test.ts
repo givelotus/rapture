@@ -22,9 +22,17 @@ jest.mock('./useBalance', () => ({
   nextBalanceDelay: jest.requireActual('./useBalance').nextBalanceDelay,
 }))
 
-const mockAccountStatus = reactive({
+const mockAccountStatus = reactive<{
+  status: string
+  revision: number
+  account?: {
+    fingerprint?: string
+    receipt?: { context?: { accountId?: string } }
+  } | null
+}>({
   status: 'ready',
   revision: 1,
+  account: null,
 })
 
 const mockGetCachedChainAddress = jest.fn(
@@ -198,6 +206,8 @@ import {
   useMultichainBalance,
   fetchChainBalance,
   getChainTokens,
+  balanceCacheStorageKey,
+  clearCachedChainBalances,
 } from './useChainBalance'
 import {
   resetStampChainStateForTest,
@@ -1298,6 +1308,289 @@ describe('Solana token availability in the asset view', () => {
       drawer.unmount()
       setActivePinia(undefined)
       error.mockRestore()
+    }
+  })
+})
+
+describe('persistent account-scoped balance cache', () => {
+  const makeAccount = (accountId: string) => ({
+    fingerprint: `fp-${accountId}`,
+    receipt: { context: { accountId } },
+  })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    clearCachedChainBalances()
+    localStorage.clear()
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.account = null
+    mockAccountStatus.revision += 1
+  })
+
+  afterEach(() => {
+    resetStampChainStateForTest()
+    clearCachedChainBalances()
+    localStorage.clear()
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.account = null
+    mockAccountStatus.revision += 1
+    mockMonadBalance.loaded.value = true
+    mockMonadBalance.balance.value = 1000n
+    mockMonadBalance.total.value = 1000n
+    mockMonadBalance.formattedBalance.value = '10 MON'
+  })
+
+  it('persists confirmed balances and hydrates immediately on reload without flashing loading', async () => {
+    mockAccountStatus.account = makeAccount('acct-lotus-reload')
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+
+    // Live fetch succeeds and writes to localStorage.
+    await fetchChainBalance('lotus-testnet', true)
+    const raw = localStorage.getItem(
+      balanceCacheStorageKey('acct-lotus-reload'),
+    )
+    expect(raw).not.toBeNull()
+    const parsed = JSON.parse(raw!)
+    expect(parsed['lotus-testnet']).toMatchObject({
+      balance: '12340000',
+      formattedBalance: '12.34 tXPI',
+    })
+    expect(typeof parsed['lotus-testnet'].observedAt).toBe('number')
+
+    // Simulate reload: new session revision with no in-memory state yet.
+    mockAccountStatus.revision += 1
+    const main = useMainBalance()
+    const lotus = useChainBalance('lotus-testnet')
+    expect(main.loaded.value).toBe(true)
+    expect(main.balance.value).toBe(12_340_000n)
+    expect(main.formattedBalance.value).toBe('12.34 tXPI')
+    expect(lotus.presentation.value).toMatchObject({
+      status: 'available',
+      observation: {
+        balance: 12_340_000n,
+        formattedBalance: '12.34 tXPI',
+        stale: true,
+      },
+    })
+
+    // Background live fetch stays hydrated (no flash to loading) and updates on settle.
+    let resolveLive!: (balance: bigint) => void
+    mockUtxoBalances['lotus-testnet'].mockImplementationOnce(
+      () =>
+        new Promise<bigint>(resolve => {
+          resolveLive = resolve
+        }),
+    )
+    const pending = fetchChainBalance('lotus-testnet', true)
+    await flushPromises()
+    expect(lotus.loaded.value).toBe(true)
+    expect(lotus.balance.value).toBe(12_340_000n)
+    expect(lotus.presentation.value).toMatchObject({
+      status: 'available',
+      observation: { balance: 12_340_000n, stale: true },
+    })
+
+    resolveLive(25_000_000n)
+    await pending
+    expect(lotus.balance.value).toBe(25_000_000n)
+    expect(lotus.formattedBalance.value).toBe('25 tXPI')
+    expect(lotus.presentation.value).not.toMatchObject({
+      observation: { stale: true },
+    })
+
+    const updated = JSON.parse(
+      localStorage.getItem(balanceCacheStorageKey('acct-lotus-reload'))!,
+    )
+    expect(updated['lotus-testnet'].balance).toBe('25000000')
+    expect(updated['lotus-testnet'].formattedBalance).toBe('25 tXPI')
+  })
+
+  it('hydrates and refreshes Solana, Tempo, EVM, and primary Monad balances from persistent cache', async () => {
+    mockAccountStatus.account = makeAccount('acct-multichain')
+
+    await fetchChainBalance('solana', true)
+    await fetchChainBalance('tempo', true)
+    await fetchChainBalance('hyperliquid', true)
+
+    // Mount once so the primary Monad balance watcher persists the confirmed Monad balance.
+    const wrapper = shallowMount({
+      setup() {
+        return useChainBalance('monad')
+      },
+      template: '<div />',
+    })
+    await flushPromises()
+    wrapper.unmount()
+
+    // Simulate reload: new revision + Monad not yet loaded.
+    mockAccountStatus.revision += 1
+    mockMonadBalance.loaded.value = false
+
+    expect(useChainBalance('solana').loaded.value).toBe(true)
+    expect(useChainBalance('solana').balance.value).toBe(2_500_000_000n)
+    expect(useChainBalance('solana').presentation.value).toMatchObject({
+      status: 'available',
+      observation: { balance: 2_500_000_000n, stale: true },
+    })
+    expect(useChainBalance('tempo').loaded.value).toBe(true)
+    expect(useChainBalance('tempo').balance.value).toBe(1_234_567n)
+    expect(useChainBalance('hyperliquid').loaded.value).toBe(true)
+    expect(useChainBalance('hyperliquid').balance.value).toBe(
+      42_000_000_000_000_000_000n,
+    )
+    expect(useChainBalance('monad').loaded.value).toBe(true)
+    expect(useChainBalance('monad').balance.value).toBe(1000n)
+    expect(useChainBalance('monad').presentation.value).toMatchObject({
+      status: 'available',
+      observation: { balance: 1000n, stale: true },
+    })
+
+    // Background Solana refresh keeps cached balance visible while in-flight, then updates.
+    let resolveSol!: (value: { lamports: bigint; formatted: string }) => void
+    mockFetchSolanaBalance.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveSol = resolve
+        }),
+    )
+    const solPending = fetchChainBalance('solana', true)
+    await flushPromises()
+    expect(useChainBalance('solana').loaded.value).toBe(true)
+    expect(useChainBalance('solana').balance.value).toBe(2_500_000_000n)
+
+    resolveSol({ lamports: 4_000_000_000n, formatted: '4 dSOL' })
+    await solPending
+    expect(useChainBalance('solana').balance.value).toBe(4_000_000_000n)
+    expect(useChainBalance('solana').presentation.value).not.toMatchObject({
+      observation: { stale: true },
+    })
+  })
+
+  it('retains cached balance as lastKnown when background refresh fails offline', async () => {
+    mockAccountStatus.account = makeAccount('acct-offline')
+    await fetchChainBalance('lotus-testnet', true)
+
+    mockAccountStatus.revision += 1
+    mockUtxoBalances['lotus-testnet'].mockRejectedValueOnce(
+      new Error('offline'),
+    )
+    await fetchChainBalance('lotus-testnet', true)
+
+    expect(useChainBalance('lotus-testnet').presentation.value).toMatchObject({
+      status: 'unavailable',
+      reason: 'fetch-error',
+      lastKnown: {
+        balance: 12_340_000n,
+        formattedBalance: '12.34 tXPI',
+        stale: true,
+      },
+    })
+  })
+
+  it('isolates cached balances strictly across accounts and locked sessions', async () => {
+    mockAccountStatus.account = makeAccount('acct-alpha')
+    await fetchChainBalance('lotus-testnet', true)
+    await fetchChainBalance('solana', true)
+    expect(useChainBalance('lotus-testnet').balance.value).toBe(12_340_000n)
+    expect(useChainBalance('solana').balance.value).toBe(2_500_000_000n)
+
+    // Switch to Account Beta (no cache): must not leak Account Alpha's balances.
+    mockAccountStatus.account = makeAccount('acct-beta')
+    mockAccountStatus.revision += 1
+    expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
+    expect(useChainBalance('lotus-testnet').balance.value).toBeNull()
+    expect(useChainBalance('lotus-testnet').presentation.value).toEqual({
+      status: 'loading',
+    })
+    expect(useChainBalance('solana').loaded.value).toBe(false)
+    expect(useChainBalance('solana').balance.value).toBeNull()
+
+    // Account Beta fetches its own distinct balance.
+    mockUtxoBalances['lotus-testnet'].mockResolvedValueOnce(5_000_000n)
+    await fetchChainBalance('lotus-testnet', true)
+    expect(useChainBalance('lotus-testnet').balance.value).toBe(5_000_000n)
+
+    // Switching back to Account Alpha immediately restores Account Alpha's cached balance.
+    mockAccountStatus.account = makeAccount('acct-alpha')
+    mockAccountStatus.revision += 1
+    expect(useChainBalance('lotus-testnet').loaded.value).toBe(true)
+    expect(useChainBalance('lotus-testnet').balance.value).toBe(12_340_000n)
+    expect(useChainBalance('solana').loaded.value).toBe(true)
+    expect(useChainBalance('solana').balance.value).toBe(2_500_000_000n)
+
+    // Locking the session hides all cached balances immediately.
+    mockAccountStatus.status = 'locked'
+    expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
+    expect(useChainBalance('lotus-testnet').balance.value).toBeNull()
+    expect(useChainBalance('solana').loaded.value).toBe(false)
+    expect(useChainBalance('solana').balance.value).toBeNull()
+  })
+
+  it('guards cleanly against corrupt and unavailable localStorage', async () => {
+    mockAccountStatus.account = makeAccount('acct-corrupt')
+    const key = balanceCacheStorageKey('acct-corrupt')
+
+    // Unparseable JSON.
+    localStorage.setItem(key, '{not-valid-json')
+    expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
+    expect(useChainBalance('lotus-testnet').balance.value).toBeNull()
+
+    // Malformed schema entries (negative balance, bad types, array root).
+    localStorage.setItem(key, JSON.stringify([1, 2, 3]))
+    expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
+
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        'lotus-testnet': {
+          balance: '-100',
+          formattedBalance: '-1 tXPI',
+          observedAt: 1000,
+        },
+        'xec-testnet': {
+          balance: 'not-a-number',
+          formattedBalance: '0 tXEC',
+          observedAt: 1000,
+        },
+        'btc-testnet': {
+          balance: '500',
+          formattedBalance: '',
+          observedAt: Number.NaN,
+        },
+      }),
+    )
+    expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
+    expect(useChainBalance('ecash').loaded.value).toBe(false)
+    expect(useChainBalance('bitcoin').loaded.value).toBe(false)
+
+    // Live fetch still succeeds and overwrites corrupt storage with valid JSON.
+    await fetchChainBalance('lotus-testnet', true)
+    expect(useChainBalance('lotus-testnet').balance.value).toBe(12_340_000n)
+    expect(
+      JSON.parse(localStorage.getItem(key)!)['lotus-testnet'].balance,
+    ).toBe('12340000')
+
+    // Unavailable / throwing localStorage does not throw or break live fetches.
+    const getSpy = jest
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(() => {
+        throw new DOMException('Blocked', 'SecurityError')
+      })
+    const setSpy = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      })
+    try {
+      mockAccountStatus.revision += 1
+      expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
+      await expect(
+        fetchChainBalance('lotus-testnet', true),
+      ).resolves.toBeUndefined()
+      expect(useChainBalance('lotus-testnet').balance.value).toBe(12_340_000n)
+    } finally {
+      getSpy.mockRestore()
+      setSpy.mockRestore()
     }
   })
 })

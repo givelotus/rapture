@@ -109,6 +109,183 @@ function observedTokens(observation: TokenObservation) {
     : observation.lastKnown
 }
 
+export const BALANCE_CACHE_STORAGE_PREFIX = 'rapture.chain-balance-cache.v1:'
+
+interface PersistedChainBalanceEntry {
+  balance: string
+  formattedBalance: string
+  observedAt: number
+}
+
+type PersistedAccountBalanceCache = Record<string, PersistedChainBalanceEntry>
+
+const parsedAccountBalanceCache = new Map<
+  string,
+  { raw: string | null; parsed: PersistedAccountBalanceCache }
+>()
+
+export function balanceCacheStorageKey(accountId: string): string {
+  return `${BALANCE_CACHE_STORAGE_PREFIX}${accountId}`
+}
+
+function getBalanceCacheStorage(): Storage | undefined {
+  try {
+    if (typeof globalThis === 'undefined') return undefined
+    const storage = globalThis.localStorage
+    if (
+      !storage ||
+      typeof storage.getItem !== 'function' ||
+      typeof storage.setItem !== 'function'
+    ) {
+      return undefined
+    }
+    return storage
+  } catch {
+    return undefined
+  }
+}
+
+function activeAccountId(): string | undefined {
+  if (accountStatus.status !== 'ready') return undefined
+  const account = accountStatus.account
+  if (!account) return undefined
+  return account.receipt?.context?.accountId || account.fingerprint || undefined
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseAccountBalanceCache(
+  raw: string | null,
+): PersistedAccountBalanceCache {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!isPlainRecord(parsed)) return {}
+    const clean: PersistedAccountBalanceCache = {}
+    for (const [chainId, entry] of Object.entries(parsed)) {
+      if (!isPlainRecord(entry)) continue
+      const { balance, formattedBalance, observedAt } = entry
+      if (
+        typeof balance === 'string' &&
+        /^\d+$/.test(balance) &&
+        typeof formattedBalance === 'string' &&
+        formattedBalance.length > 0 &&
+        typeof observedAt === 'number' &&
+        Number.isFinite(observedAt) &&
+        observedAt >= 0
+      ) {
+        clean[chainId] = { balance, formattedBalance, observedAt }
+      }
+    }
+    return clean
+  } catch {
+    return {}
+  }
+}
+
+function readAccountBalanceCache(
+  accountId: string,
+): PersistedAccountBalanceCache {
+  const storage = getBalanceCacheStorage()
+  if (!storage) return {}
+  try {
+    const key = balanceCacheStorageKey(accountId)
+    const raw = storage.getItem(key)
+    const cached = parsedAccountBalanceCache.get(key)
+    if (cached && cached.raw === raw) {
+      return cached.parsed
+    }
+    const parsed = parseAccountBalanceCache(raw)
+    parsedAccountBalanceCache.set(key, { raw, parsed })
+    return parsed
+  } catch {
+    return {}
+  }
+}
+
+function readCachedBalanceState(
+  chainIdentifier: string,
+): ChainBalanceState | undefined {
+  const accountId = activeAccountId()
+  if (!accountId) return undefined
+  const entry = readAccountBalanceCache(accountId)[chainIdentifier]
+  if (!entry) return undefined
+  try {
+    return {
+      balance: BigInt(entry.balance),
+      formattedBalance: entry.formattedBalance,
+      loaded: true,
+      hasError: false,
+      observedAt: entry.observedAt,
+      stale: true,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function writeCachedBalance(
+  chainIdentifier: string,
+  balance: bigint,
+  formattedBalance: string,
+  observedAt = Date.now(),
+): void {
+  const accountId = activeAccountId()
+  if (!accountId || balance < 0n || !formattedBalance) return
+  const storage = getBalanceCacheStorage()
+  if (!storage) return
+  try {
+    const key = balanceCacheStorageKey(accountId)
+    const current = readAccountBalanceCache(accountId)
+    const next: PersistedAccountBalanceCache = {
+      ...current,
+      [chainIdentifier]: {
+        balance: balance.toString(),
+        formattedBalance,
+        observedAt: Number.isFinite(observedAt) ? observedAt : Date.now(),
+      },
+    }
+    const serialized = JSON.stringify(next)
+    storage.setItem(key, serialized)
+    parsedAccountBalanceCache.set(key, { raw: serialized, parsed: next })
+  } catch {
+    // Ignore storage quota or restricted-context errors; live memory state still works.
+  }
+}
+
+/** Clears persisted balance cache for one account (or all accounts when omitted). */
+export function clearCachedChainBalances(accountId?: string): void {
+  const storage = getBalanceCacheStorage()
+  if (accountId) {
+    const key = balanceCacheStorageKey(accountId)
+    parsedAccountBalanceCache.delete(key)
+    try {
+      storage?.removeItem(key)
+    } catch {
+      // Ignore unavailable storage.
+    }
+    return
+  }
+  parsedAccountBalanceCache.clear()
+  if (!storage) return
+  try {
+    const keysToRemove: string[] = []
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i)
+      if (key?.startsWith(BALANCE_CACHE_STORAGE_PREFIX)) {
+        keysToRemove.push(key)
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key)
+    }
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
 /**
  * The wallet's complete `getBalance()` figure, exposed by `useBalance().total`.
  * It already includes the profile address and sending accounts; every displayed balance
@@ -120,6 +297,36 @@ function shownMonadBalance(
   return monad.loaded.value ? monad.total.value : null
 }
 
+function effectivePrimaryState(
+  monad: ReturnType<typeof useBalance>,
+): ChainBalanceState {
+  if (monad.loaded.value) {
+    return {
+      balance: shownMonadBalance(monad),
+      formattedBalance: monad.formattedBalance.value,
+      loaded: true,
+      hasError: monad.hasError.value,
+      ...(monad.observedAt?.value !== undefined
+        ? { observedAt: monad.observedAt.value }
+        : {}),
+      ...(monad.stale?.value ? { stale: true } : {}),
+    }
+  }
+  const cached = readCachedBalanceState(activeChain.chainIdentifier)
+  if (cached) {
+    return {
+      ...cached,
+      hasError: monad.hasError.value,
+    }
+  }
+  return {
+    balance: null,
+    formattedBalance: monad.formattedBalance.value,
+    loaded: false,
+    hasError: monad.hasError.value,
+  }
+}
+
 // Derived presentation only: the existing readers remain the observation owners.
 function getBalancePresentation(
   chain: string,
@@ -128,18 +335,9 @@ function getBalancePresentation(
   let state: ChainBalanceState
   let exactBalance: string | undefined
   if (isPrimaryChain(chain)) {
-    exactBalance = monad.exactBalance?.value
-    state = {
-      balance: shownMonadBalance(monad),
-      formattedBalance: monad.formattedBalance.value,
-      loaded: monad.loaded.value,
-      hasError: monad.hasError.value,
-      ...(monad.observedAt?.value !== undefined
-        ? { observedAt: monad.observedAt.value }
-        : {}),
-      ...(monad.stale?.value ? { stale: true } : {}),
-    }
-  } else if (isSolanaChain(chain)) state = solanaState.value
+    exactBalance = monad.loaded.value ? monad.exactBalance?.value : undefined
+    state = effectivePrimaryState(monad)
+  } else if (isSolanaChain(chain)) state = effectiveSolanaState()
   else if (secondaryChainIdentifier(chain)) state = secondaryState(chain)
   else return { status: 'unavailable', reason: 'unsupported' }
 
@@ -198,12 +396,12 @@ function isSolanaChain(chain: string): boolean {
 }
 function secondaryState(chain: string): ChainBalanceState {
   const id = secondaryChainIdentifier(chain)
-  const state = id && secondaryStates[id]
-  return state &&
-    accountStatus.status === 'ready' &&
-    state.revision === accountStatus.revision
-    ? state
-    : EMPTY_STATE
+  if (!id || accountStatus.status !== 'ready') return EMPTY_STATE
+  const state = secondaryStates[id]
+  if (state && state.revision === accountStatus.revision) {
+    return state
+  }
+  return readCachedBalanceState(id) ?? EMPTY_STATE
 }
 function secondaryChainIdentifier(chain: string): string | undefined {
   const entry = supportedEntry(chain)
@@ -323,6 +521,22 @@ function solanaNetworkId() {
   return activeChain.isTestnet ? 'solana-devnet' : 'solana-mainnet'
 }
 
+function effectiveSolanaState(): ChainBalanceState {
+  const networkId = solanaNetworkId()
+  if (accountStatus.status !== 'ready') return EMPTY_STATE
+  if (
+    solanaScope &&
+    solanaScope.revision === accountStatus.revision &&
+    solanaScope.networkId === networkId
+  ) {
+    return solanaState.value
+  }
+  if (activeAccountId()) {
+    return readCachedBalanceState(networkId) ?? EMPTY_STATE
+  }
+  return solanaState.value
+}
+
 function resetSolanaObservations() {
   solanaState.value = {
     balance: null,
@@ -346,6 +560,7 @@ let lotusPollTimer: ReturnType<typeof setTimeout> | undefined
 let solanaPending = false
 let multichainBackgrounded = false
 let stopStatusWatch: (() => void) | undefined
+let stopPrimaryCacheWatch: (() => void) | undefined
 
 function clearPollingTimer() {
   if (multichainTimer !== undefined) clearTimeout(multichainTimer)
@@ -439,6 +654,7 @@ export async function fetchChainBalance(
         const formattedBalance = adapter
           ? `${adapter.toDisplayAmount(balance)} ${adapter.unit}`
           : `${formatUnits(balance, 6)} PathUSD`
+        writeCachedBalance(chainIdentifier, balance, formattedBalance)
         secondaryStates[chainIdentifier] = {
           revision,
           balance,
@@ -478,6 +694,16 @@ export async function fetchChainBalance(
       const totalBalance = balance + unconfirmedIncoming
       adapter?.getWallet().setCachedBalance(balance)
       noteBackgroundRead(chainIdentifier, revision, true)
+      const confirmedFormatted = `${formatter.toDisplayAmount(balance)} ${
+        formatter.unit
+      }`
+      const latestObservedAt = wallet.getBalanceObservation?.()?.observedAt
+      writeCachedBalance(
+        chainIdentifier,
+        balance,
+        confirmedFormatted,
+        latestObservedAt ?? Date.now(),
+      )
       secondaryStates[chainIdentifier] = {
         revision,
         balance: totalBalance,
@@ -492,7 +718,7 @@ export async function fetchChainBalance(
         loaded: true,
         hasError: false,
         ...(wallet.getBalanceObservation
-          ? { observedAt: wallet.getBalanceObservation()?.observedAt }
+          ? { observedAt: latestObservedAt }
           : {}),
       }
     } catch (err) {
@@ -559,6 +785,10 @@ export async function fetchChainBalance(
         solanaScope?.networkId !== scope.networkId
       ) {
         resetSolanaObservations()
+        const cached = readCachedBalanceState(scope.networkId)
+        if (cached) {
+          solanaState.value = cached
+        }
         solanaScope = scope
       }
       await requireRelayWalletRoute(
@@ -587,13 +817,15 @@ export async function fetchChainBalance(
             if (!isCurrent()) return
             noteBackgroundRead(scope.networkId, scope.revision, true)
             solanaWallet.setCachedBalance(res.lamports)
+            const formattedBalance =
+              res.formatted ??
+              `${solanaAdapter.toDisplayAmount(res.lamports)} ${
+                solanaAdapter.unit
+              }`
+            writeCachedBalance(scope.networkId, res.lamports, formattedBalance)
             solanaState.value = {
               balance: res.lamports,
-              formattedBalance:
-                res.formatted ??
-                `${solanaAdapter.toDisplayAmount(res.lamports)} ${
-                  solanaAdapter.unit
-                }`,
+              formattedBalance,
               loaded: true,
               hasError: false,
             }
@@ -683,6 +915,37 @@ function acquireMultichain() {
       () => fetchSecondaryBalances(true, true),
       { flush: 'sync' },
     )
+    const monad = useBalance()
+    stopPrimaryCacheWatch = watch(
+      () =>
+        [
+          accountStatus.status,
+          accountStatus.revision,
+          monad.loaded.value,
+          monad.total.value,
+          monad.formattedBalance.value,
+          monad.stale?.value,
+          monad.hasError.value,
+        ] as const,
+      ([status, _revision, loaded, total, formatted, stale, hasError]) => {
+        if (
+          status === 'ready' &&
+          loaded &&
+          total !== null &&
+          !stale &&
+          !hasError &&
+          formatted
+        ) {
+          writeCachedBalance(
+            activeChain.chainIdentifier,
+            total,
+            formatted,
+            monad.observedAt?.value ?? Date.now(),
+          )
+        }
+      },
+      { immediate: true },
+    )
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibilityChange)
       window.addEventListener('focus', onWindowFocus)
@@ -699,6 +962,8 @@ function releaseMultichain() {
   clearPollingTimer()
   stopStatusWatch?.()
   stopStatusWatch = undefined
+  stopPrimaryCacheWatch?.()
+  stopPrimaryCacheWatch = undefined
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange)
     window.removeEventListener('focus', onWindowFocus)
@@ -733,26 +998,29 @@ export function useChainBalance(chainRef: Ref<string> | string) {
   }
 
   const balance = computed<bigint | null>(() => {
-    if (isPrimaryChain(chain.value)) return shownMonadBalance(monad)
-    if (isSolanaChain(chain.value)) return solanaState.value.balance
+    if (isPrimaryChain(chain.value)) return effectivePrimaryState(monad).balance
+    if (isSolanaChain(chain.value)) return effectiveSolanaState().balance
     return secondaryState(chain.value).balance
   })
 
   const formattedBalance = computed<string>(() => {
-    if (isPrimaryChain(chain.value)) return monad.formattedBalance.value
-    if (isSolanaChain(chain.value)) return solanaState.value.formattedBalance
+    if (isPrimaryChain(chain.value))
+      return effectivePrimaryState(monad).formattedBalance
+    if (isSolanaChain(chain.value))
+      return effectiveSolanaState().formattedBalance
     return secondaryState(chain.value).formattedBalance
   })
 
   const loaded = computed<boolean>(() => {
-    if (isPrimaryChain(chain.value)) return monad.loaded.value
-    if (isSolanaChain(chain.value)) return solanaState.value.loaded
+    if (isPrimaryChain(chain.value)) return effectivePrimaryState(monad).loaded
+    if (isSolanaChain(chain.value)) return effectiveSolanaState().loaded
     return secondaryState(chain.value).loaded
   })
 
   const hasError = computed<boolean>(() => {
-    if (isPrimaryChain(chain.value)) return monad.hasError.value
-    if (isSolanaChain(chain.value)) return solanaState.value.hasError
+    if (isPrimaryChain(chain.value))
+      return effectivePrimaryState(monad).hasError
+    if (isSolanaChain(chain.value)) return effectiveSolanaState().hasError
     return secondaryState(chain.value).hasError
   })
 
@@ -798,16 +1066,20 @@ export function useChainBalance(chainRef: Ref<string> | string) {
 export function getChainTokens(chainName: string): TokenItem[] {
   if (isSolanaChain(chainName)) {
     const items: TokenItem[] = []
-    const metadata = solanaScope && getChainRegistryEntry(solanaScope.networkId)
+    const currentSolana = effectiveSolanaState()
+    const networkId =
+      solanaScope?.networkId ??
+      (activeAccountId() ? solanaNetworkId() : undefined)
+    const metadata = networkId ? getChainRegistryEntry(networkId) : undefined
     if (
-      solanaState.value.loaded &&
-      solanaState.value.balance !== null &&
+      currentSolana.loaded &&
+      currentSolana.balance !== null &&
       metadata?.family === 'solana'
     ) {
       const nativeSymbol = metadata.unit
-      const nativeBal = solanaState.value.formattedBalance
-      const nativeNum = solanaState.value.balance
-        ? Number(solanaState.value.balance) / 1e9
+      const nativeBal = currentSolana.formattedBalance
+      const nativeNum = currentSolana.balance
+        ? Number(currentSolana.balance) / 1e9
         : 0
       items.push({
         id: 'solana-native',
@@ -818,7 +1090,7 @@ export function getChainTokens(chainName: string): TokenItem[] {
         numericBalance: nativeNum,
         avuFormatted: useSafeOracleStore().formatAvuAmount(
           'solana',
-          solanaState.value.balance,
+          currentSolana.balance,
         ),
         decimals: 9,
         isNative: true,
@@ -889,32 +1161,36 @@ export function useMultichainBalance(
     getTokens: (chain: string) => getChainTokens(chain),
     getFormattedBalance(chain: string): string | undefined {
       if (isPrimaryChain(chain)) {
-        return monad.loaded.value ? monad.formattedBalance.value : undefined
+        const state = effectivePrimaryState(monad)
+        return state.loaded ? state.formattedBalance : undefined
       }
       if (isSolanaChain(chain)) {
-        return solanaState.value.loaded
-          ? solanaState.value.formattedBalance
-          : undefined
+        const state = effectiveSolanaState()
+        return state.loaded ? state.formattedBalance : undefined
       }
       const state = secondaryState(chain)
       return state.loaded ? state.formattedBalance : undefined
     },
     getRawBalance(chain: string): bigint | null {
-      if (isPrimaryChain(chain)) return shownMonadBalance(monad)
+      if (isPrimaryChain(chain)) {
+        const state = effectivePrimaryState(monad)
+        return state.loaded ? state.balance : null
+      }
       if (isSolanaChain(chain)) {
-        return solanaState.value.loaded ? solanaState.value.balance : null
+        const state = effectiveSolanaState()
+        return state.loaded ? state.balance : null
       }
       const state = secondaryState(chain)
       return state.loaded ? state.balance : null
     },
     isChainLoaded(chain: string): boolean {
-      if (isPrimaryChain(chain)) return monad.loaded.value
-      if (isSolanaChain(chain)) return solanaState.value.loaded
+      if (isPrimaryChain(chain)) return effectivePrimaryState(monad).loaded
+      if (isSolanaChain(chain)) return effectiveSolanaState().loaded
       return secondaryState(chain).loaded
     },
     hasChainError(chain: string): boolean {
-      if (isPrimaryChain(chain)) return monad.hasError.value
-      if (isSolanaChain(chain)) return solanaState.value.hasError
+      if (isPrimaryChain(chain)) return effectivePrimaryState(monad).hasError
+      if (isSolanaChain(chain)) return effectiveSolanaState().hasError
       return secondaryState(chain).hasError
     },
     refreshAll: async () => {
