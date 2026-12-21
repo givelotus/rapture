@@ -164,6 +164,19 @@ export function byRelayTime(
   )
 }
 
+/** Chronological display order for the chat timeline: failed/pending outgoing messages stay at
+ * the time they were sent instead of staying pinned below newer sent/received messages. */
+export function byDisplayTime(
+  a: { serverTime?: number; receivedTime?: number; payloadDigest: string },
+  b: { serverTime?: number; receivedTime?: number; payloadDigest: string },
+): number {
+  const time =
+    (a.serverTime ?? a.receivedTime ?? 0) -
+    (b.serverTime ?? b.receivedTime ?? 0)
+  if (time !== 0) return time
+  return byRelayTime(a, b)
+}
+
 /** Our own messages, including a note to self that arrives as an inbound row (it is addressed
  * to its own sender). They never count as unread. */
 export function isOwnMessage(message: {
