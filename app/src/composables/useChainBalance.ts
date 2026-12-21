@@ -301,19 +301,19 @@ export function clearCachedChainBalances(accountId?: string): void {
 function shownMonadBalance(
   monad: ReturnType<typeof useBalance>,
 ): bigint | null {
-  return monad.loaded.value ? monad.total.value : null
+  return monad?.loaded?.value ? (monad.total?.value ?? null) : null
 }
 
 function effectivePrimaryState(
   monad: ReturnType<typeof useBalance>,
 ): ChainBalanceState {
   if (accountStatus.status !== 'ready') return EMPTY_STATE
-  if (monad.loaded.value) {
+  if (monad?.loaded?.value) {
     return {
       balance: shownMonadBalance(monad),
-      formattedBalance: monad.formattedBalance.value,
+      formattedBalance: monad.formattedBalance?.value ?? '',
       loaded: true,
-      hasError: monad.hasError.value,
+      hasError: Boolean(monad.hasError?.value),
       ...(monad.observedAt?.value !== undefined
         ? { observedAt: monad.observedAt.value }
         : {}),
@@ -324,14 +324,14 @@ function effectivePrimaryState(
   if (cached) {
     return {
       ...cached,
-      hasError: monad.hasError.value,
+      hasError: Boolean(monad?.hasError?.value),
     }
   }
   return {
     balance: null,
-    formattedBalance: monad.formattedBalance.value,
+    formattedBalance: monad?.formattedBalance?.value ?? '',
     loaded: false,
-    hasError: monad.hasError.value,
+    hasError: Boolean(monad?.hasError?.value),
   }
 }
 
@@ -343,7 +343,7 @@ function getBalancePresentation(
   let state: ChainBalanceState
   let exactBalance: string | undefined
   if (isPrimaryChain(chain)) {
-    exactBalance = monad.loaded.value ? monad.exactBalance?.value : undefined
+    exactBalance = monad?.loaded?.value ? monad.exactBalance?.value : undefined
     state = effectivePrimaryState(monad)
   } else if (isSolanaChain(chain)) state = effectiveSolanaState()
   else if (secondaryChainIdentifier(chain)) state = secondaryState(chain)
@@ -934,11 +934,11 @@ function acquireMultichain() {
         [
           accountStatus.status,
           accountStatus.revision,
-          monad.loaded.value,
-          monad.total.value,
-          monad.formattedBalance.value,
-          monad.stale?.value,
-          monad.hasError.value,
+          Boolean(monad?.loaded?.value),
+          monad?.total?.value ?? null,
+          monad?.formattedBalance?.value ?? '',
+          Boolean(monad?.stale?.value),
+          Boolean(monad?.hasError?.value),
         ] as const,
       ([status, _revision, loaded, total, formatted, stale, hasError]) => {
         if (
@@ -953,7 +953,7 @@ function acquireMultichain() {
             activeChain.chainIdentifier,
             total,
             formatted,
-            monad.observedAt?.value ?? Date.now(),
+            monad?.observedAt?.value ?? Date.now(),
           )
         }
       },
