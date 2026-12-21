@@ -897,17 +897,18 @@ export default defineComponent({
 
 .profile-tab-panel {
   box-sizing: border-box;
-  max-width: 900px;
-  margin-inline: auto;
-  padding: clamp(16px, 4cqi, 32px);
-  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: 0;
+  padding: clamp(12px, 2cqi, 20px);
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
   background: var(--q-color-background);
 }
 
 .profile-edit-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(144px, 29cqi, 208px);
-  gap: clamp(16px, 4cqi, 32px);
+  gap: clamp(16px, 3cqi, 24px);
   align-items: start;
 }
 
@@ -1055,7 +1056,7 @@ export default defineComponent({
 }
 
 .profile-tabs {
-  padding-inline: clamp(6px, 3vw, 24px);
+  padding-inline: clamp(6px, 2vw, 16px);
 }
 
 .profile-tabs :deep(.ui-tabs__trigger) {

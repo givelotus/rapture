@@ -58,7 +58,8 @@
                 ? 'primary'
                 : undefined
             "
-            :label="$t(targetItem.labelKey)"
+            :label="targetItem.shortLabel"
+            :aria-label="$t(targetItem.labelKey)"
             :href="targetItem.url"
             :download="targetItem.filename"
             :data-testid="`dapp-download-${targetItem.target}-btn`"
@@ -81,6 +82,13 @@
           <div class="text-subtitle2 text-weight-medium">
             {{ personaTitleText }}
           </div>
+        </div>
+        <div
+          v-if="personaIndex === 0"
+          class="text-caption dapp-muted q-mt-xs"
+          data-testid="dapp-persona-subtitle"
+        >
+          {{ $t('dappBridge.defaultPersonaSubtitle') }}
         </div>
         <div
           class="text-caption text-mono q-mt-xs"

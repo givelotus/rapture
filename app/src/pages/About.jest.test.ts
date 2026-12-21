@@ -137,6 +137,18 @@ describe('About: Frank & Stamp protocol overview', () => {
     expect(permissionlessBadge.attributes('color')).not.toBe('dark')
   })
 
+  it('renders only the back button in the header with styled h1 heading', () => {
+    const en = mountAbout(enUS)
+    const header = en.get('header')
+    expect(header.findAll('button')).toHaveLength(1)
+    expect(header.find('[data-testid="about-back-btn"]').exists()).toBe(true)
+    expect(header.find('[aria-label="Open navigation"]').exists()).toBe(false)
+    const heading = header.get('h1')
+    expect(heading.classes()).toContain('ui-toolbar__title')
+    expect(heading.classes()).toContain('text-h6')
+    en.unmount()
+  })
+
   it('renders Frank identity and mission overview', () => {
     const en = mountAbout(enUS)
     const frank = text(en, 'about-frank')

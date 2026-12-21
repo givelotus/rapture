@@ -1,16 +1,7 @@
 <template>
-  <div class="column full-height overflow-hidden">
+  <div class="column no-wrap full-height overflow-hidden">
     <UiHeader>
       <UiToolbar class="q-pl-sm">
-        <UiButton
-          class="q-px-sm"
-          flat
-          dense
-          @click="toggleSettingsDrawerOpen"
-          icon="menu"
-          :aria-label="$t('a11y.openNavigation')"
-          :aria-expanded="myDrawerOpen"
-        />
         <UiButton
           class="q-px-sm"
           flat
@@ -20,13 +11,13 @@
           data-testid="changelog-back-btn"
           @click="handleBack"
         />
-        <div class="col ellipsis h6 q-ml-sm">
+        <div class="ui-toolbar__title col ellipsis text-h6 q-ml-sm">
           {{ $t('SettingPanel.changeLog') }}
         </div>
       </UiToolbar>
     </UiHeader>
 
-    <UiPageContainer class="col full-height overflow-hidden">
+    <UiPageContainer class="col column no-wrap overflow-hidden">
       <UiPage
         class="col full-height overflow-hidden relative-position"
         :style-fn="pageStyle"
@@ -35,6 +26,47 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.0 — 2026-12-21</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Lotus Testnet Messaging &amp; Stamp Wallet</strong>:
+                Send and receive encrypted messages, forum posts, and payments
+                on Lotus Testnet (<code>tXPI</code>), with incoming pending
+                balances shown right away while transactions confirm.
+              </li>
+              <li>
+                <strong>1 tXPI Default Message Stamp</strong>: Set the default
+                Lotus message stamp to <code>1 tXPI</code>, verify your balance
+                and network fee before queuing a message, and keep failed
+                messages in chronological order so you can retry cleanly.
+              </li>
+              <li>
+                <strong>Rapture Faucet, Receive &amp; Bot Updates</strong>:
+                Route Receive screens, identity QR codes, and the Rapture Faucet
+                through your active stamp network, with smoother group invites
+                and more reliable bot messaging.
+              </li>
+              <li>
+                <strong>Multi-Device Sync &amp; Pairing Polish</strong>: Share
+                pairing sessions reliably across servers, hide browser-extension
+                PIN sync when unavailable on the current browser or app, and
+                remove redundant verification prompts during device pairing.
+              </li>
+              <li>
+                <strong>Interface, Layout &amp; Accessibility Polish</strong>:
+                Unify Settings navigation, refine chat header and composer
+                spacing, improve mobile tap targets and screen layout, and
+                replace technical wording with clear plain-English labels.
+              </li>
+              <li>
+                <strong>Security &amp; Dependency Updates</strong>: Upgrade core
+                libraries and clear security advisories across the web app and
+                wallet packages.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.3.0 — 2026-10-12</div>
           <div class="text-body1">
             <ul>
@@ -387,7 +419,6 @@
 import { defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
 import { goBack } from 'src/utils/navigation'
 import {
@@ -410,17 +441,12 @@ export default defineComponent({
     UiScrollArea,
     UiToolbar,
   },
-  emits: ['toggleMyDrawerOpen'],
-  setup(_, { emit }) {
+  setup() {
     const router = useRouter()
     return {
-      myDrawerOpen: useMyDrawerOpen(),
       pageStyle: viewportPageStyle as UiPageStyleFn,
       handleBack() {
         goBack(router, '/settings')
-      },
-      toggleSettingsDrawerOpen() {
-        emit('toggleMyDrawerOpen')
       },
     }
   },

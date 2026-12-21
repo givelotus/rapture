@@ -291,26 +291,27 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
     )
     expect(downloadCard.exists()).toBe(true)
     expect(downloadCard.text()).toContain('Install Frank Browser Extension')
-    expect(
-      wrapper.find('[data-testid="dapp-download-chrome-btn"]').exists(),
-    ).toBe(true)
-    expect(
-      wrapper.find('[data-testid="dapp-download-firefox-btn"]').exists(),
-    ).toBe(true)
-    expect(
-      wrapper.find('[data-testid="dapp-download-safari-btn"]').exists(),
-    ).toBe(true)
+    const chromeBtn = wrapper.get('[data-testid="dapp-download-chrome-btn"]')
+    const firefoxBtn = wrapper.get('[data-testid="dapp-download-firefox-btn"]')
+    const safariBtn = wrapper.get('[data-testid="dapp-download-safari-btn"]')
+    expect(chromeBtn.text()).toContain('Chrome / Brave')
+    expect(chromeBtn.text()).not.toContain('Download Chrome')
+    expect(firefoxBtn.text()).toContain('Firefox')
+    expect(firefoxBtn.text()).not.toContain('Download Firefox')
+    expect(safariBtn.text()).toContain('Safari')
+    expect(safariBtn.text()).not.toContain('Download Safari')
     await flushPromises()
-    await wrapper
-      .find('[data-testid="dapp-download-firefox-btn"]')
-      .trigger('click')
+    await firefoxBtn.trigger('click')
     expect(
       wrapper.find('[data-testid="dapp-extension-install-hint"]').text(),
     ).toContain('about:debugging')
 
-    expect(wrapper.find('[data-testid="dapp-persona-card"]').text()).toContain(
-      "m/1785'/60'/0'/0'",
+    const personaCard = wrapper.get('[data-testid="dapp-persona-card"]')
+    expect(personaCard.text()).toContain('Default EVM app persona')
+    expect(wrapper.get('[data-testid="dapp-persona-subtitle"]').text()).toBe(
+      'Used for Ethereum & EVM web apps. Lotus uses a separate persona.',
     )
+    expect(personaCard.text()).toContain("m/1785'/60'/0'/0'")
     // Read from the chain through the relay's route for this network, in its own unit.
     expect(wrapper.find('[data-testid="dapp-persona-balance"]').text()).toBe(
       '5 MONR',
@@ -741,7 +742,7 @@ describe('DappBridgePanel (#1708, #1709, #1710)', () => {
       ).toBe(false)
       expect(
         wrapper.get('[data-testid="dapp-account-sync-unavailable"]').text(),
-      ).toContain('Pair / Add Device')
+      ).toContain('Pair another device below')
       expect(
         wrapper.get('[data-testid="dapp-pair-device-btn"]').attributes('to'),
       ).toBe('/pair')
