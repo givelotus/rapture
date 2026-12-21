@@ -3,6 +3,10 @@
 import { mount } from '@vue/test-utils'
 
 import { activeChain } from '@frank/wallet/chain'
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../../../composables/useStampChain'
 import ChatMessageSuffix from './ChatMessageSuffix.vue'
 import enUS from '../../../i18n/en-us'
 import frFR from '../../../i18n/fr-fr'
@@ -817,4 +821,69 @@ describe('a group write its host keeps deferring (owner ruling 2026-10-27)', () 
       ).toBe(false)
     },
   )
+})
+
+describe('ChatMessageSuffix stamp chain amount formatting', () => {
+  afterEach(() => {
+    resetStampChainStateForTest()
+  })
+
+  it('formats failure details in tXPI (6 decimals) when active stamp chain is lotus-testnet', () => {
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+
+    const belowFee = mountSuffix({
+      status: 'error',
+      failureReason: 'stamp-below-fee',
+      failureDetail: '21420',
+    })
+    const belowFeeText = belowFee
+      .get('[data-testid="outgoing-failure-details"]')
+      .text()
+    expect(belowFeeText).toContain('0.02142 tXPI')
+    expect(belowFeeText).not.toContain('MONT')
+
+    const groupPrice = mountSuffix({
+      status: 'error',
+      failureReason: 'group-price-changed',
+      failureDetail: '1000000',
+    })
+    const groupPriceText = groupPrice
+      .get('[data-testid="outgoing-failure-details"]')
+      .text()
+    expect(groupPriceText).toContain('1 tXPI')
+    expect(groupPriceText).not.toContain('MONT')
+
+    const pendingChange = mountSuffix({
+      status: 'error',
+      failureReason: 'funds-in-pending-send',
+      failureDetail: '50000',
+    })
+    const pendingChangeText = pendingChange
+      .get('[data-testid="outgoing-failure-details"]')
+      .text()
+    expect(pendingChangeText).toContain('0.05 tXPI')
+    expect(pendingChangeText).not.toContain('MONT')
+  })
+
+  it('formats failure details in MONT (18 decimals) when active stamp chain is monad-testnet', () => {
+    setStampChainStateForTest({ chainId: 'monad-testnet' })
+
+    const belowFee = mountSuffix({
+      status: 'error',
+      failureReason: 'stamp-below-fee',
+      failureDetail: '21420000000000000',
+    })
+    expect(
+      belowFee.get('[data-testid="outgoing-failure-details"]').text(),
+    ).toContain('0.02142 MONT')
+
+    const pendingChange = mountSuffix({
+      status: 'error',
+      failureReason: 'funds-in-pending-send',
+      failureDetail: '50000000000000000',
+    })
+    expect(
+      pendingChange.get('[data-testid="outgoing-failure-details"]').text(),
+    ).toContain('0.05 MONT')
+  })
 })

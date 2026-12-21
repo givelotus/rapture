@@ -10,16 +10,20 @@ import {
   encodeRafflePayload,
   toHex,
 } from '@frank/codec'
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../../../composables/useStampChain'
 import ChatMessageChannel from './ChatMessageChannel.vue'
 
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MON',
-    toDisplayAmount: (n: bigint) => (Number(n) / 1e18).toString(),
-  },
-}))
-
 describe('ChatMessageChannel.vue', () => {
+  beforeEach(() => {
+    setStampChainStateForTest({ chainId: 'monad-testnet' })
+  })
+
+  afterEach(() => {
+    resetStampChainStateForTest()
+  })
   const baseChannelItem: ChannelUpdateItem = {
     type: 'channel-update',
     channelId: '0102030405060708090a0b0c0d0e0f10',
@@ -74,8 +78,8 @@ describe('ChatMessageChannel.vue', () => {
     expect(wrapper.text()).toContain('#42')
     expect(wrapper.text()).toContain('Channel:')
     expect(wrapper.text()).toContain('monad')
-    expect(wrapper.text()).toContain('1 MON')
-    expect(wrapper.text()).toContain('2 MON')
+    expect(wrapper.text()).toContain('1 MONT')
+    expect(wrapper.text()).toContain('2 MONT')
     expect(wrapper.text()).toContain('1 signature verified')
   })
 
@@ -103,7 +107,7 @@ describe('ChatMessageChannel.vue', () => {
     expect(wrapper.text()).toContain('Round: #1')
     expect(wrapper.text()).toContain('Target: < 50')
     expect(wrapper.text()).toContain('roll')
-    expect(wrapper.text()).toContain('Wager: 1.9 MON')
+    expect(wrapper.text()).toContain('Wager: 1.9 MONT')
   })
 
   it('decodes and renders Poker game payload', () => {
@@ -157,8 +161,8 @@ describe('ChatMessageChannel.vue', () => {
     })
 
     expect(wrapper.text()).toContain('Atomic Swap')
-    expect(wrapper.text()).toContain('Maker Amount: 10.5 MON')
-    expect(wrapper.text()).toContain('Taker Amount: 5 MON')
+    expect(wrapper.text()).toContain('Maker Amount: 10.5 MONT')
+    expect(wrapper.text()).toContain('Taker Amount: 5 MONT')
     expect(wrapper.text()).toContain('Expiration: 1700000000')
   })
 
@@ -181,7 +185,7 @@ describe('ChatMessageChannel.vue', () => {
     })
 
     expect(wrapper.text()).toContain('Raffle')
-    expect(wrapper.text()).toContain('Ticket Price: 0.1 MON')
+    expect(wrapper.text()).toContain('Ticket Price: 0.1 MONT')
     expect(wrapper.text()).toContain('Tickets Sold: 75')
   })
 
@@ -203,5 +207,85 @@ describe('ChatMessageChannel.vue', () => {
     expect(wrapper.text()).toContain('Application State:')
     expect(wrapper.text()).toContain('0x1234567890abcdef')
     expect(wrapper.text()).toContain('ref: 0xabcd...6789')
+  })
+
+  it('formats app amounts and allocations in tXPI (6 decimals) when active stamp chain is lotus-testnet', () => {
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+    const diceState = encodeDiceGamePayload({
+      round: 2n,
+      action: 'roll',
+      seedCommitment: new Uint8Array(32).fill(1),
+      targetRoll: 50,
+      wager: 1_900_000n,
+    })
+
+    const wrapper = mount(ChatMessageChannel, {
+      props: {
+        item: {
+          ...baseChannelItem,
+          appId: 'dice',
+          appState: diceState,
+          allocations: [
+            {
+              networkTag: 'lotus-testnet',
+              balances: [
+                {
+                  participant: {
+                    keyType: 1,
+                    pubKey:
+                      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+                  },
+                  balance: '1000000',
+                },
+                {
+                  participant: {
+                    keyType: 1,
+                    pubKey:
+                      '02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5',
+                  },
+                  balance: '2500000',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      global: {},
+    })
+
+    expect(wrapper.text()).toContain('Wager: 1.9 tXPI')
+    expect(wrapper.text()).toContain('1 tXPI')
+    expect(wrapper.text()).toContain('2.5 tXPI')
+    expect(wrapper.text()).not.toContain('MONT')
+  })
+
+  it('formats explicit canonical allocation networkTag in that chain even when another stamp chain is active', () => {
+    setStampChainStateForTest({ chainId: 'monad-testnet' })
+    const wrapper = mount(ChatMessageChannel, {
+      props: {
+        item: {
+          ...baseChannelItem,
+          allocations: [
+            {
+              networkTag: 'lotus-testnet',
+              balances: [
+                {
+                  participant: {
+                    keyType: 1,
+                    pubKey:
+                      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+                  },
+                  balance: '50000',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      global: {},
+    })
+
+    expect(wrapper.text()).toContain('0.05 tXPI')
+    expect(wrapper.text()).not.toContain('MONT')
   })
 })

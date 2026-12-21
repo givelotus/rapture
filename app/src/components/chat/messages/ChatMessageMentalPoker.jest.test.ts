@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals'
 import { mount } from '@vue/test-utils'
 import { cardLabel } from '@frank/wallet/message-item-plugins/blackjack/deck'
 import {
@@ -10,12 +10,10 @@ import {
   TURN_CARD_INDICES,
 } from '@frank/wallet/message-item-plugins/mental-poker'
 
-jest.mock('@frank/wallet/chain', () => ({
-  activeChain: {
-    unit: 'MONT',
-    toDisplayAmount: (wei: bigint) => wei.toString(),
-  },
-}))
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../../../composables/useStampChain'
 
 import {
   automaticMentalPokerSteps,
@@ -36,6 +34,14 @@ const BOB_KEY =
 const HAND_ID = 'mp-ui-test-hand-1'
 
 describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
+  beforeEach(() => {
+    setStampChainStateForTest({ chainId: 'monad-testnet' })
+  })
+
+  afterEach(() => {
+    resetStampChainStateForTest()
+  })
+
   it('renders challenge for Accepter with Accept & Shuffle button and emits shuffle_and_lock on click', async () => {
     const challenge = buildMentalPokerChallenge({
       handId: HAND_ID,
@@ -201,7 +207,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
     const aliceRaise = buildMentalPokerRaise({
       handId: HAND_ID,
       role: 'challenger',
-      amountWei: 500n,
+      amountWei: 500_000_000_000_000_000n,
       own: '0xAlice',
       peer: '0xBob',
       privateKeyHex: ALICE_KEY,
@@ -228,7 +234,7 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
     })
 
     const callBtn = bobWrapper.get('[data-testid="mp-call-btn"]')
-    expect(callBtn.text()).toContain('Call (500 MONT)')
+    expect(callBtn.text()).toContain('Call (0.5 MONT)')
     await callBtn.trigger('click')
     expect(bobWrapper.emitted('call')).toBeTruthy()
   })
@@ -329,5 +335,81 @@ describe('ChatMessageMentalPoker.vue & p2p-mental-poker (#62)', () => {
     expect(settleBtn.text()).toBe('Reveal & Pay')
     await settleBtn.trigger('click')
     expect(wrapper.emitted('settle')).toBeTruthy()
+  })
+
+  it('formats stake, pot, and call amounts using the active stamp chain (tXPI on lotus-testnet, MONT on monad-testnet)', async () => {
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+    const challenge = buildMentalPokerChallenge({
+      handId: `${HAND_ID}-lotus`,
+      stakeWei: 1_000_000n,
+      own: '0xAlice',
+      peer: '0xBob',
+      privateKeyHex: ALICE_KEY,
+    })
+    const accept = buildMentalPokerAccept({
+      handId: `${HAND_ID}-lotus`,
+      deckX: challenge.payload.deckX!,
+      stakeWei: 1_000_000n,
+      own: '0xBob',
+      peer: '0xAlice',
+      privateKeyHex: BOB_KEY,
+    })
+    const lockAndDeal = buildMentalPokerLockAndDeal({
+      handId: `${HAND_ID}-lotus`,
+      deckY: accept.payload.deckY!,
+      own: '0xAlice',
+      peer: '0xBob',
+      privateKeyHex: ALICE_KEY,
+    })
+    const unlockHole = buildMentalPokerUnlockHoleCards({
+      handId: `${HAND_ID}-lotus`,
+      own: '0xBob',
+      peer: '0xAlice',
+      privateKeyHex: BOB_KEY,
+    })
+    const aliceRaise = buildMentalPokerRaise({
+      handId: `${HAND_ID}-lotus`,
+      role: 'challenger',
+      amountWei: 500_000n,
+      own: '0xAlice',
+      peer: '0xBob',
+      privateKeyHex: ALICE_KEY,
+    })
+
+    const wrapper = mount(ChatMessageMentalPoker, {
+      props: {
+        item: aliceRaise.item,
+        messages: [
+          { outbound: false, status: 'confirmed', items: [challenge.item] },
+          { outbound: true, status: 'confirmed', items: [accept.item] },
+          { outbound: false, status: 'confirmed', items: [lockAndDeal.item] },
+          { outbound: true, status: 'confirmed', items: [unlockHole.item] },
+          { outbound: false, status: 'confirmed', items: [aliceRaise.item] },
+        ],
+        outbound: false,
+        ownAddress: '0xBob',
+        peerAddress: '0xAlice',
+        privateKeyHex: BOB_KEY,
+      },
+      global: {},
+    })
+
+    expect(wrapper.get('[data-testid="mp-stake-label"]').text()).toBe(
+      'Stake: 1 tXPI',
+    )
+    expect(wrapper.get('[data-testid="mp-pot-label"]').text()).toBe(
+      'Pot: 2.5 tXPI',
+    )
+    expect(wrapper.get('[data-testid="mp-call-btn"]').text()).toBe(
+      'Call (0.5 tXPI)',
+    )
+    expect(wrapper.text()).not.toContain('MONT')
+
+    setStampChainStateForTest({ chainId: 'monad-testnet' })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="mp-stake-label"]').text()).toContain(
+      'MONT',
+    )
+    expect(wrapper.text()).not.toContain('tXPI')
   })
 })

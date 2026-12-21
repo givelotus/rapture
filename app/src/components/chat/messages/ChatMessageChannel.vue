@@ -211,7 +211,13 @@ import {
   type SwapOfferPayload,
   type RafflePayload,
 } from '@frank/codec'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  createChainAdapter,
+  isCanonicalChainId,
+  type ChainAdapter,
+} from '@frank/wallet/chain/chain-adapter'
+import { resolveChainIdentifier } from '@frank/wallet/chain/chains-registry'
+import { useStampChain } from '../../../composables/useStampChain'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
 import { UiBadge, UiIcon, UiSeparator } from '../../ui'
 
@@ -236,6 +242,8 @@ export default defineComponent({
   },
   emits: ['sendFollowUp'],
   setup(props) {
+    const { stampChain } = useStampChain()
+
     const truncatedChannelId = computed(() => {
       const id = props.item.channelId || ''
       if (id.length <= 16) return id
@@ -378,6 +386,16 @@ export default defineComponent({
       return typeof val === 'string' ? val : toHex(val)
     }
 
+    function adapterForNetwork(networkTag?: string): ChainAdapter {
+      if (networkTag) {
+        const resolved = resolveChainIdentifier(networkTag)
+        if (resolved && isCanonicalChainId(resolved.id)) {
+          return createChainAdapter(resolved.id)
+        }
+      }
+      return stampChain.value
+    }
+
     function formatAmount(val?: Uint8Array | bigint | number | string): string {
       if (val === undefined || val === null) return '0'
       if (val instanceof Uint8Array) {
@@ -385,7 +403,7 @@ export default defineComponent({
       }
       try {
         const bi = typeof val === 'bigint' ? val : BigInt(val)
-        return formatDisplayAmount(activeChain, bi)
+        return formatDisplayAmount(stampChain.value, bi)
       } catch {
         return String(val)
       }
@@ -397,10 +415,7 @@ export default defineComponent({
     ): string {
       try {
         const val = BigInt(balance)
-        if (networkTag.toLowerCase().includes('monad')) {
-          return formatDisplayAmount(activeChain, val)
-        }
-        return val.toString()
+        return formatDisplayAmount(adapterForNetwork(networkTag), val)
       } catch {
         return String(balance)
       }

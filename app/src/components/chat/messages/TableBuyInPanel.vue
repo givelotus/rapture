@@ -70,7 +70,11 @@ import type {
   TableBuyInLockItem,
   TableEscrowItemTerms,
 } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  createChainAdapter,
+  isCanonicalChainId,
+  type ChainAdapter,
+} from '@frank/wallet/chain/chain-adapter'
 import { useStampOffer } from '../../../composables/useStampOffer'
 import { useTableBuyIn } from '../../../composables/useTableBuyIn'
 import type { TableGame } from '../../../games/table-buy-in-session'
@@ -130,7 +134,13 @@ export default defineComponent({
   },
   computed: {
     activeChainId(): string {
-      return activeChain.chainIdentifier
+      return this.stampChain.chainId
+    },
+    tableChain(): ChainAdapter {
+      if (this.offerNetwork && isCanonicalChainId(this.offerNetwork)) {
+        return createChainAdapter(this.offerNetwork)
+      }
+      return this.stampChain
     },
     buyInText(): string {
       return this.buyInWei ? this.formatOfferAmount(this.buyInWei) : ''
@@ -143,7 +153,7 @@ export default defineComponent({
         !this.escrow ||
         !this.buyInWei ||
         this.seated ||
-        this.offerNetwork !== activeChain.chainIdentifier
+        this.offerNetwork !== this.activeChainId
       )
         return false
       // A lock that is no longer open cannot seat anyone.
@@ -171,7 +181,7 @@ export default defineComponent({
       if (lock.state === 'refunded') return this.$t('tableBuyIn.lockRefunded')
       if (lock.state === 'withdrawn') return this.$t('tableBuyIn.lockPaidOut')
       return this.$t('tableBuyIn.lockOpen', {
-        amount: formatDisplayAmount(activeChain, lock.amountWei),
+        amount: formatDisplayAmount(this.tableChain, lock.amountWei),
         deadline: this.deadlineText,
       })
     },
@@ -183,7 +193,10 @@ export default defineComponent({
             return progress.moveWei === undefined
               ? this.$t('tableBuyIn.fundingEarlier')
               : this.$t('tableBuyIn.funding', {
-                  amount: formatDisplayAmount(activeChain, progress.moveWei),
+                  amount: formatDisplayAmount(
+                    this.tableChain,
+                    progress.moveWei,
+                  ),
                 })
           case 'locking':
             return this.$t('tableBuyIn.locking')
@@ -205,10 +218,7 @@ export default defineComponent({
       return ''
     },
     txUrl(): string | undefined {
-      return transactionExplorerUrl(
-        this.state.txHash,
-        activeChain.chainIdentifier,
-      )
+      return transactionExplorerUrl(this.state.txHash, this.tableChain.chainId)
     },
   },
   mounted() {

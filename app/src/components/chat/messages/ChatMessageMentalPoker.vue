@@ -182,7 +182,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ApplicationMessageItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampChain } from '../../../composables/useStampChain'
+import { formatDisplayAmount } from '../../../utils/chain-amount'
 import {
   extractMentalPokerPayload,
   foldMentalPokerState,
@@ -287,9 +288,11 @@ const foldedState = computed<FoldedMentalPokerState | null>(() => {
   )
 })
 
+const { stampChain } = useStampChain()
+
 const formatWei = (wei: bigint): string => {
   try {
-    return `${activeChain.toDisplayAmount(wei)} ${activeChain.unit}`
+    return formatDisplayAmount(stampChain.value, wei)
   } catch {
     return `${wei.toString()} wei`
   }
