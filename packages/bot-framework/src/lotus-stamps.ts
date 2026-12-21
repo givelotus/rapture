@@ -490,6 +490,7 @@ export async function openBotLotusRuntime(params: {
       indexer: params.indexer,
       checkpoint,
       deriveStampKey: params.deriveStampKey,
+      allowUnconfirmedIncoming: true,
       storeFor: (firstAddress, run) =>
         fileLotusWalletStore({
           botStateDir: params.botStateDir,
@@ -524,6 +525,7 @@ export async function openBotLotusRuntime(params: {
       throw new Error(`Expected LotusWallet for ${params.network}`)
     }
     nativeWallet.setStampKeyDeriver(params.deriveStampKey)
+    nativeWallet.setAllowUnconfirmedIncoming(true)
     return {
       network: params.network,
       wallet: nativeWallet,
@@ -653,6 +655,7 @@ export async function claimBotIncomingLotusStamps(params: {
       txid,
       vout,
       value: payment.valueWei,
+      includeUnconfirmed: true,
     })
     if (!output) continue
     const claimed = await params.lotusWallet.claimReceivedStamp(

@@ -48,7 +48,11 @@ function compressedPubkeyOf(secret: Uint8Array): Uint8Array {
   return Uint8Array.from(pub.value.compressed)
 }
 
-async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
+async function createMockLotusWallet(
+  seedFill: number,
+  initialAtoms: bigint,
+  knownTxids?: Set<string>,
+) {
   const utxosByRoot = new Map<string, LotusIndexedCoin[]>()
   const indexer: LotusIndexer = {
     async listUnspent(root) {
@@ -60,8 +64,8 @@ async function createMockLotusWallet(seedFill: number, initialAtoms: bigint) {
     async listOutputs(root) {
       return [...(utxosByRoot.get(root) ?? [])]
     },
-    async transactionState() {
-      return 'unknown'
+    async transactionState(txid) {
+      return knownTxids?.has(txid) ? 'pending' : 'unknown'
     },
     async broadcast() {
       return
@@ -325,8 +329,9 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
   })
 
   it('claims incoming Lotus DM stamps into the active Lotus wallet and ignores EVM/outbound messages', async () => {
-    const senderWallet = await createMockLotusWallet(0x14, 50_000n)
-    const recipientWallet = await createMockLotusWallet(0x15, 0n)
+    const knownTxids = new Set<string>()
+    const senderWallet = await createMockLotusWallet(0x14, 50_000n, knownTxids)
+    const recipientWallet = await createMockLotusWallet(0x15, 0n, knownTxids)
     const recipientStampSecret = new Uint8Array(32).fill(0x66)
     const recipientStampKey = {
       keyType: 1,
@@ -343,6 +348,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       childIndex: 0,
       valueAtoms: 3_500n,
     })
+    knownTxids.add(paid.txid)
 
     // Outbound messages and EVM stamps are ignored cleanly.
     expect(

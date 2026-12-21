@@ -597,11 +597,13 @@ describe("LotusWallet and the node's fee", () => {
       refuse: string | undefined
       rateReads: number
       broadcasts: string[]
+      txStates: Record<string, 'confirmed' | 'pending' | 'unknown'>
     } = {
       rate: rates(8000n, 200),
       refuse: undefined,
       rateReads: 0,
       broadcasts: [],
+      txStates: {},
     }
     const indexer: LotusIndexer = {
       listUnspent: async root =>
@@ -616,7 +618,7 @@ describe("LotusWallet and the node's fee", () => {
           : [],
       hasHistory: async root => root === fundedRef.root,
       listOutputs: async () => [],
-      transactionState: async () => 'unknown',
+      transactionState: async txid => node.txStates[txid] ?? 'unknown',
       broadcast: async raw => {
         node.broadcasts.push(raw)
         if (node.refuse) throw new LotusBroadcastRefused(node.refuse)
@@ -748,7 +750,7 @@ describe("LotusWallet and the node's fee", () => {
   })
 
   it('admits a claimed stamp exactly at the cap and refuses one atom more', async () => {
-    const { wallet } = await fundedWallet(1n)
+    const { wallet, node } = await fundedWallet(1n)
     const stampSecret = new Uint8Array(32).fill(9)
     const stampKey = {
       keyType: KEY_TYPE.secp256k1,
@@ -766,6 +768,7 @@ describe("LotusWallet and the node's fee", () => {
       txid: 'ab'.repeat(32),
       vout: 0,
     }
+    node.txStates[claim.txid] = 'pending'
 
     await expect(
       wallet.claimReceivedStamp({ ...claim, value: LOTUS_MAX_MONEY + 1n }),

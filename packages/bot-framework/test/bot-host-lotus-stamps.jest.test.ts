@@ -1166,4 +1166,197 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
     ).rejects.toThrow(/requires an operator checkpoint/)
     expect(rootFromBytes.every(b => b === 0)).toBe(true)
   })
+
+  it('accepts plain unconfirmed mempool Lotus stamps immediately and chains replies off them without waiting for block confirmation', async () => {
+    const botStampSecret = new Uint8Array(32).fill(0x61)
+    const botStampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(botStampSecret),
+    }
+    const peerStampSecret = new Uint8Array(32).fill(0x62)
+    const peerStampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(peerStampSecret),
+    }
+
+    const senderWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: new Uint8Array(32).fill(0x31),
+      indexer: createMockIndexer([
+        { txid: 'da'.repeat(32), outIdx: 0, value: 100_000n },
+      ]),
+      checkpoint: { height: 1, hash: CHECKPOINT_HASH },
+      storeFor: () => memoryLotusWalletStore(),
+    })
+    const senderPayer = new LotusStampPayer(senderWallet)
+    const incomingProof = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey: botStampKey,
+    })
+    const incomingPaid = await senderPayer.payStamp({
+      stampKey: botStampKey,
+      sharedPoint: incomingProof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 49_400n,
+    })
+
+    // Simulate Lotus Testnet mempool: NOT mined (`listOutputs` = []), NOT Snowstorm-frozen
+    // (`listFrozenOutputs` = []), ONLY present as an unconfirmed mempool output (`frozen: false`).
+    let stampSpentInMempool = false
+    const mempoolOnlyIndexer: LotusIndexer = {
+      ...createMockIndexer(),
+      listOutputs: async () => [],
+      listFrozenOutputs: async () => [],
+      listMempoolOutputs: async (roots, options) => {
+        if (!roots.includes(incomingPaid.branchRootHex)) return []
+        const coin = {
+          txid: incomingPaid.txid,
+          outIdx: 0,
+          value: 49_400n,
+          height: -1,
+          coinbase: false,
+          spent: stampSpentInMempool,
+          frozen: false,
+          branchRoot: incomingPaid.branchRootHex,
+        }
+        return options?.includeSpent || !coin.spent ? [coin] : []
+      },
+    }
+
+    const signedReplyTxids: string[] = []
+    mockSend.mockImplementation(
+      async (params: {
+        stampValue?: bigint
+        lotusStampPayer?: LotusStampPayer
+        onAttemptCreated?: (digest: string) => Promise<void>
+      }) => {
+        if (
+          params.lotusStampPayer &&
+          params.stampValue &&
+          params.stampValue > 0n
+        ) {
+          const replyProof = createCanonicalStampProof({
+            network: 'lotus-regtest',
+            stampKey: peerStampKey,
+          })
+          const replyPaid = await params.lotusStampPayer.payStamp({
+            stampKey: peerStampKey,
+            sharedPoint: replyProof.sharedPoint,
+            childIndex: 0,
+            valueAtoms: params.stampValue,
+          })
+          signedReplyTxids.push(replyPaid.txid)
+          stampSpentInMempool = true
+        }
+        const digest = 'db'.repeat(32)
+        await params.onAttemptCreated?.(digest)
+        return {
+          payloadDigest: digest,
+          stampValueWei: params.stampValue ?? 0n,
+          stampPayments: [],
+          preparationTxHashes: [],
+        }
+      },
+    )
+
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 50,
+      unrefTimers: true,
+      lotusFetch: mockChainsFetch(['lotus-regtest']),
+      lotusIndexer: mempoolOnlyIndexer,
+      lotusStampKeyDeriver: () =>
+        createStampKeyDeriverForSecret(botStampSecret),
+    })
+    hosts.push(host)
+
+    let handlerVerifiedAtoms = 0n
+    let handlerBalance = -1n
+    let botCtx: BotContext | undefined
+    const bot: FrankBotDefinition = {
+      id: 'lotus-unconfirmed-bj',
+      getProfile: () => ({ name: 'Lotus Unconfirmed BJ' }),
+      onStart: async ctx => {
+        botCtx = ctx
+      },
+      onMessage: async (msg, ctx) => {
+        const evidence = await checkStampPayments(ctx, msg.payloadDigest)
+        handlerVerifiedAtoms = evidence.reduce(
+          (sum, p) => sum + (p.receivedAmountWei ?? 0n),
+          0n,
+        )
+        handlerBalance = await ctx.getBalance()
+        return { kind: 'prepared-reply', text: 'Cards dealt immediately!' }
+      },
+    }
+    await host.register(bot)
+
+    const inboundDigest = 'dc'.repeat(32)
+    mockFetchSince.mockResolvedValueOnce([
+      {
+        outbound: false,
+        senderAddress: { raw: peer.address },
+        senderPublicKey: Buffer.from(
+          peer.signingKey.compressedPublicKey.slice(2),
+          'hex',
+        ),
+        recipientAddress: { raw: mockLocalAddress },
+        recipientPublicKey: mockLocalPubKey,
+        items: [{ type: 'text', text: 'Bet placed' }],
+        messageId: '33333333-3333-4333-8333-333333333333',
+        payloadDigest: inboundDigest,
+        stampValueWei: 49_400n,
+        stampSharedPoint: toHex(incomingProof.sharedPoint),
+        stampPayments: [
+          {
+            network: 'lotus-regtest',
+            txHash: incomingPaid.txid,
+            vout: 0,
+            destinationAddress: incomingPaid.branchRootHex,
+            valueWei: 49_400n,
+            childIndex: 0,
+          },
+        ],
+        receivedTime: Date.now(),
+      },
+    ])
+
+    await host.start()
+    await until(() => signedReplyTxids.length === 1, 5000)
+
+    // 1. Unconfirmed mempool bet was accepted immediately and reflected in spendable balance.
+    expect(handlerVerifiedAtoms).toBe(49_400n)
+    expect(handlerBalance).toBe(49_400n)
+    expect(signedReplyTxids[0]).toMatch(/^[0-9a-f]{64}$/)
+
+    // 2. Re-checking the same message while both parent bet and chained reply are still unconfirmed
+    //    in mempool still credits the receipt as received (spendable: false).
+    expect(await checkStampPayments(botCtx!, inboundDigest)).toMatchObject([
+      { receivedAmountWei: 49_400n, status: 'received', spendable: false },
+    ])
+
+    // 3. Bot can immediately chain a second payment off the unconfirmed self-change of reply #1.
+    const botWallet = host.lotusWalletOf('lotus-unconfirmed-bj')!
+    const chainedPayout = await new LotusStampPayer(botWallet).payStamp({
+      stampKey: peerStampKey,
+      sharedPoint: createCanonicalStampProof({
+        network: 'lotus-regtest',
+        stampKey: peerStampKey,
+      }).sharedPoint,
+      childIndex: 0,
+      valueAtoms: 15_000n,
+    })
+    expect(chainedPayout.txid).toMatch(/^[0-9a-f]{64}$/)
+    const decoded = decodeLotusTransaction(
+      lotusChain('regtest'),
+      chainedPayout.rawBytes,
+    )
+    expect(decoded.inputs).toHaveLength(1)
+    expect(decoded.inputs[0]!.kind).toBe('spend')
+    if (decoded.inputs[0]!.kind === 'spend') {
+      expect(toHex(decoded.inputs[0]!.prevTxid)).toBe(signedReplyTxids[0])
+    }
+    expect(decoded.outputs[0]!.value).toBe(15_000n)
+  })
 })
