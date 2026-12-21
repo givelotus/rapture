@@ -1344,3 +1344,47 @@ describe('Cold-Wallet Auto-Sweep Vault Section (#1572)', () => {
     wrapper.unmount()
   })
 })
+
+describe('Settings layout autosizing', () => {
+  it('autosizes detail cards to the full panel width without fixed viewport pixel heights', async () => {
+    const fs = require('node:fs')
+    const path = require('node:path')
+    const sfc = fs.readFileSync(path.join(__dirname, 'Settings.vue'), 'utf8')
+
+    // Detail cards must fill the right pane cleanly at all UI zoom levels (including 85%).
+    const sectionBodyMatch = sfc.match(/\.settings-section-body\s*\{([^}]+)\}/)
+    expect(sectionBodyMatch).not.toBeNull()
+    expect(sectionBodyMatch[1]).toContain('width: 100%')
+    expect(sectionBodyMatch[1]).toContain('max-width: none')
+    expect(sectionBodyMatch[1]).not.toMatch(/max-width:\s*\d/)
+
+    // Wide list pane scales responsively with the panel instead of locking to a fixed width.
+    const wideListMatch = sfc.match(/\.settings-list-pane--wide\s*\{([^}]+)\}/)
+    expect(wideListMatch).not.toBeNull()
+    expect(wideListMatch[1]).toContain('clamp(')
+
+    // UiPage must rely on flex 100% container height rather than unzoomed window.innerHeight.
+    expect(sfc).not.toContain(':style-fn="pageStyle"')
+
+    const router = await openAt('/settings/appearance')
+    const wrapper = shallowMount(SettingsPage, {
+      global: {
+        plugins: [router],
+        mocks: { $t: (key: string) => key, $te: () => false },
+        stubs: {
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: {
+            template: '<div class="ui-page-container"><slot /></div>',
+          },
+          UiPage: { template: '<main class="ui-page"><slot /></main>' },
+        },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('.settings-page-container').exists()).toBe(true)
+    expect(wrapper.find('.settings-page').exists()).toBe(true)
+    expect(wrapper.find('.settings-section-body').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})

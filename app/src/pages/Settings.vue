@@ -33,10 +33,9 @@
         <extension-popout-btn />
       </UiToolbar>
     </UiHeader>
-    <UiPageContainer class="col full-height">
+    <UiPageContainer class="settings-page-container col column overflow-hidden">
       <UiPage
         class="settings-page q-ma-none q-pa-none row no-wrap col full-height"
-        :style-fn="pageStyle"
       >
         <!-- One grouped list (iPhone Settings / Telegram). Phone: the list or one section, each
         its own route. Wide: the list on the left and the selected section beside it. -->
@@ -864,7 +863,7 @@
 </template>
 
 <script lang="ts">
-import { viewportPageStyle, isNarrowWidth } from 'src/utils/layout'
+import { isNarrowWidth } from 'src/utils/layout'
 import { useBreakpoints } from 'src/utils/platform'
 import { localeOptions } from 'src/i18n'
 import { applyLocale } from 'src/utils/apply-locale'
@@ -916,7 +915,6 @@ import {
   UiSeparator,
   UiSwitch,
   UiToolbar,
-  type UiPageStyleFn,
 } from 'src/components/ui'
 import { activeChain } from '@frank/wallet/chain'
 import { DEFAULT_CHAIN_STATIC_STAMP_COIN } from '@frank/wallet/oracle'
@@ -1641,7 +1639,6 @@ export default defineComponent({
     },
   },
   methods: {
-    pageStyle: viewportPageStyle as UiPageStyleFn,
     translateIfPresent(key: string, fallback: string): string {
       if (typeof this.$te === 'function') {
         return this.$te(key) ? String(this.$t(key)) : fallback
@@ -1700,23 +1697,37 @@ export default defineComponent({
   max-width: 100%;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
+}
+.settings-page-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 .settings-page {
+  flex: 1 1 0%;
   width: 100%;
   max-width: 100%;
   height: 100%;
   min-height: 0 !important;
+  max-height: 100%;
+  overflow: hidden;
   background: var(--q-color-background);
   color: var(--q-color-text);
 }
 .settings-list-pane {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 12px 24px;
 }
 .settings-list-pane--wide {
-  width: 300px;
+  flex: 0 0 auto;
+  width: clamp(260px, 28%, 360px);
   max-width: 40%;
   border-right: 1px solid var(--frank-divider, rgba(128, 128, 128, 0.2));
 }
@@ -1733,14 +1744,19 @@ export default defineComponent({
   color: inherit;
 }
 .settings-section-pane {
+  flex: 1 1 0%;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
 }
 .settings-section-body {
   width: 100%;
-  max-width: 36rem;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
   border: 1px solid var(--frank-divider, rgba(128, 128, 128, 0.2));
   border-radius: 12px;
   background: var(--q-color-bg-surface);
