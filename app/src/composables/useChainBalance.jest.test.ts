@@ -1518,12 +1518,26 @@ describe('persistent account-scoped balance cache', () => {
     expect(useChainBalance('solana').loaded.value).toBe(true)
     expect(useChainBalance('solana').balance.value).toBe(2_500_000_000n)
 
-    // Locking the session hides all cached balances immediately.
+    // Locking the session hides all cached balances immediately (including primary Monad).
     mockAccountStatus.status = 'locked'
     expect(useChainBalance('lotus-testnet').loaded.value).toBe(false)
     expect(useChainBalance('lotus-testnet').balance.value).toBeNull()
     expect(useChainBalance('solana').loaded.value).toBe(false)
     expect(useChainBalance('solana').balance.value).toBeNull()
+    expect(useChainBalance('monad').loaded.value).toBe(false)
+    expect(useChainBalance('monad').balance.value).toBeNull()
+  })
+
+  it('hides prior-revision Solana balance when account is null', async () => {
+    mockAccountStatus.account = null
+    await fetchChainBalance('solana', true)
+    expect(useChainBalance('solana').loaded.value).toBe(true)
+    expect(useChainBalance('solana').balance.value).toBe(2_500_000_000n)
+
+    mockAccountStatus.revision += 1
+    expect(useChainBalance('solana').loaded.value).toBe(false)
+    expect(useChainBalance('solana').balance.value).toBeNull()
+    expect(getChainTokens('solana')).toEqual([])
   })
 
   it('guards cleanly against corrupt and unavailable localStorage', async () => {

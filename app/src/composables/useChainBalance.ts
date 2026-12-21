@@ -159,12 +159,19 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 function parseAccountBalanceCache(
   raw: string | null,
 ): PersistedAccountBalanceCache {
-  if (!raw) return {}
+  const clean = Object.create(null) as PersistedAccountBalanceCache
+  if (!raw) return clean
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (!isPlainRecord(parsed)) return {}
-    const clean: PersistedAccountBalanceCache = {}
+    if (!isPlainRecord(parsed)) return clean
     for (const [chainId, entry] of Object.entries(parsed)) {
+      if (
+        chainId === '__proto__' ||
+        chainId === 'constructor' ||
+        chainId === 'prototype'
+      ) {
+        continue
+      }
       if (!isPlainRecord(entry)) continue
       const { balance, formattedBalance, observedAt } = entry
       if (
@@ -181,7 +188,7 @@ function parseAccountBalanceCache(
     }
     return clean
   } catch {
-    return {}
+    return Object.create(null) as PersistedAccountBalanceCache
   }
 }
 
@@ -189,7 +196,7 @@ function readAccountBalanceCache(
   accountId: string,
 ): PersistedAccountBalanceCache {
   const storage = getBalanceCacheStorage()
-  if (!storage) return {}
+  if (!storage) return Object.create(null) as PersistedAccountBalanceCache
   try {
     const key = balanceCacheStorageKey(accountId)
     const raw = storage.getItem(key)
@@ -201,7 +208,7 @@ function readAccountBalanceCache(
     parsedAccountBalanceCache.set(key, { raw, parsed })
     return parsed
   } catch {
-    return {}
+    return Object.create(null) as PersistedAccountBalanceCache
   }
 }
 
@@ -300,6 +307,7 @@ function shownMonadBalance(
 function effectivePrimaryState(
   monad: ReturnType<typeof useBalance>,
 ): ChainBalanceState {
+  if (accountStatus.status !== 'ready') return EMPTY_STATE
   if (monad.loaded.value) {
     return {
       balance: shownMonadBalance(monad),
@@ -515,7 +523,9 @@ const solanaState = ref<ChainBalanceState>({
 // SPL observations have one owner and never share native SOL's success/failure state.
 const solanaTokenObservation = ref<TokenObservation>({ status: 'loading' })
 let solanaRequestGeneration = 0
-let solanaScope: { revision: number; networkId: string } | undefined
+const solanaScope = ref<{ revision: number; networkId: string } | undefined>(
+  undefined,
+)
 
 function solanaNetworkId() {
   return activeChain.isTestnet ? 'solana-devnet' : 'solana-mainnet'
@@ -524,17 +534,20 @@ function solanaNetworkId() {
 function effectiveSolanaState(): ChainBalanceState {
   const networkId = solanaNetworkId()
   if (accountStatus.status !== 'ready') return EMPTY_STATE
+  const scope = solanaScope.value
   if (
-    solanaScope &&
-    solanaScope.revision === accountStatus.revision &&
-    solanaScope.networkId === networkId
+    scope &&
+    scope.revision === accountStatus.revision &&
+    scope.networkId === networkId
   ) {
     return solanaState.value
   }
   if (activeAccountId()) {
     return readCachedBalanceState(networkId) ?? EMPTY_STATE
   }
-  return solanaState.value
+  return scope?.revision === accountStatus.revision
+    ? solanaState.value
+    : EMPTY_STATE
 }
 
 function resetSolanaObservations() {
@@ -776,20 +789,20 @@ export async function fetchChainBalance(
     schedulePolling()
     try {
       if (accountStatus.status !== 'ready') {
-        solanaScope = undefined
+        solanaScope.value = undefined
         resetSolanaObservations()
         return
       }
       if (
-        solanaScope?.revision !== scope.revision ||
-        solanaScope?.networkId !== scope.networkId
+        solanaScope.value?.revision !== scope.revision ||
+        solanaScope.value?.networkId !== scope.networkId
       ) {
         resetSolanaObservations()
         const cached = readCachedBalanceState(scope.networkId)
         if (cached) {
           solanaState.value = cached
         }
-        solanaScope = scope
+        solanaScope.value = scope
       }
       await requireRelayWalletRoute(
         loadMonadChainConfigFromEnv().relayBaseUrl,
@@ -1067,9 +1080,18 @@ export function getChainTokens(chainName: string): TokenItem[] {
   if (isSolanaChain(chainName)) {
     const items: TokenItem[] = []
     const currentSolana = effectiveSolanaState()
-    const networkId =
-      solanaScope?.networkId ??
-      (activeAccountId() ? solanaNetworkId() : undefined)
+    const scope = solanaScope.value
+    const scopeMatchesRevision =
+      scope !== undefined && scope.revision === accountStatus.revision
+    const scopeMatchesCurrent =
+      scopeMatchesRevision && scope.networkId === solanaNetworkId()
+    const networkId = scopeMatchesCurrent
+      ? scope.networkId
+      : activeAccountId()
+        ? solanaNetworkId()
+        : scopeMatchesRevision
+          ? scope.networkId
+          : undefined
     const metadata = networkId ? getChainRegistryEntry(networkId) : undefined
     if (
       currentSolana.loaded &&
@@ -1096,7 +1118,9 @@ export function getChainTokens(chainName: string): TokenItem[] {
         isNative: true,
       })
     }
-    const splTokens = observedTokens(solanaTokenObservation.value) ?? []
+    const splTokens = scopeMatchesRevision
+      ? (observedTokens(solanaTokenObservation.value) ?? [])
+      : []
     for (const t of splTokens) {
       items.push({
         id: t.mint,
