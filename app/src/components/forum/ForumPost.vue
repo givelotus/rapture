@@ -67,20 +67,38 @@
       >
         <div
           v-if="
-            entry.kind === 'post' && (displayTitle(entry.title) || entry.url)
+            entry.kind === 'post' &&
+            (displayTitle(entry.title) || safeExternalUrl(entry.url))
           "
           class="row items-center justify-between q-px-md q-pt-xs q-pb-xs"
         >
           <div class="col-grow post-title-wrap">
             <a
-              :href="entry.url"
+              v-if="safeExternalUrl(entry.url)"
+              :href="safeExternalUrl(entry.url)!"
               target="_blank"
-              v-if="entry.url"
-              class="post-title text-subtitle1 text-weight-bold"
-              >{{ displayTitle(entry.title) || entry.url }}</a
+              rel="noopener noreferrer"
+              class="post-title post-title--external text-subtitle1 text-weight-bold"
+              data-test="post-external-link"
+              @click="openPostUrl(entry.url, $event)"
             >
+              <span>{{
+                displayTitle(entry.title) || safeExternalUrl(entry.url)
+              }}</span>
+              <UiIcon
+                name="open_in_new"
+                size="15px"
+                class="q-ml-xs post-external-icon"
+              />
+              <span
+                v-if="externalUrlHost(entry.url)"
+                class="post-url-domain text-caption forum-meta-muted q-ml-xs"
+                data-test="post-url-domain"
+                >({{ externalUrlHost(entry.url) }})</span
+              >
+            </a>
             <router-link
-              v-if="!entry.url && displayTitle(entry.title)"
+              v-else-if="displayTitle(entry.title)"
               :to="`/forum/${message.payloadDigest}`"
               class="post-title text-subtitle1 text-weight-bold"
               >{{ displayTitle(entry.title) }}</router-link
@@ -94,9 +112,45 @@
         >
           <div
             class="mdstyle text-body2"
+            :class="{
+              'post-body--clamped':
+                !showReplies &&
+                isLongBody(entry.message, entry.title) &&
+                !isEntryExpanded(index),
+            }"
+            data-test="post-body-content"
             v-external-images
             v-html="markedMessage(entry.message, entry.title)"
           />
+          <div
+            v-if="!showReplies && isLongBody(entry.message, entry.title)"
+            class="post-body-expand-row row items-center q-gutter-sm q-pt-xs"
+            data-test="post-body-expand-row"
+          >
+            <UiButton
+              flat
+              dense
+              no-caps
+              size="sm"
+              color="primary"
+              :label="isEntryExpanded(index) ? 'Show less' : 'Read more'"
+              :data-test="
+                isEntryExpanded(index) ? 'post-show-less' : 'post-read-more'
+              "
+              @click="toggleEntryExpanded(index)"
+            />
+            <UiButton
+              v-if="message.payloadDigest"
+              flat
+              dense
+              no-caps
+              size="sm"
+              color="primary"
+              label="View full post"
+              :to="`/forum/${message.payloadDigest}`"
+              data-test="post-view-full"
+            />
+          </div>
           <game-announcement-card
             v-if="getAnnouncement(entry)"
             :announcement="getAnnouncement(entry)!"
@@ -268,8 +322,9 @@ import {
   notifyBurnFailure,
   BurnRefreshError,
 } from 'src/utils/burn-refresh-error'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampChain } from 'src/composables/useStampChain'
 import { formatCompactAmount, formatRawAmount } from 'src/utils/chain-amount'
+import { openExternalUrl } from 'src/utils/external-url'
 import { FORUM_SLOW_MS, forumFailureText } from 'src/utils/forum-failure'
 import {
   isKnownOwnAddress,
@@ -290,8 +345,10 @@ export default defineComponent({
       profileStore = { profile: {} }
     }
     const { messages, topics, selectedTopic } = storeToRefs(forumStore)
+    const { stampChain } = useStampChain()
 
     return {
+      stampChain,
       storeMessages: messages,
       getMessage: forumStore.getMessage,
       forumStore,
@@ -363,7 +420,13 @@ export default defineComponent({
       voteTarget: null as string | null,
       voteOwnerRevision: null as number | null,
       voteOwnerStatus: null as string | null,
+      expandedEntries: {} as Record<number, boolean>,
     }
+  },
+  watch: {
+    'message.payloadDigest'() {
+      this.expandedEntries = {}
+    },
   },
   emits: ['set-topic'],
   unmounted() {
@@ -383,20 +446,40 @@ export default defineComponent({
   },
   methods: {
     formatVoteWeight(value: string) {
-      return formatCompactAmount(activeChain, value)
+      return formatCompactAmount(this.stampChain, value)
     },
     formatExactVoteWeight(value: string) {
-      return formatRawAmount(activeChain, value)
+      return formatRawAmount(this.stampChain, value)
     },
-    getAnnouncement(entry?: Parameters<typeof parseGameAnnouncement>[0]) {
-      return parseGameAnnouncement(entry, this.message)
+    safeExternalUrl(url?: string): string | null {
+      const trimmed = String(url ?? '').trim()
+      if (!trimmed) return null
+      try {
+        const parsed = new URL(trimmed)
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.href
+        }
+        return null
+      } catch {
+        return null
+      }
     },
-    displayTitle(title?: string): string {
-      const t = String(title ?? '').trim()
-      if (!t || t.toLowerCase() === 'untitled') return ''
-      return t
+    externalUrlHost(url?: string): string {
+      const safe = this.safeExternalUrl(url)
+      if (!safe) return ''
+      try {
+        return new URL(safe).hostname.replace(/^www\./, '')
+      } catch {
+        return ''
+      }
     },
-    markedMessage(text?: string, title?: string) {
+    openPostUrl(url: string | undefined, event: MouseEvent) {
+      const safe = this.safeExternalUrl(url)
+      if (!safe) return
+      event.preventDefault()
+      openExternalUrl(safe)
+    },
+    cleanBodyText(text?: string, title?: string): string {
       let cleaned = (text ?? '').replace(
         /<!--\s*GAME_ANNOUNCEMENT:.*?-->/gs,
         '',
@@ -411,7 +494,32 @@ export default defineComponent({
           }
         }
       }
-      return renderMarkdown(cleaned, isDarkTheme.value)
+      return cleaned
+    },
+    isLongBody(text?: string, title?: string): boolean {
+      const cleaned = this.cleanBodyText(text, title).trim()
+      if (!cleaned) return false
+      return cleaned.length > 420 || cleaned.split(/\r?\n/).length > 7
+    },
+    isEntryExpanded(index: number): boolean {
+      return Boolean(this.expandedEntries[index])
+    },
+    toggleEntryExpanded(index: number) {
+      this.expandedEntries = {
+        ...this.expandedEntries,
+        [index]: !this.expandedEntries[index],
+      }
+    },
+    getAnnouncement(entry?: Parameters<typeof parseGameAnnouncement>[0]) {
+      return parseGameAnnouncement(entry, this.message)
+    },
+    displayTitle(title?: string): string {
+      const t = String(title ?? '').trim()
+      if (!t || t.toLowerCase() === 'untitled') return ''
+      return t
+    },
+    markedMessage(text?: string, title?: string) {
+      return renderMarkdown(this.cleanBodyText(text, title), isDarkTheme.value)
     },
     formatAddress(address?: string): string {
       if (!address || typeof address !== 'string') {
@@ -551,15 +659,15 @@ export default defineComponent({
       ).trim()
       if (customDisplay) {
         try {
-          const parsed = activeChain.fromDisplayAmount(customDisplay)
+          const parsed = this.stampChain.fromDisplayAmount(customDisplay)
           if (parsed > 0n) {
             return parsed
           }
         } catch {
-          // Fall back to defaultTopicVoteValue
+          // Fall back to defaultTopicVoteAtomic
         }
       }
-      return activeChain.defaultTopicVoteValue
+      return this.stampChain.defaultTopicVoteAtomic
     },
     addVotes(direction: number) {
       if (
@@ -843,6 +951,46 @@ body.body--dark .forum-action-pill {
 .post-title:hover {
   color: var(--q-primary);
   text-decoration: underline;
+}
+
+.post-title--external {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.post-external-icon {
+  vertical-align: -2px;
+  opacity: 0.72;
+}
+
+.post-url-domain {
+  font-weight: 400;
+}
+
+.post-body--clamped {
+  position: relative;
+  max-height: 220px;
+  overflow: hidden;
+}
+
+.post-body--clamped::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--q-card-bg, #ffffff)
+  );
+}
+
+body.body--dark .post-body--clamped::after {
+  background: linear-gradient(to bottom, transparent, #1c1613);
 }
 
 .topic-chip {

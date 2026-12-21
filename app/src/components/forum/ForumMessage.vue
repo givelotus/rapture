@@ -72,25 +72,38 @@
       >
         <div
           v-if="
-            entry.kind === 'post' && (displayTitle(entry.title) || entry.url)
+            entry.kind === 'post' &&
+            (displayTitle(entry.title) || safeExternalUrl(entry.url))
           "
           class="row items-center justify-between q-px-md q-pt-xs q-pb-xs"
         >
           <div class="col-grow post-title-wrap">
-            <UiIcon
-              name="link"
-              v-if="entry.url"
-              class="text-subtitle1 q-mr-xs"
-            />
             <a
-              :href="entry.url"
+              v-if="safeExternalUrl(entry.url)"
+              :href="safeExternalUrl(entry.url)!"
               target="_blank"
-              v-if="entry.url"
-              class="text-subtitle1 text-weight-bold post-title"
-              >{{ displayTitle(entry.title) || entry.url }}</a
+              rel="noopener noreferrer"
+              class="text-subtitle1 text-weight-bold post-title post-title--external"
+              data-test="post-external-link"
+              @click="openPostUrl(entry.url, $event)"
             >
+              <span>{{
+                displayTitle(entry.title) || safeExternalUrl(entry.url)
+              }}</span>
+              <UiIcon
+                name="open_in_new"
+                size="15px"
+                class="q-ml-xs post-external-icon"
+              />
+              <span
+                v-if="externalUrlHost(entry.url)"
+                class="post-url-domain text-caption forum-meta-muted q-ml-xs"
+                data-test="post-url-domain"
+                >({{ externalUrlHost(entry.url) }})</span
+              >
+            </a>
             <span
-              v-if="!entry.url && displayTitle(entry.title)"
+              v-else-if="displayTitle(entry.title)"
               class="text-subtitle1 text-weight-bold post-title-text"
             >
               {{ displayTitle(entry.title) }}
@@ -280,8 +293,9 @@ import {
   notifyBurnFailure,
   BurnRefreshError,
 } from 'src/utils/burn-refresh-error'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampChain } from 'src/composables/useStampChain'
 import { formatCompactAmount, formatRawAmount } from 'src/utils/chain-amount'
+import { openExternalUrl } from 'src/utils/external-url'
 import { FORUM_SLOW_MS, forumFailureText } from 'src/utils/forum-failure'
 import {
   isKnownOwnAddress,
@@ -303,8 +317,10 @@ export default defineComponent({
     }
     const { messages, topics, selectedTopic, historicalForum } =
       storeToRefs(forumStore)
+    const { stampChain } = useStampChain()
 
     return {
+      stampChain,
       storeMessages: messages,
       getMessage: forumStore.getMessage,
       forumStore,
@@ -429,10 +445,38 @@ export default defineComponent({
       }
     },
     formatVoteWeight(value: string) {
-      return formatCompactAmount(activeChain, value)
+      return formatCompactAmount(this.stampChain, value)
     },
     formatExactVoteWeight(value: string) {
-      return formatRawAmount(activeChain, value)
+      return formatRawAmount(this.stampChain, value)
+    },
+    safeExternalUrl(url?: string): string | null {
+      const trimmed = String(url ?? '').trim()
+      if (!trimmed) return null
+      try {
+        const parsed = new URL(trimmed)
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.href
+        }
+        return null
+      } catch {
+        return null
+      }
+    },
+    externalUrlHost(url?: string): string {
+      const safe = this.safeExternalUrl(url)
+      if (!safe) return ''
+      try {
+        return new URL(safe).hostname.replace(/^www\./, '')
+      } catch {
+        return ''
+      }
+    },
+    openPostUrl(url: string | undefined, event: MouseEvent) {
+      const safe = this.safeExternalUrl(url)
+      if (!safe) return
+      event.preventDefault()
+      openExternalUrl(safe)
     },
     getAnnouncement(entry?: Parameters<typeof parseGameAnnouncement>[0]) {
       return parseGameAnnouncement(entry, this.message)
@@ -634,15 +678,15 @@ export default defineComponent({
       ).trim()
       if (customDisplay) {
         try {
-          const parsed = activeChain.fromDisplayAmount(customDisplay)
+          const parsed = this.stampChain.fromDisplayAmount(customDisplay)
           if (parsed > 0n) {
             return parsed
           }
         } catch {
-          // Fall back to defaultTopicVoteValue
+          // Fall back to defaultTopicVoteAtomic
         }
       }
-      return activeChain.defaultTopicVoteValue
+      return this.stampChain.defaultTopicVoteAtomic
     },
     addVotes(direction: number) {
       if (this.historicalForum) return
@@ -927,6 +971,21 @@ body.body--dark .forum-action-pill {
 .post-title:hover {
   color: var(--q-primary);
   text-decoration: underline;
+}
+
+.post-title--external {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.post-external-icon {
+  vertical-align: -2px;
+  opacity: 0.72;
+}
+
+.post-url-domain {
+  font-weight: 400;
 }
 
 .topic-chip {

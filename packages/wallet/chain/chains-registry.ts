@@ -105,6 +105,8 @@ export interface ChainRegistryEntry extends ProtocolChainFacts {
   readonly defaultStampAtomic?: string
   /** Default Forum topic post/vote offering in atomic units (decimal string: the registry is plain data). */
   readonly defaultTopicVoteAtomic?: string
+  /** Quick-select Forum vote amount presets in display units (e.g. ['1', '10', '100']). */
+  readonly topicVotePresets?: readonly string[]
   readonly unit: string
   /** Native coin base-unit precision; null means this network has no native coin.
    * Token denominations (including Tempo's TIP-20 USD) have separate asset ownership. */
@@ -204,6 +206,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     oracleAsset: 'monad',
     defaultStampAtomic: '0',
     defaultTopicVoteAtomic: '1000000000000',
+    topicVotePresets: Object.freeze(['0.01', '0.1', '1']),
     unit: 'MONT',
     transactionExplorerUrl: 'https://testnet.monadscan.com/tx/{transaction}',
     nativeDecimals: 18,
@@ -229,6 +232,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     oracleAsset: 'monad',
     defaultStampAtomic: '0',
     defaultTopicVoteAtomic: '1000000000000',
+    topicVotePresets: Object.freeze(['0.01', '0.1', '1']),
     unit: 'MONR',
     nativeDecimals: 18,
     networkTag: 'MONR',
@@ -248,6 +252,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     oracleAsset: 'monad',
     defaultStampAtomic: '0',
     defaultTopicVoteAtomic: '1000000000000',
+    topicVotePresets: Object.freeze(['0.01', '0.1', '1']),
     unit: 'MON',
     transactionExplorerUrl: 'https://monadscan.com/tx/{transaction}',
     nativeDecimals: 18,
@@ -316,7 +321,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     displayName: 'Lotus',
     oracleAsset: 'lotus',
     defaultStampAtomic: '1000000',
-    defaultTopicVoteAtomic: '10000',
+    defaultTopicVoteAtomic: '1000000',
+    topicVotePresets: Object.freeze(['1', '10', '100']),
     unit: 'rXPI',
     nativeDecimals: 6,
     addressPrefix: 'rxpi',
@@ -331,7 +337,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     displayName: 'Lotus',
     oracleAsset: 'lotus',
     defaultStampAtomic: '1000000',
-    defaultTopicVoteAtomic: '10000',
+    defaultTopicVoteAtomic: '1000000',
+    topicVotePresets: Object.freeze(['1', '10', '100']),
     unit: 'tXPI',
     nativeDecimals: 6,
     transactionExplorerUrl:

@@ -1,14 +1,16 @@
 <template>
-  <div class="forum-layout-root column no-wrap full-height overflow-hidden">
+  <div class="forum-layout-root column no-wrap full-height">
     <UiDrawer
       v-model="showForumDrawer"
       side="right"
+      bordered
+      class="forum-settings-drawer"
       :breakpoint="drawerBreakpoint"
     >
       <forum-drawer />
     </UiDrawer>
 
-    <UiHeader>
+    <UiHeader class="forum-layout-header">
       <UiToolbar class="q-pl-sm">
         <UiButton
           v-if="isThreadRoute"
@@ -20,10 +22,10 @@
           :aria-label="$t('a11y.backToForum')"
           data-test="forum-back"
         />
-        <!-- Phones: a thread or a new post gets back, and only back; the navigation menu
-        belongs to top-level pages (as in ChatLayout). -->
+        <!-- A thread or new post gets back, and only back; the navigation menu belongs to
+        top-level pages so back and hamburger never appear side-by-side. -->
         <UiButton
-          v-if="!(narrow && isThreadRoute)"
+          v-else
           class="q-px-sm no-shrink"
           flat
           dense
@@ -115,7 +117,7 @@
       </UiToolbar>
     </UiHeader>
 
-    <UiPageContainer>
+    <UiPageContainer class="overflow-hidden">
       <UiPage class="full-height">
         <UiScrollArea
           ref="chatScroll"
@@ -389,6 +391,7 @@ export default defineComponent({
       this.prepareTouchRefresh(event)
       this.resetTouchPull()
       if (
+        this.isNewPostRoute ||
         !event.touches ||
         event.touches.length !== 1 ||
         this.isRefreshing ||
@@ -506,6 +509,10 @@ export default defineComponent({
       this.wheelLastAt = 0
     },
     pullWithWheel(event: WheelEvent) {
+      if (this.isNewPostRoute) {
+        this.resetWheelPull()
+        return
+      }
       const scroll = (
         this.$refs.chatScroll as { getScrollTarget(): HTMLElement } | undefined
       )?.getScrollTarget()
@@ -678,6 +685,23 @@ export default defineComponent({
   min-height: 0;
   width: 100%;
   height: 100%;
+}
+
+/* Span the Forum header across the docked right settings drawer (hHh layout)
+   so there is never an empty cutout above the right drawer. */
+.forum-layout-root :deep(.forum-layout-header) {
+  width: calc(100% + var(--ui-drawer-right-width, 0px));
+  margin-right: calc(-1 * var(--ui-drawer-right-width, 0px));
+}
+
+.forum-layout-root :deep(.forum-settings-drawer) {
+  background: var(
+    --q-color-bg-surface,
+    var(--ui-surface-subtle, var(--q-color-background, #ffffff))
+  );
+  border-inline-start: 1px solid
+    var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.2)));
+  border-inline-end: 0;
 }
 
 .forum-thread-label {
