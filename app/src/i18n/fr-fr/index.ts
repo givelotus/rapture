@@ -1767,6 +1767,20 @@ export const rawFrFR = {
       'Démarrer un fil e-mail vers {email} (via Passerelle Frank)',
     sendEmailViaGateway:
       'Rédiger et envoyer un e-mail sortant via la passerelle Frank',
+    emailStartGatewayLoading:
+      'Vérification de la passerelle e-mail de ce relais en cours. Patientez un instant et réessayez.',
+    emailStartGatewayChanged:
+      'La passerelle e-mail de ce relais a changé. Vérifiez et acceptez la nouvelle adresse dans les Paramètres avant de démarrer un fil e-mail.',
+    emailStartGatewayError:
+      'Impossible de joindre la passerelle e-mail de ce relais. Vérifiez votre connexion ou définissez une adresse de passerelle e-mail dans les Paramètres.',
+    emailStartGatewayUnavailable:
+      'Ce relais ne dispose pas de passerelle e-mail configurée. Définissez une adresse de passerelle e-mail dans les Paramètres pour envoyer des e-mails.',
+    emailStartInvalidRecipient:
+      'Saisissez une adresse e-mail valide avant de démarrer un fil e-mail.',
+    emailStartInvalidGateway:
+      'L’adresse de passerelle e-mail configurée n’est pas valide pour ce réseau. Mettez-la à jour dans les Paramètres et réessayez.',
+    emailStartFailed:
+      'Impossible de démarrer le fil e-mail. Vérifiez les paramètres de votre passerelle e-mail et réessayez.',
   },
   emailThread: {
     unverifiedPeerWarning:

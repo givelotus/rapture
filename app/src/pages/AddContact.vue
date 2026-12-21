@@ -369,6 +369,33 @@ import { useSettingsStore } from 'src/stores/settings'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+function emailGatewayUnavailableKey(status?: string): string {
+  switch (status) {
+    case 'loading':
+      return 'newContactDialog.emailStartGatewayLoading'
+    case 'changed':
+      return 'newContactDialog.emailStartGatewayChanged'
+    case 'error':
+      return 'newContactDialog.emailStartGatewayError'
+    default:
+      return 'newContactDialog.emailStartGatewayUnavailable'
+  }
+}
+
+function emailStartFailureKey(error: Error, gatewayStatus?: string): string {
+  const message = error.message
+  if (/invalid email/i.test(message)) {
+    return 'newContactDialog.emailStartInvalidRecipient'
+  }
+  if (/no email gateway/i.test(message)) {
+    return emailGatewayUnavailableKey(gatewayStatus)
+  }
+  if (/invalid .*address|invalid gateway/i.test(message)) {
+    return 'newContactDialog.emailStartInvalidGateway'
+  }
+  return 'newContactDialog.emailStartFailed'
+}
+
 // Pastes (the usual way a complete address arrives) look up immediately; edits made while a
 // lookup is scheduled, in flight, or just fired wait this long so a burst yields one fetch.
 const LOOKUP_DEBOUNCE_MS = 250
@@ -1100,19 +1127,34 @@ export default defineComponent({
       if (!this.isEmailRecipient) {
         return
       }
+      const settingsStore = useSettingsStore()
+      const gatewayAddress = settingsStore.emailGatewayAddress
+      if (!gatewayAddress) {
+        errorNotify(new Error('No email gateway is available for this relay'), {
+          fallbackKey: emailGatewayUnavailableKey(
+            settingsStore.emailGatewayStatus,
+          ),
+        })
+        return
+      }
       try {
-        const settingsStore = useSettingsStore()
         const chatStore = useChatStore()
         const conversation = chatStore.createEmailConversation({
           recipientEmail: this.emailAddress,
-          gatewayAddress: settingsStore.emailGatewayAddress,
+          gatewayAddress,
           subject: this.topic.trim() || undefined,
         })
         chatStore.setActiveConversation(conversation.id)
         // The conversation takes the form's place: Back from it skips the finished form.
         void openChat(this.$router, conversation.id, { replace: true })
       } catch (err) {
-        errorNotify(err instanceof Error ? err : new Error(String(err)))
+        const error = err instanceof Error ? err : new Error(String(err))
+        errorNotify(error, {
+          fallbackKey: emailStartFailureKey(
+            error,
+            settingsStore.emailGatewayStatus,
+          ),
+        })
       }
     },
     addContactOnly() {
