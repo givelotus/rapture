@@ -483,14 +483,14 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
   })
 
   describe('sidebar balance footer container height alignment (#1043)', () => {
-    it('matches chat input bar standard height (64px) with separator', () => {
+    it('matches chat input bar standard height (85px) with separator', () => {
       const sfc = fs.readFileSync(
         path.join(__dirname, 'LeftDrawer.vue'),
         'utf8',
       )
-      expect(sfc).toMatch(/\.drawer-balance-footer\s*\{[^}]*height:\s*64px/)
-      expect(sfc).toMatch(/\.drawer-balance-footer\s*\{[^}]*min-height:\s*64px/)
-      expect(sfc).toMatch(/\.drawer-balance-item\s*\{[^}]*min-height:\s*63px/)
+      expect(sfc).toMatch(/\.drawer-balance-footer\s*\{[^}]*height:\s*85px/)
+      expect(sfc).toMatch(/\.drawer-balance-footer\s*\{[^}]*min-height:\s*85px/)
+      expect(sfc).toMatch(/\.drawer-balance-item\s*\{[^}]*min-height:\s*84px/)
       expect(sfc).toMatch(
         /\.drawer-balance-status-side\s*\{[^}]*flex-direction:\s*row\s*!important/,
       )
