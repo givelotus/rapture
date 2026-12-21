@@ -573,9 +573,15 @@ describe('custom relay configuration', () => {
     })
     try {
       expect(getDefaultRelayBaseUrl()).toBe('https://relay.rapture.im')
+      process.env.APP_BRAND_RELAY_URL = 'https://relay.signet.mx'
+      expect(getDefaultRelayBaseUrl()).toBe('https://relay.signet.mx')
+      process.env.APP_BRAND_RELAY_URL = 'http://insecure.example.test'
+      expect(getDefaultRelayBaseUrl()).toBe('https://relay.rapture.im')
+      delete process.env.APP_BRAND_RELAY_URL
       process.env.MONAD_RELAY_BASE_URL = 'https://relay.custom.example/'
       expect(getDefaultRelayBaseUrl()).toBe('https://relay.custom.example')
     } finally {
+      delete process.env.APP_BRAND_RELAY_URL
       if (before) Object.defineProperty(globalThis, 'window', before)
       else Reflect.deleteProperty(globalThis, 'window')
       if (configured === undefined) delete process.env.MONAD_RELAY_BASE_URL
@@ -583,6 +589,44 @@ describe('custom relay configuration', () => {
       if (demo !== undefined) process.env.E2E_DEMO_RELAY_URL = demo
       if (prevViteDev === undefined) delete process.env.FRANK_VITE_DEV_MODE
       else process.env.FRANK_VITE_DEV_MODE = prevViteDev
+    }
+  })
+
+  it('uses APP_BRAND_RELAY_URL in browser extension contexts when valid HTTPS origin', () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    const configured = process.env.MONAD_RELAY_BASE_URL
+    const demo = process.env.E2E_DEMO_RELAY_URL
+    const prevBrandRelay = process.env.APP_BRAND_RELAY_URL
+    delete process.env.MONAD_RELAY_BASE_URL
+    delete process.env.E2E_DEMO_RELAY_URL
+    delete process.env.APP_BRAND_RELAY_URL
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        location: {
+          origin: 'chrome-extension://abcdefghijklmnop',
+          protocol: 'chrome-extension:',
+          hostname: 'abcdefghijklmnop',
+          port: '',
+        },
+      },
+    })
+    try {
+      expect(getDefaultRelayBaseUrl()).toBe('https://relay.signet.mx')
+      process.env.APP_BRAND_RELAY_URL = 'https://relay.rapture.im/'
+      expect(getDefaultRelayBaseUrl()).toBe('https://relay.rapture.im')
+      process.env.APP_BRAND_RELAY_URL = 'https://relay.signet.mx'
+      expect(getDefaultRelayBaseUrl()).toBe('https://relay.signet.mx')
+      process.env.APP_BRAND_RELAY_URL = 'http://not-https.example'
+      expect(getDefaultRelayBaseUrl()).toBe('https://relay.signet.mx')
+    } finally {
+      if (before) Object.defineProperty(globalThis, 'window', before)
+      else Reflect.deleteProperty(globalThis, 'window')
+      if (configured === undefined) delete process.env.MONAD_RELAY_BASE_URL
+      else process.env.MONAD_RELAY_BASE_URL = configured
+      if (demo !== undefined) process.env.E2E_DEMO_RELAY_URL = demo
+      if (prevBrandRelay === undefined) delete process.env.APP_BRAND_RELAY_URL
+      else process.env.APP_BRAND_RELAY_URL = prevBrandRelay
     }
   })
 

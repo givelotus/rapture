@@ -77,6 +77,8 @@ interface BrandConfig {
   pwaId?: string
   defaultColorScheme?: string
   accountSyncOrigin?: string
+  defaultMailDomain?: string
+  defaultRelayUrl?: string
   heroLogo: string
   sidebarLogo: string
   wordmark?: string
@@ -330,6 +332,16 @@ export default defineConfig(({ command, mode }) => {
   rawClientEnv['import.meta.env.QCLI_APP_BRAND_NAME'] = JSON.stringify(
     activeBrand.productName,
   )
+  if (activeBrand.defaultMailDomain) {
+    rawClientEnv['import.meta.env.QCLI_APP_BRAND_MAIL_DOMAIN'] = JSON.stringify(
+      activeBrand.defaultMailDomain,
+    )
+  }
+  if (activeBrand.defaultRelayUrl) {
+    rawClientEnv['import.meta.env.QCLI_APP_BRAND_RELAY_URL'] = JSON.stringify(
+      activeBrand.defaultRelayUrl,
+    )
+  }
   rawClientEnv['import.meta.env.QCLI_ACCOUNT_SYNC_ORIGIN'] = JSON.stringify(
     activeBrand.accountSyncOrigin ?? '',
   )
@@ -340,7 +352,7 @@ export default defineConfig(({ command, mode }) => {
     !mergedEnv.QCLI_MONAD_RELAY_BASE_URL
   ) {
     rawClientEnv['import.meta.env.QCLI_MONAD_RELAY_BASE_URL'] = JSON.stringify(
-      'https://relay.rapture.im',
+      activeBrand.defaultRelayUrl ?? 'https://relay.rapture.im',
     )
   }
   const publicClientDefines = filterPublicClientEnv(rawClientEnv, 'client')

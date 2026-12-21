@@ -168,7 +168,7 @@ import {
 } from '@frank/cashweb/directory'
 import { activeChain } from '@frank/wallet/chain'
 import { accountStatus } from 'src/accounts/session'
-import { getActiveBrand } from 'src/config/brand'
+import { getActiveBrand, getBrandMailDomain } from 'src/config/brand'
 import { useMyDrawerOpen } from 'src/composables/useMyDrawerOpen'
 import { useTranslate } from 'src/composables/useTranslate'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
@@ -202,6 +202,12 @@ export type HandleInviteResolver = (
 
 export function resolveDefaultBrandHandleDomain(): string {
   const brand = getActiveBrand()
+  if (brand.defaultMailDomain) {
+    const normalized = brand.defaultMailDomain.trim().toLowerCase()
+    if (normalized && normalized.includes('.')) {
+      return normalized
+    }
+  }
   if (brand.geckoId && brand.geckoId.includes('@')) {
     const domainPart = brand.geckoId.split('@')[1]?.trim().toLowerCase()
     if (domainPart && domainPart.includes('.')) {
@@ -229,7 +235,7 @@ export function resolveDefaultBrandHandleDomain(): string {
       // ignore invalid URL
     }
   }
-  return 'rapture.im'
+  return getBrandMailDomain(brand)
 }
 
 function canonicalizeCandidateAddress(candidate: string): {
