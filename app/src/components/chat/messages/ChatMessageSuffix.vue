@@ -143,7 +143,7 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
+import { useStampChain } from '../../../composables/useStampChain'
 import { useChatStore } from '../../../stores/chats'
 import { blockingMessage } from '../../../stores/chats-self-notes'
 import { messageItems } from '../../../utils/message-items'
@@ -246,6 +246,10 @@ export default defineComponent({
       required: false,
       default: '',
     },
+  },
+  setup() {
+    const { stampChain } = useStampChain()
+    return { stampChain }
   },
   data() {
     return {
@@ -374,7 +378,7 @@ export default defineComponent({
         this.failureReason,
         this.failureDetail,
         (key, params) => this.$t(key, params ?? {}),
-        activeChain,
+        this.stampChain,
       )
       if (text === undefined) return ''
       const blocking = this.blockingMessageText

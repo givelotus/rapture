@@ -16,9 +16,14 @@ import type {
   TableHtlcRecordItem,
 } from '@frank/cashweb/types/messages'
 import { TableEscrowError } from '@frank/wallet/table-escrow'
+import {
+  resetStampChainStateForTest,
+  setStampChainStateForTest,
+} from '../../../composables/useStampChain'
 import enUS from '../../../i18n/en-us'
 import ChatMessagePoker from './ChatMessagePoker.vue'
 import ChatMessageLiarsDice from './ChatMessageLiarsDice.vue'
+import TableBuyInPanel from './TableBuyInPanel.vue'
 
 const t = (key: string, params: Record<string, unknown> = {}) => {
   const text = key.split('.').reduce<any>((o, k) => o?.[k], enUS) as string
@@ -81,6 +86,7 @@ const chainLocks = new Map<
   }
 >()
 let head = NOW
+let lockAmount = 10n ** 17n
 const session = {
   chainIdentifier: 'monad-testnet',
   contract: '0x' + '42'.repeat(20),
@@ -92,7 +98,7 @@ const session = {
       ? {
           lockId,
           state: lock.state,
-          amount: 10n ** 17n,
+          amount: lockAmount,
           expiresAt: BigInt(lock.expiresAt),
           refundAddress: lock.refundAddress ?? MAIN,
         }
@@ -147,11 +153,18 @@ const status = (wrapper: any) =>
   wrapper.find('[data-testid="table-buy-in-status"]').text()
 
 beforeEach(() => {
+  setStampChainStateForTest({ chainId: 'monad-testnet' })
+  session.chainIdentifier = 'monad-testnet'
+  lockAmount = 10n ** 17n
   chainLocks.clear()
   noted.length = 0
   head = NOW
   store.activeConversation.messages = []
   jest.clearAllMocks()
+})
+
+afterEach(() => {
+  resetStampChainStateForTest()
 })
 
 describe('joining a table from its card', () => {
@@ -418,7 +431,7 @@ describe('refunding a buy-in after the deadline', () => {
     expect(old.find('[data-testid="table-buy-in"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="table-join-btn"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="table-buy-in-lock"]').text()).toContain(
-      '0.1 MON',
+      '0.1 MONT',
     )
     await wrapper.find('[data-testid="table-refund-btn"]').trigger('click')
     await flushPromises()
@@ -475,5 +488,142 @@ describe('refunding a buy-in after the deadline', () => {
     expect(wrapper.find('[data-testid="table-refund-btn"]').exists()).toBe(
       false,
     )
+  })
+})
+
+describe('TableBuyInPanel multi-chain formatting', () => {
+  it('formats buy-in, lock amount, and funding progress in tXPI (6 decimals) for lotus-testnet', async () => {
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+    session.chainIdentifier = 'lotus-testnet'
+    lockAmount = 100_000n
+    chainLocks.set(LOCK, { state: 'open', expiresAt: escrow.expiresAt })
+
+    let resolveJoin: ((val: any) => void) | undefined
+    session.join.mockImplementation(
+      ({ onProgress }) =>
+        new Promise(resolve => {
+          onProgress?.({ stage: 'funding', moveWei: 50_000n })
+          resolveJoin = resolve
+        }),
+    )
+
+    const wrapper = mount(TableBuyInPanel, {
+      props: {
+        game: 'poker',
+        tableId: TABLE,
+        buyInWei: '100000',
+        offerNetwork: 'lotus-testnet',
+        escrow,
+        joinable: true,
+        seated: false,
+        joinItem: lock => ({
+          type: 'poker',
+          tableId: TABLE,
+          action: 'join',
+          buyInLock: lock,
+        }),
+      },
+      global: { mocks: { $t: t } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="table-buy-in-lock"]').text()).toContain(
+      '0.1 tXPI',
+    )
+    expect(wrapper.text()).not.toContain('MONT')
+
+    // Clear the existing lock to verify the join button and funding progress formatting.
+    chainLocks.clear()
+    await (wrapper.vm as any).buyIn.refresh()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="table-join-btn"]').text()).toBe(
+      'Sit at the table (locks 0.1 tXPI)',
+    )
+
+    await wrapper.find('[data-testid="table-join-btn"]').trigger('click')
+    await flushPromises()
+    expect(
+      wrapper.find('[data-testid="table-buy-in-status"]').text(),
+    ).toContain('0.05 tXPI')
+    expect(wrapper.text()).not.toContain('MONT')
+
+    resolveJoin?.({ lockId: LOCK, account: MAIN, signature: SIGNATURE })
+    await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('uses explicit offerNetwork adapter for lock formatting even when active stamp chain differs', async () => {
+    setStampChainStateForTest({ chainId: 'monad-testnet' })
+    session.chainIdentifier = 'lotus-testnet'
+    lockAmount = 250_000n
+    chainLocks.set(LOCK, { state: 'open', expiresAt: escrow.expiresAt })
+
+    const wrapper = mount(TableBuyInPanel, {
+      props: {
+        game: 'poker',
+        tableId: TABLE,
+        buyInWei: '250000',
+        offerNetwork: 'lotus-testnet',
+        escrow,
+        joinable: true,
+        seated: false,
+        joinItem: lock => ({
+          type: 'poker',
+          tableId: TABLE,
+          action: 'join',
+          buyInLock: lock,
+        }),
+      },
+      global: { mocks: { $t: t } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="table-join-btn"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(enUS.gameFairness.offerNetworkUnavailable)
+    expect(wrapper.find('[data-testid="table-buy-in-lock"]').text()).toContain(
+      '0.25 tXPI',
+    )
+    expect(wrapper.text()).not.toContain('MONT')
+    wrapper.unmount()
+  })
+
+  it('falls back to active stampChain when offerNetwork is omitted', async () => {
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+    session.chainIdentifier = 'lotus-testnet'
+    lockAmount = 500_000n
+    noted.push({
+      type: 'table-htlc-record',
+      chainIdentifier: 'lotus-testnet',
+      action: 'lock',
+      game: 'poker',
+      tableId: TABLE,
+      lockIds: [LOCK],
+      txHash: '0x' + '78'.repeat(32),
+      timestamp: 1,
+    })
+    chainLocks.set(LOCK, { state: 'open', expiresAt: escrow.expiresAt })
+
+    const wrapper = mount(TableBuyInPanel, {
+      props: {
+        game: 'poker',
+        tableId: TABLE,
+        joinable: false,
+        seated: false,
+        joinItem: lock => ({
+          type: 'poker',
+          tableId: TABLE,
+          action: 'join',
+          buyInLock: lock,
+        }),
+      },
+      global: { mocks: { $t: t } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="table-buy-in-lock"]').text()).toContain(
+      '0.5 tXPI',
+    )
+    expect(wrapper.text()).not.toContain('MONT')
+    wrapper.unmount()
   })
 })
