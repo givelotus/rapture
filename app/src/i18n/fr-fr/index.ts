@@ -2782,7 +2782,7 @@ export const rawFrFR = {
     unavailableHere:
       'L’association par code PIN est indisponible ici. Vous pouvez restaurer une sauvegarde.',
     unavailableSender:
-      'La synchronisation par code PIN n’est disponible qu’entre l’extension du navigateur et l’application web. Pour connecter un autre appareil, utilisez Associer / Ajouter un appareil ou restaurez une sauvegarde.',
+      'La synchronisation par code PIN ne fonctionne qu’entre l’extension du navigateur et l’application web. Associez un autre appareil ci-dessous ou restaurez une sauvegarde.',
     pairAnotherDevice: 'Associer / Ajouter un appareil',
     backupAccount: 'Sauvegarder le compte',
     title: 'Synchronisation du compte',
@@ -3246,7 +3246,9 @@ export const rawFrFR = {
     personaDefaultSlot: 'Par défaut #0',
     personaBurnerSlot: 'Jetable #{index}',
     personaUsed: 'utilisé',
-    defaultPersonaTitle: 'Profil d’application par défaut',
+    defaultPersonaTitle: 'Persona d’application EVM par défaut',
+    defaultPersonaSubtitle:
+      'Utilisé pour les applications web Ethereum et EVM. Lotus utilise un persona distinct.',
     burnerPersonaTitle: 'Persona jetable #{index}',
     personaBalanceLabel: 'Solde du persona',
     walletBalanceLabel: 'Solde du portefeuille',

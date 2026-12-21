@@ -575,10 +575,10 @@ export default defineComponent({
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-bottom: 1.5rem;
+  padding-bottom: 0;
 }
 .profile-body :deep(.profile-tab-panel) {
-  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
 }
 .profile-body :deep(.profile-splitter--horizontal .ui-tabs__list) {
   display: flex;

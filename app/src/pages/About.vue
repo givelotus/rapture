@@ -1,16 +1,7 @@
 <template>
-  <div class="about-container column full-height overflow-hidden">
+  <div class="about-container column no-wrap full-height overflow-hidden">
     <UiHeader>
       <UiToolbar class="q-pl-sm">
-        <UiButton
-          class="q-px-sm"
-          flat
-          dense
-          @click="toggleSettingsDrawerOpen"
-          icon="menu"
-          :aria-label="$t('a11y.openNavigation')"
-          :aria-expanded="myDrawerOpen"
-        />
         <UiButton
           class="q-px-sm"
           flat
@@ -20,15 +11,15 @@
           data-testid="about-back-btn"
           @click="handleBack"
         />
-        <h1 class="col ellipsis h6 q-ma-none q-ml-sm">
+        <h1 class="ui-toolbar__title col ellipsis text-h6 q-ma-none q-ml-sm">
           {{ $t('about.title') }}
         </h1>
       </UiToolbar>
     </UiHeader>
 
-    <UiPageContainer class="col full-height overflow-hidden">
+    <UiPageContainer class="col column no-wrap overflow-hidden">
       <UiPage
-        class="q-pa-md col full-height overflow-y-auto about-page"
+        class="q-px-md q-pt-lg q-pb-xl col overflow-y-auto about-page"
         :style-fn="pageStyle"
       >
         <!-- Hero section -->
@@ -263,7 +254,6 @@ import { getActiveBrand } from '../config/brand'
 import { useStampChain } from '../composables/useStampChain'
 import lightIcon from '@brand-light-icon.png'
 import { useRouter } from 'vue-router'
-import { useMyDrawerOpen } from '../composables/useMyDrawerOpen'
 import { viewportPageStyle } from 'src/utils/layout'
 import { goBack } from 'src/utils/navigation'
 import { translateMessage } from 'src/i18n'
@@ -363,8 +353,7 @@ export default defineComponent({
       () => import('src/components/settings/WalletReconcileCard.vue'),
     ),
   },
-  emits: ['toggleMyDrawerOpen'],
-  setup(_, { emit }) {
+  setup() {
     const router = useRouter()
     const developerShown = ref(false)
     const clearCacheDialogOpen = ref(false)
@@ -449,7 +438,6 @@ export default defineComponent({
       pageStyle: viewportPageStyle as UiPageStyleFn,
       appVersion,
       commitHash,
-      myDrawerOpen: useMyDrawerOpen(),
       notice: SILENCE_LABORATORIES_NOTICE,
       license: SILENCE_LABORATORIES_LICENSE,
       licenseParagraphs,
@@ -465,9 +453,6 @@ export default defineComponent({
       confirmReloadAndClearCache,
       handleBack() {
         goBack(router, '/settings')
-      },
-      toggleSettingsDrawerOpen() {
-        emit('toggleMyDrawerOpen')
       },
     }
   },

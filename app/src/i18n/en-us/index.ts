@@ -2696,7 +2696,7 @@ export const rawEnUS = {
     unavailableHere:
       'PIN pairing is unavailable here. You can restore from a backup.',
     unavailableSender:
-      'Browser-extension PIN sync is only available between the browser extension and the web app. To connect another device, use Pair / Add Device or restore from a backup.',
+      'Browser-extension PIN sync only works between the browser extension and the web app. Pair another device below, or restore from a backup.',
     pairAnotherDevice: 'Pair / Add Device',
     backupAccount: 'Backup account',
     title: 'Account sync',
@@ -3135,7 +3135,9 @@ export const rawEnUS = {
     personaDefaultSlot: 'Default #0',
     personaBurnerSlot: 'Burner #{index}',
     personaUsed: 'used',
-    defaultPersonaTitle: 'Default app profile',
+    defaultPersonaTitle: 'Default EVM app persona',
+    defaultPersonaSubtitle:
+      'Used for Ethereum & EVM web apps. Lotus uses a separate persona.',
     burnerPersonaTitle: 'Burner Persona #{index}',
     personaBalanceLabel: 'Persona Balance',
     walletBalanceLabel: 'Wallet balance',

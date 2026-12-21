@@ -39,28 +39,32 @@ describe('Changelog layout and rendering', () => {
   it('renders changelog content including recent versions', () => {
     const wrapper = mountChangelog()
     expect(wrapper.text()).toContain('Changelog')
+    expect(wrapper.text()).toContain('v0.4.0 — 2026-12-21')
     expect(wrapper.text()).toContain('v0.3.0')
+    expect(wrapper.text().indexOf('v0.4.0')).toBeLessThan(
+      wrapper.text().indexOf('v0.3.0'),
+    )
   })
 
   it('renders inline code elements instead of raw markdown backticks and omits the chat scroll-to-latest button (#2163)', () => {
     const wrapper = mountChangelog()
     expect(wrapper.text()).not.toContain('`')
     const codeTexts = wrapper.findAll('code').map(el => el.text())
+    expect(codeTexts).toContain('tXPI')
+    expect(codeTexts).toContain('1 tXPI')
     expect(codeTexts).toContain('MON')
     expect(codeTexts).toContain('ChainAdapter')
     expect(codeTexts).toContain('1 AVU = 1 kWh')
     expect(wrapper.find('[aria-label="a11y.scrollToLatest"]').exists()).toBe(
       false,
     )
-    expect(wrapper.findAll('button')).toHaveLength(2)
-  })
-
-  it('emits toggleMyDrawerOpen when the navigation button is clicked', async () => {
-    const wrapper = mountChangelog()
-    const navBtn = wrapper.find('button')
-    expect(navBtn.exists()).toBe(true)
-    await navBtn.trigger('click')
-    expect(wrapper.emitted('toggleMyDrawerOpen')).toHaveLength(1)
+    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="changelog-back-btn"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[aria-label="a11y.openNavigation"]').exists()).toBe(
+      false,
+    )
   })
 
   it('provides viewport pageStyle function', () => {
