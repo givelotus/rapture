@@ -88,7 +88,10 @@ export function openUtxoWallet(
     }
     return { chain: relayChain.chain, wallet }
   })()
+  let closed = false
   const close = async () => {
+    if (closed) return
+    closed = true
     await relayChain?.close()
   }
   const entry: Opened = { scope, opening, close }
@@ -126,5 +129,17 @@ export function peekOpenedUtxoWallets(): readonly OpenUtxoWallet[] {
   }
   return [...opened.values()].flatMap(entry =>
     entry.scope === scope && entry.value ? [entry.value] : [],
+  )
+}
+
+/** Cleanly closes and clears all opened UTXO wallets (e.g. on network or identity slot switch). */
+export async function closeOpenedUtxoWallets(): Promise<void> {
+  const entries = [...opened.values()]
+  opened.clear()
+  await Promise.all(
+    entries.map(async entry => {
+      await entry.opening.catch(() => undefined)
+      await entry.close().catch(() => undefined)
+    }),
   )
 }

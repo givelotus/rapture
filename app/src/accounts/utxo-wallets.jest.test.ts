@@ -49,7 +49,11 @@ jest.mock('./relay-wallet-route', () => ({
     mockRequireCheckpoint(relay, chain),
 }))
 
-import { openUtxoWallet } from './utxo-wallets'
+import {
+  closeOpenedUtxoWallets,
+  openUtxoWallet,
+  peekOpenedUtxoWallets,
+} from './utxo-wallets'
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -282,4 +286,22 @@ it('installs setStampKeyDeriver on LotusWallet open so previously-claimed stamps
   })
   expect(spent.txid).toMatch(/^[0-9a-f]{64}$/)
   expect(spent.valueAtoms).toBe(2_000n)
+})
+
+it('closeOpenedUtxoWallets closes and clears all opened UTXO wallets across networks', async () => {
+  await closeOpenedUtxoWallets()
+  mockClose.mockClear()
+
+  const first = await openUtxoWallet('btc-testnet')
+  const second = await openUtxoWallet('xec-testnet')
+  expect(peekOpenedUtxoWallets()).toHaveLength(2)
+
+  await closeOpenedUtxoWallets()
+  expect(mockClose).toHaveBeenCalledTimes(2)
+  expect(peekOpenedUtxoWallets()).toHaveLength(0)
+
+  // Subsequent open creates a fresh wallet instance rather than returning a closed handle.
+  const reopened = await openUtxoWallet('btc-testnet')
+  expect(reopened).not.toBe(first)
+  expect(reopened.wallet).not.toBe(second.wallet)
 })

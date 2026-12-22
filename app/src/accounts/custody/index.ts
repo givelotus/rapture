@@ -8,7 +8,12 @@ import {
   decodeRecoveryDescriptor,
   isAccountRootOf,
 } from '@frank/account-recovery'
-import type { DomainRoot } from '@frank/domain-roots'
+import {
+  DOMAIN_PURPOSES,
+  deriveDomainRoot,
+  deriveIdentityRoot,
+  type DomainRoot,
+} from '@frank/domain-roots'
 import {
   WalletConnectError,
   type SignChallengeCapabilityInput,
@@ -80,6 +85,22 @@ export type {
   StageAccount,
   StageBip39Account,
 } from './types'
+
+const MAX_IDENTITY_SLOT_INDEX = 0x7fffffff
+const MULTI_IDENTITY_UNSUPPORTED_MESSAGE =
+  'Multi-identity slots require a Codex32 master account root'
+
+function normalizeSlotIndex(slotIndex = 0): number {
+  if (
+    typeof slotIndex !== 'number' ||
+    !Number.isSafeInteger(slotIndex) ||
+    slotIndex < 0 ||
+    slotIndex > MAX_IDENTITY_SLOT_INDEX
+  ) {
+    throw new CustodyError('invalid-input')
+  }
+  return slotIndex
+}
 
 function normalized(error: unknown): CustodyError {
   if (error instanceof CustodyError) return error
@@ -191,6 +212,34 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
   }
   const historical = (account: PublicAccount) =>
     account.receipt.context.recoveryFormat === BIP39_RECOVERY_FORMAT
+  const openSlotAccountRoot = async (
+    account: PublicAccount,
+    slotIndex: number,
+  ): Promise<Uint8Array> => {
+    if (historical(account)) {
+      throw new CustodyError('unavailable', MULTI_IDENTITY_UNSUPPORTED_MESSAGE)
+    }
+    const masterRoot = await vault.openAccountRoot(account.receipt)
+    try {
+      if (!masterRoot) {
+        throw new CustodyError(
+          'unavailable',
+          MULTI_IDENTITY_UNSUPPORTED_MESSAGE,
+        )
+      }
+      if (
+        !isAccountRootOf(
+          masterRoot,
+          decodeRecoveryDescriptor(account.descriptor),
+        )
+      ) {
+        throw new CustodyError('conflict')
+      }
+      return deriveIdentityRoot(masterRoot, slotIndex)
+    } finally {
+      masterRoot?.fill(0)
+    }
+  }
   const openBip39Seed = async (account: PublicAccount): Promise<Uint8Array> => {
     const seed = await vault.openBip39Seed(account.receipt)
     try {
@@ -371,16 +420,30 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
         })
         return discard(state.pending!)
       }),
-    openActive: () =>
+    openActive: (slotIndex = 0) =>
       run(async () => {
+        const slot = normalizeSlotIndex(slotIndex)
         const state = await read()
         if (!state.active) throw new CustodyError('locked')
-        let seed = historical(state.active)
-          ? await openBip39Seed(state.active)
-          : undefined
-        let roots: readonly DomainRoot[] | undefined = seed
-          ? undefined
-          : await vault.open(state.active.receipt)
+        let seed: Uint8Array | undefined
+        let roots: readonly DomainRoot[] | undefined
+        if (slot === 0) {
+          seed = historical(state.active)
+            ? await openBip39Seed(state.active)
+            : undefined
+          roots = seed ? undefined : await vault.open(state.active.receipt)
+        } else {
+          const slotRoot = await openSlotAccountRoot(state.active, slot)
+          try {
+            roots = Object.freeze(
+              DOMAIN_PURPOSES.map(purpose =>
+                deriveDomainRoot(slotRoot, purpose),
+              ),
+            )
+          } finally {
+            slotRoot.fill(0)
+          }
+        }
         try {
           const latest = await read()
           if (
@@ -391,6 +454,7 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
           check()
           const capability: ActiveCustody = Object.freeze({
             account: state.active,
+            slotIndex: slot,
             takeRoots() {
               check()
               if (!roots) throw new CustodyError('closed')
@@ -423,7 +487,8 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
           throw error
         }
       }),
-    async openBrowserConnectSession() {
+    async openBrowserConnectSession(slotIndex = 0) {
+      const slot = normalizeSlotIndex(slotIndex)
       const initial = await read().catch(error => {
         throw normalized(error)
       })
@@ -463,24 +528,55 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
         try {
           await assertLive()
           const account = boundAccount!
-          const format = historical(account) ? 'bip39' : 'root32'
-          if (format === 'bip39') {
-            bytes = await openBip39Seed(account)
+          let format: 'root32' | 'bip39'
+          if (slot === 0) {
+            format = historical(account) ? 'bip39' : 'root32'
+            if (format === 'bip39') {
+              bytes = await openBip39Seed(account)
+            } else {
+              bytes = await vault.openAccountRoot(account.receipt)
+              if (!bytes) {
+                throw new WalletConnectError(
+                  'account_unsupported',
+                  'This saved account cannot sign in to websites. Restore it from your backup and try again.',
+                )
+              }
+              if (
+                !isAccountRootOf(
+                  bytes,
+                  decodeRecoveryDescriptor(account.descriptor),
+                )
+              ) {
+                throw new CustodyError('conflict')
+              }
+            }
           } else {
-            bytes = await vault.openAccountRoot(account.receipt)
-            if (!bytes) {
+            if (historical(account)) {
               throw new WalletConnectError(
                 'account_unsupported',
-                'This saved account cannot sign in to websites. Restore it from your backup and try again.',
+                `${MULTI_IDENTITY_UNSUPPORTED_MESSAGE}.`,
               )
             }
-            if (
-              !isAccountRootOf(
-                bytes,
-                decodeRecoveryDescriptor(account.descriptor),
-              )
-            ) {
-              throw new CustodyError('conflict')
+            const masterRoot = await vault.openAccountRoot(account.receipt)
+            try {
+              if (!masterRoot) {
+                throw new WalletConnectError(
+                  'account_unsupported',
+                  `${MULTI_IDENTITY_UNSUPPORTED_MESSAGE}.`,
+                )
+              }
+              if (
+                !isAccountRootOf(
+                  masterRoot,
+                  decodeRecoveryDescriptor(account.descriptor),
+                )
+              ) {
+                throw new CustodyError('conflict')
+              }
+              format = 'root32'
+              bytes = deriveIdentityRoot(masterRoot, slot)
+            } finally {
+              masterRoot?.fill(0)
             }
           }
           await assertLive()
@@ -586,20 +682,29 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
         throw normalized(error)
       }
     },
-    async getNostrPublicKey(scope: NostrKeyScope): Promise<string> {
+    async getNostrPublicKey(
+      scope: NostrKeyScope,
+      slotIndex = 0,
+    ): Promise<string> {
       let accountRoot: Uint8Array | null = null
       let bip39Seed: Uint8Array | undefined
       try {
         check()
+        const slot = normalizeSlotIndex(slotIndex)
         const state = await read()
         if (!state.active) throw new CustodyError('locked')
         let material: NostrMaterial
-        if (historical(state.active)) {
-          bip39Seed = await openBip39Seed(state.active)
-          material = { kind: 'bip39-seed', bip39Seed }
+        if (slot === 0) {
+          if (historical(state.active)) {
+            bip39Seed = await openBip39Seed(state.active)
+            material = { kind: 'bip39-seed', bip39Seed }
+          } else {
+            accountRoot = await vault.openAccountRoot(state.active.receipt)
+            if (!accountRoot) throw new CustodyError('unavailable')
+            material = { kind: 'account-root', accountRoot }
+          }
         } else {
-          accountRoot = await vault.openAccountRoot(state.active.receipt)
-          if (!accountRoot) throw new CustodyError('unavailable')
+          accountRoot = await openSlotAccountRoot(state.active, slot)
           material = { kind: 'account-root', accountRoot }
         }
         const latest = await read()
@@ -620,20 +725,27 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
     async signNostrEvent(
       scope: NostrKeyScope,
       event: UnsignedNostrEvent,
+      slotIndex = 0,
     ): Promise<SignedNostrEvent> {
       let accountRoot: Uint8Array | null = null
       let bip39Seed: Uint8Array | undefined
       try {
         check()
+        const slot = normalizeSlotIndex(slotIndex)
         const state = await read()
         if (!state.active) throw new CustodyError('locked')
         let material: NostrMaterial
-        if (historical(state.active)) {
-          bip39Seed = await openBip39Seed(state.active)
-          material = { kind: 'bip39-seed', bip39Seed }
+        if (slot === 0) {
+          if (historical(state.active)) {
+            bip39Seed = await openBip39Seed(state.active)
+            material = { kind: 'bip39-seed', bip39Seed }
+          } else {
+            accountRoot = await vault.openAccountRoot(state.active.receipt)
+            if (!accountRoot) throw new CustodyError('unavailable')
+            material = { kind: 'account-root', accountRoot }
+          }
         } else {
-          accountRoot = await vault.openAccountRoot(state.active.receipt)
-          if (!accountRoot) throw new CustodyError('unavailable')
+          accountRoot = await openSlotAccountRoot(state.active, slot)
           material = { kind: 'account-root', accountRoot }
         }
         const latest = await read()
