@@ -14,12 +14,18 @@ const packages = [
   'domain-roots',
   'codex32',
 ]
-const alias = Object.fromEntries(
-  packages.map(name => [
-    `@frank/${name}`,
-    join(root, 'packages', name, 'src/index.ts'),
-  ]),
-)
+const alias = {
+  '@frank/domain-roots/identity-slots': join(
+    root,
+    'packages/domain-roots/src/identity-slots.ts',
+  ),
+  ...Object.fromEntries(
+    packages.map(name => [
+      `@frank/${name}`,
+      join(root, 'packages', name, 'src/index.ts'),
+    ]),
+  ),
+}
 const bundle = await build({
   absWorkingDir: root,
   entryPoints: ['app/src/accounts/custody/test/suite.ts'],
