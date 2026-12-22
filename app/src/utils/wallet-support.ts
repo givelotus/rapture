@@ -29,7 +29,7 @@ export function walletNetworkMetadata(
   if (wallet === 'lotus') return undefined
   const configured = getChainRegistryEntry(configuredChainIdentifier)
   if (!configured) return undefined
-  return wallet === configured.kind
+  return wallet === configured.kind && configured.isTestnet === isTestnet
     ? configured
     : getChainRegistryEntry(resolveNetworkId(wallet, isTestnet))
 }

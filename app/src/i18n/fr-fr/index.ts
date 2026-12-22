@@ -2195,8 +2195,8 @@ export const rawFrFR = {
       'Le réseau de test est actif sur {network} et tous les réseaux de règlement secondaires.',
     mainnetActiveBanner:
       'Le réseau principal est actif. De vrais actifs sont utilisés pour les transactions et règlements.',
-    mainnetLockedBanner:
-      'Le passage au réseau principal est verrouillé pour l’instant.',
+    networkModeHint:
+      'Activez ce mode pour utiliser les réseaux de test. Désactivez-le pour utiliser les réseaux principaux réels.',
     supportedChainsTitle: 'Réseaux de règlement pris en charge',
     chainSendReceive: 'Envoi et réception',
     chainUnsupported: 'Non pris en charge',

@@ -1,11 +1,24 @@
+import {
+  activeChain,
+  getActiveChain,
+  installDefaultStampResolver,
+  onActiveChainChange,
+  setActiveChain,
+} from '@frank/wallet/chain'
 import { UnsupportedBaseChainError } from '@frank/wallet/chain/base-chain'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import {
   BASE_CHAIN_SETTING,
+  MAIN_WALLET_CHAIN,
   RAPTURE_DEFAULT_MAINNET_BASE_CHAIN,
   RAPTURE_DEFAULT_TESTNET_BASE_CHAIN,
+  applyNetworkMode,
+  getStampChainId,
   mainBalanceNetworkNames,
+  resolveDefaultNetworkMode,
   resolveMainWalletChain,
+  setMainWalletChain,
+  setStampChainId,
 } from './base-wallet'
 import { buildWalletConfigs } from '../utils/wallet-configs'
 import { walletSupport } from '../utils/wallet-support'
@@ -74,13 +87,111 @@ describe('the main-balance network the host configures', () => {
     expect(
       resolveMainWalletChain(undefined, mainnetMessaging, 'rapture'),
     ).toMatchObject({ id: 'lotus-mainnet', family: 'bitcoin' })
-    // Frank and Signet keep the messaging chain as main wallet unless explicitly configured.
+    // Signet shares Rapture's Lotus defaults; Frank keeps the messaging chain unless configured.
+    expect(
+      resolveMainWalletChain(undefined, testnetMessaging, 'signet'),
+    ).toMatchObject({ id: 'lotus-testnet', family: 'bitcoin' })
+    expect(
+      resolveMainWalletChain(undefined, mainnetMessaging, 'signet'),
+    ).toMatchObject({ id: 'lotus-mainnet', family: 'bitcoin' })
     expect(
       resolveMainWalletChain(undefined, testnetMessaging, 'frank'),
     ).toBeUndefined()
-    expect(
-      resolveMainWalletChain(undefined, testnetMessaging, 'signet'),
-    ).toBeUndefined()
+  })
+
+  it('defaults network mode to mainnet unless QCLI_FRANK_BASE_CHAIN explicitly names a testnet/regtest chain', () => {
+    expect(resolveDefaultNetworkMode(undefined)).toBe('mainnet')
+    expect(resolveDefaultNetworkMode('')).toBe('mainnet')
+    expect(resolveDefaultNetworkMode('lotus-mainnet')).toBe('mainnet')
+    expect(resolveDefaultNetworkMode('lotus-testnet')).toBe('testnet')
+    expect(resolveDefaultNetworkMode('lotus-regtest')).toBe('testnet')
+    expect(resolveDefaultNetworkMode('monad-testnet')).toBe('testnet')
+  })
+
+  it('applyNetworkMode switches activeChain.isTestnet, MAIN_WALLET_CHAIN, and Lotus stamp chain together', () => {
+    const originalChain = getActiveChain()
+    const originalMain = MAIN_WALLET_CHAIN
+    const originalStamp = getStampChainId()
+    try {
+      setMainWalletChain(getChainRegistryEntry('lotus-testnet'))
+      setStampChainId('lotus-testnet')
+
+      applyNetworkMode('mainnet')
+      expect(activeChain.isTestnet).toBe(false)
+      expect(MAIN_WALLET_CHAIN?.id).toBe('lotus-mainnet')
+      expect(getStampChainId()).toBe('lotus-mainnet')
+
+      applyNetworkMode('testnet')
+      expect(activeChain.isTestnet).toBe(true)
+      expect(MAIN_WALLET_CHAIN?.id).toBe('lotus-testnet')
+      expect(getStampChainId()).toBe('lotus-testnet')
+    } finally {
+      setActiveChain(originalChain)
+      setMainWalletChain(originalMain)
+      setStampChainId(originalStamp)
+    }
+  })
+
+  it('notifies onActiveChainChange listeners after MAIN_WALLET_CHAIN and activeStampChainId are already updated', () => {
+    const originalChain = getActiveChain()
+    const originalMain = MAIN_WALLET_CHAIN
+    const originalStamp = getStampChainId()
+    const observed: Array<{
+      isTestnet: boolean | undefined
+      mainId: string | undefined
+      stampId: string
+    }> = []
+    const unsubscribe = onActiveChainChange(chain => {
+      observed.push({
+        isTestnet: chain.isTestnet,
+        mainId: MAIN_WALLET_CHAIN?.id,
+        stampId: getStampChainId(),
+      })
+    })
+    try {
+      setActiveChain({ ...originalChain, isTestnet: true })
+      setMainWalletChain(getChainRegistryEntry('lotus-testnet'))
+      setStampChainId('lotus-testnet')
+      observed.length = 0
+
+      applyNetworkMode('mainnet')
+      expect(observed).toEqual([
+        {
+          isTestnet: false,
+          mainId: 'lotus-mainnet',
+          stampId: 'lotus-mainnet',
+        },
+      ])
+    } finally {
+      unsubscribe()
+      setActiveChain(originalChain)
+      setMainWalletChain(originalMain)
+      setStampChainId(originalStamp)
+    }
+  })
+
+  it('succeeds when installDefaultStampResolver (bootStampPricing) runs before applyNetworkMode("mainnet")', () => {
+    const originalChain = getActiveChain()
+    const originalMain = MAIN_WALLET_CHAIN
+    const originalStamp = getStampChainId()
+    try {
+      expect(() => {
+        installDefaultStampResolver(
+          originalChain.chainIdentifier,
+          async () => ({
+            status: 'unavailable',
+            chainIdentifier: originalChain.chainIdentifier,
+            reason: 'unsupported',
+          }),
+        )
+        applyNetworkMode('mainnet')
+      }).not.toThrow()
+      expect(activeChain.isTestnet).toBe(false)
+    } finally {
+      setActiveChain(originalChain)
+      setMainWalletChain(originalMain)
+      setStampChainId(originalStamp)
+    }
   })
 
   it('refuses unknown identifiers, family names and a network the build mode cannot open', () => {

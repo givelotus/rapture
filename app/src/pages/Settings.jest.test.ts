@@ -165,6 +165,9 @@ const mockResetColdVaultSweep = jest.fn(() => {
     maxHotBalanceDisplay: '1500',
   }
 })
+const mockSetNetworkMode = jest.fn((mode: 'mainnet' | 'testnet') => {
+  mockSettingsStore.networkMode = mode
+})
 const mockSettingsStore = jest.requireActual('vue').reactive({
   emailGatewayAddress: '',
   emailGatewayOverride: null as {
@@ -172,6 +175,7 @@ const mockSettingsStore = jest.requireActual('vue').reactive({
   } | null,
   advertisedEmailGateway: null,
   emailGatewayStatus: 'unavailable',
+  networkMode: 'mainnet' as 'mainnet' | 'testnet',
   notificationFeeThresholdAvu: 0,
   allowContactNotificationBypass: true,
   coldVaultSweep: {
@@ -179,6 +183,7 @@ const mockSettingsStore = jest.requireActual('vue').reactive({
     externalVaultAddress: '',
     maxHotBalanceDisplay: '1500',
   },
+  setNetworkMode: mockSetNetworkMode,
   setEmailGatewayAddress: mockSetEmailGatewayAddress,
   resetEmailGatewayAddress: mockResetEmailGatewayAddress,
   acceptAdvertisedEmailGateway: mockAcceptAdvertisedEmailGateway,
@@ -345,6 +350,8 @@ beforeEach(() => {
   mockAppearanceStore.locale = 'en-us'
   mockAppearanceStore.theme = 'carnelian'
   mockContactStore.updateInterval = 60_000
+  mockSettingsStore.networkMode = 'mainnet'
+  mockSetNetworkMode.mockClear()
 })
 
 describe('Settings list and section navigation', () => {
@@ -763,29 +770,43 @@ describe('Settings Gateways section and Email Gateway Configuration (#1133)', ()
 })
 
 describe('Network Environment & Chains Section', () => {
-  it('shows the Testnet toggle on and locked, and says mainnet switching is locked', async () => {
+  it('defaults to Mainnet with an enabled Testnet Mode toggle that switches networks live', async () => {
     const router = await openAt('/settings/networking')
     const wrapper = mountSettings(router, WIDE, true)
 
     const toggle = wrapper.get('[data-test="testnet-mode-toggle"]')
-    expect((toggle.element as HTMLInputElement).checked).toBe(true)
-    expect(toggle.attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-test="mainnet-locked-hint"]').text()).toBe(
-      'settings.mainnetLockedBanner',
+    expect((toggle.element as HTMLInputElement).checked).toBe(false)
+    expect(toggle.attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-test="network-mode-hint"]').text()).toBe(
+      'settings.networkModeHint',
     )
-    // Nothing to call: the page has no way to change the network.
-    expect((wrapper.vm as any).isTestnetMode).toBe(true)
-    expect(mockSettingsStore.setNetworkMode).toBeUndefined()
+    expect((wrapper.vm as any).isTestnetMode).toBe(false)
 
-    const captions = wrapper
+    let captions = wrapper
       .findAll('.text-caption')
       .map(caption => caption.text())
+    expect(captions).toContain('Solana')
+    expect(captions).toContain('walletPanel.monad')
+
+    // Flipping Testnet Mode on calls setNetworkMode('testnet') and updates labels live.
+    await toggle.setValue(true)
+    expect(mockSetNetworkMode).toHaveBeenCalledWith('testnet')
+    expect((wrapper.vm as any).isTestnetMode).toBe(true)
+    expect((toggle.element as HTMLInputElement).checked).toBe(true)
+
+    captions = wrapper.findAll('.text-caption').map(caption => caption.text())
     expect(captions).toContain('Solana Devnet')
     expect(captions).toContain('walletPanel.monadTestnet')
+
+    // Flipping Testnet Mode back off calls setNetworkMode('mainnet').
+    await toggle.setValue(false)
+    expect(mockSetNetworkMode).toHaveBeenCalledWith('mainnet')
+    expect((wrapper.vm as any).isTestnetMode).toBe(false)
     wrapper.unmount()
   })
 
   it('parameterizes the testnet active banner for Lotus vs EVM-only Monad builds in en-us and fr-fr', async () => {
+    mockSettingsStore.networkMode = 'testnet'
     const router = await openAt('/settings/networking')
     const prevChainId = getActiveStampChainId()
     try {

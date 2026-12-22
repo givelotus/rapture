@@ -4,6 +4,7 @@ import { activeChain, createChainAdapter } from '@frank/wallet/chain'
 import { shallowMount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useOracleStore } from '../stores/oracle'
+import { useSettingsStore } from '../stores/settings'
 
 const mockMonadBalance = {
   balance: ref<bigint | null>(1000n),
@@ -1079,6 +1080,7 @@ describe('native Solana AVU presentation', () => {
   it('keeps header and asset row on the cached rate, with a native-only drawer', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
+    useSettingsStore().$patch({ networkMode: 'testnet' })
     const oracle = useOracleStore()
     jest.spyOn(oracle, 'acquire').mockImplementation(() => () => undefined)
     oracle.$patch({ current: { ...oracle.current, rates: { solana: 37 } } })
@@ -1204,6 +1206,7 @@ describe('Solana token availability in the asset view', () => {
     mockAccountStatus.status = 'ready'
     const pinia = createPinia()
     setActivePinia(pinia)
+    useSettingsStore().$patch({ networkMode: 'testnet' })
     const oracle = useOracleStore()
     jest.spyOn(oracle, 'acquire').mockImplementation(() => () => undefined)
     const error = jest

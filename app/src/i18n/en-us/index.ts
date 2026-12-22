@@ -2138,7 +2138,8 @@ export const rawEnUS = {
       'Testnet is active across {network} and all secondary settlement networks.',
     mainnetActiveBanner:
       'Mainnet is active. Real assets are used for transactions and settlements.',
-    mainnetLockedBanner: 'Mainnet switching is locked for now.',
+    networkModeHint:
+      'Turn on to use test networks. Turn off to use live Mainnet networks.',
     supportedChainsTitle: 'Supported Settlement Networks',
     chainSendReceive: 'Send and receive',
     chainUnsupported: 'Not supported',

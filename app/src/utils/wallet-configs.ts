@@ -3,7 +3,10 @@ import type {
   ChainRegistryEntry,
   SupportedChainKind,
 } from '@frank/wallet/chain/chains-registry'
-import { MAIN_WALLET_CHAIN } from '../accounts/base-wallet'
+import {
+  MAIN_WALLET_CHAIN,
+  onMainWalletChainChange,
+} from '../accounts/base-wallet'
 import { walletNetworkMetadata } from './wallet-support'
 
 export interface WalletItemConfig {
@@ -244,6 +247,10 @@ export function refreshWalletConfigs(): void {
   WALLET_CONFIGS = buildWalletConfigs(MAIN_WALLET_CHAIN)
   MAIN_WALLET_ID = WALLET_CONFIGS.find(wallet => wallet.isMain)?.id ?? ''
 }
+
+onMainWalletChainChange?.(() => {
+  refreshWalletConfigs()
+})
 
 /** The messaging chain's wallet row id (`monad`). */
 export const MESSAGING_WALLET_ID: string =

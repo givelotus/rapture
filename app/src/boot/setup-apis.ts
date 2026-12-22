@@ -12,7 +12,9 @@ import { useContactStore } from '../stores/contacts'
 import { useAppearanceStore } from '../stores/appearance'
 import { useForumStore } from '../stores/forum'
 import { useTopicStore } from '../stores/topics'
+import { activeChain } from '@frank/wallet/chain'
 import { useSettingsStore } from '../stores/settings'
+import { applyNetworkMode, loadRelayBaseWallet } from '../accounts/base-wallet'
 import { useChatStore } from '../stores/chats'
 import { useTabCoordinatorStore } from '../stores/tab-coordinator'
 import { accountSession, accountStatus } from '../accounts/session'
@@ -88,6 +90,31 @@ export default async function setupApis({ app }: BootContext): Promise<void> {
         applyTheme(appearance.theme, appearance.darkMode)
       if (Object.prototype.hasOwnProperty.call(messages, locale)) {
         applyLocale({ locale })
+      }
+    }
+    if (results[6]) {
+      const settings = useSettingsStore()
+      if (
+        settings.networkMode === 'mainnet' ||
+        settings.networkMode === 'testnet'
+      ) {
+        applyNetworkMode(settings.networkMode)
+      }
+      if (!settings.networkModeUserSet) {
+        try {
+          await loadRelayBaseWallet()
+          if (
+            settings.networkMode === 'mainnet' ||
+            settings.networkMode === 'testnet'
+          ) {
+            const detectedMode = activeChain.isTestnet ? 'testnet' : 'mainnet'
+            if (settings.networkMode !== detectedMode) {
+              settings.networkMode = detectedMode
+            }
+          }
+        } catch (error) {
+          console.warn('The relay wallet preference could not be read', error)
+        }
       }
     }
     if (results.some(success => !success)) {
