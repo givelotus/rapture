@@ -7,6 +7,7 @@ import level, { type LevelDB } from 'level'
 import { createApp } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { createStoragePlugin } from '../boot/pinia'
+import { useSettingsStore } from './settings'
 import {
   useOracleStore,
   useSafeOracleStore,
@@ -263,11 +264,14 @@ describe('the rates every screen reads', () => {
     release()
   })
 
-  it('show an AVU figure, compact, marked as testnet, never a dollar', async () => {
+  it('show an AVU figure, compact, marked as testnet only in testnet mode, never a dollar', async () => {
     const store = useOracleStore()
     store.useFeedSource(recordingSource(latestNow).source)
     const release = store.acquire()
     await settle()
+    expect(store.valuesAreTestnet).toBe(false)
+    expect(store.formatAvuAmount('solana', ONE_SOL)).toBe('≈ 1.1 kAVU')
+    useSettingsStore().$patch({ networkMode: 'testnet' })
     expect(store.valuesAreTestnet).toBe(true)
     expect(store.formatAvuAmount('solana', ONE_SOL)).toBe(
       '≈ 1.1 kAVU · testnet',
@@ -292,6 +296,7 @@ describe('the rates every screen reads', () => {
   })
 
   it('never show a stale figure without its age', async () => {
+    useSettingsStore().$patch({ networkMode: 'testnet' })
     const store = useOracleStore()
     let failing = false
     store.useFeedSource(
@@ -556,9 +561,7 @@ describe('across a restart', () => {
     await second.restored
     await settle()
     expect(requests).toEqual([])
-    expect(second.formatAvuAmount('solana', ONE_SOL)).toBe(
-      '≈ 1.1 kAVU · testnet',
-    )
+    expect(second.formatAvuAmount('solana', ONE_SOL)).toBe('≈ 1.1 kAVU')
     await pass(5 * MINUTE)
     expect(requests).toEqual([])
     await pass(2 * MINUTE)
@@ -606,7 +609,7 @@ describe('across a restart', () => {
     expect(await second.restored).toBe(true)
     expect(second.cache.series['price/solana-mainnet'].points).toHaveLength(1)
     expect(second.formatAvuAmount('solana', ONE_SOL)).toBe(
-      '≈ 1.1 kAVU · testnet (5 h old)',
+      '≈ 1.1 kAVU (5 h old)',
     )
   })
 })

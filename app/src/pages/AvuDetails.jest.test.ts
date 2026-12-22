@@ -255,10 +255,10 @@ describe('AVU dollar reference details', () => {
     // Both series share a scale: the larger USD/AVU value is higher.
     expect(hashY).toBeLessThan(spotY)
     expect(wrapper.get('[data-test="avu-rate-row-solana"]').text()).toContain(
-      '1 SOL ≈ 1.1 kAVU · testnet',
+      '1 SOL ≈ 1.1 kAVU',
     )
     expect(wrapper.get('[data-test="avu-rate-row-ecash"]').text()).toContain(
-      '1M XEC ≈ 100 AVU · testnet',
+      '1M XEC ≈ 100 AVU',
     )
     expect(wrapper.get('[data-test="avu-rate-row-ethereum"]').text()).toContain(
       'Unavailable',

@@ -3,9 +3,16 @@ import { LevelDB } from 'level'
 import { readStoreJson } from 'src/boot/pinia'
 import { activeChain } from '@frank/wallet/chain'
 import {
+  applyNetworkMode,
+  resolveDefaultNetworkMode,
+  type NetworkMode,
+} from 'src/accounts/base-wallet'
+import {
   discoverEmailGateway,
   type AdvertisedEmailGateway,
 } from '@frank/cashweb/relay/email-gateway-discovery'
+
+export type { NetworkMode }
 
 export const ETHEREUM_ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/
 export const SOLANA_ADDRESS_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -87,8 +94,10 @@ export interface SettingsState {
   /** Network of the relay information most recently verified this session. */
   emailGatewayVerifiedNetwork: string | null
   emailGatewayGeneration: number
-  /** Always 'testnet' for now. */
-  networkMode: 'testnet'
+  /** Active network environment: Mainnet by default unless explicitly configured or toggled. */
+  networkMode: NetworkMode
+  /** True only after the user explicitly toggles network mode in Settings (or restored from `networkModePreference`). */
+  networkModeUserSet: boolean
   /** Minimum stamp value in AVU required for a non-contact message to fire a notification (#1574). */
   notificationFeeThresholdAvu: number
   /** Whether contacts with pre-shared wakeup tokens bypass the notification fee threshold (#1574). */
@@ -166,7 +175,10 @@ export function saveSettings(
     JSON.stringify({
       emailGatewayOverride: state.emailGatewayOverride,
       acceptedEmailGateway: state.acceptedEmailGateway,
-      networkMode: 'testnet',
+      networkMode: state.networkMode,
+      ...(state.networkModeUserSet
+        ? { networkModePreference: state.networkMode }
+        : {}),
       ...(threshold > 0 ? { notificationFeeThresholdAvu: threshold } : {}),
       ...(!allowBypass ? { allowContactNotificationBypass: false } : {}),
       ...(hasCustomColdVaultSweep
@@ -187,12 +199,23 @@ export async function restoreSettings(
   if (stored === undefined) return {}
   if (!stored || typeof stored !== 'object')
     throw new Error('Stored settings are not an object')
+  const networkModePreference =
+    stored.networkModePreference === 'mainnet' ||
+    stored.networkModePreference === 'testnet'
+      ? (stored.networkModePreference as NetworkMode)
+      : undefined
   return {
     ...(validIdentity(stored.emailGatewayOverride)
       ? { emailGatewayOverride: stored.emailGatewayOverride }
       : {}),
     ...(validAcceptedIdentity(stored.acceptedEmailGateway)
       ? { acceptedEmailGateway: stored.acceptedEmailGateway }
+      : {}),
+    ...(networkModePreference
+      ? {
+          networkMode: networkModePreference,
+          networkModeUserSet: true,
+        }
       : {}),
     ...(typeof stored.notificationFeeThresholdAvu === 'number' &&
     Number.isFinite(stored.notificationFeeThresholdAvu) &&
@@ -228,7 +251,8 @@ export const useSettingsStore = defineStore('settings', {
     emailGatewayRelayOrigin: null,
     emailGatewayVerifiedNetwork: null,
     emailGatewayGeneration: 0,
-    networkMode: 'testnet',
+    networkMode: resolveDefaultNetworkMode(),
+    networkModeUserSet: false,
     notificationFeeThresholdAvu: 0,
     allowContactNotificationBypass: true,
     coldVaultSweep: {
@@ -253,6 +277,11 @@ export const useSettingsStore = defineStore('settings', {
     },
   },
   actions: {
+    setNetworkMode(mode: NetworkMode) {
+      this.networkMode = mode
+      this.networkModeUserSet = true
+      applyNetworkMode(mode)
+    },
     setNotificationFeeThresholdAvu(value: number | string) {
       this.notificationFeeThresholdAvu = normalizeThresholdAvu(value)
     },

@@ -311,7 +311,7 @@ describe('selected coin price history', () => {
       'AVU (Hash) per MON',
     )
     expect(wrapper.get('[data-test="metric-value-token-rate"]').text()).toBe(
-      '1 MON ≈ 187.5 mAVU · testnet',
+      '1 MON ≈ 187.5 mAVU',
     )
     expect(wrapper.findAll('[data-test="chart-point-token"]')).toHaveLength(2)
     expect(
@@ -374,7 +374,7 @@ describe('selected coin price history', () => {
     )
     // MON 0.025 times the inverse of the 0.05 wholesale price = 0.5 AVU_spot.
     expect(wrapper.get('[data-test="metric-value-token-rate"]').text()).toBe(
-      '1 MON ≈ 500 mAVU · testnet',
+      '1 MON ≈ 500 mAVU',
     )
     expect(wrapper.get('[data-test="inspection-cell-token"]').text()).toContain(
       '500 mAVU',

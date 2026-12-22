@@ -11,7 +11,12 @@
  * An explicit build setting takes precedence for the main balance.
  * Signing in and looking up contacts use the account's existing identity.
  */
-import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import {
+  activeChain,
+  getActiveChain,
+  loadMonadChainConfigFromEnv,
+  setActiveChain,
+} from '@frank/wallet/chain'
 // The seam's own modules, not the package index: suites that stub the index keep them real.
 import {
   resolveBaseChain,
@@ -46,6 +51,25 @@ export const BASE_CHAIN_SETTING = 'QCLI_FRANK_BASE_CHAIN'
 export const RAPTURE_DEFAULT_MAINNET_BASE_CHAIN = 'lotus-mainnet'
 export const RAPTURE_DEFAULT_TESTNET_BASE_CHAIN = 'lotus-testnet'
 
+export type NetworkMode = 'mainnet' | 'testnet'
+
+export function isLotusDefaultBrand(brandId: string | undefined): boolean {
+  return brandId === 'rapture' || brandId === 'signet'
+}
+
+export function resolveDefaultNetworkMode(
+  configured: string | undefined = configuredBaseChain,
+): NetworkMode {
+  const trimmed = configured?.trim()
+  if (trimmed) {
+    const entry = getChainRegistryEntry(trimmed)
+    if (entry) {
+      return entry.isTestnet ? 'testnet' : 'mainnet'
+    }
+  }
+  return 'mainnet'
+}
+
 /**
  * The configured main-balance network when it is not the messaging chain's wallet; undefined
  * when the messaging chain's wallet is the main balance (nothing configured for non-Rapture
@@ -60,7 +84,7 @@ export function resolveMainWalletChain(
   const trimmed = configured?.trim()
   const effective =
     trimmed ||
-    (brandId === 'rapture'
+    (isLotusDefaultBrand(brandId)
       ? messaging?.isTestnet
         ? RAPTURE_DEFAULT_TESTNET_BASE_CHAIN
         : messaging
@@ -110,6 +134,77 @@ const brand = getActiveBrand().id
 
 export let MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
   resolveMainWalletChain(configuredBaseChain, activeChain, brand)
+
+const mainWalletChainListeners = new Set<
+  (entry: ChainRegistryEntry | undefined) => void
+>()
+
+export function setMainWalletChain(
+  entry: ChainRegistryEntry | undefined,
+): void {
+  const changed = MAIN_WALLET_CHAIN?.id !== entry?.id
+  MAIN_WALLET_CHAIN = entry
+  if (changed) {
+    for (const listener of mainWalletChainListeners) {
+      try {
+        listener(entry)
+      } catch (err) {
+        console.error('Error in mainWalletChain change listener', err)
+      }
+    }
+  }
+}
+
+export function onMainWalletChainChange(
+  listener: (entry: ChainRegistryEntry | undefined) => void,
+): () => void {
+  mainWalletChainListeners.add(listener)
+  return () => {
+    mainWalletChainListeners.delete(listener)
+  }
+}
+
+/**
+ * Switch the running app between Mainnet and Testnet modes.
+ * Updates `MAIN_WALLET_CHAIN`, `activeChain.isTestnet`, and the active Lotus stamp chain
+ * in one place so all reactive listeners and wallet configs stay aligned.
+ */
+export function applyNetworkMode(mode: NetworkMode): void {
+  const isTestnet = mode === 'testnet'
+  const nextLotusId: ChainId =
+    isTestnet && configuredBaseChain?.trim() === 'lotus-regtest'
+      ? 'lotus-regtest'
+      : isTestnet
+        ? RAPTURE_DEFAULT_TESTNET_BASE_CHAIN
+        : RAPTURE_DEFAULT_MAINNET_BASE_CHAIN
+
+  if (
+    MAIN_WALLET_CHAIN?.kind === 'lotus' ||
+    (!configuredBaseChain?.trim() && isLotusDefaultBrand(brand))
+  ) {
+    const nextEntry = getChainRegistryEntry(nextLotusId)
+    if (nextEntry) {
+      setMainWalletChain(nextEntry)
+    }
+  }
+
+  const current =
+    typeof getActiveChain === 'function' ? getActiveChain() : activeChain
+  if (
+    typeof setActiveChain === 'function' &&
+    (current.isTestnet ?? false) !== isTestnet
+  ) {
+    setActiveChain({ ...current, isTestnet })
+  }
+
+  if (
+    activeStampChainId === 'lotus-mainnet' ||
+    activeStampChainId === 'lotus-testnet' ||
+    (activeStampChainId === 'lotus-regtest' && !isTestnet)
+  ) {
+    setStampChainId(nextLotusId)
+  }
+}
 
 function fallbackMessagingChainId(
   messaging: { chainIdentifier?: string } | undefined = activeChain,
@@ -241,7 +336,7 @@ export function onStampChainIdChange(
 
 /** Hosted Rapture follows the relay's payment preference on startup. */
 export async function loadRelayBaseWallet(): Promise<boolean> {
-  if (configuredBaseChain?.trim() || brand !== 'rapture') return false
+  if (configuredBaseChain?.trim() || !isLotusDefaultBrand(brand)) return false
   const relay = loadMonadChainConfigFromEnv().relayBaseUrl
   if (!relay) return false
   const accepted = await relayAcceptedPaymentNetworks(relay)
@@ -260,7 +355,7 @@ export async function loadRelayBaseWallet(): Promise<boolean> {
   const changed =
     next?.id !== MAIN_WALLET_CHAIN?.id ||
     nextStampChainId !== activeStampChainId
-  MAIN_WALLET_CHAIN = next
+  setMainWalletChain(next)
   setStampChainId(nextStampChainId)
   return changed
 }

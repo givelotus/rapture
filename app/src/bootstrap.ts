@@ -10,7 +10,12 @@ import bootStampPricing from './boot/stamp-pricing'
 import bootSetupApis from './boot/setup-apis'
 import bootDirectMessages from './boot/direct-messages'
 import { extraBoot } from './boot/extra-boot'
-import { loadRelayBaseWallet } from './accounts/base-wallet'
+import {
+  applyNetworkMode,
+  loadRelayBaseWallet,
+  resolveDefaultNetworkMode,
+} from './accounts/base-wallet'
+import { useSettingsStore } from './stores/settings'
 import { refreshWalletConfigs } from './utils/wallet-configs'
 import { isTauriRuntime } from './utils/tauri-bridge'
 import type { BootContext, BootFunction } from './boot/types'
@@ -37,6 +42,8 @@ export async function bootstrapApp(
     app,
     router,
   }
+
+  applyNetworkMode(resolveDefaultNetworkMode())
 
   const baseWallet = loadRelayBaseWallet()
     .then(changed => {
@@ -73,6 +80,10 @@ export async function bootstrapApp(
   }
 
   await baseWallet
+  const settingsStore = useSettingsStore()
+  if (settingsStore.networkModeUserSet) {
+    applyNetworkMode(settingsStore.networkMode)
+  }
   app.use(router)
   app.mount(mountSelector)
 

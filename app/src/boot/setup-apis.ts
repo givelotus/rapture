@@ -13,6 +13,7 @@ import { useAppearanceStore } from '../stores/appearance'
 import { useForumStore } from '../stores/forum'
 import { useTopicStore } from '../stores/topics'
 import { useSettingsStore } from '../stores/settings'
+import { applyNetworkMode } from '../accounts/base-wallet'
 import { useChatStore } from '../stores/chats'
 import { useTabCoordinatorStore } from '../stores/tab-coordinator'
 import { accountSession, accountStatus } from '../accounts/session'
@@ -89,6 +90,9 @@ export default async function setupApis({ app }: BootContext): Promise<void> {
       if (Object.prototype.hasOwnProperty.call(messages, locale)) {
         applyLocale({ locale })
       }
+    }
+    if (results[6]) {
+      applyNetworkMode(useSettingsStore().networkMode)
     }
     if (results.some(success => !success)) {
       setStartupRestoration({ phase: 'failed', reason: 'state-restore-failed' })

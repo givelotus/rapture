@@ -232,8 +232,6 @@
               <div class="text-subtitle2 settings-section-subtitle q-mb-sm">
                 {{ $t('settings.networkModeTitle') }}
               </div>
-              <!-- Shown, on and locked: the app runs on testnet only for now. A future
-                unlock belongs in the settings store's `networkMode`, not in a global swap. -->
               <div class="row items-center justify-between no-wrap q-mb-sm">
                 <div class="col q-pr-sm" style="min-width: 0">
                   <div class="text-body2 text-weight-medium">
@@ -241,16 +239,16 @@
                   </div>
                   <div
                     class="text-caption settings-muted"
-                    data-test="mainnet-locked-hint"
+                    data-test="network-mode-hint"
                   >
-                    {{ $t('settings.mainnetLockedBanner') }}
+                    {{ $t('settings.networkModeHint') }}
                   </div>
                 </div>
                 <UiSwitch
                   :model-value="isTestnetMode"
-                  disabled
                   :aria-label="$t('settings.testnetMode')"
                   data-test="testnet-mode-toggle"
+                  @update:model-value="onToggleTestnetMode"
                 />
               </div>
               <UiBanner
@@ -1425,27 +1423,33 @@ export default defineComponent({
     }
     onBeforeUnmount(flushPendingEdits)
 
-    // Stated, not chosen: the toggle shows the network the app is running on and cannot be
-    // flipped. Swapping the chain under an open wallet breaks every call that wallet makes.
-    const isTestnetMode = activeChain.isTestnet ?? false
+    const isTestnetMode = computed(
+      () => settingsStore.networkMode === 'testnet',
+    )
+    const onToggleTestnetMode = (enabled: boolean) => {
+      settingsStore.setNetworkMode(enabled ? 'testnet' : 'mainnet')
+    }
     // What the app supports on a network is not enough: the account's relay must also route
     // it (its /chains advertisement), or nothing can be sent or received there. Unknown until
     // the relay answers; a relay that cannot be asked asserts nothing.
     const relayRouteMissing = ref<Record<string, boolean>>({})
     const checkRelayRoutes = () => {
       const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl
+      const testnet = isTestnetMode.value
       for (const chain of WALLET_CONFIGS) {
         if (chain.enabled === false) continue
-        const support = walletSupport(chain.id, isTestnetMode)
+        const support = walletSupport(chain.id, testnet)
         if (support.status !== 'available') continue
         requireRelayWalletRoute(relayBaseUrl, support.entry.id).then(
           () => {
+            if (isTestnetMode.value !== testnet) return
             relayRouteMissing.value = {
               ...relayRouteMissing.value,
               [chain.id]: false,
             }
           },
           (err: unknown) => {
+            if (isTestnetMode.value !== testnet) return
             if (err instanceof RelayWalletRouteUnavailableError)
               relayRouteMissing.value = {
                 ...relayRouteMissing.value,
@@ -1456,8 +1460,12 @@ export default defineComponent({
       }
     }
     checkRelayRoutes()
+    watch(isTestnetMode, () => {
+      relayRouteMissing.value = {}
+      checkRelayRoutes()
+    })
     const chainStatus = (chain: { id: string }) => {
-      const status = walletSupport(chain.id, isTestnetMode).status
+      const status = walletSupport(chain.id, isTestnetMode.value).status
       return status === 'available' && relayRouteMissing.value[chain.id]
         ? 'relay-unavailable'
         : status
@@ -1491,6 +1499,7 @@ export default defineComponent({
       appearanceStore,
       settingsStore,
       isTestnetMode,
+      onToggleTestnetMode,
       darkMode,
       colorScheme,
       theme,
@@ -1544,10 +1553,18 @@ export default defineComponent({
       resetColdVaultSweep,
       flushPendingEdits,
       getWalletNetworkLabel,
-      mainBalanceNetwork: computed(() =>
-        mainBalanceNetworkNames(MAIN_WALLET_CHAIN, stampChain.value.chainId),
-      ),
-      supportedChains: WALLET_CONFIGS.filter(c => c.enabled !== false),
+      mainBalanceNetwork: computed(() => {
+        void isTestnetMode.value
+        return mainBalanceNetworkNames(
+          MAIN_WALLET_CHAIN,
+          stampChain.value.chainId,
+        )
+      }),
+      supportedChains: computed(() => {
+        void isTestnetMode.value
+        void stampChain.value.chainId
+        return WALLET_CONFIGS.filter(c => c.enabled !== false)
+      }),
       chainStatus,
       chainStatusKey: (chain: { id: string }) => {
         const status = chainStatus(chain)

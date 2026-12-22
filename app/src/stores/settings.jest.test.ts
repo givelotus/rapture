@@ -2,7 +2,11 @@
 
 import { watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  activeChain,
+  getActiveChain,
+  setActiveChain,
+} from '@frank/wallet/chain'
 import {
   useSettingsStore,
   saveSettings,
@@ -403,4 +407,64 @@ it('clearing the gateway override does not accept a changed relay gateway', () =
   expect(store.emailGatewayOverride).toBeNull()
   expect(store.emailGatewayStatus).toBe('changed')
   expect(store.acceptedEmailGateway).toEqual(accepted)
+})
+
+describe('networkMode settings', () => {
+  let originalChain: ReturnType<typeof getActiveChain>
+
+  beforeEach(() => {
+    originalChain = getActiveChain()
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    setActiveChain(originalChain)
+  })
+
+  it('defaults to mainnet and ignores legacy hardcoded testnet records without networkModePreference', async () => {
+    const store = useSettingsStore()
+    expect(store.networkMode).toBe('mainnet')
+    expect(store.networkModeUserSet).toBe(false)
+
+    // Old LevelDB records wrote hardcoded `networkMode: 'testnet'` without `networkModePreference`.
+    // Upgraded users must cleanly land on mainnet rather than being trapped on testnet.
+    expect(
+      await restoreSettings({
+        get: async () => JSON.stringify({ networkMode: 'testnet' }),
+      } as any),
+    ).toEqual({})
+  })
+
+  it('applies activeChain.isTestnet and persists explicit user toggles across restarts', async () => {
+    const values: Record<string, string> = {}
+    const storage = {
+      put: jest.fn(async (key: string, value: string) => {
+        values[key] = value
+      }),
+      get: jest.fn(async (key: string) => values[key]),
+    } as any
+
+    const store = useSettingsStore()
+    store.setNetworkMode('testnet')
+    expect(store.networkMode).toBe('testnet')
+    expect(store.networkModeUserSet).toBe(true)
+    expect(activeChain.isTestnet).toBe(true)
+
+    await saveSettings(storage, store.$state)
+    expect(await restoreSettings(storage)).toEqual({
+      networkMode: 'testnet',
+      networkModeUserSet: true,
+    })
+
+    store.setNetworkMode('mainnet')
+    expect(store.networkMode).toBe('mainnet')
+    expect(store.networkModeUserSet).toBe(true)
+    expect(activeChain.isTestnet).toBe(false)
+
+    await saveSettings(storage, store.$state)
+    expect(await restoreSettings(storage)).toEqual({
+      networkMode: 'mainnet',
+      networkModeUserSet: true,
+    })
+  })
 })
