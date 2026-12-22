@@ -2127,6 +2127,28 @@ export const rawFrFR = {
     inboxPrice: 'Prix du timbre', //?Inbox Price
     notFound: 'Non trouvé',
   },
+  identities: {
+    title: 'Identités',
+    subtitle:
+      'Issues de votre même sauvegarde de récupération — contacts, discussions et portefeuilles séparés.',
+    addIdentity: 'Ajouter une identité',
+    active: 'Active',
+    mainnet: 'Mainnet',
+    testnet: 'Testnet',
+    slotNumber: 'Identité n°{slot}',
+    createTitle: 'Créer une nouvelle identité',
+    nameLabel: 'Nom de l’identité',
+    namePlaceholder: 'Travail, Personnel, Testnet…',
+    networkLabel: 'Réseau',
+    networkFixedHint:
+      'Le réseau d’une identité est défini lors de sa création et ne peut pas être modifié ensuite.',
+    customRelayLabel: 'URL de relais personnalisée (facultatif)',
+    customRelayHint: 'Laissez vide pour utiliser {url}',
+    invalidRelayUrl: 'Saisissez une URL de relais http:// ou https:// valide.',
+    cancel: 'Annuler',
+    createAndSwitch: 'Créer et basculer',
+    switchIdentity: 'Changer d’identité',
+  },
   settings: {
     moreAndAccount: 'Autres options et compte',
     title: 'Paramètres',
@@ -2186,7 +2208,11 @@ export const rawFrFR = {
     resetDefault: 'Rétablir par défaut',
     save: 'Enregistrer',
     gateways: 'Passerelles',
+    identities: 'Identités',
     networkModeTitle: 'Environnement réseau & Chaînes',
+    activeIdentityNetwork: 'Réseau de l’identité active',
+    activeRelayServer: 'Serveur relais',
+    manageIdentities: 'Gérer les identités',
     testnetMode: 'Mode Testnet',
     mainBalanceNetwork: 'Solde principal',
     messagingNetwork: 'messages et timbres sur {network}',
@@ -2196,7 +2222,7 @@ export const rawFrFR = {
     mainnetActiveBanner:
       'Le réseau principal est actif. De vrais actifs sont utilisés pour les transactions et règlements.',
     networkModeHint:
-      'Activez ce mode pour utiliser les réseaux de test. Désactivez-le pour utiliser les réseaux principaux réels.',
+      'Chaque identité utilise un réseau Mainnet ou Testnet fixé lors de sa création. Changez ou ajoutez une identité dans Identités pour utiliser un autre réseau.',
     supportedChainsTitle: 'Réseaux de règlement pris en charge',
     chainSendReceive: 'Envoi et réception',
     chainUnsupported: 'Non pris en charge',

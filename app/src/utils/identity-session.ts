@@ -430,7 +430,17 @@ let attempt: object | undefined
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let failures = 0
 let watching = false
+let identitySwapInProgress = false
 const dependencies = () => (deps ??= productionDeps())
+
+/** Suppresses `watchAccount()` from restarting messaging mid-identity-swap. */
+export function setIdentitySwapInProgress(inProgress: boolean): void {
+  identitySwapInProgress = inProgress
+}
+
+export function isIdentitySwapInProgress(): boolean {
+  return identitySwapInProgress
+}
 
 /** Test seam: replace every external effect. Also stops anything live. */
 export async function configureMessagingForTest(
@@ -886,6 +896,7 @@ function watchAccount(): void {
         accountIdOf(accountStatus.account),
       ] as const,
     ([status, revision, accountId]) => {
+      if (identitySwapInProgress) return
       if (
         live &&
         (status !== 'ready' ||

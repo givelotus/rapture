@@ -8,6 +8,7 @@ import { getBrandDocsUrl } from '../config/brand'
  */
 export const SETTINGS_SECTIONS = [
   { id: 'networking', icon: 'cloud', labelKey: 'settings.networking' },
+  { id: 'identities', icon: 'face', labelKey: 'settings.identities' },
   { id: 'appearance', icon: 'color_lens', labelKey: 'settings.appearance' },
   {
     id: 'notifications',

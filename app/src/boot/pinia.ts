@@ -10,6 +10,103 @@ import type {
 import level, { LevelDB } from 'level'
 import { displayNetwork } from '../utils/constants'
 import { pathOr } from 'ramda'
+import {
+  getActiveIdentityProfile,
+  profileStorageSuffix,
+  type IdentityProfile,
+} from '../accounts/identity-profiles'
+
+export const GLOBAL_PINIA_STORE_IDS: ReadonlySet<string> = new Set([
+  'appearance',
+  'storeMetadata',
+])
+
+export function piniaStorageNameForProfile(
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+): string {
+  return `vuex-store${profileStorageSuffix(profile)}`
+}
+
+interface RegisteredIdentityStore {
+  readonly id: string
+  flushPersistence: () => Promise<void>
+  resetAndRehydrate: () => Promise<void>
+}
+
+export interface PiniaIdentityStorageController {
+  getIdentityStorage(): LevelDB
+  getIdentityMetadata(): Promise<StoreMetadata>
+  getActiveDbName(): string
+  registerStore(entry: RegisteredIdentityStore): void
+  switchIdentity(
+    profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+  ): Promise<void>
+}
+
+export function createPiniaIdentityStorageController(options: {
+  globalStorage: LevelDB
+  globalMetadataPromise: Promise<StoreMetadata>
+  initialProfile?: Pick<IdentityProfile, 'slotIndex' | 'id'>
+  openDb?: (dbName: string) => LevelDB
+}): PiniaIdentityStorageController {
+  const openDb = options.openDb ?? (dbName => level(dbName))
+  const initialProfile = options.initialProfile ?? getActiveIdentityProfile()
+  let identityDbName = piniaStorageNameForProfile(initialProfile)
+  let identityStorage: LevelDB =
+    identityDbName === 'vuex-store'
+      ? options.globalStorage
+      : openDb(identityDbName)
+  let identityMetadataPromise: Promise<StoreMetadata> =
+    identityStorage === options.globalStorage
+      ? options.globalMetadataPromise
+      : resolveStoreMetadata(identityStorage)
+  const stores = new Map<string, RegisteredIdentityStore>()
+
+  return {
+    getIdentityStorage: () => identityStorage,
+    getIdentityMetadata: () => identityMetadataPromise,
+    getActiveDbName: () => identityDbName,
+    registerStore(entry) {
+      stores.set(entry.id, entry)
+    },
+    async switchIdentity(profile) {
+      const targetDbName = piniaStorageNameForProfile(profile)
+      const registered = [...stores.values()]
+      await Promise.all(registered.map(entry => entry.flushPersistence()))
+      if (targetDbName !== identityDbName) {
+        const previousStorage = identityStorage
+        if (previousStorage !== options.globalStorage) {
+          await previousStorage.close()
+        }
+        identityDbName = targetDbName
+        identityStorage =
+          targetDbName === 'vuex-store'
+            ? options.globalStorage
+            : openDb(targetDbName)
+        identityMetadataPromise =
+          identityStorage === options.globalStorage
+            ? options.globalMetadataPromise
+            : resolveStoreMetadata(identityStorage)
+      }
+      await Promise.all(registered.map(entry => entry.resetAndRehydrate()))
+    },
+  }
+}
+
+let activeIdentityController: PiniaIdentityStorageController | undefined
+
+export function setActivePiniaIdentityControllerForTest(
+  controller: PiniaIdentityStorageController | undefined,
+): void {
+  activeIdentityController = controller
+}
+
+export async function switchPiniaIdentityStorage(
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+): Promise<void> {
+  if (!activeIdentityController) return
+  await activeIdentityController.switchIdentity(profile)
+}
 
 export type StoreMetadata = {
   networkName: string
@@ -52,6 +149,7 @@ declare module 'pinia' {
 export function createStoragePlugin(
   storage: LevelDB,
   metadataPromise: Promise<StoreMetadata>,
+  identityController?: PiniaIdentityStorageController,
 ): PiniaPlugin {
   return ({ store, options }) => {
     if (!options.storage) {
@@ -62,10 +160,22 @@ export function createStoragePlugin(
       }
     }
     const { save, restore } = options.storage
+    const isIdentityScoped =
+      Boolean(identityController) && !GLOBAL_PINIA_STORE_IDS.has(store.$id)
+    const activeStorage = () =>
+      isIdentityScoped ? identityController!.getIdentityStorage() : storage
+    const activeMetadataPromise = () =>
+      isIdentityScoped
+        ? identityController!.getIdentityMetadata()
+        : metadataPromise
 
     let isRehydrating = false
     async function hydrate(metadata: StoreMetadata) {
-      const partialState = await restore(storage, metadata, store.$state)
+      const partialState = await restore(
+        activeStorage(),
+        metadata,
+        store.$state,
+      )
       isRehydrating = true
       try {
         store.$patch(partialState)
@@ -74,7 +184,26 @@ export function createStoragePlugin(
         isRehydrating = false
       }
     }
-    const restored = metadataPromise.then(async metadata => {
+    async function resetAndRehydrate() {
+      const metadata = await activeMetadataPromise()
+      isRehydrating = true
+      try {
+        if (typeof store.$reset === 'function') {
+          store.$reset()
+        }
+        await nextTick()
+        const partialState = await restore(
+          activeStorage(),
+          metadata,
+          store.$state,
+        )
+        store.$patch(partialState)
+        await nextTick()
+      } finally {
+        isRehydrating = false
+      }
+    }
+    const restored = activeMetadataPromise().then(async metadata => {
       await hydrate(metadata)
       return true
     })
@@ -104,7 +233,7 @@ export function createStoragePlugin(
       processedMutation = issuedMutation
       let write: Promise<void>
       try {
-        write = save(storage, mutation, state)
+        write = save(activeStorage(), mutation, state)
       } catch (err) {
         write = Promise.reject(err)
       }
@@ -119,18 +248,28 @@ export function createStoragePlugin(
       )
     })
 
+    async function flushPersistence() {
+      const targetMutation = issuedMutation
+      if (processedMutation < targetMutation) {
+        await nextTick()
+      }
+      await writeDrain
+      if (hasPersistenceError) throw persistenceError
+    }
+
+    if (isIdentityScoped) {
+      identityController!.registerStore({
+        id: store.$id,
+        flushPersistence,
+        resetAndRehydrate,
+      })
+    }
+
     return {
       restored,
-      async flushPersistence() {
-        const targetMutation = issuedMutation
-        if (processedMutation < targetMutation) {
-          await nextTick()
-        }
-        await writeDrain
-        if (hasPersistenceError) throw persistenceError
-      },
+      flushPersistence,
       async rehydrate() {
-        const metadata = await metadataPromise
+        const metadata = await activeMetadataPromise()
         await hydrate(metadata)
       },
     }
@@ -196,6 +335,11 @@ export default function bootPinia({ app }: BootContext): void {
   app.use(pinia)
   const storage = level('vuex-store')
   const metadataPromise = resolveStoreMetadata(storage)
+  const identityController = createPiniaIdentityStorageController({
+    globalStorage: storage,
+    globalMetadataPromise: metadataPromise,
+  })
+  activeIdentityController = identityController
 
-  pinia.use(createStoragePlugin(storage, metadataPromise))
+  pinia.use(createStoragePlugin(storage, metadataPromise, identityController))
 }
