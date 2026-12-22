@@ -1,6 +1,8 @@
 import {
   activeChain,
   getActiveChain,
+  installDefaultStampResolver,
+  onActiveChainChange,
   setActiveChain,
 } from '@frank/wallet/chain'
 import { UnsupportedBaseChainError } from '@frank/wallet/chain/base-chain'
@@ -123,6 +125,68 @@ describe('the main-balance network the host configures', () => {
       expect(activeChain.isTestnet).toBe(true)
       expect(MAIN_WALLET_CHAIN?.id).toBe('lotus-testnet')
       expect(getStampChainId()).toBe('lotus-testnet')
+    } finally {
+      setActiveChain(originalChain)
+      setMainWalletChain(originalMain)
+      setStampChainId(originalStamp)
+    }
+  })
+
+  it('notifies onActiveChainChange listeners after MAIN_WALLET_CHAIN and activeStampChainId are already updated', () => {
+    const originalChain = getActiveChain()
+    const originalMain = MAIN_WALLET_CHAIN
+    const originalStamp = getStampChainId()
+    const observed: Array<{
+      isTestnet: boolean | undefined
+      mainId: string | undefined
+      stampId: string
+    }> = []
+    const unsubscribe = onActiveChainChange(chain => {
+      observed.push({
+        isTestnet: chain.isTestnet,
+        mainId: MAIN_WALLET_CHAIN?.id,
+        stampId: getStampChainId(),
+      })
+    })
+    try {
+      setActiveChain({ ...originalChain, isTestnet: true })
+      setMainWalletChain(getChainRegistryEntry('lotus-testnet'))
+      setStampChainId('lotus-testnet')
+      observed.length = 0
+
+      applyNetworkMode('mainnet')
+      expect(observed).toEqual([
+        {
+          isTestnet: false,
+          mainId: 'lotus-mainnet',
+          stampId: 'lotus-mainnet',
+        },
+      ])
+    } finally {
+      unsubscribe()
+      setActiveChain(originalChain)
+      setMainWalletChain(originalMain)
+      setStampChainId(originalStamp)
+    }
+  })
+
+  it('succeeds when installDefaultStampResolver (bootStampPricing) runs before applyNetworkMode("mainnet")', () => {
+    const originalChain = getActiveChain()
+    const originalMain = MAIN_WALLET_CHAIN
+    const originalStamp = getStampChainId()
+    try {
+      expect(() => {
+        installDefaultStampResolver(
+          originalChain.chainIdentifier,
+          async () => ({
+            status: 'unavailable',
+            chainIdentifier: originalChain.chainIdentifier,
+            reason: 'unsupported',
+          }),
+        )
+        applyNetworkMode('mainnet')
+      }).not.toThrow()
+      expect(activeChain.isTestnet).toBe(false)
     } finally {
       setActiveChain(originalChain)
       setMainWalletChain(originalMain)

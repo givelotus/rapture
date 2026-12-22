@@ -188,6 +188,14 @@ export function applyNetworkMode(mode: NetworkMode): void {
     }
   }
 
+  if (
+    activeStampChainId === 'lotus-mainnet' ||
+    activeStampChainId === 'lotus-testnet' ||
+    (activeStampChainId === 'lotus-regtest' && !isTestnet)
+  ) {
+    setStampChainId(nextLotusId)
+  }
+
   const current =
     typeof getActiveChain === 'function' ? getActiveChain() : activeChain
   if (
@@ -195,14 +203,6 @@ export function applyNetworkMode(mode: NetworkMode): void {
     (current.isTestnet ?? false) !== isTestnet
   ) {
     setActiveChain({ ...current, isTestnet })
-  }
-
-  if (
-    activeStampChainId === 'lotus-mainnet' ||
-    activeStampChainId === 'lotus-testnet' ||
-    (activeStampChainId === 'lotus-regtest' && !isTestnet)
-  ) {
-    setStampChainId(nextLotusId)
   }
 }
 
@@ -347,6 +347,14 @@ export async function loadRelayBaseWallet(): Promise<boolean> {
       !isLotusPaymentNetwork(preferred))
   )
     return false
+  const preferredEntry = getChainRegistryEntry(preferred)
+  if (
+    preferredEntry &&
+    isLotusPaymentNetwork(preferred) &&
+    preferredEntry.isTestnet !== (activeChain.isTestnet ?? false)
+  ) {
+    applyNetworkMode(preferredEntry.isTestnet ? 'testnet' : 'mainnet')
+  }
   const next = resolveMainWalletChain(preferred, activeChain, brand)
   const nextStampChainId: ChainId =
     next && isCanonicalChainId(next.id)
