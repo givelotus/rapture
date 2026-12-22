@@ -6,7 +6,11 @@ import {
   recoverCodex32Shares,
   type RecoveryPublicMetadata,
 } from '@frank/account-recovery'
-import { createVaultWriteIntent, openPreviewVault } from '@frank/account-vault'
+import {
+  ACCOUNT_VAULT_DB_PREFIX,
+  createVaultWriteIntent,
+  openPreviewVault,
+} from '@frank/account-vault'
 import { aad } from '../../../../../packages/account-vault/src/encoding'
 import {
   formatUtcTimestamp,
@@ -166,7 +170,7 @@ async function storage(
   work: (tx: IDBTransaction) => void,
 ) {
   const name = `${
-    vault ? 'frank-preview-vault-' : 'frank-account-custody-'
+    vault ? ACCOUNT_VAULT_DB_PREFIX : 'frank-account-custody-'
   }${namespace}`
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name)

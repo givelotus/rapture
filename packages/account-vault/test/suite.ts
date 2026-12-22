@@ -7,7 +7,9 @@ import {
 } from '@frank/domain-roots'
 import { aad } from '../src/encoding.js'
 import {
+  ACCOUNT_VAULT_DB_PREFIX,
   createVaultWriteIntent,
+  LEGACY_ACCOUNT_VAULT_DB_PREFIX,
   openPreviewVault,
   VaultError,
   type VaultContext,
@@ -107,7 +109,7 @@ function equalRoots(
 }
 async function raw(namespace: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(`frank-preview-vault-${namespace}`)
+    const request = indexedDB.open(`${ACCOUNT_VAULT_DB_PREFIX}${namespace}`)
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
@@ -1208,7 +1210,7 @@ export async function run(phase: string) {
   IDBFactory.prototype.open = function (
     ...args: Parameters<IDBFactory['open']>
   ) {
-    if (args[0] === 'frank-preview-vault-main-open-failure')
+    if (args[0] === `${ACCOUNT_VAULT_DB_PREFIX}main-open-failure`)
       throw new DOMException('fixture permission denial')
     return originalOpen.apply(this, args)
   }
@@ -1294,5 +1296,106 @@ export async function run(phase: string) {
     await fails(() => malformed.stage(item, accountRoot()), 'corrupt')
   }
   malformed.close()
+
+  // Fresh installs use the brand-neutral account-vault-<namespace> database name.
+  const freshNamespace = 'fresh-prefix-check'
+  const freshVault = await openPreviewVault({ namespace: freshNamespace })
+  const freshIntent = initial('fresh-prefix-record')
+  await freshVault.stage(freshIntent, accountRoot(29))
+  freshVault.close()
+  if (typeof indexedDB.databases === 'function') {
+    const dbs = await indexedDB.databases()
+    const names = new Set(dbs.map(d => d.name))
+    ok(
+      names.has(`${ACCOUNT_VAULT_DB_PREFIX}${freshNamespace}`),
+      'fresh install creates account-vault-<namespace>',
+    )
+    ok(
+      !names.has(`${LEGACY_ACCOUNT_VAULT_DB_PREFIX}${freshNamespace}`),
+      'fresh install does not create legacy frank-preview-vault-<namespace>',
+    )
+  }
+
+  // Existing pre-populated legacy frank-preview-vault-<namespace> vaults are transparently opened and read.
+  const legacyNamespace = 'legacy-fallback-check'
+  const legacyDbName = `${LEGACY_ACCOUNT_VAULT_DB_PREFIX}${legacyNamespace}`
+  const legacyIntent = initial('legacy-fallback-record')
+  const legacySeed = 31
+  const legacyPlain = new Uint8Array(33)
+  legacyPlain[0] = 3
+  legacyPlain.set(accountRoot(legacySeed), 1)
+  const legacyKey = await crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  )
+  const legacyIv = crypto.getRandomValues(new Uint8Array(12))
+  const legacyCiphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv: legacyIv,
+        additionalData: aad(legacyIntent.receipt),
+        tagLength: 128,
+      },
+      legacyKey,
+      legacyPlain,
+    ),
+  )
+  const legacyDb = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(legacyDbName, 1)
+    req.onupgradeneeded = () => {
+      for (const store of ['records', 'keys', 'fences'])
+        req.result.createObjectStore(store)
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+  await new Promise<void>((resolve, reject) => {
+    const tx = legacyDb.transaction(['records', 'keys', 'fences'], 'readwrite')
+    const id = legacyIntent.receipt.context.creationId
+    tx.objectStore('records').put(
+      {
+        receipt: legacyIntent.receipt,
+        iv: legacyIv,
+        ciphertext: legacyCiphertext,
+      },
+      id,
+    )
+    tx.objectStore('keys').put(
+      { receipt: legacyIntent.receipt, key: legacyKey },
+      id,
+    )
+    tx.objectStore('fences').put(
+      {
+        revision: legacyIntent.receipt.revision,
+        receipt: legacyIntent.receipt,
+      },
+      id,
+    )
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+  legacyDb.close()
+  const fallbackVault = await openPreviewVault({ namespace: legacyNamespace })
+  ok(
+    (await fallbackVault.reconcile(legacyIntent.receipt)) === 'committed',
+    'legacy vault fallback reconciles committed record',
+  )
+  equalRoots(await fallbackVault.open(legacyIntent.receipt), roots(legacySeed))
+  fallbackVault.close()
+  if (typeof indexedDB.databases === 'function') {
+    const dbs = await indexedDB.databases()
+    const names = new Set(dbs.map(d => d.name))
+    ok(
+      names.has(legacyDbName),
+      'legacy vault database remains present after fallback open',
+    )
+    ok(
+      !names.has(`${ACCOUNT_VAULT_DB_PREFIX}${legacyNamespace}`),
+      'legacy vault fallback does not create empty account-vault-<namespace>',
+    )
+  }
+
   return { assertions }
 }
