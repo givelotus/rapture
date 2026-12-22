@@ -392,7 +392,7 @@ export async function restoreAccountFromExtensionBundle(
         outcome?.attemptId ??
         'ext-sync-attempt'
       const expectedActive = pending?.expectedActive ?? {
-        revision: accountStatus.revision,
+        revision: accountStatus.custodyRevision ?? accountStatus.revision,
         accountId: accountStatus.account?.receipt.context.accountId ?? null,
       }
       const identityAddress = accountStatus.pendingIdentityAddress

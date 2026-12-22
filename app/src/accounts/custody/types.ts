@@ -24,8 +24,11 @@ export type CustodyErrorCode =
   | 'outdated-attempt'
 
 export class CustodyError extends Error {
-  constructor(readonly code: CustodyErrorCode) {
-    super(`Account custody: ${code}`)
+  constructor(
+    readonly code: CustodyErrorCode,
+    message?: string,
+  ) {
+    super(message ?? `Account custody: ${code}`)
     this.name = 'CustodyError'
   }
 }
@@ -89,6 +92,7 @@ export interface StageBip39Account {
 /** Roots remain outside enumerable state. takeRoots transfers ownership exactly once. */
 export interface ActiveCustody {
   readonly account: PublicAccount
+  readonly slotIndex?: number
   takeRoots(): readonly DomainRoot[]
   takeBip39Seed(): Uint8Array
   close(): void
@@ -114,8 +118,10 @@ export interface AccountCustody {
     expected: ExpectedActive,
   ): Promise<CustodySnapshot>
   cancel(attemptId: string): Promise<CustodySnapshot>
-  openActive(): Promise<ActiveCustody>
-  openBrowserConnectSession(): Promise<BrowserConnectKeyAccess>
+  openActive(slotIndex?: number): Promise<ActiveCustody>
+  openBrowserConnectSession(
+    slotIndex?: number,
+  ): Promise<BrowserConnectKeyAccess>
   /**
    * Caller-owned roots of a staged, not yet active account, so the user can be shown which
    * identity an attempt would activate before choosing to. Changes nothing.
@@ -135,7 +141,7 @@ export interface AccountCustody {
    * Derives the active account's x-only secp256k1 Nostr public key (64-char lowercase hex)
    * for either the shared Nostr identity or an origin-scoped site key. Never exports secret material.
    */
-  getNostrPublicKey(scope: NostrKeyScope): Promise<string>
+  getNostrPublicKey(scope: NostrKeyScope, slotIndex?: number): Promise<string>
   /**
    * Signs a validated NIP-01 Nostr event with BIP-340 Schnorr inside custody using the
    * requested key scope (shared or site-specific). Strictly zero payment authority.
@@ -143,6 +149,7 @@ export interface AccountCustody {
   signNostrEvent(
     scope: NostrKeyScope,
     event: UnsignedNostrEvent,
+    slotIndex?: number,
   ): Promise<SignedNostrEvent>
   close(): void
 }

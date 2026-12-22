@@ -170,6 +170,9 @@ function startupFailureCategory(error: unknown): AccountStartupFailureCategory {
 export interface AccountSessionState {
   status: SessionStatus
   revision: number
+  /** Authoritative custody snapshot revision (unaffected by local identity slot switches). */
+  custodyRevision: number
+  slotIndex: number
   account: PublicAccount | null
   pending: CustodySnapshot['pending']
   pendingReady: boolean
@@ -279,10 +282,13 @@ export function createAccountSession(deps: {
   listen?: (invalidate: () => void, foreground: () => void) => () => void
   notify?: () => void
   reset?: () => Promise<void>
+  closeSecondaryWallets?: () => Promise<void>
 }) {
   const state = reactive<AccountSessionState>({
     status: 'loading',
     revision: 0,
+    custodyRevision: 0,
+    slotIndex: 0,
     account: null,
     pending: null,
     pendingReady: false,
@@ -294,6 +300,10 @@ export function createAccountSession(deps: {
   })
   let custody: AccountCustody | undefined
   let wallet: RuntimeWallet | undefined
+  let activeSlotIndex = 0
+  let walletSlotIndex = -1
+  let walletCustodyRevision = -1
+  let slotRevisionOffset = 0
   const chainAddressCache = new Map<string, string>()
   const chainAddressInFlight = new Map<string, Promise<string>>()
   const stampWalletCache = new Map<ChainId, ChainWallet>()
@@ -307,19 +317,27 @@ export function createAccountSession(deps: {
   let unlisten: (() => void) | undefined
   let closed = false
   const publish = (snapshot: CustodySnapshot) => {
+    const effectiveRevision = snapshot.revision + slotRevisionOffset
     // Custody returns a new object for every snapshot. Consumers hold `state.account` across
     // `getWallet()` (which revalidates) and compare it by identity to detect an account change, so
     // an unchanged account at an unchanged revision must keep its published object.
     const unchanged =
       state.account !== null &&
       snapshot.active !== null &&
-      state.revision === snapshot.revision &&
+      state.revision === effectiveRevision &&
+      state.slotIndex === activeSlotIndex &&
       state.account.receipt.context.accountId ===
         snapshot.active.receipt.context.accountId
-    state.revision = snapshot.revision
+    state.custodyRevision = snapshot.revision
+    state.revision = effectiveRevision
+    state.slotIndex = activeSlotIndex
     if (!unchanged) state.account = snapshot.active
     state.pending = snapshot.pending
   }
+  const openActiveSlot = (targetCustody: AccountCustody) =>
+    activeSlotIndex === 0
+      ? targetCustody.openActive()
+      : targetCustody.openActive(activeSlotIndex)
   const fail = (error: unknown, stage: AccountStartupStage) => {
     state.failureStage = stage
     state.failureCategory = startupFailureCategory(error)
@@ -394,7 +412,8 @@ export function createAccountSession(deps: {
     if (
       wallet &&
       (walletAccount !== snapshot.active?.receipt.context.accountId ||
-        walletRevision !== snapshot.revision)
+        walletCustodyRevision !== snapshot.revision ||
+        walletSlotIndex !== activeSlotIndex)
     ) {
       state.status = 'loading'
       atStage('runtime-release')
@@ -452,12 +471,13 @@ export function createAccountSession(deps: {
     if (
       wallet &&
       walletAccount === snapshot.active.receipt.context.accountId &&
-      walletRevision === snapshot.revision
+      walletCustodyRevision === snapshot.revision &&
+      walletSlotIndex === activeSlotIndex
     ) {
       if (state.pendingError) {
         // Failed pending cleanup is not evidence that the separate active record is locked.
         atStage('account-unlock')
-        const active = await custody.openActive()
+        const active = await openActiveSlot(custody)
         active.close()
         check(token)
         if (active.account.receipt.context.accountId !== walletAccount)
@@ -473,7 +493,7 @@ export function createAccountSession(deps: {
     await release()
     check(token)
     atStage('account-unlock')
-    const capability = await custody.openActive()
+    const capability = await openActiveSlot(custody)
     let roots: readonly DomainRoot[] = []
     let bip39Seed: Uint8Array | undefined
     let candidate: RuntimeWallet | undefined
@@ -525,7 +545,9 @@ export function createAccountSession(deps: {
       wallet = candidate
       candidate = undefined
       walletAccount = capability.account.receipt.context.accountId
-      walletRevision = latest.revision
+      walletCustodyRevision = latest.revision
+      walletRevision = latest.revision + slotRevisionOffset
+      walletSlotIndex = activeSlotIndex
       publish(latest)
       state.status = 'ready'
       state.error = null
@@ -592,6 +614,74 @@ export function createAccountSession(deps: {
   }
   const session = {
     state: readonly(state),
+    get activeSlotIndex(): number {
+      return activeSlotIndex
+    },
+    /**
+     * Switches the active identity slot derived from the master account root.
+     * Closes the previous primary wallet and all opened EVM/UTXO/Solana wallets,
+     * opens the target slot in custody, bumps `state.revision`, and wipes previous key material.
+     */
+    async switchIdentitySlot(slotIndex: number): Promise<void> {
+      if (
+        typeof slotIndex !== 'number' ||
+        !Number.isSafeInteger(slotIndex) ||
+        slotIndex < 0 ||
+        slotIndex > 0x7fffffff
+      ) {
+        throw new CustodyError('invalid-input')
+      }
+      return exclusive(async () => {
+        if (closed) throw new CustodyError('closed')
+        if (state.status === 'standby') throw new CustodyError('locked')
+        if (
+          slotIndex === activeSlotIndex &&
+          state.status === 'ready' &&
+          wallet
+        ) {
+          return
+        }
+        if (
+          slotIndex >= 1 &&
+          state.account?.receipt.context.recoveryFormat ===
+            BIP39_RECOVERY_FORMAT
+        ) {
+          throw new CustodyError(
+            'unavailable',
+            'Multi-identity slots require a Codex32 master account root',
+          )
+        }
+        const previousSlotIndex = activeSlotIndex
+        const token = ++generation
+        let stage: AccountStartupStage = 'runtime-release'
+        state.status = 'loading'
+        state.failureStage = null
+        state.failureCategory = null
+        try {
+          await deps.closeSecondaryWallets?.()
+          await release()
+          check(token)
+          activeSlotIndex = slotIndex
+          if (slotIndex !== previousSlotIndex) {
+            slotRevisionOffset += 1
+          }
+          await refresh(token, current => {
+            stage = current
+          })
+        } catch (error) {
+          if (!closed && token === generation) {
+            activeSlotIndex = previousSlotIndex
+            state.slotIndex = previousSlotIndex
+            try {
+              await release()
+            } finally {
+              fail(error, stage)
+            }
+          }
+          throw error
+        }
+      })
+    },
     setBip39Params(_params?: { mnemonic: string; path: string }) {
       // Deprecated: Wallets are now always instantiated with typed domain roots from custody.
     },
@@ -656,7 +746,7 @@ export function createAccountSession(deps: {
       const publishedIdentity = await session.getCurvePublicKey('secp256k1')
       checkCurrent()
       if (!custody) throw new CustodyError('locked')
-      const capability = await custody.openActive()
+      const capability = await openActiveSlot(custody)
       let roots: readonly DomainRoot[] = []
       let seed: Uint8Array | undefined
       let candidate: EvmChainWalletHandle | undefined
@@ -893,7 +983,7 @@ export function createAccountSession(deps: {
       if (entry?.family !== 'bitcoin' || !entry.wallet)
         throw new Error('Unsupported UTXO chain')
       if (!custody) throw new CustodyError('locked')
-      const capability = await custody.openActive()
+      const capability = await openActiveSlot(custody)
       let roots: readonly DomainRoot[] = []
       let seed: Uint8Array | undefined
       let identitySecret: Uint8Array | undefined
@@ -1078,7 +1168,7 @@ export function createAccountSession(deps: {
       checkCurrent()
       if (!custody || closed || state.status !== 'ready')
         throw new CustodyError('locked')
-      const capability = await custody.openActive()
+      const capability = await openActiveSlot(custody)
       let roots: readonly DomainRoot[] = []
       try {
         checkCurrent()
@@ -1339,7 +1429,10 @@ export function createAccountSession(deps: {
       if (state.status !== 'ready' || !custody) {
         throw new CustodyError('locked')
       }
-      const pubkey = await custody.getNostrPublicKey(scope)
+      const pubkey =
+        activeSlotIndex === 0
+          ? await custody.getNostrPublicKey(scope)
+          : await custody.getNostrPublicKey(scope, activeSlotIndex)
       checkCurrent()
       if (state.status !== 'ready') throw new CustodyError('closed')
       return pubkey
@@ -1356,7 +1449,10 @@ export function createAccountSession(deps: {
       if (state.status !== 'ready' || !custody) {
         throw new CustodyError('locked')
       }
-      const signed = await custody.signNostrEvent(scope, event)
+      const signed =
+        activeSlotIndex === 0
+          ? await custody.signNostrEvent(scope, event)
+          : await custody.signNostrEvent(scope, event, activeSlotIndex)
       checkCurrent()
       if (state.status !== 'ready') throw new CustodyError('closed')
       return signed
@@ -1841,8 +1937,13 @@ export function createAccountSession(deps: {
         const token = ++generation
         state.status = 'loading'
         try {
+          await deps.closeSecondaryWallets?.()
           await release()
           check(token)
+          activeSlotIndex = 0
+          walletSlotIndex = -1
+          walletCustodyRevision = -1
+          slotRevisionOffset = 0
           const activated = await custody.activate(attemptId, wanted)
           check(token)
           try {
@@ -1896,6 +1997,13 @@ export function createAccountSession(deps: {
         state.pendingReady = false
         state.pendingIdentityAddress = null
         state.pendingError = null
+        activeSlotIndex = 0
+        walletSlotIndex = -1
+        walletCustodyRevision = -1
+        slotRevisionOffset = 0
+        state.custodyRevision = 0
+        state.slotIndex = 0
+        await deps.closeSecondaryWallets?.()
         await release()
         custody?.close()
         custody = undefined
@@ -2086,6 +2194,19 @@ export const accountSession = createAccountSession({
   },
   createWallet: (roots, options) => activeChain.createWallet(roots, options),
   restoreApplicationState: restoreRecoveredProfile,
+  async closeSecondaryWallets() {
+    await Promise.all([
+      import('./evm-wallets')
+        .then(mod => mod.closeOpenedEvmWallets())
+        .catch(() => undefined),
+      import('./utxo-wallets')
+        .then(mod => mod.closeOpenedUtxoWallets())
+        .catch(() => undefined),
+      import('./solana-payments')
+        .then(mod => mod.closeOpenedSolanaPayments())
+        .catch(() => undefined),
+    ])
+  },
 })
 export const accountStatus = accountSession.state
 
@@ -2099,7 +2220,7 @@ export async function stageBip39Recovery(
     throw new CustodyError('invalid-input')
   const wasLoading = session.state.status === 'loading'
   const initialExpected = {
-    revision: session.state.revision,
+    revision: session.state.custodyRevision ?? session.state.revision,
     accountId: session.state.account?.receipt.context.accountId ?? null,
   }
   const { legacyStatus, assertLegacyUnchanged } = await import('./legacy')

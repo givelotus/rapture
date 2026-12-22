@@ -7,6 +7,12 @@
   "type": "module",
   "sideEffects": false,
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./identity-slots": "./src/identity-slots.ts",
+    "./vectors/*": "./vectors/*",
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "check:vectors": "node scripts/check-vectors.mjs",
     "test": "jest",
