@@ -434,6 +434,10 @@ export default defineConfig(({ command, mode }) => {
           __dirname,
           '../packages/account-vault/src/index.ts',
         ),
+        '@frank/domain-roots/identity-slots': path.resolve(
+          __dirname,
+          '../packages/domain-roots/src/identity-slots.ts',
+        ),
         '@frank/domain-roots': path.resolve(
           __dirname,
           '../packages/domain-roots/src/index.ts',

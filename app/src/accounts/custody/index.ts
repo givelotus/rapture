@@ -11,9 +11,9 @@ import {
 import {
   DOMAIN_PURPOSES,
   deriveDomainRoot,
-  deriveIdentityRoot,
   type DomainRoot,
 } from '@frank/domain-roots'
+import { deriveIdentityRoot } from '@frank/domain-roots/identity-slots'
 import {
   WalletConnectError,
   type SignChallengeCapabilityInput,

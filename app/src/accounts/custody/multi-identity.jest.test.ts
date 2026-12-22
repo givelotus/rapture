@@ -6,9 +6,9 @@ import { beginCodex32Signup } from '@frank/account-recovery'
 import {
   DOMAIN_PURPOSES,
   deriveDomainRoot,
-  deriveIdentityRoot,
   type DomainRoot,
 } from '@frank/domain-roots'
+import { deriveIdentityRoot } from '@frank/domain-roots/identity-slots'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
 import type { MonadRootBundle } from '@frank/wallet/chain/active-chain'
 import type { HistoricalBip39Seed } from '@frank/wallet/evm-wallet-material'
