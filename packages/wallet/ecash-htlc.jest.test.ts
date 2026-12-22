@@ -3,6 +3,13 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha256'
 import { HDNodeWallet } from 'ethers'
 import {
+  HTLC_PREIMAGE_BYTES,
+  MIN_CLTV_TIMESTAMP_UNIX,
+  buildBitcoinFamilyHtlcScript,
+} from '@givelotus/browser-connect'
+import htlcVectors from '@givelotus/browser-connect/vectors/htlc.json'
+import {
+  XEC_HTLC_PREIMAGE_BYTES,
   XEC_HTLC_SPEND_FEE_SATS,
   buildXecHtlcSpend,
   extractXecHtlcPreimage,
@@ -95,14 +102,15 @@ describe('eCash HTLC script', () => {
         '88' +
         '21' +
         hex(terms.claimPublicKey) +
+        'ac' +
         '67' +
         '0400d2496b' +
         'b1' +
         '75' +
         '21' +
         hex(terms.refundPublicKey) +
-        '68' +
-        'ac',
+        'ac' +
+        '68',
     )
     expect(hex(xecHtlcOutputScript(terms))).toMatch(/^a914[0-9a-f]{40}87$/)
   })
@@ -146,6 +154,105 @@ describe('eCash HTLC script', () => {
       `swap:${'ab'.repeat(32)}:xec-lock`,
     )
     expect(() => xecHtlcLockOperationId('AB'.repeat(32))).toThrow()
+  })
+
+  it('matches @givelotus/browser-connect shared HTLC vectors (rules, preimage lengths, and redeem script bytes)', () => {
+    expect(htlcVectors.schema).toBe('browser-connect/htlc-vectors/1')
+    expect(htlcVectors.rule.hash).toBe('sha256')
+    expect(XEC_HTLC_PREIMAGE_BYTES).toBe(htlcVectors.rule.preimageBytes)
+    expect(XEC_HTLC_PREIMAGE_BYTES).toBe(HTLC_PREIMAGE_BYTES)
+    expect(htlcVectors.rule.minCltvTimestampUnix).toBe(MIN_CLTV_TIMESTAMP_UNIX)
+    expect(() =>
+      xecHtlcRedeemScript({
+        ...terms,
+        refundTime: htlcVectors.rule.minCltvTimestampUnix - 1,
+      }),
+    ).toThrow(/refund time/)
+    expect(() =>
+      xecHtlcRedeemScript({
+        ...terms,
+        refundTime: htlcVectors.rule.minCltvTimestampUnix,
+      }),
+    ).not.toThrow()
+
+    const destination = Address.p2pkh(
+      shaRmd160(terms.claimPublicKey),
+      'ectest',
+    ).toString()
+
+    // Preimage length vectors (32-byte accepted, 31-byte and 33-byte refused even when SHA-256 matches).
+    for (const pv of htlcVectors.preimages) {
+      const candidatePreimage = bytes(pv.preimageHex)
+      const candidateHash = sha256(candidatePreimage)
+      expect(hex(candidateHash)).toBe(pv.hashLockHex)
+      const pvTerms: XecHtlcTerms = {
+        ...terms,
+        hashLock: candidateHash,
+      }
+      const runClaim = () =>
+        buildXecHtlcSpend({
+          chainIdentifier: 'xec-testnet',
+          terms: pvTerms,
+          funding: FUNDING,
+          principalSats: 10_000n,
+          branch: 'claim',
+          preimage: candidatePreimage,
+          destination,
+          sign: signer(claimKey),
+        })
+      if (pv.valid) {
+        const spend = runClaim()
+        const scriptSig = Tx.fromHex(spend.rawTx).inputs[0].script!.bytecode
+        expect(hex(extractXecHtlcPreimage(scriptSig, pvTerms)!)).toBe(
+          pv.preimageHex,
+        )
+      } else {
+        expect(runClaim).toThrow(/32 bytes/)
+      }
+    }
+
+    // Bitcoin-family script vectors: Rapture's redeem script equals the SDK vector byte-for-byte.
+    for (const sv of htlcVectors.bitcoinFamilyScripts) {
+      const sdkBytes = buildBitcoinFamilyHtlcScript(sv)
+      expect(hex(sdkBytes)).toBe(sv.scriptHex)
+
+      const vectorTerms: XecHtlcTerms = {
+        hashLock: bytes(sv.hashLockHex),
+        claimPublicKey: bytes(sv.recipientPubkeyHex),
+        refundPublicKey: bytes(sv.senderPubkeyHex),
+        refundTime: sv.refundTimeUnix,
+      }
+      const raptureBytes = xecHtlcRedeemScript(vectorTerms)
+      expect(hex(raptureBytes)).toBe(sv.scriptHex)
+      expect(raptureBytes).toEqual(sdkBytes)
+      expect(hex(raptureBytes.subarray(0, 5))).toBe('6382012088')
+
+      // Claim spending against vector keys and preimages.
+      const vectorDest = Address.p2pkh(
+        shaRmd160(vectorTerms.claimPublicKey),
+        'ectest',
+      ).toString()
+      const claimAttempt = () =>
+        buildXecHtlcSpend({
+          chainIdentifier: 'xec-testnet',
+          terms: vectorTerms,
+          funding: FUNDING,
+          principalSats: 10_000n,
+          branch: 'claim',
+          preimage: bytes(sv.claimPreimageHex),
+          destination: vectorDest,
+          sign: signer(bytes(sv.recipientPrivkeyHex)),
+        })
+      if (sv.claimAccepted) {
+        const spend = claimAttempt()
+        const scriptSig = Tx.fromHex(spend.rawTx).inputs[0].script!.bytecode
+        expect(hex(extractXecHtlcPreimage(scriptSig, vectorTerms)!)).toBe(
+          sv.claimPreimageHex,
+        )
+      } else {
+        expect(claimAttempt).toThrow(/32 bytes/)
+      }
+    }
   })
 })
 

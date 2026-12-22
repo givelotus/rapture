@@ -1765,6 +1765,14 @@
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
+"@givelotus/browser-connect@^0.3.0":
+  version "0.3.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/browser-connect/-/browser-connect-0.3.0.tgz#499bb7b40468752a12db611d1a16ece67ffe98b6"
+  integrity sha512-gzdjhB06xQigB2VV14BpXJolWmp93br0hWBYpTv+D1Q+Aho2DhdcHj8ygImIEq7/+mkWKtHMSDz4G8s+pLTnOg==
+  dependencies:
+    "@noble/curves" "1.9.1"
+    "@noble/hashes" "1.8.0"
+
 "@givelotus/chronik-client@^0.2.0":
   version "0.2.0"
   resolved "https://registry.yarnpkg.com/@givelotus/chronik-client/-/chronik-client-0.2.0.tgz#e60acf7ee9237116818ba08ef5a5d05044ee6045"
