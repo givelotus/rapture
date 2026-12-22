@@ -83,7 +83,8 @@ export function createAccountCeremony() {
     const wasLoading =
       (accountSession.state as { status?: string }).status === 'loading'
     const initialExpected = {
-      revision: accountSession.state.revision,
+      revision:
+        accountSession.state.custodyRevision ?? accountSession.state.revision,
       accountId:
         accountSession.state.account?.receipt.context.accountId ?? null,
     }

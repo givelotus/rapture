@@ -284,14 +284,105 @@ describe('custody multi-identity slot derivation', () => {
 
       // Switching back to slot 0 restores the exact slot-0 identity and bumps revision again.
       const rev1 = session.state.revision
+      const custodyRevBefore = session.state.custodyRevision
       await session.switchIdentitySlot(0)
       expect(session.activeSlotIndex).toBe(0)
       expect(session.state.slotIndex).toBe(0)
       expect(session.state.revision).toBeGreaterThan(rev1)
+      expect(session.state.custodyRevision).toBe(custodyRevBefore)
       expect(closeSecondaryWallets).toHaveBeenCalledTimes(2)
       expect(closedWallets).toEqual([addr0, addr1])
       expect((await session.getWallet()).identity.displayAddress).toBe(addr0)
       expect(await session.getNostrPublicKey({ mode: 'shared' })).toBe(nostr0)
+
+      // Custody staging & activation using state.custodyRevision succeeds even after slot switches
+      // (regression test for ceremony.ts & extension-account-sync.ts).
+      const replacementCeremony = beginCodex32Signup({
+        threshold: 2,
+        identifier: 'frnk',
+        indices: ['q', 'p'],
+        randomBytes: length => new Uint8Array(length).fill(0x77),
+      })
+      const replacement = replacementCeremony.confirmWithMetadata(
+        replacementCeremony.shares,
+      )
+      const snap = await session.snapshot()
+      expect(snap.revision).toBe(session.state.custodyRevision)
+      expect(session.state.revision).toBeGreaterThan(snap.revision)
+      const expectedActive = {
+        revision: session.state.custodyRevision,
+        accountId: session.state.account?.receipt.context.accountId ?? null,
+      }
+      await session.stage({
+        attemptId: 'replacement-after-slot-switch',
+        accountId: 'account-replacement',
+        expectedActive,
+        displayName: 'Replacement',
+        custodyEpoch: 1,
+        metadata: replacement.metadata,
+        accountRoot: replacement.accountRoot,
+      })
+      await session.activatePending(
+        'replacement-after-slot-switch',
+        expectedActive,
+      )
+      expect(session.state.status).toBe('ready')
+      expect(session.state.account?.receipt.context.accountId).toBe(
+        'account-replacement',
+      )
+      expect(session.state.custodyRevision).toBe(snap.revision + 1)
+      for (const purpose of DOMAIN_PURPOSES) {
+        replacement.roots[purpose].bytes.fill(0)
+      }
+      replacement.accountRoot.fill(0)
+    } finally {
+      await session.close()
+    }
+  })
+
+  it('reverts both activeSlotIndex and state.slotIndex when switchIdentitySlot fails during refresh', async () => {
+    const custody = await openCustody('multi-id-session-rollback')
+    await stageAndActivateCodex32(custody, 0x55)
+
+    const failingCustody: AccountCustody = {
+      ...custody,
+      openActive(slotIndex?: number) {
+        if (slotIndex === 1) {
+          return Promise.reject(
+            new CustodyError('unavailable', 'Simulated slot open failure'),
+          )
+        }
+        return custody.openActive(slotIndex)
+      },
+    }
+
+    const session = createAccountSession({
+      open: async () => failingCustody,
+      createWallet: async (material: MonadRootBundle | HistoricalBip39Seed) => {
+        const identity =
+          'seed' in material
+            ? MonadIdentity.fromBip39Seed(material.seed)
+            : MonadIdentity.fromDomainRoot(material.authentication)
+        return {
+          chainIdentifier: 'monad-testnet',
+          identity,
+          getReceiveAddress: async () => identity.displayAddress,
+          close: async () => undefined,
+        } as unknown as RuntimeWallet
+      },
+    })
+
+    try {
+      await session.initialize()
+      expect(session.activeSlotIndex).toBe(0)
+      expect(session.state.slotIndex).toBe(0)
+
+      await expect(session.switchIdentitySlot(1)).rejects.toMatchObject({
+        code: 'unavailable',
+      })
+      // Both internal activeSlotIndex and reactive state.slotIndex must stay in sync at 0.
+      expect(session.activeSlotIndex).toBe(0)
+      expect(session.state.slotIndex).toBe(0)
     } finally {
       await session.close()
     }

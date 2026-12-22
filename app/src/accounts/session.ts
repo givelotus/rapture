@@ -170,6 +170,8 @@ function startupFailureCategory(error: unknown): AccountStartupFailureCategory {
 export interface AccountSessionState {
   status: SessionStatus
   revision: number
+  /** Authoritative custody snapshot revision (unaffected by local identity slot switches). */
+  custodyRevision: number
   slotIndex: number
   account: PublicAccount | null
   pending: CustodySnapshot['pending']
@@ -285,6 +287,7 @@ export function createAccountSession(deps: {
   const state = reactive<AccountSessionState>({
     status: 'loading',
     revision: 0,
+    custodyRevision: 0,
     slotIndex: 0,
     account: null,
     pending: null,
@@ -325,6 +328,7 @@ export function createAccountSession(deps: {
       state.slotIndex === activeSlotIndex &&
       state.account.receipt.context.accountId ===
         snapshot.active.receipt.context.accountId
+    state.custodyRevision = snapshot.revision
     state.revision = effectiveRevision
     state.slotIndex = activeSlotIndex
     if (!unchanged) state.account = snapshot.active
@@ -667,6 +671,7 @@ export function createAccountSession(deps: {
         } catch (error) {
           if (!closed && token === generation) {
             activeSlotIndex = previousSlotIndex
+            state.slotIndex = previousSlotIndex
             try {
               await release()
             } finally {
@@ -1996,6 +2001,7 @@ export function createAccountSession(deps: {
         walletSlotIndex = -1
         walletCustodyRevision = -1
         slotRevisionOffset = 0
+        state.custodyRevision = 0
         state.slotIndex = 0
         await deps.closeSecondaryWallets?.()
         await release()
@@ -2214,7 +2220,7 @@ export async function stageBip39Recovery(
     throw new CustodyError('invalid-input')
   const wasLoading = session.state.status === 'loading'
   const initialExpected = {
-    revision: session.state.revision,
+    revision: session.state.custodyRevision ?? session.state.revision,
     accountId: session.state.account?.receipt.context.accountId ?? null,
   }
   const { legacyStatus, assertLegacyUnchanged } = await import('./legacy')
