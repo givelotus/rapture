@@ -68,7 +68,9 @@ Call `open` for authenticated material before activation/use.
 ## Persistent shape and atomicity
 
 For namespace `[A-Za-z0-9_-]{1,64}`, the main database is
-`frank-preview-vault-<namespace>`, IDB version 1. All three object stores use the
+`account-vault-<namespace>`, IDB version 1 (with automatic read-fallback to the
+legacy `frank-preview-vault-<namespace>` database when that legacy database
+already exists and `account-vault-<namespace>` does not). All three object stores use the
 public creation ID as their out-of-line primary key:
 
 | Store | Value |
@@ -179,7 +181,8 @@ fail authentication. This encoding is private local storage, not a wire format.
 Every facade open generates a non-extractable test key and encrypts the public
 three-byte marker `46 56 01`. It structured-clones the key/IV/ciphertext into the
 single `capability` row of the separate IDB v1 database
-`frank-preview-vault-<namespace>.capability`, store `probe`. It closes that database,
+`account-vault-<namespace>.capability` (or `frank-preview-vault-<namespace>.capability`
+when opening a legacy vault), store `probe`. It closes that database,
 opens it afresh, validates the key/record bounds, and decrypts the marker. This
 bounded single-row probe contains no account material and concurrent probes may
 replace it. The probe database remains for reuse; deleting account material does

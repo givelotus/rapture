@@ -45,7 +45,12 @@ import { getStampChainId } from './base-wallet'
 import { seedGeneratedHereAt } from './seed-origin'
 import type { MonadRootBundle } from '@frank/wallet/chain/active-chain'
 import type { HistoricalBip39Seed } from '@frank/wallet/evm-wallet-material'
-import { BIP39_DERIVATION, BIP39_RECOVERY_FORMAT } from '@frank/account-vault'
+import {
+  ACCOUNT_VAULT_DB_PREFIX,
+  BIP39_DERIVATION,
+  BIP39_RECOVERY_FORMAT,
+  LEGACY_ACCOUNT_VAULT_DB_PREFIX,
+} from '@frank/account-vault'
 import {
   privateKeyFromBytes,
   publicFromPrivate,
@@ -2035,7 +2040,8 @@ export async function resetAccountStorage(
   if (typeof indexedDB === 'undefined') return
   const names = new Set<string>([
     `frank-account-custody-${namespace}`,
-    `frank-preview-vault-${namespace}`,
+    `${ACCOUNT_VAULT_DB_PREFIX}${namespace}`,
+    `${LEGACY_ACCOUNT_VAULT_DB_PREFIX}${namespace}`,
     ...allocatedWalletDbs,
   ])
   try {
@@ -2045,6 +2051,7 @@ export async function resetAccountStorage(
         if (
           db.name &&
           (db.name.startsWith('frank-') ||
+            db.name.startsWith(ACCOUNT_VAULT_DB_PREFIX) ||
             db.name.includes('wallet-state') ||
             db.name.includes('level-js'))
         ) {
@@ -2108,7 +2115,8 @@ export async function resetMessageAndChatStorage(
   for (const name of names) {
     if (
       name.startsWith('frank-account-custody-') ||
-      name.startsWith('frank-preview-vault-')
+      name.startsWith(ACCOUNT_VAULT_DB_PREFIX) ||
+      name.startsWith(LEGACY_ACCOUNT_VAULT_DB_PREFIX)
     ) {
       continue
     }

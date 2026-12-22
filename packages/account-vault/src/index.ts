@@ -201,6 +201,24 @@ async function capability(name: string): Promise<void> {
   }
 }
 
+export const ACCOUNT_VAULT_DB_PREFIX = 'account-vault-'
+export const LEGACY_ACCOUNT_VAULT_DB_PREFIX = 'frank-preview-vault-'
+
+async function resolveVaultDatabaseName(namespace: string): Promise<string> {
+  const primary = `${ACCOUNT_VAULT_DB_PREFIX}${namespace}`
+  const legacy = `${LEGACY_ACCOUNT_VAULT_DB_PREFIX}${namespace}`
+  if (typeof globalThis.indexedDB?.databases === 'function') {
+    try {
+      const dbs = await globalThis.indexedDB.databases()
+      const names = new Set(dbs.map(db => db.name))
+      if (!names.has(primary) && names.has(legacy)) return legacy
+    } catch {
+      // Fall through to the primary name if database enumeration is unavailable.
+    }
+  }
+  return primary
+}
+
 /** Preview only; success proves this runtime's database-close/reopen capability, not hardware custody. */
 export async function openPreviewVault(options: {
   namespace: string
@@ -211,13 +229,13 @@ export async function openPreviewVault(options: {
       throw 0
     return value
   })
-  const name = `frank-preview-vault-${namespace}`
   if (
     !globalThis.crypto?.subtle ||
     !globalThis.indexedDB ||
     !globalThis.CryptoKey
   )
     throw new VaultError('unavailable')
+  const name = await resolveVaultDatabaseName(namespace)
   await capability(`${name}.capability`)
   const db = await database(name)
   let closed = false

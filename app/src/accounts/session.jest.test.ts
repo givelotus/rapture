@@ -822,13 +822,15 @@ test('reset closes existing wallet and custody, calls deps.reset, and reinitiali
   expect(session.state.error).toBeNull()
 })
 
-test('resetAccountStorage deletes all indexedDB databases matching frank- and level-js', async () => {
+test('resetAccountStorage deletes all indexedDB databases matching frank-, account-vault-, and level-js', async () => {
   const deleted: string[] = []
   const originalIndexedDb = global.indexedDB
 
   const mockIndexedDb = {
     databases: jest.fn(async () => [
       { name: 'frank-account-custody-local-account-v1' },
+      { name: 'account-vault-local-account-v1' },
+      { name: 'account-vault-local-account-v1.capability' },
       { name: 'frank-preview-vault-local-account-v1' },
       { name: 'frank-monad-wallet-state-evm-0x123' },
       { name: 'level-js-wallet-manifest' },
@@ -846,6 +848,8 @@ test('resetAccountStorage deletes all indexedDB databases matching frank- and le
     ;(global as any).indexedDB = mockIndexedDb
     await resetAccountStorage('local-account-v1')
     expect(deleted).toContain('frank-account-custody-local-account-v1')
+    expect(deleted).toContain('account-vault-local-account-v1')
+    expect(deleted).toContain('account-vault-local-account-v1.capability')
     expect(deleted).toContain('frank-preview-vault-local-account-v1')
     expect(deleted).toContain('frank-monad-wallet-state-evm-0x123')
     expect(deleted).toContain('level-js-wallet-manifest')
@@ -862,6 +866,7 @@ test('resetMessageAndChatStorage deletes level-js, MessageStore, vuex-store, mon
   const mockIndexedDb = {
     databases: jest.fn(async () => [
       { name: 'frank-account-custody-local-account-v1' },
+      { name: 'account-vault-local-account-v1' },
       { name: 'frank-preview-vault-local-account-v1' },
       { name: 'frank-monad-wallet-state-evm-0x123' },
       { name: 'level-js-wallet-manifest' },
@@ -885,6 +890,7 @@ test('resetMessageAndChatStorage deletes level-js, MessageStore, vuex-store, mon
     expect(deleted).toContain('MessageStore')
     expect(deleted).toContain('vuex-store')
     expect(deleted).not.toContain('frank-account-custody-local-account-v1')
+    expect(deleted).not.toContain('account-vault-local-account-v1')
     expect(deleted).not.toContain('frank-preview-vault-local-account-v1')
     expect(deleted).not.toContain('unrelated-app-db')
   } finally {
