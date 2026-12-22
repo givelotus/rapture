@@ -2145,6 +2145,10 @@ export const rawFrFR = {
     customRelayLabel: 'URL de relais personnalisée (facultatif)',
     customRelayHint: 'Laissez vide pour utiliser {url}',
     invalidRelayUrl: 'Saisissez une URL de relais http:// ou https:// valide.',
+    legacyAccountUnsupported:
+      'Les identités supplémentaires nécessitent une sauvegarde de compte plus récente — ce compte ne prend actuellement en charge qu’une seule identité.',
+    switchFailed:
+      'Impossible de changer d’identité pour le moment. Veuillez réessayer.',
     cancel: 'Annuler',
     createAndSwitch: 'Créer et basculer',
     switchIdentity: 'Changer d’identité',

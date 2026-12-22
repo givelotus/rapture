@@ -2089,6 +2089,9 @@ export const rawEnUS = {
     customRelayLabel: 'Custom relay URL (optional)',
     customRelayHint: 'Leave blank to use {url}',
     invalidRelayUrl: 'Enter a valid http:// or https:// relay URL.',
+    legacyAccountUnsupported:
+      'Additional identities require a newer account backup — this account currently supports a single identity.',
+    switchFailed: 'Could not switch identities right now. Please try again.',
     cancel: 'Cancel',
     createAndSwitch: 'Create & Switch',
     switchIdentity: 'Switch identity',

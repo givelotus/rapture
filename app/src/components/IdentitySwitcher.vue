@@ -282,8 +282,22 @@ export default defineComponent({
 
     const canCreate = computed(() => newLabel.value.trim().length > 0)
 
+    function formatIdentityError(err: unknown): string {
+      const raw = err instanceof Error ? err.message : String(err ?? '')
+      if (
+        /codex32|master account root|multi-identity slots require/i.test(raw)
+      ) {
+        return t('identities.legacyAccountUnsupported')
+      }
+      return t('identities.switchFailed')
+    }
+
     const errorMessage = computed(
-      () => localError.value || identitySwapState.error || '',
+      () =>
+        localError.value ||
+        (identitySwapState.error
+          ? formatIdentityError(identitySwapState.error)
+          : ''),
     )
 
     function networkLabel(mode: IdentityNetworkMode): string {
@@ -332,7 +346,7 @@ export default defineComponent({
         const switched = await hotSwapIdentity(profile.id)
         emit('switched', switched)
       } catch (err) {
-        localError.value = err instanceof Error ? err.message : String(err)
+        localError.value = formatIdentityError(err)
       }
     }
 
@@ -363,7 +377,7 @@ export default defineComponent({
         newRelayUrl.value = ''
         emit('switched', created)
       } catch (err) {
-        localError.value = err instanceof Error ? err.message : String(err)
+        localError.value = formatIdentityError(err)
       }
     }
 

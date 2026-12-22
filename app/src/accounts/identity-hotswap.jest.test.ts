@@ -65,11 +65,16 @@ const mockSwitchIdentitySlot = jest.fn(async (slotIndex: number) => {
   mockAccountStatus.slotIndex = slotIndex
   mockAccountStatus.revision += 1
 })
+const mockSessionRetry = jest.fn(async () => {
+  callOrder.push('accountSession.retry')
+  mockAccountStatus.status = 'ready'
+})
 jest.mock('./session', () => ({
   accountStatus: mockAccountStatus,
   accountSession: {
     switchIdentitySlot: (slotIndex: number) =>
       mockSwitchIdentitySlot(slotIndex),
+    retry: () => mockSessionRetry(),
   },
 }))
 
@@ -150,6 +155,7 @@ describe('multi-identity in-place hot-swap', () => {
     mockApplyNetworkMode.mockClear()
     mockSetCustomRelayBaseUrl.mockClear()
     mockSwitchIdentitySlot.mockClear()
+    mockSessionRetry.mockClear()
     mockAccountStatus.status = 'ready'
     mockAccountStatus.revision = 1
     mockAccountStatus.slotIndex = 0
@@ -206,6 +212,7 @@ describe('multi-identity in-place hot-swap', () => {
           await storage.put('chats', JSON.stringify(state))
         },
         restore: async storage => {
+          callOrder.push('chats.restore')
           try {
             return JSON.parse(await storage.get('chats'))
           } catch {
@@ -293,6 +300,7 @@ describe('multi-identity in-place hot-swap', () => {
     ownProfileCheck.unchecked = '0xabc'
 
     // Create Identity B (slot 1, Testnet) and hot-swap into it.
+    callOrder.length = 0
     const slot1 = createIdentityProfile({
       label: 'Testnet Lab',
       networkMode: 'testnet',
@@ -315,12 +323,14 @@ describe('multi-identity in-place hot-swap', () => {
     expect(mailboxStatus.state).toBe('ok')
     expect(ownProfileCheck.unchecked).toBeNull()
 
-    // Verify exact orchestration order and swap guard protection during switchIdentitySlot.
+    // Verify exact orchestration order: switchMessageStoreIdentity MUST complete
+    // BEFORE chats.restore runs so Identity A's messages never hydrate into Identity B.
     expect(swapGuardDuringSlotSwitch).toBe(true)
     expect(callOrder).toEqual([
       'swapGuard:true',
       'stopMessaging',
       'switchMessageStore:slot-1',
+      'chats.restore',
       'applyNetworkMode:testnet',
       'setCustomRelayBaseUrl:https://testnet-relay.rapture.im',
       'switchIdentitySlot:1',
@@ -351,9 +361,73 @@ describe('multi-identity in-place hot-swap', () => {
       'swapGuard:true',
       'stopMessaging',
       'switchMessageStore:slot-0',
+      'chats.restore',
       'applyNetworkMode:mainnet',
       'setCustomRelayBaseUrl:https://relay.rapture.im',
       'switchIdentitySlot:0',
+      'swapGuard:false',
+      'startMessaging',
+    ])
+  })
+
+  it('rolls back storage, network mode, relay URL, and session when switchIdentitySlot fails', async () => {
+    const chats = useChatsTestStore() as unknown as {
+      messages: string[]
+      restored: Promise<boolean>
+      flushPersistence: () => Promise<void>
+    }
+    const contacts = useContactsTestStore() as unknown as {
+      names: string[]
+      restored: Promise<boolean>
+      flushPersistence: () => Promise<void>
+    }
+    await Promise.all([chats.restored, contacts.restored])
+
+    chats.messages = ['hello-from-slot-0']
+    contacts.names = ['Alice']
+    await Promise.all([chats.flushPersistence(), contacts.flushPersistence()])
+
+    const slot1 = createIdentityProfile({
+      label: 'Testnet Lab',
+      networkMode: 'testnet',
+    })
+
+    mockSwitchIdentitySlot.mockImplementationOnce(async (slotIndex: number) => {
+      callOrder.push(`switchIdentitySlot:fail:${slotIndex}`)
+      mockAccountStatus.status = 'unavailable'
+      throw new Error(
+        'Multi-identity slots require a Codex32 master account root',
+      )
+    })
+
+    callOrder.length = 0
+    await expect(hotSwapIdentity(slot1.id)).rejects.toThrow(
+      'Multi-identity slots require a Codex32 master account root',
+    )
+
+    // Active profile must remain slot-0 (never persisted to slot-1).
+    expect(getActiveIdentityProfile().id).toBe('slot-0')
+    // Identity A data must be restored after rollback.
+    expect(chats.messages).toEqual(['hello-from-slot-0'])
+    expect(contacts.names).toEqual(['Alice'])
+    // Swap guard released and messaging restarted after session retry.
+    expect(mockSwapInProgress).toBe(false)
+    expect(identitySwapState.swapping).toBe(false)
+    expect(mockSessionRetry).toHaveBeenCalledTimes(1)
+    expect(mockStartMessaging).toHaveBeenCalledTimes(1)
+    expect(callOrder).toEqual([
+      'swapGuard:true',
+      'stopMessaging',
+      'switchMessageStore:slot-1',
+      'chats.restore',
+      'applyNetworkMode:testnet',
+      'setCustomRelayBaseUrl:https://testnet-relay.rapture.im',
+      'switchIdentitySlot:fail:1',
+      'switchMessageStore:slot-0',
+      'chats.restore',
+      'applyNetworkMode:mainnet',
+      'setCustomRelayBaseUrl:https://relay.rapture.im',
+      'accountSession.retry',
       'swapGuard:false',
       'startMessaging',
     ])

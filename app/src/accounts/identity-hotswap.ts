@@ -130,20 +130,21 @@ async function executeHotSwap(profileId: string): Promise<IdentityProfile> {
     // 2. Clear non-persisted in-memory stores.
     clearTransientIdentityStores()
 
-    // 3. Switch per-identity Pinia and LevelMessageStore databases.
-    await switchPiniaIdentityStorage(targetProfile)
+    // 3. Switch LevelMessageStore BEFORE Pinia so `chats.storage.restore()` reads
+    //    the target identity's message database instead of the previous identity's.
     await switchMessageStoreIdentity(targetProfile)
+    await switchPiniaIdentityStorage(targetProfile)
 
-    // 4. Persist active profile pointer.
-    setActiveIdentityProfileId(targetProfile.id)
-
-    // 5. Apply target identity's fixed networkMode and relay URL.
+    // 4. Apply target identity's fixed networkMode and relay URL.
     applyNetworkMode(targetProfile.networkMode)
     setCustomRelayBaseUrl(resolveRelayUrlForIdentity(targetProfile))
     syncSettingsNetworkMode(targetProfile.networkMode)
 
-    // 6. Switch custody/session to the target identity slot.
+    // 5. Switch custody/session to the target identity slot.
     await accountSession.switchIdentitySlot(targetProfile.slotIndex)
+
+    // 6. Persist active profile pointer only after custody slot switch succeeds.
+    setActiveIdentityProfileId(targetProfile.id)
 
     // 7. Release swap guard and bring messaging live for the target identity.
     setIdentitySwapInProgress(false)
@@ -153,6 +154,20 @@ async function executeHotSwap(profileId: string): Promise<IdentityProfile> {
 
     return targetProfile
   } catch (error) {
+    // Roll back storage, network mode, relay URL, and session to the previous identity.
+    await switchMessageStoreIdentity(currentProfile).catch(() => undefined)
+    await switchPiniaIdentityStorage(currentProfile).catch(() => undefined)
+    applyNetworkMode(currentProfile.networkMode)
+    setCustomRelayBaseUrl(resolveRelayUrlForIdentity(currentProfile))
+    syncSettingsNetworkMode(currentProfile.networkMode)
+    if (accountStatus.status !== 'ready') {
+      await accountSession.retry?.().catch(() => undefined)
+    }
+    setIdentitySwapInProgress(false)
+    guardReleased = true
+    if (accountStatus.status === 'ready') {
+      await startMessaging().catch(() => undefined)
+    }
     swapStateOwner.error =
       error instanceof Error ? error.message : String(error)
     throw error
