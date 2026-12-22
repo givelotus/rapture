@@ -36,7 +36,7 @@ it.each([
   ['monad-testnet', false, 'monad-mainnet', 'monad-testnet'],
   ['monad-regtest', true, 'monad-testnet', 'monad-regtest'],
   ['monad', true, 'monad-regtest', 'monad-regtest'],
-  ['monad', false, 'monad-testnet', 'monad-testnet'],
+  ['monad', false, 'monad-testnet', 'monad-mainnet'],
   ['ethereum-sepolia', true, 'monad-testnet', 'ethereum-sepolia'],
   ['unknown', true, 'monad-mainnet', undefined],
 ])(
