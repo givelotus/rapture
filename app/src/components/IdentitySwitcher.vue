@@ -8,23 +8,53 @@
       <div class="text-subtitle2">
         {{ $t('identities.title') }}
       </div>
-      <UiButton
-        v-if="!showAddForm"
-        outline
-        dense
-        no-caps
-        size="sm"
-        color="primary"
-        icon="add"
-        :label="$t('identities.addIdentity')"
-        :disable="swapState.swapping"
-        data-test="identity-add-btn"
-        @click="openAddForm"
-      />
+      <div class="row items-center q-gutter-xs">
+        <UiButton
+          outline
+          dense
+          no-caps
+          size="sm"
+          color="secondary"
+          icon="search"
+          :loading="scanning"
+          :label="
+            scanning
+              ? $t('identities.scanning')
+              : $t('identities.scanForIdentities')
+          "
+          :disable="swapState.swapping || scanning"
+          data-test="identity-scan-btn"
+          @click="scanIdentities"
+        />
+        <UiButton
+          v-if="!showAddForm"
+          outline
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          icon="add"
+          :label="$t('identities.addIdentity')"
+          :disable="swapState.swapping || scanning"
+          data-test="identity-add-btn"
+          @click="openAddForm"
+        />
+      </div>
     </div>
     <div class="text-caption identity-switcher__muted q-mb-sm">
       {{ $t('identities.subtitle') }}
     </div>
+
+    <UiBanner
+      v-if="scanFeedback"
+      dense
+      rounded
+      :tone="scanFeedbackTone"
+      class="q-mb-sm"
+      data-test="identity-scan-feedback"
+    >
+      {{ scanFeedback }}
+    </UiBanner>
 
     <UiBanner
       v-if="errorMessage"
@@ -204,6 +234,7 @@ import {
   identitySwapState,
   resolveRelayUrlForIdentity,
 } from 'src/accounts/identity-hotswap'
+import { discoverIdentitySlots } from 'src/accounts/identity-discovery'
 import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
 import {
   UiAvatar,
@@ -275,6 +306,9 @@ export default defineComponent({
     const newNetworkMode = ref<IdentityNetworkMode>('mainnet')
     const newRelayUrl = ref('')
     const localError = ref('')
+    const scanning = ref(false)
+    const scanFeedback = ref('')
+    const scanFeedbackTone = ref<'info' | 'positive' | 'warning'>('info')
 
     const defaultRelayForNewNetwork = computed(() =>
       defaultRelayUrlForNetwork(newNetworkMode.value, brandId),
@@ -335,6 +369,35 @@ export default defineComponent({
       localError.value = ''
     }
 
+    async function scanIdentities() {
+      if (scanning.value || identitySwapState.swapping) return
+      scanning.value = true
+      localError.value = ''
+      scanFeedback.value = ''
+      try {
+        const result = await discoverIdentitySlots()
+        if (result.unsupported) {
+          scanFeedbackTone.value = 'warning'
+          scanFeedback.value = t('identities.legacyAccountUnsupported')
+        } else if (result.discovered.length === 1) {
+          scanFeedbackTone.value = 'positive'
+          scanFeedback.value = t('identities.scanFoundOne')
+        } else if (result.discovered.length > 1) {
+          scanFeedbackTone.value = 'positive'
+          scanFeedback.value = t('identities.scanFoundMany', {
+            count: result.discovered.length,
+          })
+        } else {
+          scanFeedbackTone.value = 'info'
+          scanFeedback.value = t('identities.scanFoundNone')
+        }
+      } catch {
+        localError.value = t('identities.scanFailed')
+      } finally {
+        scanning.value = false
+      }
+    }
+
     async function selectIdentity(profile: IdentityProfile) {
       if (identitySwapState.swapping) return
       if (profile.id === activeProfile.value.id) {
@@ -392,11 +455,15 @@ export default defineComponent({
       defaultRelayForNewNetwork,
       canCreate,
       errorMessage,
+      scanning,
+      scanFeedback,
+      scanFeedbackTone,
       networkLabel,
       profileInitial,
       profileCaption,
       openAddForm,
       closeAddForm,
+      scanIdentities,
       selectIdentity,
       submitCreate,
     }

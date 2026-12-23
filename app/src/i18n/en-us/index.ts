@@ -2095,6 +2095,12 @@ export const rawEnUS = {
     cancel: 'Cancel',
     createAndSwitch: 'Create & Switch',
     switchIdentity: 'Switch identity',
+    scanForIdentities: 'Scan for identities',
+    scanning: 'Scanning…',
+    scanFoundOne: 'Found 1 identity.',
+    scanFoundMany: 'Found {count} identities.',
+    scanFoundNone: 'No additional identities found.',
+    scanFailed: 'Could not scan for identities right now. Please try again.',
   },
   settings: {
     moreAndAccount: 'More & Account',

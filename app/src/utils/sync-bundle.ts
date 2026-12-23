@@ -5,6 +5,11 @@ import {
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
 import { messages } from '../i18n'
+import {
+  listIdentityProfiles,
+  upsertIdentityProfiles,
+  type IdentityProfile,
+} from '../accounts/identity-profiles'
 import { useAppearanceStore } from '../stores/appearance'
 import { useContactStore } from '../stores/contacts'
 import { ETHEREUM_ADDRESS_REGEX, useSettingsStore } from '../stores/settings'
@@ -14,6 +19,7 @@ import { applyTheme, SIGNET_THEMES, type ThemeChoice } from './theme'
 
 export const SYNC_BUNDLE_VERSION = 2
 export const MAX_MUTED_CONTACTS = 100
+export const MAX_SYNC_IDENTITY_PROFILES = 64
 
 export interface PortableAppearanceSettings {
   colorScheme?: ColorScheme
@@ -51,6 +57,8 @@ export interface AccountSyncBundle extends Record<string, unknown> {
   backupShares: string[]
   customRelayBaseUrl?: string
   settings?: PortableSyncSettings
+  /** Optional list of non-secret identity slot profiles derived from the same master seed. */
+  identityProfiles?: IdentityProfile[]
 }
 
 function isValidThemeChoice(value: unknown): value is ThemeChoice {
@@ -300,17 +308,78 @@ export function collectPortableSyncSettings(): PortableSyncSettings {
 }
 
 /**
+ * Strictly validates and sanitizes a list of non-secret identity profiles from
+ * an incoming pairing payload. Invalid entries, unsafe relay URLs, and duplicate
+ * slots are silently dropped.
+ */
+export function sanitizeIdentityProfiles(raw: unknown): IdentityProfile[] {
+  if (!Array.isArray(raw)) return []
+  const seenSlots = new Set<number>()
+  const seenIds = new Set<string>()
+  const result: IdentityProfile[] = []
+  for (const entry of raw) {
+    if (result.length >= MAX_SYNC_IDENTITY_PROFILES) break
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const obj = entry as Record<string, unknown>
+    if (
+      typeof obj.id !== 'string' ||
+      obj.id.trim().length === 0 ||
+      obj.id.trim().length > 64 ||
+      typeof obj.slotIndex !== 'number' ||
+      !Number.isSafeInteger(obj.slotIndex) ||
+      obj.slotIndex < 0 ||
+      obj.slotIndex > 0x7fffffff ||
+      typeof obj.label !== 'string' ||
+      obj.label.trim().length === 0 ||
+      obj.label.trim().length > 120 ||
+      (obj.networkMode !== 'mainnet' && obj.networkMode !== 'testnet') ||
+      typeof obj.createdAt !== 'number' ||
+      !Number.isFinite(obj.createdAt)
+    ) {
+      continue
+    }
+    const id = obj.id.trim()
+    if (seenSlots.has(obj.slotIndex) || seenIds.has(id)) continue
+    const relayUrl =
+      obj.relayUrl !== undefined
+        ? sanitizeRelayBaseUrl(obj.relayUrl)
+        : undefined
+    seenSlots.add(obj.slotIndex)
+    seenIds.add(id)
+    result.push({
+      id,
+      slotIndex: obj.slotIndex,
+      label: obj.label.trim(),
+      networkMode: obj.slotIndex === 0 ? 'mainnet' : obj.networkMode,
+      ...(relayUrl !== undefined ? { relayUrl } : {}),
+      createdAt: obj.createdAt,
+    })
+  }
+  return result
+}
+
+/**
  * Builds an encrypted-ready account sync bundle containing the account root
- * shares, display name, and sanitized portable settings.
+ * shares, display name, sanitized portable settings, and non-secret identity profiles.
  */
 export function buildAccountSyncBundle(input: {
   accountAddress: string
   displayName: string
   backupShares: string[]
   settings?: PortableSyncSettings
+  identityProfiles?: readonly IdentityProfile[]
   exportedAtMs?: number
 }): AccountSyncBundle {
   const settings = input.settings ?? collectPortableSyncSettings()
+  let rawProfiles = input.identityProfiles
+  if (rawProfiles === undefined) {
+    try {
+      rawProfiles = listIdentityProfiles()
+    } catch {
+      rawProfiles = undefined
+    }
+  }
+  const identityProfiles = sanitizeIdentityProfiles(rawProfiles)
   const bundle: AccountSyncBundle = {
     version: SYNC_BUNDLE_VERSION,
     exportedAtMs: input.exportedAtMs ?? Date.now(),
@@ -323,6 +392,9 @@ export function buildAccountSyncBundle(input: {
   }
   if (Object.keys(settings).length > 0) {
     bundle.settings = settings
+  }
+  if (identityProfiles.length > 0) {
+    bundle.identityProfiles = identityProfiles
   }
   return bundle
 }
@@ -402,6 +474,17 @@ export function applyPortableSyncSettings(
       }
     } catch {
       // Ignore in standalone test environments without Pinia
+    }
+  }
+
+  if (bundle.identityProfiles !== undefined) {
+    const sanitizedProfiles = sanitizeIdentityProfiles(bundle.identityProfiles)
+    if (sanitizedProfiles.length > 0) {
+      try {
+        upsertIdentityProfiles(sanitizedProfiles)
+      } catch {
+        // Ignore if storage is unavailable
+      }
     }
   }
 
