@@ -445,4 +445,178 @@ describe('identity-unread-poller', () => {
     expect(formatInactiveUnreadBadge(99)).toBe('99')
     expect(formatInactiveUnreadBadge(100)).toBe('99+')
   })
+
+  describe('OS notifications for inactive identities', () => {
+    const originalNotification = globalThis.Notification
+
+    afterEach(() => {
+      if (originalNotification === undefined) {
+        delete (globalThis as unknown as { Notification?: unknown })
+          .Notification
+      } else {
+        globalThis.Notification = originalNotification
+      }
+      jest.restoreAllMocks()
+    })
+
+    function setupNotificationMock(permission: NotificationPermission) {
+      const instances: Array<{
+        title: string
+        options: NotificationOptions | undefined
+        onclick: (() => void) | null
+        onclose: (() => void) | null
+        close: jest.Mock
+      }> = []
+
+      class MockNotification {
+        static permission: NotificationPermission = permission
+        title: string
+        options: NotificationOptions | undefined
+        onclick: (() => void) | null = null
+        onclose: (() => void) | null = null
+        close = jest.fn()
+
+        constructor(title: string, options?: NotificationOptions) {
+          this.title = title
+          this.options = options
+          instances.push(this)
+        }
+      }
+
+      ;(
+        globalThis as unknown as { Notification: typeof MockNotification }
+      ).Notification = MockNotification
+
+      return instances
+    }
+
+    it('fires a privacy-preserving OS notification only when inactive unread count increases and hot-swaps on click', async () => {
+      const notifications = setupNotificationMock('granted')
+      const focusSpy = jest
+        .spyOn(window, 'focus')
+        .mockImplementation(() => undefined)
+      const switchToIdentity = jest.fn(async () => undefined)
+
+      const work = createIdentityProfile({
+        label: 'Work',
+        networkMode: 'mainnet',
+      })
+      markIdentitySeen(work, 900_000)
+
+      let records = [makeRecord(900_100, 'msg-1')]
+      configureInactiveIdentityUnreadPollerForTest({
+        isAccountReady: () => true,
+        isDocumentVisible: () => true,
+        getAccountId: () => 'acct-1',
+        getBrandName: () => 'Rapture',
+        switchToIdentity,
+        deriveSlotPublicInfo: async slotIndex => ({
+          slotIndex,
+          identityAddress: makeAddress(slotIndex),
+          identityPubKeyHex: makePubKeyHex(slotIndex),
+        }),
+        fetchDirectoryCurrent: async () => FAKE_CURRENT,
+        fetchInboxPage: async () => ({ records }),
+      })
+
+      // First poll: 1 new message -> fires notification.
+      await pollInactiveIdentitiesOnce()
+      expect(notifications).toHaveLength(1)
+      expect(notifications[0].title).toBe('Rapture')
+      expect(notifications[0].options?.body).toBe('1 new message for Work')
+      expect(notifications[0].options?.tag).toBe(
+        `inactive-identity:${work.id}:mainnet`,
+      )
+
+      // Second poll with identical unread records -> must NOT re-notify.
+      await pollInactiveIdentitiesOnce()
+      expect(notifications).toHaveLength(1)
+
+      // Third poll with 2 additional unread messages (total 3) -> fires updated notification.
+      records = [
+        makeRecord(900_100, 'msg-1'),
+        makeRecord(900_200, 'msg-2'),
+        makeRecord(900_300, 'msg-3'),
+      ]
+      await pollInactiveIdentitiesOnce()
+      expect(notifications).toHaveLength(2)
+      expect(notifications[1].options?.body).toBe('3 new messages for Work')
+
+      // Clicking the notification focuses the window and hot-swaps to Work.
+      notifications[1].onclick?.()
+      expect(focusSpy).toHaveBeenCalledTimes(1)
+      expect(switchToIdentity).toHaveBeenCalledWith(work.id)
+    })
+
+    it('respects Notification.permission and does not fire when denied or default', async () => {
+      const deniedNotifications = setupNotificationMock('denied')
+      const work = createIdentityProfile({
+        label: 'Work',
+        networkMode: 'mainnet',
+      })
+      markIdentitySeen(work, 900_000)
+
+      configureInactiveIdentityUnreadPollerForTest({
+        isAccountReady: () => true,
+        isDocumentVisible: () => true,
+        getAccountId: () => 'acct-1',
+        deriveSlotPublicInfo: async slotIndex => ({
+          slotIndex,
+          identityAddress: makeAddress(slotIndex),
+          identityPubKeyHex: makePubKeyHex(slotIndex),
+        }),
+        fetchDirectoryCurrent: async () => FAKE_CURRENT,
+        fetchInboxPage: async () => ({
+          records: [makeRecord(900_100, 'msg-1')],
+        }),
+      })
+
+      await pollInactiveIdentitiesOnce()
+      expect(deniedNotifications).toHaveLength(0)
+
+      const defaultNotifications = setupNotificationMock('default')
+      markIdentitySeen(work, 900_000)
+      await pollInactiveIdentitiesOnce()
+      expect(defaultNotifications).toHaveLength(0)
+    })
+
+    it('notifies again after switching to the identity and back when new messages arrive', async () => {
+      const notifications = setupNotificationMock('granted')
+      const defaultProfile = getActiveIdentityProfile()
+      const personal = createIdentityProfile({
+        label: 'Personal',
+        networkMode: 'mainnet',
+      })
+      markIdentitySeen(personal, 900_000)
+
+      let records = [makeRecord(900_100, 'msg-1')]
+      configureInactiveIdentityUnreadPollerForTest({
+        isAccountReady: () => true,
+        isDocumentVisible: () => true,
+        getAccountId: () => 'acct-1',
+        getBrandName: () => 'Rapture',
+        deriveSlotPublicInfo: async slotIndex => ({
+          slotIndex,
+          identityAddress: makeAddress(slotIndex),
+          identityPubKeyHex: makePubKeyHex(slotIndex),
+        }),
+        fetchDirectoryCurrent: async () => FAKE_CURRENT,
+        fetchInboxPage: async () => ({ records }),
+      })
+
+      await pollInactiveIdentitiesOnce()
+      expect(notifications).toHaveLength(1)
+
+      // User switches to Personal (marks seen, clears notification state), then switches back.
+      markIdentitySeen(personal, 900_100)
+      setActiveIdentityProfileId(personal.id)
+      setActiveIdentityProfileId(defaultProfile.id)
+
+      // A new message arrives for Personal after switching back -> notifies again.
+      records = [makeRecord(900_200, 'msg-2')]
+      await pollInactiveIdentitiesOnce()
+      expect(notifications).toHaveLength(2)
+      expect(notifications[1].options?.body).toBe('1 new message for Personal')
+    })
+  })
 })

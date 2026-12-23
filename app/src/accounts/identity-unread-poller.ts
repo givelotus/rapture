@@ -58,6 +58,20 @@ interface CachedSlotIdentity {
   readonly subject: string
 }
 
+interface NotifiedUnreadState {
+  count: number
+  maxTimestampMs: number
+}
+
+export interface InactiveIdentityNotificationParams {
+  readonly profile: IdentityProfile
+  readonly count: number
+  readonly title: string
+  readonly body: string
+  readonly tag: string
+  readonly onClick: () => void
+}
+
 export interface InactiveUnreadPollerDeps {
   readonly pollIntervalMs: number
   readonly now: () => number
@@ -65,6 +79,12 @@ export interface InactiveUnreadPollerDeps {
   readonly isAccountReady: () => boolean
   readonly getAccountId: () => string | undefined
   readonly getBrandId: () => string
+  readonly getBrandName: () => string
+  readonly canNotify: () => boolean
+  readonly notifyInactiveUnread: (
+    params: InactiveIdentityNotificationParams,
+  ) => Promise<void> | void
+  readonly switchToIdentity: (profileId: string) => Promise<unknown> | void
   readonly deriveSlotPublicInfo: (slotIndex: number) => Promise<SlotPublicInfo>
   readonly signSlotMailboxDigest: (
     slotIndex: number,
@@ -188,6 +208,7 @@ export function getIdentityLastSeenTimestamp(
 // ---------------------------------------------------------------------------
 
 const unreadCountsOwner = reactive<Record<string, number>>({})
+const lastNotifiedByProfile = new Map<string, NotifiedUnreadState>()
 const profilesVersion = ref(0)
 
 /** Reactive read-only map of `{ [profileId]: unreadCount }` for inactive identities. */
@@ -228,6 +249,12 @@ export function formatInactiveUnreadBadge(count: number): string {
 export function clearInactiveIdentityUnread(profileId: string): void {
   if (profileId in unreadCountsOwner) {
     delete unreadCountsOwner[profileId]
+  }
+  const prefix = `${profileId}:`
+  for (const key of lastNotifiedByProfile.keys()) {
+    if (key.startsWith(prefix)) {
+      lastNotifiedByProfile.delete(key)
+    }
   }
 }
 
@@ -373,6 +400,32 @@ export async function fetchReadOnlyDirectoryCurrent(params: {
 // Poller runtime & scheduling
 // ---------------------------------------------------------------------------
 
+async function formatInactiveNotificationBody(
+  count: number,
+  label: string,
+): Promise<string> {
+  const key =
+    count === 1
+      ? 'notifications.inactiveIdentityNewMessageOne'
+      : 'notifications.inactiveIdentityNewMessageOther'
+  let template = key
+  try {
+    const { translateMessage } = await import('../i18n')
+    template = translateMessage(key)
+  } catch {
+    // Fall back to plain English when i18n is unavailable in minimal test environments.
+  }
+  const resolved =
+    template === key
+      ? count === 1
+        ? '1 new message for {label}'
+        : '{count} new messages for {label}'
+      : template
+  return resolved
+    .replace(/\{count\}/g, String(count))
+    .replace(/\{label\}/g, label)
+}
+
 function createDefaultDeps(): InactiveUnreadPollerDeps {
   return {
     pollIntervalMs: DEFAULT_INACTIVE_POLL_INTERVAL_MS,
@@ -382,6 +435,18 @@ function createDefaultDeps(): InactiveUnreadPollerDeps {
     isAccountReady: () => accountStatus.status === 'ready',
     getAccountId: () => accountStatus.account?.receipt.context.accountId,
     getBrandId: () => getActiveBrand().id,
+    getBrandName: () => getActiveBrand().productName,
+    canNotify: () =>
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted',
+    notifyInactiveUnread: async params => {
+      const { desktopNotify } = await import('../utils/notifications')
+      desktopNotify(params.title, params.body, '', params.onClick, params.tag)
+    },
+    switchToIdentity: async profileId => {
+      const { hotSwapIdentity } = await import('./identity-hotswap')
+      await hotSwapIdentity(profileId)
+    },
     deriveSlotPublicInfo: slotIndex =>
       accountSession.deriveSlotPublicInfo(slotIndex),
     signSlotMailboxDigest: (slotIndex, digest) =>
@@ -404,6 +469,47 @@ let visibilityListenerAttached = false
 const backoffByProfile = new Map<string, BackoffEntry>()
 const slotIdentityCache = new Map<number, CachedSlotIdentity>()
 let cachedAccountId: string | undefined
+
+async function maybeNotifyInactiveIdentityUnread(
+  profile: IdentityProfile,
+  freshUnread: number,
+  maxTimestampMs: number,
+): Promise<void> {
+  const key = cursorKey(profile)
+  const prev = lastNotifiedByProfile.get(key)
+  const hasIncrease =
+    freshUnread > (prev?.count ?? 0) ||
+    (maxTimestampMs > 0 && maxTimestampMs > (prev?.maxTimestampMs ?? 0))
+
+  lastNotifiedByProfile.set(key, {
+    count: freshUnread,
+    maxTimestampMs,
+  })
+
+  if (!hasIncrease || !activeDeps.canNotify()) return
+
+  const title = activeDeps.getBrandName()
+  const label = profile.label.trim() || title
+  const body = await formatInactiveNotificationBody(freshUnread, label)
+  const tag = `inactive-identity:${key}`
+
+  try {
+    await activeDeps.notifyInactiveUnread({
+      profile,
+      count: freshUnread,
+      title,
+      body,
+      tag,
+      onClick: () => {
+        void Promise.resolve(activeDeps.switchToIdentity(profile.id)).catch(
+          () => undefined,
+        )
+      },
+    })
+  } catch {
+    // Notification delivery errors must never disrupt background polling.
+  }
+}
 
 function isUnsupportedMultiIdentityError(err: unknown): boolean {
   if (err instanceof CustodyError && err.code === 'unavailable') {
@@ -595,13 +701,23 @@ async function pollSingleInactiveProfile(
     return
   }
 
-  const freshUnread = page.records.filter(
+  const freshRecords = page.records.filter(
     record => record.timestampMs > lastSeenMs,
-  ).length
+  )
+  const freshUnread = freshRecords.length
+  const maxTimestampMs = freshRecords.reduce(
+    (max, record) => (record.timestampMs > max ? record.timestampMs : max),
+    0,
+  )
 
   backoffByProfile.delete(profile.id)
   if (freshUnread > 0) {
     unreadCountsOwner[profile.id] = freshUnread
+    await maybeNotifyInactiveIdentityUnread(
+      profile,
+      freshUnread,
+      maxTimestampMs,
+    )
   } else {
     clearInactiveIdentityUnread(profile.id)
   }
@@ -761,6 +877,7 @@ export function resetInactiveIdentityUnreadPollerForTest(): void {
   swapInProgress = false
   lastPollFinishedAt = 0
   backoffByProfile.clear()
+  lastNotifiedByProfile.clear()
   for (const key of Object.keys(unreadCountsOwner)) {
     delete unreadCountsOwner[key]
   }
