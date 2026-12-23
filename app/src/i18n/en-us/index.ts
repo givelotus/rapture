@@ -2097,7 +2097,6 @@ export const rawEnUS = {
     switchIdentity: 'Switch identity',
   },
   settings: {
-    moreAndAccount: 'More & Account',
     title: 'Settings',
     back: 'Back',
     openMenu: 'Open the menu',

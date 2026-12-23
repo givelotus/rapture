@@ -2154,7 +2154,6 @@ export const rawFrFR = {
     switchIdentity: 'Changer d’identité',
   },
   settings: {
-    moreAndAccount: 'Autres options et compte',
     title: 'Paramètres',
     back: 'Retour',
     openMenu: 'Ouvrir le menu',

@@ -86,13 +86,12 @@
             </div>
           </UiList>
 
-          <UiList v-if="rowGroups.length" class="settings-group q-mb-md">
-            <template
-              v-for="(row, rowIndex) in wide
-                ? rowGroups[0]
-                : rowGroups[0].slice(0, 3)"
-              :key="row.id"
-            >
+          <UiList
+            v-for="(group, index) in rowGroups"
+            :key="index"
+            class="settings-group q-mb-md"
+          >
+            <template v-for="(row, rowIndex) in group" :key="row.id">
               <UiSeparator v-if="rowIndex > 0" inset />
               <UiListItem
                 clickable
@@ -114,84 +113,6 @@
               </UiListItem>
             </template>
           </UiList>
-
-          <UiButton
-            v-if="!wide"
-            flat
-            dense
-            no-caps
-            color="primary"
-            class="settings-more-toggle q-mb-sm"
-            :icon-right="showMore ? 'expand_less' : 'expand_more'"
-            :label="$t('settings.moreAndAccount')"
-            :aria-expanded="showMore"
-            data-test="settings-more-toggle"
-            @click="showMore = !showMore"
-          />
-
-          <div v-show="wide || showMore" class="settings-more-section">
-            <UiList
-              v-if="!wide && rowGroups.length && rowGroups[0].length > 3"
-              class="settings-group q-mb-md"
-            >
-              <template
-                v-for="(row, rowIndex) in rowGroups[0].slice(3)"
-                :key="row.id"
-              >
-                <UiSeparator v-if="rowIndex > 0" inset />
-                <UiListItem
-                  clickable
-                  :href="row.href"
-                  :target="row.href ? '_blank' : undefined"
-                  :rel="row.href ? 'noopener noreferrer' : undefined"
-                  :active="wide && row.section === activeSection"
-                  active-class="settings-row--active"
-                  :data-test="`settings-row-${row.id}`"
-                  @click="row.href ? undefined : openRow(row)"
-                >
-                  <template #avatar>
-                    <UiIcon :name="row.icon" color="primary" />
-                  </template>
-                  <div>{{ $t(row.labelKey) }}</div>
-                  <template #side>
-                    <UiIcon
-                      :name="row.href ? 'open_in_new' : 'chevron_right'"
-                    />
-                  </template>
-                </UiListItem>
-              </template>
-            </UiList>
-
-            <UiList
-              v-for="(group, index) in rowGroups.slice(1)"
-              :key="index + 1"
-              class="settings-group q-mb-md"
-            >
-              <template v-for="(row, rowIndex) in group" :key="row.id">
-                <UiSeparator v-if="rowIndex > 0" inset />
-                <UiListItem
-                  clickable
-                  :href="row.href"
-                  :target="row.href ? '_blank' : undefined"
-                  :rel="row.href ? 'noopener noreferrer' : undefined"
-                  :active="wide && row.section === activeSection"
-                  active-class="settings-row--active"
-                  :data-test="`settings-row-${row.id}`"
-                  @click="row.href ? undefined : openRow(row)"
-                >
-                  <template #avatar>
-                    <UiIcon :name="row.icon" color="primary" />
-                  </template>
-                  <div>{{ $t(row.labelKey) }}</div>
-                  <template #side>
-                    <UiIcon
-                      :name="row.href ? 'open_in_new' : 'chevron_right'"
-                    />
-                  </template>
-                </UiListItem>
-              </template>
-            </UiList>
-          </div>
         </nav>
 
         <section
@@ -1624,7 +1545,6 @@ export default defineComponent({
       myAvatar: computed(() => profileStore.profile?.avatar ?? ''),
       rowGroups: SETTINGS_ROW_GROUPS,
       screenWidth: breakpoints.width,
-      showMore: ref(false),
     }
   },
   computed: {
