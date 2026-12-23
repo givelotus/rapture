@@ -87,6 +87,16 @@ import {
   clearAccountBackedUp,
   markAccountBackedUp,
 } from '../../accounts/backup-status'
+import {
+  createIdentityProfile,
+  resetIdentityProfilesForTest,
+} from '../../accounts/identity-profiles'
+import {
+  configureInactiveIdentityUnreadPollerForTest,
+  markIdentitySeen,
+  pollInactiveIdentitiesOnce,
+  resetInactiveIdentityUnreadPollerForTest,
+} from '../../accounts/identity-unread-poller'
 
 const UiTabsStub = defineComponent({
   props: ['items', 'modelValue', 'listClass', 'ariaLabel'],
@@ -602,6 +612,87 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       expect(wrapper.get('[data-test="topic-all"]').attributes('active')).toBe(
         'true',
       )
+      wrapper.unmount()
+    })
+  })
+
+  describe('inactive identity unread badge on rail switcher', () => {
+    afterEach(() => {
+      resetInactiveIdentityUnreadPollerForTest()
+      resetIdentityProfilesForTest()
+    })
+
+    it('shows a badge on the identity switcher rail button only when inactive identities have unread messages', async () => {
+      resetIdentityProfilesForTest()
+      resetInactiveIdentityUnreadPollerForTest()
+      const wrapper = mountDrawer(true)
+      await nextTick()
+
+      // Single identity -> no badge.
+      expect(
+        wrapper.find('[data-test="rail-identity-unread-badge"]').exists(),
+      ).toBe(false)
+
+      const second = createIdentityProfile({
+        label: 'Work',
+        networkMode: 'mainnet',
+      })
+      markIdentitySeen(second, 1000)
+
+      configureInactiveIdentityUnreadPollerForTest({
+        isAccountReady: () => true,
+        isDocumentVisible: () => true,
+        getAccountId: () => 'acc',
+        deriveSlotPublicInfo: async slotIndex => ({
+          slotIndex,
+          identityAddress: `0x${(slotIndex + 1).toString(16).padStart(40, '0')}`,
+          identityPubKeyHex: `02${slotIndex.toString(16).padStart(64, '0')}`,
+        }),
+        fetchDirectoryCurrent: async () =>
+          ({ kind: 'current' }) as unknown as never,
+        fetchInboxPage: async () => ({
+          records: [
+            {
+              delivery: new Uint8Array([1]),
+              context: new Uint8Array([2]),
+              submissionIdentity: 'msg-1',
+              timestampMs: 2000,
+            },
+            {
+              delivery: new Uint8Array([1]),
+              context: new Uint8Array([2]),
+              submissionIdentity: 'msg-2',
+              timestampMs: 3000,
+            },
+            {
+              delivery: new Uint8Array([1]),
+              context: new Uint8Array([2]),
+              submissionIdentity: 'msg-3',
+              timestampMs: 4000,
+            },
+          ],
+        }),
+      })
+
+      await pollInactiveIdentitiesOnce()
+      await nextTick()
+
+      const badge = wrapper.find('[data-test="rail-identity-unread-badge"]')
+      expect(badge.exists()).toBe(true)
+      expect(badge.attributes('label')).toBe('3')
+      expect(
+        wrapper
+          .get('[data-test="rail-identity-switcher"]')
+          .attributes('aria-label'),
+      ).toBe('identities.switchIdentityWithUnread')
+
+      // Marking the identity seen clears the rail badge immediately.
+      markIdentitySeen(second, 5000)
+      await nextTick()
+      expect(
+        wrapper.find('[data-test="rail-identity-unread-badge"]').exists(),
+      ).toBe(false)
+
       wrapper.unmount()
     })
   })

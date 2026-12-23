@@ -217,6 +217,8 @@ export interface DappSolanaSigner {
 export interface SlotPublicInfo {
   readonly slotIndex: number
   readonly identityAddress: string
+  /** Lowercase 66-char hex compressed secp256k1 identity authentication public key (P). */
+  readonly identityPubKeyHex?: string
   readonly lotusMainnetAddress?: string
   readonly lotusMainnetBranchRoot?: string
   readonly lotusTestnetAddress?: string
@@ -740,8 +742,9 @@ export function createAccountSession(deps: {
           BIP39_RECOVERY_FORMAT
         ) {
           bip39Seed = capability.takeBip39Seed()
-          const identityAddress =
-            MonadIdentity.fromBip39Seed(bip39Seed).displayAddress
+          const bip39Identity = MonadIdentity.fromBip39Seed(bip39Seed)
+          const identityAddress = bip39Identity.displayAddress
+          const identityPubKeyHex = toHex(bip39Identity.compressedPubKey)
           const { deriveLotusLeadReceiveDestination } =
             await import('@frank/wallet/lotus/wallet')
           const mainnet = deriveLotusLeadReceiveDestination(
@@ -755,6 +758,7 @@ export function createAccountSession(deps: {
           return {
             slotIndex,
             identityAddress,
+            identityPubKeyHex,
             lotusMainnetAddress: mainnet.address,
             lotusMainnetBranchRoot: mainnet.root,
             lotusTestnetAddress: testnet.address,
@@ -766,9 +770,11 @@ export function createAccountSession(deps: {
           value => value.purpose === 'identity-authentication',
         )
         if (!authRoot) throw new CustodyError('locked')
-        const identityAddress = MonadIdentity.fromDomainRoot(
+        const slotIdentity = MonadIdentity.fromDomainRoot(
           authRoot as DomainRoot<'identity-authentication'>,
-        ).displayAddress
+        )
+        const identityAddress = slotIdentity.displayAddress
+        const identityPubKeyHex = toHex(slotIdentity.compressedPubKey)
         const btcRoot =
           slotIndex === 0
             ? roots.find(value => value.purpose === 'ecash-bch-wallet')
@@ -796,11 +802,72 @@ export function createAccountSession(deps: {
         return {
           slotIndex,
           identityAddress,
+          identityPubKeyHex,
           ...(lotusMainnetAddress ? { lotusMainnetAddress } : {}),
           ...(lotusMainnetBranchRoot ? { lotusMainnetBranchRoot } : {}),
           ...(lotusTestnetAddress ? { lotusTestnetAddress } : {}),
           ...(lotusTestnetBranchRoot ? { lotusTestnetBranchRoot } : {}),
         }
+      } finally {
+        roots.forEach(root => root.bytes.fill(0))
+        bip39Seed?.fill(0)
+        capability.close()
+      }
+    },
+    /**
+     * Scoped read-only mailbox-auth digest signing for `slotIndex` using that slot's
+     * `identity-authentication` key (P) without mutating the active wallet, active slot,
+     * or session state. Derived roots are wiped before returning.
+     */
+    async signSlotMailboxDigest(
+      slotIndex: number,
+      digest: Uint8Array,
+    ): Promise<Uint8Array> {
+      if (
+        typeof slotIndex !== 'number' ||
+        !Number.isSafeInteger(slotIndex) ||
+        slotIndex < 0 ||
+        slotIndex > 0x7fffffff ||
+        !(digest instanceof Uint8Array) ||
+        digest.length !== 32
+      ) {
+        throw new CustodyError('invalid-input')
+      }
+      if (closed) throw new CustodyError('closed')
+      await session.initialize()
+      if (!custody || closed || state.status !== 'ready' || !state.account) {
+        throw new CustodyError('locked')
+      }
+      if (
+        slotIndex >= 1 &&
+        state.account.receipt.context.recoveryFormat === BIP39_RECOVERY_FORMAT
+      ) {
+        throw new CustodyError(
+          'unavailable',
+          'Multi-identity slots require a Codex32 master account root',
+        )
+      }
+      const capability = await custody.openActive(slotIndex)
+      let roots: readonly DomainRoot[] = []
+      let bip39Seed: Uint8Array | undefined
+      try {
+        if (
+          capability.account.receipt.context.recoveryFormat ===
+          BIP39_RECOVERY_FORMAT
+        ) {
+          bip39Seed = capability.takeBip39Seed()
+          const identity = MonadIdentity.fromBip39Seed(bip39Seed)
+          return Uint8Array.from(identity.signHash(Buffer.from(digest)))
+        }
+        roots = capability.takeRoots()
+        const authRoot = roots.find(
+          value => value.purpose === 'identity-authentication',
+        )
+        if (!authRoot) throw new CustodyError('locked')
+        const identity = MonadIdentity.fromDomainRoot(
+          authRoot as DomainRoot<'identity-authentication'>,
+        )
+        return Uint8Array.from(identity.signHash(Buffer.from(digest)))
       } finally {
         roots.forEach(root => root.bytes.fill(0))
         bip39Seed?.fill(0)

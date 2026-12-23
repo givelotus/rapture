@@ -2162,6 +2162,8 @@ export const rawFrFR = {
     cancel: 'Annuler',
     createAndSwitch: 'Créer et basculer',
     switchIdentity: 'Changer d’identité',
+    switchIdentityWithUnread: 'Changer d’identité ({count} non lus)',
+    unreadCount: '{count} non lus',
     scanForIdentities: 'Rechercher des identités',
     scanning: 'Recherche…',
     scanFoundOne: '1 identité trouvée.',

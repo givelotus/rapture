@@ -113,6 +113,21 @@
               data-test="identity-swap-spinner"
             />
             <div v-else class="row items-center no-wrap q-gutter-xs">
+              <UiBadge
+                v-if="
+                  profile.id !== activeProfile.id &&
+                  unreadCountFor(profile.id) > 0
+                "
+                color="secondary"
+                rounded
+                :label="formatUnreadCount(unreadCountFor(profile.id))"
+                :aria-label="
+                  $t('identities.unreadCount', {
+                    count: unreadCountFor(profile.id),
+                  })
+                "
+                :data-test="`identity-unread-${profile.id}`"
+              />
               <UiButton
                 outline
                 dense
@@ -325,6 +340,10 @@ import {
   switchIdentityNetworkMode,
 } from 'src/accounts/identity-hotswap'
 import { discoverIdentitySlots } from 'src/accounts/identity-discovery'
+import {
+  formatInactiveUnreadBadge,
+  getInactiveIdentityUnreadCount,
+} from 'src/accounts/identity-unread-poller'
 import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
 import {
   UiAvatar,
@@ -437,6 +456,14 @@ export default defineComponent({
     function profileInitial(label: string): string {
       const trimmed = label.trim()
       return trimmed ? trimmed.charAt(0).toUpperCase() : '?'
+    }
+
+    function unreadCountFor(profileId: string): number {
+      return getInactiveIdentityUnreadCount(profileId)
+    }
+
+    function formatUnreadCount(count: number): string {
+      return formatInactiveUnreadBadge(count)
     }
 
     function profileCaption(profile: IdentityProfile): string {
@@ -588,6 +615,8 @@ export default defineComponent({
       networkLabel,
       profileInitial,
       profileCaption,
+      unreadCountFor,
+      formatUnreadCount,
       openAddForm,
       closeAddForm,
       requestNetworkSwitch,

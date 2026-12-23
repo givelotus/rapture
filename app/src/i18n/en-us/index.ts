@@ -2105,6 +2105,8 @@ export const rawEnUS = {
     cancel: 'Cancel',
     createAndSwitch: 'Create & Switch',
     switchIdentity: 'Switch identity',
+    switchIdentityWithUnread: 'Switch identity ({count} unread)',
+    unreadCount: '{count} unread',
     scanForIdentities: 'Scan for identities',
     scanning: 'Scanning…',
     scanFoundOne: 'Found 1 identity.',

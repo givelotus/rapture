@@ -33,6 +33,11 @@ import {
   startMessaging,
   stopMessaging,
 } from '../utils/identity-session'
+import {
+  clearInactiveIdentityUnread,
+  markIdentitySeen,
+  setInactiveUnreadSwapInProgress,
+} from './identity-unread-poller'
 import { ownProfileCheck } from '../utils/own-profile'
 import { useSwapStore } from '../stores/swaps'
 import { useTableLockStore } from '../stores/table-locks'
@@ -121,7 +126,12 @@ async function runHotSwapSequence(
 
   let guardReleased = false
   setIdentitySwapInProgress(true)
+  setInactiveUnreadSwapInProgress(true)
   try {
+    // 0. Record the identity we are leaving as seen up to now so messages already
+    //    observed while active do not immediately appear as inactive unread.
+    markIdentitySeen(currentProfile)
+
     // 1. Tear down live messaging before mutating storage or custody.
     await stopMessaging()
 
@@ -149,11 +159,14 @@ async function runHotSwapSequence(
       await accountSession.switchIdentitySlot(targetProfile.slotIndex)
     }
 
-    // 6. Persist registry update only after custody/wallet switch succeeds.
+    // 6. Persist registry update only after custody/wallet switch succeeds,
+    //    and clear any inactive unread badge on the target identity/network immediately.
     const committed = options.commit()
+    markIdentitySeen(committed)
 
     // 7. Release swap guard and bring messaging live for the target identity/network.
     setIdentitySwapInProgress(false)
+    setInactiveUnreadSwapInProgress(false)
     guardReleased = true
     bumpIdentityProfilesVersion()
     await startMessaging()
@@ -170,6 +183,7 @@ async function runHotSwapSequence(
       await accountSession.retry?.().catch(() => undefined)
     }
     setIdentitySwapInProgress(false)
+    setInactiveUnreadSwapInProgress(false)
     guardReleased = true
     if (accountStatus.status === 'ready') {
       await startMessaging().catch(() => undefined)
@@ -180,6 +194,7 @@ async function runHotSwapSequence(
   } finally {
     if (!guardReleased) {
       setIdentitySwapInProgress(false)
+      setInactiveUnreadSwapInProgress(false)
     }
     swapStateOwner.swapping = false
     swapStateOwner.targetProfileId = null
@@ -228,6 +243,7 @@ async function executeNetworkModeSwitch(
   // Updating an inactive profile only updates the persisted registry.
   if (activeProfile.id !== existing.id) {
     const updated = setIdentityNetworkMode(profileId, networkMode, relayUrl)
+    clearInactiveIdentityUnread(profileId)
     bumpIdentityProfilesVersion()
     return updated
   }

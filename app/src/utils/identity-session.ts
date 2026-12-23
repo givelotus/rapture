@@ -41,6 +41,12 @@ import {
 } from '@frank/cashweb/relay/open-directory'
 import { toHex } from '@frank/codec'
 import { accountSession, accountStatus } from '../accounts/session'
+import { getActiveIdentityProfile } from '../accounts/identity-profiles'
+import {
+  markIdentitySeen,
+  startInactiveIdentityUnreadPoller,
+  stopInactiveIdentityUnreadPoller,
+} from '../accounts/identity-unread-poller'
 import {
   cancelDirectoryLookupWaiters,
   setDirectoryLookup,
@@ -508,6 +514,7 @@ export async function nameOwnProfile(
 }
 
 export async function stopMessaging(): Promise<void> {
+  stopInactiveIdentityUnreadPoller()
   // The salt goes with the account, not with the connection to the relay.
   if (accountStatus.status !== 'ready') setConversationIdSalt(null)
   attempt = undefined
@@ -840,6 +847,8 @@ async function startMessagingInternal(): Promise<void> {
       state.reason = null
       d.resumeLegacy?.()
       refreshProfile(live, d)
+      markIdentitySeen(getActiveIdentityProfile())
+      startInactiveIdentityUnreadPoller()
       return
     } catch (err) {
       console.error('[startMessaging] install failed:', err)
