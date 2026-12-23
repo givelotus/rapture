@@ -563,6 +563,8 @@ export async function claimIncomingLotusStamps(params: {
   readonly digest: string
   readonly stampSharedPoint?: string
   readonly stampPayments: readonly StampPaymentInfo[]
+  /** Optional identity slot index that received this stamp (defaults to 0 when omitted). */
+  readonly slotIndex?: number
 }): Promise<readonly ReceivedPayment[]> {
   const lotusPayments = params.stampPayments.filter(
     (
@@ -608,6 +610,9 @@ export async function claimIncomingLotusStamps(params: {
         vout,
         value: payment.valueWei,
         expectedBranchRoot,
+        ...(params.slotIndex !== undefined
+          ? { slotIndex: params.slotIndex }
+          : {}),
       },
       { record: !output.spent },
     )

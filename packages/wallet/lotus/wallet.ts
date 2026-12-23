@@ -262,6 +262,8 @@ export interface ClaimedStampRecord {
   readonly sharedPointHex: string
   readonly childIndex: number
   readonly claimedAt: number
+  /** Identity slot index that received this stamp (defaults to 0 when omitted). */
+  readonly slotIndex?: number
 }
 
 /** On-demand custody callback deriving the 32-byte one-time secret for a claimed stealth stamp. */
@@ -270,7 +272,8 @@ export type LotusStampKeyDeriver = (input: {
   readonly sharedPoint: Uint8Array
   readonly childIndex: number
   readonly branchRoot: string
-}) => Uint8Array | undefined
+  readonly slotIndex?: number
+}) => Uint8Array | Promise<Uint8Array | undefined> | undefined
 
 /** What one send paid, for History. Kept after it is mined; removed if it never went out. */
 interface SendRecord {
@@ -375,7 +378,11 @@ function validClaimedStamp(o: unknown): o is ClaimedStampRecord {
     /^(?:02|03)[0-9a-f]{64}$/.test(v.sharedPointHex) &&
     Number.isSafeInteger(v.childIndex) &&
     v.childIndex >= 0 &&
-    Number.isSafeInteger(v.claimedAt)
+    Number.isSafeInteger(v.claimedAt) &&
+    (v.slotIndex === undefined ||
+      (Number.isSafeInteger(v.slotIndex) &&
+        v.slotIndex >= 0 &&
+        v.slotIndex <= 0x7fffffff))
   )
 }
 
@@ -492,6 +499,7 @@ export interface LotusCoin {
     readonly sharedPointHex: string
     readonly childIndex: number
     readonly branchRoot: string
+    readonly slotIndex?: number
   }
   /** Public metadata used to derive a payment-code key just in time for signing. */
   readonly paymentCodeMeta?: {
@@ -551,6 +559,8 @@ export interface ClaimLotusStampParams {
   readonly value: bigint
   /** Optional 32-byte branch root to cross-check against the derived one-time key. */
   readonly expectedBranchRoot?: string | Uint8Array
+  /** Optional identity slot index that received this stamp (defaults to 0 when omitted). */
+  readonly slotIndex?: number
 }
 
 export interface ClaimedLotusStamp {
@@ -910,6 +920,11 @@ export class LotusWallet implements NativeWalletHandle {
   /** Install or replace the in-memory custody callback for spending claimed stealth stamps. */
   setStampKeyDeriver(deriver: LotusStampKeyDeriver | undefined): void {
     this.stampKeyDeriver = deriver
+  }
+
+  /** Whether an in-memory custody callback is installed for spending claimed stealth stamps. */
+  hasStampKeyDeriver(): boolean {
+    return this.stampKeyDeriver !== undefined
   }
 
   /** Allow or disallow spending unfrozen mempool outputs paying receive/change addresses. */
@@ -1351,7 +1366,7 @@ export class LotusWallet implements NativeWalletHandle {
             changeIndex,
           })
         }
-        const tx = this.withResolvedInputSecrets(plan.inputs, inputs =>
+        const tx = await this.withResolvedInputSecrets(plan.inputs, inputs =>
           signKeyhashTransaction({
             network: this.network,
             inputs,
@@ -1559,7 +1574,7 @@ export class LotusWallet implements NativeWalletHandle {
           changeIndex,
         }
       }
-      const tx = this.withResolvedInputSecrets(plan.inputs, inputs =>
+      const tx = await this.withResolvedInputSecrets(plan.inputs, inputs =>
         signKeyhashTransaction({
           network: this.network,
           inputs,
@@ -1796,6 +1811,13 @@ export class LotusWallet implements NativeWalletHandle {
       )
     if (!Number.isInteger(params.vout) || params.vout < 0)
       throw new RangeError('Invalid Lotus stamp vout')
+    if (
+      params.slotIndex !== undefined &&
+      (!Number.isSafeInteger(params.slotIndex) ||
+        params.slotIndex < 0 ||
+        params.slotIndex > 0x7fffffff)
+    )
+      throw new RangeError('Invalid Lotus stamp slotIndex')
     if (params.value <= 0n)
       throw new RangeError('The received payment must be positive')
     if (!lotusMoneyRange(params.value))
@@ -1842,11 +1864,14 @@ export class LotusWallet implements NativeWalletHandle {
           : toHex(params.expectedBranchRoot)
       fromHex(branchRoot, 32)
       if (this.stampKeyDeriver) {
-        const checkSecret = this.stampKeyDeriver({
+        const checkSecret = await this.stampKeyDeriver({
           network: params.network,
           sharedPoint: params.sharedPoint,
           childIndex: params.childIndex,
           branchRoot,
+          ...(params.slotIndex !== undefined
+            ? { slotIndex: params.slotIndex }
+            : {}),
         })
         if (!checkSecret)
           throw new Error(
@@ -1887,6 +1912,9 @@ export class LotusWallet implements NativeWalletHandle {
                 sharedPointHex,
                 childIndex: params.childIndex,
                 claimedAt: Date.now(),
+                ...(params.slotIndex !== undefined
+                  ? { slotIndex: params.slotIndex }
+                  : {}),
               },
             ],
           })
@@ -1905,7 +1933,7 @@ export class LotusWallet implements NativeWalletHandle {
    * Resolve input secrets on demand for signing (deriving one-time secrets for claimed stealth
    * stamps via custody and wiping those ephemeral buffers immediately after signing).
    */
-  private withResolvedInputSecrets<T>(
+  private async withResolvedInputSecrets<T>(
     coins: readonly LotusCoin[],
     sign: (
       inputs: readonly {
@@ -1915,10 +1943,16 @@ export class LotusWallet implements NativeWalletHandle {
         readonly secret: Uint8Array
       }[],
     ) => T,
-  ): T {
+  ): Promise<T> {
     const ephemeralSecrets: Uint8Array[] = []
     try {
-      const resolved = coins.map(coin => {
+      const resolved: {
+        readonly txid: string
+        readonly outIdx: number
+        readonly value: bigint
+        readonly secret: Uint8Array
+      }[] = []
+      for (const coin of coins) {
         if (coin.origin === 'payment-code') {
           if (!coin.paymentCodeMeta)
             throw new Error(
@@ -1941,12 +1975,13 @@ export class LotusWallet implements NativeWalletHandle {
             throw new Error(
               'Recovered Lotus payment-code key does not match its output root',
             )
-          return {
+          resolved.push({
             txid: coin.txid,
             outIdx: coin.outIdx,
             value: coin.value,
             secret: recovered.bytes,
-          }
+          })
+          continue
         }
         if (coin.origin === 'stamp') {
           if (!coin.stampMeta)
@@ -1957,11 +1992,14 @@ export class LotusWallet implements NativeWalletHandle {
             throw new Error(
               'Cannot spend claimed Lotus stamp without an installed custody key deriver',
             )
-          const derived = this.stampKeyDeriver({
+          const derived = await this.stampKeyDeriver({
             network: coin.stampMeta.network,
             sharedPoint: fromHex(coin.stampMeta.sharedPointHex, 33),
             childIndex: coin.stampMeta.childIndex,
             branchRoot: coin.stampMeta.branchRoot,
+            ...(coin.stampMeta.slotIndex !== undefined
+              ? { slotIndex: coin.stampMeta.slotIndex }
+              : {}),
           })
           if (!derived || derived.length !== 32)
             throw new Error(
@@ -1976,24 +2014,25 @@ export class LotusWallet implements NativeWalletHandle {
             throw new Error(
               `Derived Lotus stamp key does not match branch root ${coin.stampMeta.branchRoot}`,
             )
-          return {
+          resolved.push({
             txid: coin.txid,
             outIdx: coin.outIdx,
             value: coin.value,
             secret: derived,
-          }
+          })
+          continue
         }
         if (!coin.secret)
           throw new Error(
             `Missing signing secret for Lotus coin ${coin.txid}:${coin.outIdx}`,
           )
-        return {
+        resolved.push({
           txid: coin.txid,
           outIdx: coin.outIdx,
           value: coin.value,
           secret: coin.secret,
-        }
-      })
+        })
+      }
       return sign(resolved)
     } finally {
       for (const secret of ephemeralSecrets) secret.fill(0)
@@ -2171,6 +2210,9 @@ export class LotusWallet implements NativeWalletHandle {
           sharedPointHex: stamp.sharedPointHex,
           childIndex: stamp.childIndex,
           branchRoot: stamp.branchRoot,
+          ...(stamp.slotIndex !== undefined
+            ? { slotIndex: stamp.slotIndex }
+            : {}),
         },
       })
     }

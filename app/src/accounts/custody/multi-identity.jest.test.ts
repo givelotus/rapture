@@ -10,8 +10,32 @@ import {
 } from '@frank/domain-roots'
 import { deriveIdentityRoot } from '@frank/domain-roots/identity-slots'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
-import type { MonadRootBundle } from '@frank/wallet/chain/active-chain'
+import type {
+  MonadRootBundle,
+  NativeWalletHandle,
+  RelayUtxoChain,
+} from '@frank/wallet/chain/active-chain'
 import type { HistoricalBip39Seed } from '@frank/wallet/evm-wallet-material'
+import { createCanonicalStampProof } from '@frank/cashweb/relay/canonical-dm-stamp'
+import { stealthParentSecret } from '@frank/cashweb/relay/stealth-parent'
+import {
+  decodeLotusTransaction,
+  verifyLotusSignature,
+} from '@frank/nakamoto/lotus'
+import {
+  privateKeyFromBytes,
+  publicFromPrivate,
+  verifyEcdsa,
+} from '@frank/nakamoto'
+import { toHex } from '@frank/codec'
+import {
+  lotusChain,
+  lotusKeyhashDestination,
+  lotusXOnlyKey,
+} from '@frank/wallet/lotus/network'
+import { LotusStampPayer } from '@frank/wallet/lotus/stamp-payer'
+import { LotusWallet, memoryLotusWalletStore } from '@frank/wallet/lotus/wallet'
+import type { UtxoStealthCustody } from '@frank/wallet/utxo-stealth'
 import {
   CustodyError,
   openAccountCustody,
@@ -499,6 +523,419 @@ describe('custody multi-identity slot derivation', () => {
       expect(session.activeSlotIndex).toBe(0)
       expect(session.state.slotIndex).toBe(0)
     } finally {
+      await session.close()
+    }
+  })
+
+  it('spends Lotus DM stealth stamps claimed on Slot 1 while Slot 0 is active (and vice versa) and spends legacy slotless records as Slot 0', async () => {
+    const custody = await openCustody('multi-id-lotus-stamps')
+    const masterRoot = await stageAndActivateCodex32(custody, 0x61)
+    const checkpoint = { height: 1, hash: 'cd'.repeat(32) }
+    const chain = lotusChain('regtest')
+
+    const makeIndexer = (funded = false) => {
+      let fundedRoot: string | undefined
+      return {
+        listUnspent: async (root: string) => {
+          if (!funded) return []
+          if (fundedRoot === undefined) fundedRoot = root
+          if (root !== fundedRoot) return []
+          return [
+            {
+              txid: 'ab'.repeat(32),
+              outIdx: 0,
+              value: 500_000n,
+              height: 10,
+              coinbase: false,
+            },
+          ]
+        },
+        hasHistory: async () => false,
+        listOutputs: async () => [],
+        transactionState: async () => 'pending' as const,
+        broadcast: async () => undefined,
+        blockHash: async () => checkpoint.hash,
+        tipHeight: async () => 200,
+        feeRate: async () => ({
+          relayAtomsPerKcu: 1000n,
+          floorAtomsPerKcu: 1000n,
+          dustLimitAtoms: 546n,
+          height: 200,
+        }),
+      }
+    }
+
+    const session = createAccountSession({
+      open: async () => custody,
+      createWallet: async (material: MonadRootBundle | HistoricalBip39Seed) => {
+        const identity =
+          'seed' in material
+            ? MonadIdentity.fromBip39Seed(material.seed)
+            : MonadIdentity.fromDomainRoot(material.authentication)
+        return {
+          chainIdentifier: 'monad-testnet',
+          identity,
+          getReceiveAddress: async () => identity.displayAddress,
+          close: async () => undefined,
+        } as unknown as RuntimeWallet
+      },
+    })
+
+    try {
+      await session.initialize()
+      const info0 = await session.deriveSlotPublicInfo(0)
+      const info1 = await session.deriveSlotPublicInfo(1)
+      expect(info0.identityPubKeyHex).toBeTruthy()
+      expect(info1.identityPubKeyHex).toBeTruthy()
+      expect(info1.identityPubKeyHex).not.toBe(info0.identityPubKeyHex)
+
+      const slot0StampKey = {
+        keyType: 1,
+        keyBytes: Uint8Array.from(Buffer.from(info0.identityPubKeyHex!, 'hex')),
+      }
+      const slot1StampKey = {
+        keyType: 1,
+        keyBytes: Uint8Array.from(Buffer.from(info1.identityPubKeyHex!, 'hex')),
+      }
+
+      const senderWallet = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: new Uint8Array(32).fill(0x88),
+        indexer: makeIndexer(true),
+        checkpoint,
+        storeFor: () => memoryLotusWalletStore(),
+      })
+      const payer = new LotusStampPayer(senderWallet)
+      const sharedBtcRoot = deriveDomainRoot(masterRoot, 'ecash-bch-wallet')
+      const persistedStore = memoryLotusWalletStore()
+      const destRoot = lotusKeyhashDestination(
+        'regtest',
+        lotusXOnlyKey(new Uint8Array(32).fill(0x99)),
+      ).root
+
+      // 1. Switch to Slot 1 and claim an incoming stamp locked to Slot 1 (slotIndex: 1).
+      await session.switchIdentitySlot(1)
+      expect(session.activeSlotIndex).toBe(1)
+      const proof1 = createCanonicalStampProof({
+        network: 'lotus-regtest',
+        stampKey: slot1StampKey,
+      })
+      const stampForSlot1 = await payer.payStamp({
+        stampKey: slot1StampKey,
+        sharedPoint: proof1.sharedPoint,
+        childIndex: 0,
+        valueAtoms: 50_000n,
+      })
+      const walletOnSlot1 = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: sharedBtcRoot.bytes,
+        indexer: makeIndexer(false),
+        checkpoint,
+        storeFor: () => persistedStore,
+        deriveStampKey: session.createLotusStampKeyDeriver(),
+      })
+      await walletOnSlot1.claimReceivedStamp({
+        network: 'lotus-regtest',
+        sharedPoint: proof1.sharedPoint,
+        childIndex: 0,
+        txid: stampForSlot1.txid,
+        vout: 0,
+        value: 50_000n,
+        expectedBranchRoot: stampForSlot1.branchRootHex,
+        slotIndex: 1,
+      })
+
+      // 2. Switch back to Slot 0 and spend Slot 1's stamp without mutating activeSlotIndex!
+      await session.switchIdentitySlot(0)
+      expect(session.activeSlotIndex).toBe(0)
+      const walletOnSlot0 = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: sharedBtcRoot.bytes,
+        indexer: makeIndexer(false),
+        checkpoint,
+        storeFor: () => persistedStore,
+        deriveStampKey: session.createLotusStampKeyDeriver(),
+      })
+      const spendSlot1FromSlot0 = await walletOnSlot0.signCustomTransaction({
+        outputs: [{ kind: 'spendable', value: 40_000n, root: destRoot }],
+        skipSync: true,
+      })
+      expect(session.activeSlotIndex).toBe(0)
+      const decodedStamp1 = decodeLotusTransaction(
+        chain,
+        stampForSlot1.rawBytes,
+      )
+      const decodedSpend1 = decodeLotusTransaction(
+        chain,
+        spendSlot1FromSlot0.rawBytes,
+      )
+      expect(decodedSpend1.inputs).toHaveLength(1)
+      const inp1 = decodedSpend1.inputs[0]!
+      expect(inp1.kind).toBe('spend')
+      if (inp1.kind === 'spend') {
+        const [sig, xOnly] = inp1.witnesses[0]!.arguments
+        expect(
+          verifyLotusSignature(
+            chain,
+            decodedSpend1,
+            [decodedStamp1.outputs[0]!],
+            { inputIndex: 0, witnessIndex: 0 },
+            sig!,
+            xOnly!,
+          ),
+        ).toBe(true)
+      }
+
+      // 3. Claim a legacy Slot-0 stamp WITHOUT slotIndex, switch to Slot 1, and spend it cleanly.
+      const legacyStore = memoryLotusWalletStore()
+      const proof0 = createCanonicalStampProof({
+        network: 'lotus-regtest',
+        stampKey: slot0StampKey,
+      })
+      const legacyStampForSlot0 = await payer.payStamp({
+        stampKey: slot0StampKey,
+        sharedPoint: proof0.sharedPoint,
+        childIndex: 0,
+        valueAtoms: 45_000n,
+      })
+      const legacyWalletSlot0 = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: sharedBtcRoot.bytes,
+        indexer: makeIndexer(false),
+        checkpoint,
+        storeFor: () => legacyStore,
+        deriveStampKey: session.createLotusStampKeyDeriver(),
+      })
+      await legacyWalletSlot0.claimReceivedStamp({
+        network: 'lotus-regtest',
+        sharedPoint: proof0.sharedPoint,
+        childIndex: 0,
+        txid: legacyStampForSlot0.txid,
+        vout: 0,
+        value: 45_000n,
+        expectedBranchRoot: legacyStampForSlot0.branchRootHex,
+      })
+
+      await session.switchIdentitySlot(1)
+      expect(session.activeSlotIndex).toBe(1)
+      const legacyWalletSlot1 = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: sharedBtcRoot.bytes,
+        indexer: makeIndexer(false),
+        checkpoint,
+        storeFor: () => legacyStore,
+        deriveStampKey: session.createLotusStampKeyDeriver(),
+      })
+      const spendSlot0FromSlot1 = await legacyWalletSlot1.signCustomTransaction(
+        {
+          outputs: [{ kind: 'spendable', value: 35_000n, root: destRoot }],
+          skipSync: true,
+        },
+      )
+      expect(session.activeSlotIndex).toBe(1)
+      const decodedStamp0 = decodeLotusTransaction(
+        chain,
+        legacyStampForSlot0.rawBytes,
+      )
+      const decodedSpend0 = decodeLotusTransaction(
+        chain,
+        spendSlot0FromSlot1.rawBytes,
+      )
+      expect(decodedSpend0.inputs).toHaveLength(1)
+      const inp0 = decodedSpend0.inputs[0]!
+      expect(inp0.kind).toBe('spend')
+      if (inp0.kind === 'spend') {
+        const [sig, xOnly] = inp0.witnesses[0]!.arguments
+        expect(
+          verifyLotusSignature(
+            chain,
+            decodedSpend0,
+            [decodedStamp0.outputs[0]!],
+            { inputIndex: 0, witnessIndex: 0 },
+            sig!,
+            xOnly!,
+          ),
+        ).toBe(true)
+      }
+      sharedBtcRoot.bytes.fill(0)
+    } finally {
+      masterRoot.fill(0)
+      await session.close()
+    }
+  }, 20_000)
+
+  it('allows UTXO and eCash stealth custody to spend coins locked to another configured slot while rejecting unknown pubkeys with CustodyError(conflict)', async () => {
+    const custody = await openCustody('multi-id-stealth-custody')
+    const masterRoot = await stageAndActivateCodex32(custody, 0x62)
+
+    const session = createAccountSession({
+      open: async () => custody,
+      createWallet: async (material: MonadRootBundle | HistoricalBip39Seed) => {
+        const identity =
+          'seed' in material
+            ? MonadIdentity.fromBip39Seed(material.seed)
+            : MonadIdentity.fromDomainRoot(material.authentication)
+        return {
+          chainIdentifier: 'monad-testnet',
+          identity,
+          getReceiveAddress: async () => identity.displayAddress,
+          close: async () => undefined,
+        } as unknown as RuntimeWallet
+      },
+    })
+
+    try {
+      await session.initialize()
+      // Discover Slot 1 so it is a known configured slot while Slot 0 remains active.
+      const info1 = await session.deriveSlotPublicInfo(1)
+      expect(session.activeSlotIndex).toBe(0)
+
+      const slot1Root = deriveIdentityRoot(masterRoot, 1)
+      const slot1Auth = deriveDomainRoot(slot1Root, 'identity-authentication')
+      const slot1Identity = MonadIdentity.fromDomainRoot(slot1Auth)
+      const slot1PubKey = Uint8Array.from(slot1Identity.compressedPubKey)
+      const slot1Secret = slot1Identity.toNakamotoPrivateKey().bytes
+      expect(toHex(slot1PubKey)).toBe(info1.identityPubKeyHex)
+
+      const ephemeralPriv = privateKeyFromBytes(
+        new Uint8Array(32).fill(0x33),
+        true,
+      )
+      if (!ephemeralPriv.ok) throw new Error('bad ephemeral key')
+      const ephemeralPub = publicFromPrivate(ephemeralPriv.value)
+      if (!ephemeralPub.ok) throw new Error('bad ephemeral pub')
+      const ephemeralBytes = ephemeralPub.value.compressed
+
+      const expectedStealth = stealthParentSecret(slot1Secret, ephemeralBytes)
+      const expectedPriv = privateKeyFromBytes(expectedStealth.secret, true)
+      if (!expectedPriv.ok) throw new Error('bad stealth priv')
+      const expectedPub = publicFromPrivate(expectedPriv.value)
+      if (!expectedPub.ok) throw new Error('bad stealth pub')
+
+      const unknownPriv = privateKeyFromBytes(
+        new Uint8Array(32).fill(0x7e),
+        true,
+      )
+      if (!unknownPriv.ok) throw new Error('bad unknown key')
+      const unknownPub = publicFromPrivate(unknownPriv.value)
+      if (!unknownPub.ok) throw new Error('bad unknown pub')
+
+      // 1. Electrum UTXO stealthCustody (btc-testnet) while Slot 0 is active.
+      let capturedStealthCustody: UtxoStealthCustody | undefined
+      const btcRelay = {
+        chain: { chainIdentifier: 'btc-testnet' },
+        createWallet: async (
+          _material: unknown,
+          options?: { stealthCustody?: UtxoStealthCustody },
+        ) => {
+          capturedStealthCustody = options?.stealthCustody
+          return {
+            family: 'bitcoin',
+            chainIdentifier: 'btc-testnet',
+            networkId: 'btc-testnet',
+            identity: {
+              address: { raw: 'tb1qtest' },
+              displayAddress: 'tb1qtest',
+            },
+          } as unknown as NativeWalletHandle
+        },
+        close: async () => undefined,
+      } as unknown as RelayUtxoChain
+
+      await session.createUtxoWallet(btcRelay)
+      expect(capturedStealthCustody).toBeDefined()
+
+      const signer = await capturedStealthCustody!.deriveStealthSigner({
+        chainIdentifier: 'btc-testnet',
+        identityPublicKey: slot1PubKey,
+        ephemeralPubKey: ephemeralBytes,
+      })
+      expect(toHex(signer.publicKey)).toBe(toHex(expectedPub.value.compressed))
+      const digest = new Uint8Array(32).fill(0x42)
+      const sig = signer.sign(digest)
+      expect(verifyEcdsa(sig, digest, expectedPub.value.compressed)).toEqual({
+        ok: true,
+        value: true,
+      })
+
+      await expect(
+        capturedStealthCustody!.deriveStealthSigner({
+          chainIdentifier: 'btc-testnet',
+          identityPublicKey: unknownPub.value.compressed,
+          ephemeralPubKey: ephemeralBytes,
+        }),
+      ).rejects.toMatchObject({ code: 'conflict' })
+
+      // 2. eCash stealth custody (xec-testnet) while Slot 0 is active.
+      const ecashSeedBoundary =
+        await import('@frank/wallet/ecash-seed-boundary')
+      let capturedEcashCustody:
+        | Parameters<typeof ecashSeedBoundary.createEcashStealthSeedBackend>[0]
+        | undefined
+      const spy = jest
+        .spyOn(ecashSeedBoundary, 'createEcashStealthSeedBackend')
+        .mockImplementation(custodyArg => {
+          capturedEcashCustody = custodyArg
+          return jest.fn(async () => ({})) as unknown as ReturnType<
+            typeof ecashSeedBoundary.createEcashStealthSeedBackend
+          >
+        })
+      try {
+        const xecRelay = {
+          chain: { chainIdentifier: 'xec-testnet' },
+          createWallet: async () =>
+            ({
+              family: 'bitcoin',
+              chainIdentifier: 'xec-testnet',
+              networkId: 'xec-testnet',
+              identity: {
+                address: { raw: 'ectest:qtest' },
+                displayAddress: 'ectest:qtest',
+              },
+            }) as unknown as NativeWalletHandle,
+          close: async () => undefined,
+        } as unknown as RelayUtxoChain
+
+        await session.createUtxoWallet(xecRelay)
+        expect(capturedEcashCustody).toBeDefined()
+
+        let importedSecretHex: string | undefined
+        await capturedEcashCustody!.withDerivedStealthSecret(
+          {
+            chainIdentifier: 'xec-testnet',
+            identityPublicKey: toHex(slot1PubKey),
+            ephemeralPubKey: toHex(ephemeralBytes),
+          },
+          secret => {
+            importedSecretHex = toHex(secret)
+          },
+        )
+        expect(importedSecretHex).toBe(toHex(expectedStealth.secret))
+
+        await expect(
+          capturedEcashCustody!.withDerivedStealthSecret(
+            {
+              chainIdentifier: 'xec-testnet',
+              identityPublicKey: toHex(unknownPub.value.compressed),
+              ephemeralPubKey: toHex(ephemeralBytes),
+            },
+            () => undefined,
+          ),
+        ).rejects.toMatchObject({ code: 'conflict' })
+      } finally {
+        spy.mockRestore()
+      }
+
+      // Active slot must never have changed.
+      expect(session.activeSlotIndex).toBe(0)
+
+      slot1Secret.fill(0)
+      slot1Auth.bytes.fill(0)
+      slot1Root.fill(0)
+      expectedStealth.secret.fill(0)
+      expectedStealth.digest.fill(0)
+    } finally {
+      masterRoot.fill(0)
       await session.close()
     }
   })
