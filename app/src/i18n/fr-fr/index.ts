@@ -2152,6 +2152,13 @@ export const rawFrFR = {
     cancel: 'Annuler',
     createAndSwitch: 'Créer et basculer',
     switchIdentity: 'Changer d’identité',
+    scanForIdentities: 'Rechercher des identités',
+    scanning: 'Recherche…',
+    scanFoundOne: '1 identité trouvée.',
+    scanFoundMany: '{count} identités trouvées.',
+    scanFoundNone: 'Aucune autre identité trouvée.',
+    scanFailed:
+      'Impossible de rechercher des identités pour le moment. Veuillez réessayer.',
   },
   settings: {
     title: 'Paramètres',

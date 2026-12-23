@@ -36,6 +36,24 @@ const DEFAULT_TESTNET_RELAY_URL = 'https://testnet-relay.rapture.im'
 const MAX_SLOT_INDEX = 0x7fffffff
 
 let memoryFallbackRaw: string | null = null
+const changeListeners = new Set<() => void>()
+
+export function onIdentityProfilesChange(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => {
+    changeListeners.delete(listener)
+  }
+}
+
+function notifyIdentityProfilesChanged(): void {
+  for (const listener of changeListeners) {
+    try {
+      listener()
+    } catch {
+      // Ignore listener errors so persistence never fails.
+    }
+  }
+}
 
 function createDefaultProfile(createdAt = Date.now()): IdentityProfile {
   return Object.freeze({
@@ -192,6 +210,13 @@ function loadState(): PersistedIdentityProfilesState {
 
 function saveState(state: PersistedIdentityProfilesState): void {
   writeRawStorage(JSON.stringify(state))
+  notifyIdentityProfilesChanged()
+}
+
+const GENERIC_IDENTITY_LABEL_RE = /^(?:default|identity\s+#\d+)$/i
+
+function isGenericIdentityLabel(label: string): boolean {
+  return GENERIC_IDENTITY_LABEL_RE.test(label.trim())
 }
 
 /**
@@ -308,6 +333,88 @@ export function setActiveIdentityProfileId(id: string): IdentityProfile {
   return target
 }
 
+/**
+ * Merges discovered or synced identity profiles into the persisted registry by
+ * `slotIndex` / `id` without losing existing local profiles or changing `activeIdentityId`.
+ *
+ * - Existing profiles keep their fixed `networkMode`, `slotIndex`, `id`, and custom labels.
+ * - A generic local label (`Default` or `Identity #N`) is upgraded when an incoming profile
+ *   carries a non-generic label; missing `relayUrl` is filled if the incoming profile specifies one.
+ * - New slots are inserted with canonical `slot-${slotIndex}` IDs and sorted by `slotIndex`.
+ */
+export function upsertIdentityProfiles(
+  profiles: readonly IdentityProfile[],
+): readonly IdentityProfile[] {
+  if (!Array.isArray(profiles) || profiles.length === 0) {
+    return listIdentityProfiles()
+  }
+
+  const state = loadState()
+  const bySlot = new Map<number, IdentityProfile>()
+  const byId = new Map<string, IdentityProfile>()
+  for (const existing of state.profiles) {
+    bySlot.set(existing.slotIndex, existing)
+    byId.set(existing.id, existing)
+  }
+
+  let changed = false
+  for (const raw of profiles) {
+    const clean = sanitizeProfile(raw)
+    if (!clean) continue
+
+    const existing = bySlot.get(clean.slotIndex) ?? byId.get(clean.id)
+    if (existing) {
+      const shouldUpgradeLabel =
+        isGenericIdentityLabel(existing.label) &&
+        !isGenericIdentityLabel(clean.label) &&
+        clean.label !== existing.label
+      const shouldFillRelay =
+        existing.relayUrl === undefined && clean.relayUrl !== undefined
+      if (shouldUpgradeLabel || shouldFillRelay) {
+        const merged: IdentityProfile = Object.freeze({
+          ...existing,
+          ...(shouldUpgradeLabel ? { label: clean.label } : {}),
+          ...(shouldFillRelay ? { relayUrl: clean.relayUrl } : {}),
+        })
+        bySlot.set(existing.slotIndex, merged)
+        byId.set(existing.id, merged)
+        changed = true
+      }
+      continue
+    }
+
+    const canonicalId = `slot-${clean.slotIndex}`
+    if (byId.has(canonicalId)) continue
+
+    const created: IdentityProfile = Object.freeze({
+      id: canonicalId,
+      slotIndex: clean.slotIndex,
+      label: clean.label,
+      networkMode: clean.slotIndex === 0 ? 'mainnet' : clean.networkMode,
+      ...(clean.relayUrl !== undefined ? { relayUrl: clean.relayUrl } : {}),
+      createdAt: clean.createdAt,
+    })
+    bySlot.set(created.slotIndex, created)
+    byId.set(created.id, created)
+    changed = true
+  }
+
+  if (!changed) {
+    return Object.freeze([...state.profiles])
+  }
+
+  const mergedProfiles = [...bySlot.values()].sort(
+    (a, b) => a.slotIndex - b.slotIndex,
+  )
+  saveState({
+    version: 1,
+    activeIdentityId: state.activeIdentityId,
+    profiles: mergedProfiles,
+  })
+  return Object.freeze(mergedProfiles)
+}
+
 export function resetIdentityProfilesForTest(): void {
   writeRawStorage(null)
+  notifyIdentityProfilesChanged()
 }

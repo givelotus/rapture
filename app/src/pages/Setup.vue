@@ -1049,6 +1049,7 @@ import {
   createAccountCeremony,
   recoveryErrorMessage,
 } from '../accounts/ceremony'
+import { discoverIdentitySlots } from '../accounts/identity-discovery'
 import {
   PasskeyAccountError,
   supportsPasskeyPrf,
@@ -1667,6 +1668,7 @@ async function activateStagedAccount(expectedAttemptId?: string) {
       return
     void usePersistentStorageStore().afterActivation()
     if (!pending.account.displayName) {
+      void discoverIdentitySlots().catch(() => undefined)
       await completeProfileRecovery(current)
       return
     }

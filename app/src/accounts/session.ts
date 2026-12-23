@@ -213,6 +213,16 @@ export interface DappSolanaSigner {
   signTransaction(serialized: Uint8Array): Promise<Uint8Array>
 }
 
+/** Public addresses and Chronik roots derived read-only for an identity slot. */
+export interface SlotPublicInfo {
+  readonly slotIndex: number
+  readonly identityAddress: string
+  readonly lotusMainnetAddress?: string
+  readonly lotusMainnetBranchRoot?: string
+  readonly lotusTestnetAddress?: string
+  readonly lotusTestnetBranchRoot?: string
+}
+
 export class AccountPurposeUnavailableError extends Error {
   readonly code = 'account-purpose-unavailable'
 
@@ -686,6 +696,108 @@ export function createAccountSession(deps: {
           throw error
         }
       })
+    },
+    /**
+     * Read-only public address derivation for `slotIndex` without disturbing the active
+     * wallet, active slot, or session state. Slot roots are wiped before returning.
+     */
+    async deriveSlotPublicInfo(slotIndex: number): Promise<SlotPublicInfo> {
+      if (
+        typeof slotIndex !== 'number' ||
+        !Number.isSafeInteger(slotIndex) ||
+        slotIndex < 0 ||
+        slotIndex > 0x7fffffff
+      ) {
+        throw new CustodyError('invalid-input')
+      }
+      if (closed) throw new CustodyError('closed')
+      await session.initialize()
+      if (!custody || closed || state.status !== 'ready' || !state.account) {
+        throw new CustodyError('locked')
+      }
+      if (
+        slotIndex >= 1 &&
+        state.account.receipt.context.recoveryFormat === BIP39_RECOVERY_FORMAT
+      ) {
+        throw new CustodyError(
+          'unavailable',
+          'Multi-identity slots require a Codex32 master account root',
+        )
+      }
+      const capability = await custody.openActive(slotIndex)
+      let roots: readonly DomainRoot[] = []
+      let bip39Seed: Uint8Array | undefined
+      try {
+        if (
+          capability.account.receipt.context.recoveryFormat ===
+          BIP39_RECOVERY_FORMAT
+        ) {
+          bip39Seed = capability.takeBip39Seed()
+          const identityAddress =
+            MonadIdentity.fromBip39Seed(bip39Seed).displayAddress
+          const { deriveLotusLeadReceiveDestination } =
+            await import('@frank/wallet/lotus/wallet')
+          const mainnet = deriveLotusLeadReceiveDestination(
+            'lotus-mainnet',
+            bip39Seed,
+          )
+          const testnet = deriveLotusLeadReceiveDestination(
+            'lotus-testnet',
+            bip39Seed,
+          )
+          return {
+            slotIndex,
+            identityAddress,
+            lotusMainnetAddress: mainnet.address,
+            lotusMainnetBranchRoot: mainnet.root,
+            lotusTestnetAddress: testnet.address,
+            lotusTestnetBranchRoot: testnet.root,
+          }
+        }
+        roots = capability.takeRoots()
+        const authRoot = roots.find(
+          value => value.purpose === 'identity-authentication',
+        )
+        if (!authRoot) throw new CustodyError('locked')
+        const identityAddress = MonadIdentity.fromDomainRoot(
+          authRoot as DomainRoot<'identity-authentication'>,
+        ).displayAddress
+        const btcRoot = roots.find(
+          value => value.purpose === 'ecash-bch-wallet',
+        )
+        let lotusMainnetAddress: string | undefined
+        let lotusMainnetBranchRoot: string | undefined
+        let lotusTestnetAddress: string | undefined
+        let lotusTestnetBranchRoot: string | undefined
+        if (btcRoot) {
+          const { deriveLotusLeadReceiveDestination } =
+            await import('@frank/wallet/lotus/wallet')
+          const mainnet = deriveLotusLeadReceiveDestination(
+            'lotus-mainnet',
+            btcRoot.bytes,
+          )
+          const testnet = deriveLotusLeadReceiveDestination(
+            'lotus-testnet',
+            btcRoot.bytes,
+          )
+          lotusMainnetAddress = mainnet.address
+          lotusMainnetBranchRoot = mainnet.root
+          lotusTestnetAddress = testnet.address
+          lotusTestnetBranchRoot = testnet.root
+        }
+        return {
+          slotIndex,
+          identityAddress,
+          ...(lotusMainnetAddress ? { lotusMainnetAddress } : {}),
+          ...(lotusMainnetBranchRoot ? { lotusMainnetBranchRoot } : {}),
+          ...(lotusTestnetAddress ? { lotusTestnetAddress } : {}),
+          ...(lotusTestnetBranchRoot ? { lotusTestnetBranchRoot } : {}),
+        }
+      } finally {
+        roots.forEach(root => root.bytes.fill(0))
+        bip39Seed?.fill(0)
+        capability.close()
+      }
     },
     setBip39Params(_params?: { mnemonic: string; path: string }) {
       // Deprecated: Wallets are now always instantiated with typed domain roots from custody.

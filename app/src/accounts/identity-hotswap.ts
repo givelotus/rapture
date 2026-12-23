@@ -17,6 +17,7 @@ import {
   defaultRelayUrlForNetwork,
   getActiveIdentityProfile,
   listIdentityProfiles,
+  onIdentityProfilesChange,
   renameIdentityProfile,
   setActiveIdentityProfileId,
   type IdentityNetworkMode,
@@ -59,6 +60,8 @@ export const identityProfilesVersion = ref(0)
 export function bumpIdentityProfilesVersion(): void {
   identityProfilesVersion.value += 1
 }
+
+onIdentityProfilesChange(bumpIdentityProfilesVersion)
 
 export function resolveRelayUrlForIdentity(
   profile: Pick<IdentityProfile, 'networkMode' | 'relayUrl'>,

@@ -9,6 +9,7 @@ import {
   renameIdentityProfile,
   resetIdentityProfilesForTest,
   setActiveIdentityProfileId,
+  upsertIdentityProfiles,
 } from './identity-profiles'
 
 function createMemoryStorage(): Storage {
@@ -206,5 +207,100 @@ describe('identity-profiles registry', () => {
     expect(created.slotIndex).toBe(1)
     setActiveIdentityProfileId(created.id)
     expect(getActiveIdentityProfile().id).toBe('slot-1')
+  })
+
+  it('upserts discovered and synced profiles by slotIndex without losing local profiles or changing activeIdentityId', () => {
+    const localWork = createIdentityProfile({
+      label: 'Local Work',
+      networkMode: 'mainnet',
+    })
+    setActiveIdentityProfileId(localWork.id)
+
+    const merged = upsertIdentityProfiles([
+      {
+        id: 'slot-0',
+        slotIndex: 0,
+        label: 'Personal Main',
+        networkMode: 'mainnet',
+        createdAt: 1000,
+      },
+      {
+        id: 'slot-1',
+        slotIndex: 1,
+        label: 'Should Not Overwrite Custom Label',
+        networkMode: 'testnet', // Must not mutate existing fixed networkMode
+        relayUrl: 'https://work.relay.example',
+        createdAt: 2000,
+      },
+      {
+        id: 'slot-3',
+        slotIndex: 3,
+        label: 'QA Testnet',
+        networkMode: 'testnet',
+        relayUrl: 'https://qa.relay.example/',
+        createdAt: 3000,
+      },
+      {
+        id: 'slot-2',
+        slotIndex: 2,
+        label: 'Identity #2',
+        networkMode: 'mainnet',
+        createdAt: 2500,
+      },
+    ])
+
+    // Active identity stays slot-1.
+    expect(getActiveIdentityProfile().id).toBe('slot-1')
+    // Profiles are sorted by slotIndex.
+    expect(
+      merged.map(p => [p.id, p.slotIndex, p.label, p.networkMode, p.relayUrl]),
+    ).toEqual([
+      ['slot-0', 0, 'Personal Main', 'mainnet', undefined],
+      ['slot-1', 1, 'Local Work', 'mainnet', 'https://work.relay.example'],
+      ['slot-2', 2, 'Identity #2', 'mainnet', undefined],
+      ['slot-3', 3, 'QA Testnet', 'testnet', 'https://qa.relay.example'],
+    ])
+
+    // Generic label on slot-2 can be upgraded by a later discovery/sync pass.
+    const upgraded = upsertIdentityProfiles([
+      {
+        id: 'slot-2',
+        slotIndex: 2,
+        label: 'Treasury',
+        networkMode: 'mainnet',
+        createdAt: 2600,
+      },
+    ])
+    expect(upgraded.find(p => p.slotIndex === 2)?.label).toBe('Treasury')
+    expect(getActiveIdentityProfile().id).toBe('slot-1')
+  })
+
+  it('ignores malformed entries during upsertIdentityProfiles', () => {
+    const before = listIdentityProfiles()
+    const after = upsertIdentityProfiles([
+      null as never,
+      {
+        id: '',
+        slotIndex: 1,
+        label: 'Bad',
+        networkMode: 'mainnet',
+        createdAt: 1,
+      },
+      {
+        id: 'slot-1',
+        slotIndex: -1,
+        label: 'Bad',
+        networkMode: 'mainnet',
+        createdAt: 1,
+      },
+      {
+        id: 'slot-1',
+        slotIndex: 1,
+        label: '   ',
+        networkMode: 'mainnet',
+        createdAt: 1,
+      },
+    ])
+    expect(after).toEqual(before)
   })
 })

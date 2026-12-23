@@ -471,6 +471,7 @@ describe('full-page account sender', () => {
       'backupShares',
       'displayName',
       'exportedAtMs',
+      'identityProfiles',
       'version',
     ])
     expect(JSON.parse(JSON.stringify(offer.payload.deviceSyncBundle))).toEqual(

@@ -4,10 +4,17 @@ import {
   buildAccountSyncBundle,
   MAX_MUTED_CONTACTS,
   sanitizeCanonicalChainIdentifier,
+  sanitizeIdentityProfiles,
   sanitizePortableSyncSettings,
   sanitizeRelayBaseUrl,
   SYNC_BUNDLE_VERSION,
 } from './sync-bundle'
+import {
+  createIdentityProfile,
+  getActiveIdentityProfile,
+  listIdentityProfiles,
+  resetIdentityProfilesForTest,
+} from '../accounts/identity-profiles'
 import { useAppearanceStore } from '../stores/appearance'
 import { useSettingsStore } from '../stores/settings'
 import { setCustomRelayBaseUrl } from '@frank/wallet/chain'
@@ -25,6 +32,11 @@ describe('sync-bundle portable settings validation and application', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     ;(setCustomRelayBaseUrl as jest.Mock).mockReset()
+    resetIdentityProfilesForTest()
+  })
+
+  afterEach(() => {
+    resetIdentityProfilesForTest()
   })
 
   it('validates canonical chain identifiers strictly against the chain registry', () => {
@@ -181,5 +193,114 @@ describe('sync-bundle portable settings validation and application', () => {
     expect(setCustomRelayBaseUrl).toHaveBeenCalledWith(
       'https://relay.signet.mx',
     )
+  })
+
+  it('round-trips identityProfiles through device-pairing bundle and restores them on the receiving device', () => {
+    // Sender device creates additional identities with custom labels, network modes, and relay URL.
+    createIdentityProfile({
+      label: 'Work',
+      networkMode: 'mainnet',
+      relayUrl: 'https://work-relay.example.com/',
+    })
+    createIdentityProfile({
+      label: 'Testnet QA',
+      networkMode: 'testnet',
+    })
+
+    const bundle = buildAccountSyncBundle({
+      accountAddress: '0x1111111111111111111111111111111111111111',
+      displayName: 'Alice',
+      backupShares: ['ms12share1', 'ms12share2'],
+    })
+
+    expect(bundle.identityProfiles).toHaveLength(3)
+    expect(
+      bundle.identityProfiles?.map(p => [
+        p.id,
+        p.slotIndex,
+        p.label,
+        p.networkMode,
+        p.relayUrl,
+      ]),
+    ).toEqual([
+      ['slot-0', 0, 'Default', 'mainnet', undefined],
+      ['slot-1', 1, 'Work', 'mainnet', 'https://work-relay.example.com'],
+      ['slot-2', 2, 'Testnet QA', 'testnet', undefined],
+    ])
+
+    // Simulate receiving on a fresh device (only default slot-0 exists).
+    resetIdentityProfilesForTest()
+    expect(listIdentityProfiles()).toHaveLength(1)
+
+    applyPortableSyncSettings(bundle, { applyThemeDom: false })
+
+    const restored = listIdentityProfiles()
+    expect(
+      restored.map(p => [
+        p.id,
+        p.slotIndex,
+        p.label,
+        p.networkMode,
+        p.relayUrl,
+      ]),
+    ).toEqual([
+      ['slot-0', 0, 'Default', 'mainnet', undefined],
+      ['slot-1', 1, 'Work', 'mainnet', 'https://work-relay.example.com'],
+      ['slot-2', 2, 'Testnet QA', 'testnet', undefined],
+    ])
+    expect(getActiveIdentityProfile().id).toBe('slot-0')
+  })
+
+  it('remains backwards-compatible with older pairing payloads lacking identityProfiles and strips invalid profile entries', () => {
+    const legacyBundle = {
+      version: 2,
+      exportedAtMs: Date.now(),
+      accountAddress: '0x1111111111111111111111111111111111111111',
+      displayName: 'Alice',
+      backupShares: ['ms12share1', 'ms12share2'],
+      settings: {
+        appearance: { colorScheme: 'dark' },
+      },
+    }
+
+    expect(() =>
+      applyPortableSyncSettings(legacyBundle, { applyThemeDom: false }),
+    ).not.toThrow()
+    expect(listIdentityProfiles().map(p => p.id)).toEqual(['slot-0'])
+
+    const sanitized = sanitizeIdentityProfiles([
+      {
+        id: 'slot-1',
+        slotIndex: 1,
+        label: 'Valid',
+        networkMode: 'testnet',
+        relayUrl: 'javascript:alert(1)',
+        createdAt: 1000,
+      },
+      {
+        id: 'slot-1',
+        slotIndex: 1,
+        label: 'Duplicate Slot',
+        networkMode: 'mainnet',
+        createdAt: 1001,
+      },
+      {
+        id: 'slot-bad',
+        slotIndex: -5,
+        label: 'Negative',
+        networkMode: 'mainnet',
+        createdAt: 1002,
+      },
+    ])
+
+    expect(sanitized).toEqual([
+      {
+        id: 'slot-1',
+        slotIndex: 1,
+        label: 'Valid',
+        networkMode: 'testnet',
+        createdAt: 1000,
+      },
+    ])
   })
 })
