@@ -446,12 +446,12 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
         } else {
           const slotRoot = await openSlotAccountRoot(state.active, slot)
           let masterRoots: readonly DomainRoot[] | undefined
+          const composed: DomainRoot[] = []
           try {
             masterRoots = await vault.open(state.active.receipt)
             const masterByPurpose = new Map(
               masterRoots.map(root => [root.purpose, root]),
             )
-            const composed: DomainRoot[] = []
             for (const purpose of DOMAIN_PURPOSES) {
               if (IDENTITY_SCOPED_DOMAIN_PURPOSES.has(purpose)) {
                 composed.push(deriveDomainRoot(slotRoot, purpose))
@@ -467,6 +467,9 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
               }
             }
             roots = Object.freeze(composed)
+          } catch (error) {
+            wipe(composed)
+            throw error
           } finally {
             slotRoot.fill(0)
             if (masterRoots) wipe(masterRoots)
