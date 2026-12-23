@@ -112,6 +112,12 @@ h1 {
   color: var(--muted);
   margin-bottom: 2rem;
 }
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+}
 .button {
   display: inline-block;
   padding: 0.9rem 1.35rem;
@@ -124,6 +130,16 @@ h1 {
 .button:hover {
   color: #0b0f17;
   background: #f6d398;
+}
+.button-secondary {
+  background: transparent;
+  color: var(--gold);
+  border: 1px solid #54422e;
+}
+.button-secondary:hover {
+  color: #f6d398;
+  background: rgba(232, 188, 112, 0.08);
+  border-color: var(--gold);
 }
 .status {
   color: var(--muted);
@@ -181,6 +197,45 @@ dd {
   margin: 0.5rem 0 0;
   color: var(--muted);
   line-height: 1.65;
+}
+.section-lede {
+  max-width: 42rem;
+  color: var(--muted);
+  line-height: 1.65;
+  margin: -1rem 0 2rem;
+}
+.download-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+.download-card {
+  border: 1px solid var(--rule);
+  border-top: 2px solid #54422e;
+  border-radius: 0.4rem;
+  padding: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.download-card h3 {
+  margin: 0;
+  color: var(--gold);
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 1.35rem;
+}
+.download-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+  flex: 1;
+}
+.download-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
 }
 .docs-links {
   display: flex;
@@ -253,7 +308,8 @@ footer {
     width: min(76%, 22rem);
     margin-inline: auto;
   }
-  dl {
+  dl,
+  .download-grid {
     grid-template-columns: 1fr;
     gap: 1.4rem;
   }
