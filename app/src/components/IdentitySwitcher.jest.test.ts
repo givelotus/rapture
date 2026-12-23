@@ -1,12 +1,20 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import { ref } from 'vue'
+import { nextTick, reactive, ref } from 'vue'
+import type { Current } from '@frank/directory-admission'
 import IdentitySwitcher from './IdentitySwitcher.vue'
 import {
   createIdentityProfile,
   resetIdentityProfilesForTest,
+  setActiveIdentityProfileId,
 } from '../accounts/identity-profiles'
+import {
+  configureInactiveIdentityUnreadPollerForTest,
+  markIdentitySeen,
+  pollInactiveIdentitiesOnce,
+  resetInactiveIdentityUnreadPollerForTest,
+} from '../accounts/identity-unread-poller'
 
 const mockHotSwapIdentity = jest.fn()
 const mockCreateAndSwitchIdentity = jest.fn()
@@ -20,7 +28,11 @@ jest.mock('../accounts/identity-hotswap', () => ({
   switchIdentityNetworkMode: (...args: unknown[]) =>
     mockSwitchIdentityNetworkMode(...args),
   identityProfilesVersion: ref(0),
-  identitySwapState: { swapping: false, targetProfileId: null, error: null },
+  identitySwapState: reactive({
+    swapping: false,
+    targetProfileId: null as string | null,
+    error: null as string | null,
+  }),
   resolveRelayUrlForIdentity: (profile: {
     networkMode: string
     relayUrl?: string
@@ -55,20 +67,20 @@ function mountSwitcher() {
       stubs: {
         UiAvatar: { template: '<div><slot /></div>' },
         UiBadge: {
-          props: ['label'],
-          template: '<span class="badge">{{ label }}</span>',
+          props: ['label', 'color', 'outline', 'rounded'],
+          template: '<span class="badge" v-bind="$attrs">{{ label }}</span>',
         },
         UiBanner: { template: '<div class="banner"><slot /></div>' },
         UiButton: {
           props: ['label', 'disable', 'loading'],
           emits: ['click'],
           template:
-            '<button :disabled="disable" @click="$emit(\'click\', $event)">{{ label }}</button>',
+            '<button type="button" :disabled="disable" v-bind="$attrs" @click="$emit(\'click\', $event)">{{ label }}</button>',
         },
         UiCard: { template: '<div class="card"><slot /></div>' },
         UiChip: {
           props: ['label'],
-          template: '<span class="chip">{{ label }}</span>',
+          template: '<span class="chip" v-bind="$attrs">{{ label }}</span>',
         },
         UiInput: {
           props: ['modelValue'],
@@ -80,7 +92,7 @@ function mountSwitcher() {
         UiListItem: {
           emits: ['click'],
           template:
-            '<div class="list-item" @click="$emit(\'click\')"><slot name="avatar" /><slot /><slot name="side" /></div>',
+            '<div class="list-item" v-bind="$attrs" @click="$emit(\'click\')"><slot name="avatar" /><slot /><slot name="side" /></div>',
         },
         UiSeparator: { template: '<hr />' },
         UiSpinner: { template: '<span class="spinner" />' },
@@ -92,6 +104,7 @@ function mountSwitcher() {
 describe('IdentitySwitcher', () => {
   beforeEach(() => {
     resetIdentityProfilesForTest()
+    resetInactiveIdentityUnreadPollerForTest()
     mockHotSwapIdentity.mockReset()
     mockCreateAndSwitchIdentity.mockReset()
     mockSwitchIdentityNetworkMode.mockReset()
@@ -99,6 +112,7 @@ describe('IdentitySwitcher', () => {
   })
 
   afterEach(() => {
+    resetInactiveIdentityUnreadPollerForTest()
     resetIdentityProfilesForTest()
   })
 
@@ -166,5 +180,94 @@ describe('IdentitySwitcher', () => {
     const form = wrapper.get('[data-test="identity-add-form"]')
     expect(form.text()).toContain('identities.networkSwitchableHint')
     expect(form.text()).not.toContain('identities.networkFixedHint')
+  })
+
+  it('shows unread count badges alongside the network switch button on inactive rows and clears on switch', async () => {
+    const work = createIdentityProfile({
+      label: 'Work',
+      networkMode: 'mainnet',
+    })
+    const testId = createIdentityProfile({
+      label: 'Testnet',
+      networkMode: 'testnet',
+    })
+    markIdentitySeen(work, 1000)
+    markIdentitySeen(testId, 1000)
+
+    mockHotSwapIdentity.mockImplementation(async (profileId: string) => {
+      const switched = setActiveIdentityProfileId(profileId)
+      markIdentitySeen(switched)
+      return switched
+    })
+
+    configureInactiveIdentityUnreadPollerForTest({
+      isAccountReady: () => true,
+      isDocumentVisible: () => true,
+      getAccountId: () => 'acct-1',
+      deriveSlotPublicInfo: async slotIndex => ({
+        slotIndex,
+        identityAddress: `0x${(slotIndex + 1).toString(16).padStart(40, '0')}`,
+        identityPubKeyHex: `02${slotIndex.toString(16).padStart(64, '0')}`,
+      }),
+      fetchDirectoryCurrent: async () =>
+        ({ kind: 'current' }) as unknown as Current,
+      fetchInboxPage: async params => ({
+        records:
+          params.expectedNetworkTag === 'monad-mainnet'
+            ? [
+                {
+                  delivery: new Uint8Array([1]),
+                  context: new Uint8Array([2]),
+                  submissionIdentity: 'a',
+                  timestampMs: 2000,
+                },
+                {
+                  delivery: new Uint8Array([1]),
+                  context: new Uint8Array([2]),
+                  submissionIdentity: 'b',
+                  timestampMs: 3000,
+                },
+              ]
+            : [],
+      }),
+    })
+
+    await pollInactiveIdentitiesOnce()
+
+    const wrapper = mountSwitcher()
+    await nextTick()
+
+    // Active slot-0 shows Active chip + network switch button, never an unread badge.
+    expect(wrapper.find('[data-test="identity-active-slot-0"]').exists()).toBe(
+      true,
+    )
+    expect(
+      wrapper.find('[data-test="identity-network-switch-slot-0"]').exists(),
+    ).toBe(true)
+    expect(wrapper.find('[data-test="identity-unread-slot-0"]').exists()).toBe(
+      false,
+    )
+
+    // Inactive slot-1 shows unread badge with count "2" alongside its network switch button.
+    const workBadge = wrapper.find(`[data-test="identity-unread-${work.id}"]`)
+    expect(workBadge.exists()).toBe(true)
+    expect(workBadge.text()).toBe('2')
+    expect(
+      wrapper.find(`[data-test="identity-network-switch-${work.id}"]`).exists(),
+    ).toBe(true)
+
+    // Inactive slot-2 with 0 unread shows no unread badge.
+    expect(
+      wrapper.find(`[data-test="identity-unread-${testId.id}"]`).exists(),
+    ).toBe(false)
+
+    // Clicking slot-1 switches to it and immediately clears its unread badge.
+    await wrapper.get(`[data-test="identity-row-${work.id}"]`).trigger('click')
+    await nextTick()
+
+    expect(mockHotSwapIdentity).toHaveBeenCalledWith(work.id)
+    expect(
+      wrapper.find(`[data-test="identity-unread-${work.id}"]`).exists(),
+    ).toBe(false)
   })
 })

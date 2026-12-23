@@ -93,17 +93,27 @@
         :tooltip="$t('leftDrawer.openFullPage')"
         @click="openFullPage"
       />
-      <UiButton
-        flat
-        round
-        dense
-        icon="swap_horiz"
-        class="q-my-xs"
-        data-test="rail-identity-switcher"
-        :aria-label="$t('identities.switchIdentity')"
-        :tooltip="activeIdentityTooltip"
-        @click="identitySwitcherOpen = true"
-      />
+      <span class="relative-position inline-flex">
+        <UiButton
+          flat
+          round
+          dense
+          icon="swap_horiz"
+          class="q-my-xs"
+          data-test="rail-identity-switcher"
+          :aria-label="identitySwitcherAriaLabel"
+          :tooltip="activeIdentityTooltip"
+          @click="identitySwitcherOpen = true"
+        />
+        <UiBadge
+          v-if="totalInactiveUnread > 0"
+          floating
+          color="secondary"
+          :label="inactiveUnreadBadgeLabel"
+          aria-hidden="true"
+          data-test="rail-identity-unread-badge"
+        />
+      </span>
       <UiButton
         flat
         round
@@ -387,6 +397,7 @@
 import {
   computed,
   defineComponent,
+  getCurrentInstance,
   inject,
   nextTick,
   onMounted,
@@ -411,6 +422,10 @@ import MailboxStatusIndicator from '../chat/MailboxStatusIndicator.vue'
 import IdentitySwitcher from '../IdentitySwitcher.vue'
 import { getActiveIdentityProfile } from '../../accounts/identity-profiles'
 import { identityProfilesVersion } from '../../accounts/identity-hotswap'
+import {
+  formatInactiveUnreadBadge,
+  totalInactiveIdentityUnread,
+} from '../../accounts/identity-unread-poller'
 
 import { isNarrowWidth } from '../../utils/layout'
 import { getEffectiveScreenWidth } from '../../utils/mobile-viewport-scale'
@@ -791,11 +806,37 @@ export default defineComponent({
       router.push('/backup')
     }
 
+    const instance = getCurrentInstance()
+    const t = (key: string, params?: Record<string, unknown>): string => {
+      const translate = (
+        instance?.proxy as
+          | { $t?: (k: string, p?: Record<string, unknown>) => string }
+          | null
+          | undefined
+      )?.$t
+      return typeof translate === 'function' ? translate(key, params) : key
+    }
+
     const identitySwitcherOpen = ref(false)
+    const totalInactiveUnread = totalInactiveIdentityUnread
+    const inactiveUnreadBadgeLabel = computed(() =>
+      formatInactiveUnreadBadge(totalInactiveUnread.value),
+    )
+    const identitySwitcherAriaLabel = computed(() =>
+      totalInactiveUnread.value > 0
+        ? t('identities.switchIdentityWithUnread', {
+            count: totalInactiveUnread.value,
+          })
+        : t('identities.switchIdentity'),
+    )
     const activeIdentityTooltip = computed(() => {
       void identityProfilesVersion.value
       const profile = getActiveIdentityProfile()
-      return `${profile.label} (${profile.networkMode === 'testnet' ? 'Testnet' : 'Mainnet'})`
+      const base = `${profile.label} (${profile.networkMode === 'testnet' ? 'Testnet' : 'Mainnet'})`
+      if (totalInactiveUnread.value > 0) {
+        return `${base} · ${t('identities.unreadCount', { count: totalInactiveUnread.value })}`
+      }
+      return base
     })
 
     function openProfileFromRail() {
@@ -836,6 +877,9 @@ export default defineComponent({
       openDappBridgeMainPage,
       openProfileFromRail,
       identitySwitcherOpen,
+      totalInactiveUnread,
+      inactiveUnreadBadgeLabel,
+      identitySwitcherAriaLabel,
       activeIdentityTooltip,
       discoveredTopicNames,
       selectedForumTopic,
