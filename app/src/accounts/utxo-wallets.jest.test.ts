@@ -8,6 +8,7 @@ const mockState = {
 }
 const mockSessionCreateWallet = jest.fn()
 const mockSessionGetWallet = jest.fn()
+const mockSessionCreateLotusStampKeyDeriver = jest.fn()
 jest.mock('./session', () => ({
   accountSession: {
     get state() {
@@ -15,6 +16,7 @@ jest.mock('./session', () => ({
     },
     createUtxoWallet: (relay: unknown) => mockSessionCreateWallet(relay),
     getWallet: () => mockSessionGetWallet(),
+    createLotusStampKeyDeriver: () => mockSessionCreateLotusStampKeyDeriver(),
   },
 }))
 const mockLotusStampKeyDeriverOf = jest.fn()
@@ -60,6 +62,7 @@ beforeEach(() => {
   mockState.status = 'ready'
   mockState.account = publicAccount('account-a')
   mockState.revision += 1
+  mockSessionCreateLotusStampKeyDeriver.mockReturnValue(undefined)
   mockSessionCreateWallet.mockImplementation(relay =>
     relay.createWallet(new Uint8Array(32).fill(7)),
   )
@@ -304,4 +307,44 @@ it('closeOpenedUtxoWallets closes and clears all opened UTXO wallets across netw
   const reopened = await openUtxoWallet('btc-testnet')
   expect(reopened).not.toBe(first)
   expect(reopened.wallet).not.toBe(second.wallet)
+})
+
+it('prefers accountSession.createLotusStampKeyDeriver over single-slot messaging wallet deriver on LotusWallet open', async () => {
+  const { LotusWallet, memoryLotusWalletStore } =
+    await import('@frank/wallet/lotus/wallet')
+  const checkpoint = { height: 1, hash: 'cd'.repeat(32) }
+  const multiSlotDeriver = jest.fn(async () => undefined)
+  mockSessionCreateLotusStampKeyDeriver.mockReturnValue(multiSlotDeriver)
+  const fakeIndexer = {
+    listUnspent: async () => [],
+    hasHistory: async () => false,
+    listOutputs: async () => [],
+    transactionState: async () => 'unknown' as const,
+    broadcast: async () => undefined,
+    blockHash: async () => checkpoint.hash,
+    tipHeight: async () => 200,
+    feeRate: async () => ({
+      relayAtomsPerKcu: 1000n,
+      floorAtomsPerKcu: 1000n,
+      dustLimitAtoms: 546n,
+      height: 200,
+    }),
+  }
+  mockCreateWallet.mockImplementationOnce(async () =>
+    LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: new Uint8Array(32).fill(0x23),
+      indexer: fakeIndexer,
+      checkpoint,
+      storeFor: () => memoryLotusWalletStore(),
+    }),
+  )
+
+  const opened = await openUtxoWallet('lotus-regtest')
+  expect(opened.wallet).toBeInstanceOf(LotusWallet)
+  expect(mockSessionCreateLotusStampKeyDeriver).toHaveBeenCalledTimes(1)
+  expect(mockLotusStampKeyDeriverOf).not.toHaveBeenCalled()
+  expect(
+    (opened.wallet as InstanceType<typeof LotusWallet>).hasStampKeyDeriver(),
+  ).toBe(true)
 })

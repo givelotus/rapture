@@ -522,7 +522,10 @@ export async function claimIncomingLotusDmStamps(params: {
     readonly sharedPoint: Uint8Array
     readonly childIndex: number
     readonly branchRootHex: string
-  }) => Uint8Array | undefined
+    readonly slotIndex?: number
+  }) => Uint8Array | Promise<Uint8Array | undefined> | undefined
+  /** Optional identity slot index that received this stamp (defaults to 0 when omitted). */
+  readonly slotIndex?: number
   /** Optional 33-byte compressed ephemeral point (when `stampSharedPoint` is absent). */
   readonly ephemeralPoint?: Uint8Array
   readonly getWallet?: (
@@ -590,19 +593,25 @@ export async function claimIncomingLotusDmStamps(params: {
         vout: payment.vout ?? 0,
         value: payment.valueWei,
         expectedBranchRoot,
+        ...(params.slotIndex !== undefined
+          ? { slotIndex: params.slotIndex }
+          : {}),
       })
       claimed.push(result)
     } else if (params.deriveChildSecret && sharedPoint) {
       const deriveChildSecret = params.deriveChildSecret
-      wallet.setStampKeyDeriver(
-        ({ network, sharedPoint: sp, childIndex, branchRoot }) =>
-          deriveChildSecret({
-            network,
-            sharedPoint: sp,
-            childIndex,
-            branchRootHex: branchRoot,
-          }),
-      )
+      if (!wallet.hasStampKeyDeriver()) {
+        wallet.setStampKeyDeriver(
+          ({ network, sharedPoint: sp, childIndex, branchRoot, slotIndex }) =>
+            deriveChildSecret({
+              network,
+              sharedPoint: sp,
+              childIndex,
+              branchRootHex: branchRoot,
+              ...(slotIndex !== undefined ? { slotIndex } : {}),
+            }),
+        )
+      }
       const result = await wallet.claimReceivedStamp({
         network: payment.network,
         sharedPoint,
@@ -611,6 +620,9 @@ export async function claimIncomingLotusDmStamps(params: {
         vout: payment.vout ?? 0,
         value: payment.valueWei,
         expectedBranchRoot,
+        ...(params.slotIndex !== undefined
+          ? { slotIndex: params.slotIndex }
+          : {}),
       })
       claimed.push(result)
     }
@@ -629,23 +641,32 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
     'outbound' | 'stampPayments' | 'stampSharedPoint'
   >
   readonly throwOnWalletUnavailable?: boolean
+  readonly slotIndex?: number
 }): Promise<readonly ClaimedLotusStamp[]> {
+  const slotIndex =
+    params.slotIndex ??
+    (typeof accountSession.activeSlotIndex === 'number'
+      ? accountSession.activeSlotIndex
+      : 0)
   const deriver = lotusStampKeyDeriverOf(params.wallet)
   if (deriver) {
     return claimIncomingLotusDmStamps({
       message: params.message,
       throwOnWalletUnavailable: params.throwOnWalletUnavailable,
+      slotIndex,
       deriveChildSecret: ({
         network,
         sharedPoint,
         childIndex,
         branchRootHex,
+        slotIndex: targetSlot,
       }) =>
         deriver({
           network,
           sharedPoint,
           childIndex,
           branchRoot: branchRootHex,
+          ...(targetSlot !== undefined ? { slotIndex: targetSlot } : {}),
         }),
     })
   }
@@ -671,6 +692,7 @@ export async function claimIncomingLotusDmStampsForWallet(params: {
   return claimIncomingLotusDmStamps({
     message: params.message,
     throwOnWalletUnavailable: params.throwOnWalletUnavailable,
+    slotIndex,
     deriveChildSecret: ({
       network,
       sharedPoint,

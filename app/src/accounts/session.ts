@@ -44,7 +44,23 @@ import {
 import { getStampChainId } from './base-wallet'
 import { seedGeneratedHereAt } from './seed-origin'
 import type { MonadRootBundle } from '@frank/wallet/chain/active-chain'
-import type { HistoricalBip39Seed } from '@frank/wallet/evm-wallet-material'
+import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
+import {
+  fromHex as lotusFromHex,
+  lotusKeyhashBranchRootFromCompressed,
+} from '@frank/wallet/lotus/network'
+import {
+  deriveLotusStampSecret,
+  lotusNetworkOf,
+  type LotusStampKeyDeriver,
+} from '@frank/wallet/lotus/wallet'
+import {
+  createMonadWalletMaterial,
+  historicalBip39WalletMaterial,
+  type HistoricalBip39Seed,
+  type MonadCanonicalRoleOwner,
+} from '@frank/wallet/evm-wallet-material'
+import { listIdentityProfiles } from './identity-profiles'
 import {
   ACCOUNT_VAULT_DB_PREFIX,
   BIP39_DERIVATION,
@@ -321,6 +337,32 @@ export function createAccountSession(deps: {
   let walletSlotIndex = -1
   let walletCustodyRevision = -1
   let slotRevisionOffset = 0
+  const knownSlotIndices = new Set<number>([0])
+  const configuredSlotIndices = (preferredSlot?: number): number[] => {
+    const seen = new Set<number>()
+    const add = (slot: number) => {
+      if (
+        typeof slot === 'number' &&
+        Number.isSafeInteger(slot) &&
+        slot >= 0 &&
+        slot <= 0x7fffffff
+      ) {
+        seen.add(slot)
+      }
+    }
+    if (preferredSlot !== undefined) add(preferredSlot)
+    add(activeSlotIndex)
+    add(0)
+    for (const slot of knownSlotIndices) add(slot)
+    try {
+      for (const profile of listIdentityProfiles()) {
+        add(profile.slotIndex)
+      }
+    } catch {
+      // Standalone environments without profile storage
+    }
+    return [...seen]
+  }
   const chainAddressCache = new Map<string, string>()
   const chainAddressInFlight = new Map<string, Promise<string>>()
   const stampWalletCache = new Map<ChainId, ChainWallet>()
@@ -692,6 +734,7 @@ export function createAccountSession(deps: {
           await refresh(token, current => {
             stage = current
           })
+          knownSlotIndices.add(slotIndex)
         } catch (error) {
           if (!closed && token === generation) {
             activeSlotIndex = previousSlotIndex
@@ -809,6 +852,7 @@ export function createAccountSession(deps: {
           ...(lotusTestnetBranchRoot ? { lotusTestnetBranchRoot } : {}),
         }
       } finally {
+        knownSlotIndices.add(slotIndex)
         roots.forEach(root => root.bytes.fill(0))
         bip39Seed?.fill(0)
         capability.close()
@@ -1165,6 +1209,189 @@ export function createAccountSession(deps: {
         }
       }
     },
+    /**
+     * Multi-slot custody callback for spending claimed Lotus DM stealth stamps across any
+     * identity slot of this account without mutating the active slot. Opens the target slot
+     * on demand, derives the one-time spend secret, verifies `branchRoot`, and zeroizes all
+     * temporary key material in `finally`.
+     */
+    createLotusStampKeyDeriver(): LotusStampKeyDeriver {
+      const checkCurrent = captureDerivation()
+      const ownerWallet = wallet
+      const isLive = () => {
+        try {
+          checkCurrent()
+          return (
+            !closed &&
+            custody !== undefined &&
+            state.status === 'ready' &&
+            (ownerWallet === undefined || wallet === ownerWallet)
+          )
+        } catch {
+          return false
+        }
+      }
+      const deriveFromCanonicalRoles = (
+        canonicalRoles: MonadCanonicalRoleOwner | undefined,
+        input: Parameters<LotusStampKeyDeriver>[0],
+        lotusNetwork: ReturnType<typeof lotusNetworkOf>,
+      ): Uint8Array | undefined => {
+        if (!canonicalRoles) return undefined
+        const stampPub = canonicalRoles.publicGenerationZeroPoints().stamp
+        const dest = canonicalStampDestination({
+          network: input.network,
+          stampKey: { keyType: 1, keyBytes: stampPub },
+          sharedPoint: input.sharedPoint,
+          childIndex: input.childIndex,
+        })
+        if (
+          lotusKeyhashBranchRootFromCompressed(lotusNetwork, dest.publicKey) !==
+          input.branchRoot
+        ) {
+          return undefined
+        }
+        const hex = canonicalRoles.stampChildPrivateKey({
+          network: input.network,
+          sharedPoint: input.sharedPoint,
+          childIndex: input.childIndex,
+          address: '0x' + toHex(dest.address),
+        })
+        if (!hex) return undefined
+        return lotusFromHex(hex.replace(/^0x/i, ''), 32)
+      }
+      const deriveForSlot = async (
+        slotIndex: number,
+        input: Parameters<LotusStampKeyDeriver>[0],
+        lotusNetwork: ReturnType<typeof lotusNetworkOf>,
+      ): Promise<Uint8Array | undefined> => {
+        if (!isLive() || !custody) return undefined
+        let capability:
+          Awaited<ReturnType<AccountCustody['openActive']>> | undefined
+        let roots: readonly DomainRoot[] = []
+        let bip39Seed: Uint8Array | undefined
+        let authSecret: Uint8Array | undefined
+        try {
+          capability = await custody.openActive(slotIndex)
+          if (!isLive()) return undefined
+          if (capability.account.receipt.context.accountId !== walletAccount)
+            return undefined
+          const tryStampSecret = (
+            secret: Uint8Array,
+          ): Uint8Array | undefined => {
+            try {
+              return deriveLotusStampSecret({
+                network: input.network,
+                lotusNetwork,
+                stampSecret: secret,
+                sharedPoint: input.sharedPoint,
+                childIndex: input.childIndex,
+                expectedBranchRoot: input.branchRoot,
+              }).secret
+            } catch {
+              return undefined
+            }
+          }
+          if (
+            capability.account.receipt.context.recoveryFormat ===
+            BIP39_RECOVERY_FORMAT
+          ) {
+            if (slotIndex !== 0) return undefined
+            bip39Seed = capability.takeBip39Seed()
+            const bip39Material = historicalBip39WalletMaterial({
+              derivation: BIP39_DERIVATION,
+              seed: bip39Seed,
+            })
+            try {
+              const canonical = deriveFromCanonicalRoles(
+                bip39Material.canonicalRoles,
+                input,
+                lotusNetwork,
+              )
+              if (canonical) return canonical
+            } finally {
+              bip39Material.dispose()
+            }
+            authSecret =
+              MonadIdentity.fromBip39Seed(bip39Seed).toNakamotoPrivateKey()
+                .bytes
+            return tryStampSecret(authSecret)
+          }
+          roots = capability.takeRoots()
+          const authRoot = roots.find(
+            (r): r is DomainRoot<'identity-authentication'> =>
+              r.purpose === 'identity-authentication',
+          )
+          if (!authRoot) return undefined
+          authSecret =
+            MonadIdentity.fromDomainRoot(authRoot).toNakamotoPrivateKey().bytes
+          const fromAuth = tryStampSecret(authSecret)
+          if (fromAuth) return fromAuth
+          const evmRoot = roots.find(
+            (r): r is DomainRoot<'evm-wallet'> => r.purpose === 'evm-wallet',
+          )
+          const messagingRoot = roots.find(
+            (r): r is DomainRoot<'messaging-encryption'> =>
+              r.purpose === 'messaging-encryption',
+          )
+          if (evmRoot && messagingRoot) {
+            const slotMaterial = createMonadWalletMaterial({
+              evm: evmRoot,
+              authentication: authRoot,
+              messaging: messagingRoot,
+            })
+            try {
+              return deriveFromCanonicalRoles(
+                slotMaterial.canonicalRoles,
+                input,
+                lotusNetwork,
+              )
+            } finally {
+              slotMaterial.dispose()
+            }
+          }
+          return undefined
+        } catch {
+          return undefined
+        } finally {
+          authSecret?.fill(0)
+          roots.forEach(r => r.bytes.fill(0))
+          bip39Seed?.fill(0)
+          capability?.close()
+        }
+      }
+      return async input => {
+        if (!isLive()) return undefined
+        let lotusNetwork: ReturnType<typeof lotusNetworkOf>
+        try {
+          lotusNetwork = lotusNetworkOf(input.network)
+        } catch {
+          return undefined
+        }
+        const isBip39 =
+          state.account?.receipt.context.recoveryFormat ===
+          BIP39_RECOVERY_FORMAT
+        let candidateSlots: number[]
+        if (input.slotIndex !== undefined) {
+          if (
+            !Number.isSafeInteger(input.slotIndex) ||
+            input.slotIndex < 0 ||
+            input.slotIndex > 0x7fffffff
+          ) {
+            return undefined
+          }
+          if (isBip39 && input.slotIndex !== 0) return undefined
+          candidateSlots = [input.slotIndex]
+        } else {
+          candidateSlots = isBip39 ? [0] : configuredSlotIndices(0)
+        }
+        for (const slot of candidateSlots) {
+          if (!isLive()) return undefined
+          const derived = await deriveForSlot(slot, input, lotusNetwork)
+          if (derived) return derived
+        }
+        return undefined
+      }
+    },
     /** Construct a family wallet inside custody; neither root nor identity secret escapes. */
     async createUtxoWallet(relay: RelayUtxoChain): Promise<NativeWalletHandle> {
       const checkCurrent = captureDerivation()
@@ -1178,12 +1405,12 @@ export function createAccountSession(deps: {
       const capability = await openActiveSlot(custody)
       let roots: readonly DomainRoot[] = []
       let seed: Uint8Array | undefined
-      let identitySecret: Uint8Array | undefined
+      const slotIdentitySecrets = new Map<string, Uint8Array>()
       let live = true
       const revoke = () => {
         live = false
-        identitySecret?.fill(0)
-        identitySecret = undefined
+        for (const secret of slotIdentitySecrets.values()) secret.fill(0)
+        slotIdentitySecrets.clear()
       }
       const requireLive = () => {
         checkCurrent()
@@ -1195,12 +1422,12 @@ export function createAccountSession(deps: {
         requireLive()
         if (capability.account.receipt.context.accountId !== walletAccount)
           throw new CustodyError('conflict')
-        let material: Uint8Array | HistoricalBip39Seed
-        let identity: MonadIdentity | undefined
-        if (
+        const isBip39 =
           capability.account.receipt.context.recoveryFormat ===
           BIP39_RECOVERY_FORMAT
-        ) {
+        let material: Uint8Array | HistoricalBip39Seed
+        let identity: MonadIdentity | undefined
+        if (isBip39) {
           seed = capability.takeBip39Seed()
           material = { derivation: BIP39_DERIVATION, seed }
           identity = MonadIdentity.fromBip39Seed(seed)
@@ -1228,26 +1455,81 @@ export function createAccountSession(deps: {
             !identityPublicKey.every((byte, i) => byte === runtimePublicKey[i])
           )
             throw new CustodyError('conflict')
-          identitySecret = identity.toNakamotoPrivateKey().bytes
-          identity = undefined
-          // Retain only the session-owned identity scalar. No derived spend secret survives a call.
-          revokeUtxoCustody.add(revoke)
           const identityHex = toHex(identityPublicKey)
+          slotIdentitySecrets.set(
+            identityHex,
+            identity.toNakamotoPrivateKey().bytes,
+          )
+          identity = undefined
+          // Retain only session-owned identity scalars; all are zeroized on revoke.
+          revokeUtxoCustody.add(revoke)
+          const resolveSlotIdentitySecret = async (
+            targetPubKeyHex: string,
+            retainForSyncSign: boolean,
+          ): Promise<Uint8Array | undefined> => {
+            requireLive()
+            const normalizedHex = targetPubKeyHex.toLowerCase()
+            if (!/^(?:02|03)[0-9a-f]{64}$/.test(normalizedHex)) return undefined
+            const cached = slotIdentitySecrets.get(normalizedHex)
+            if (cached) return new Uint8Array(cached)
+            if (isBip39 || !custody) return undefined
+            for (const slotIndex of configuredSlotIndices()) {
+              if (slotIndex === activeSlotIndex) continue
+              requireLive()
+              let slotCap:
+                Awaited<ReturnType<AccountCustody['openActive']>> | undefined
+              let slotRoots: readonly DomainRoot[] = []
+              try {
+                slotCap = await custody.openActive(slotIndex)
+                requireLive()
+                if (slotCap.account.receipt.context.accountId !== walletAccount)
+                  throw new CustodyError('conflict')
+                slotRoots = slotCap.takeRoots()
+                const slotAuth = slotRoots.find(
+                  (r): r is DomainRoot<'identity-authentication'> =>
+                    r.purpose === 'identity-authentication',
+                )
+                if (!slotAuth) continue
+                const slotIdentity = MonadIdentity.fromDomainRoot(slotAuth)
+                const slotHex = toHex(slotIdentity.compressedPubKey)
+                if (slotHex === normalizedHex) {
+                  const secret = slotIdentity.toNakamotoPrivateKey().bytes
+                  if (retainForSyncSign) {
+                    slotIdentitySecrets.set(slotHex, new Uint8Array(secret))
+                  }
+                  return secret
+                }
+              } catch (error) {
+                if (
+                  error instanceof CustodyError &&
+                  error.code === 'unavailable'
+                ) {
+                  continue
+                }
+                throw error
+              } finally {
+                slotRoots.forEach(r => r.bytes.fill(0))
+                slotCap?.close()
+              }
+            }
+            return undefined
+          }
           ecashCustody = {
             identityPublicKey: identityHex,
             assertActive: requireLive,
             async withDerivedStealthSecret(derivation, importIntoBackend) {
               requireLive()
-              if (
-                derivation.chainIdentifier !== chainIdentifier ||
-                derivation.identityPublicKey !== identityHex
-              )
+              if (derivation.chainIdentifier !== chainIdentifier)
                 throw new CustodyError('conflict')
-              const ephemeral = ecashStealthPoint(derivation.ephemeralPubKey)
-              if (!identitySecret) throw new CustodyError('closed')
-              const temporaryIdentity = new Uint8Array(identitySecret)
+              const temporaryIdentity = await resolveSlotIdentitySecret(
+                derivation.identityPublicKey,
+                false,
+              )
+              if (!temporaryIdentity) throw new CustodyError('conflict')
               let derived: ReturnType<typeof stealthParentSecret> | undefined
               try {
+                requireLive()
+                const ephemeral = ecashStealthPoint(derivation.ephemeralPubKey)
                 derived = stealthParentSecret(temporaryIdentity, ephemeral)
                 requireLive()
                 importIntoBackend(derived.secret)
@@ -1266,20 +1548,24 @@ export function createAccountSession(deps: {
               requireLive()
               if (
                 derivation.chainIdentifier !== chainIdentifier ||
-                derivation.identityPublicKey.length !==
-                  identityPublicKey.length ||
-                !identityPublicKey.every(
-                  (byte, i) => byte === derivation.identityPublicKey[i],
-                )
+                derivation.identityPublicKey.length !== identityPublicKey.length
               )
                 throw new CustodyError('conflict')
+              const targetHex = toHex(derivation.identityPublicKey)
+              const matchedSecret = await resolveSlotIdentitySecret(
+                targetHex,
+                true,
+              )
+              if (!matchedSecret) throw new CustodyError('conflict')
+              matchedSecret.fill(0)
               const ephemeralPubKey = requireCompressedStealthPoint(
                 derivation.ephemeralPubKey,
               )
               const withKey = <T>(use: (key: PrivateKey) => T): T => {
                 requireLive()
-                if (!identitySecret) throw new CustodyError('closed')
-                const temporaryIdentity = new Uint8Array(identitySecret)
+                const storedSecret = slotIdentitySecrets.get(targetHex)
+                if (!storedSecret) throw new CustodyError('closed')
+                const temporaryIdentity = new Uint8Array(storedSecret)
                 let secret: Uint8Array | undefined
                 try {
                   secret = stealthParentSecret(
@@ -2136,6 +2422,8 @@ export function createAccountSession(deps: {
           walletSlotIndex = -1
           walletCustodyRevision = -1
           slotRevisionOffset = 0
+          knownSlotIndices.clear()
+          knownSlotIndices.add(0)
           const activated = await custody.activate(attemptId, wanted)
           check(token)
           try {
@@ -2193,6 +2481,8 @@ export function createAccountSession(deps: {
         walletSlotIndex = -1
         walletCustodyRevision = -1
         slotRevisionOffset = 0
+        knownSlotIndices.clear()
+        knownSlotIndices.add(0)
         state.custodyRevision = 0
         state.slotIndex = 0
         await deps.closeSecondaryWallets?.()

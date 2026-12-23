@@ -14,7 +14,10 @@ import {
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
 import { xecHtlcKeysOf, type XecHtlcKeys } from '@frank/wallet/ecash-wallet'
-import { LotusWallet } from '@frank/wallet/lotus/wallet'
+import {
+  LotusWallet,
+  type LotusStampKeyDeriver,
+} from '@frank/wallet/lotus/wallet'
 import {
   requireRelayOperatorCheckpoint,
   requireRelayWalletRoute,
@@ -75,15 +78,20 @@ export function openUtxoWallet(
     const wallet = await accountSession.createUtxoWallet(relayChain)
     if (sessionScope() !== scope) throw new Error('Account changed')
     if (wallet instanceof LotusWallet) {
-      // Install the on-demand custody stamp key deriver at wallet open so previously-claimed
-      // Lotus DM stamps loaded from storage are immediately spendable after an app reload.
-      const messagingWallet = await accountSession
-        .getWallet?.()
-        .catch(() => undefined)
-      if (sessionScope() !== scope) throw new Error('Account changed')
-      const deriver = messagingWallet
-        ? lotusStampKeyDeriverOf(messagingWallet)
-        : undefined
+      // Install the on-demand multi-slot custody stamp key deriver at wallet open so
+      // previously-claimed Lotus DM stamps (from any identity slot) are immediately spendable
+      // after an app reload or identity switch.
+      let deriver: LotusStampKeyDeriver | undefined =
+        accountSession.createLotusStampKeyDeriver?.()
+      if (!deriver) {
+        const messagingWallet = await accountSession
+          .getWallet?.()
+          .catch(() => undefined)
+        if (sessionScope() !== scope) throw new Error('Account changed')
+        deriver = messagingWallet
+          ? lotusStampKeyDeriverOf(messagingWallet)
+          : undefined
+      }
       if (deriver) wallet.setStampKeyDeriver(deriver)
     }
     return { chain: relayChain.chain, wallet }

@@ -904,4 +904,143 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       toHex(expectedStampCommitment),
     ])
   })
+
+  it('persists slotIndex on ClaimedStampRecord, supports async multi-slot LotusStampKeyDeriver, and keeps legacy records without slotIndex spendable as slot 0', async () => {
+    const sender = await createFundedWallet({
+      seedFill: 0x33,
+      initialAtoms: 1_000_000n,
+    })
+    const recipient = await createFundedWallet({
+      seedFill: 0x34,
+      initialAtoms: 0n,
+    })
+
+    const slot0Secret = new Uint8Array(32).fill(0x51)
+    const slot1Secret = new Uint8Array(32).fill(0x52)
+    const slotSecrets = new Map<number, Uint8Array>([
+      [0, slot0Secret],
+      [1, slot1Secret],
+    ])
+    const slot0Key = { keyType: 1, keyBytes: compressedPubkeyOf(slot0Secret) }
+    const slot1Key = { keyType: 1, keyBytes: compressedPubkeyOf(slot1Secret) }
+
+    const proof0 = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey: slot0Key,
+    })
+    const proof1 = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey: slot1Key,
+    })
+
+    const observedSlotIndices: Array<number | undefined> = []
+    recipient.wallet.setStampKeyDeriver(async input => {
+      observedSlotIndices.push(input.slotIndex)
+      const targetSlot = input.slotIndex ?? 0
+      const secret = slotSecrets.get(targetSlot)
+      if (!secret) return undefined
+      try {
+        return deriveLotusStampSecret({
+          network: input.network,
+          lotusNetwork: 'regtest',
+          stampSecret: secret,
+          sharedPoint: input.sharedPoint,
+          childIndex: input.childIndex,
+          expectedBranchRoot: input.branchRoot,
+        }).secret
+      } catch {
+        return undefined
+      }
+    })
+
+    const payer = new LotusStampPayer(sender.wallet)
+    const chain = lotusChain('regtest')
+    const destRoot = lotusKeyhashDestination(
+      'regtest',
+      lotusXOnlyKey(new Uint8Array(32).fill(0x79)),
+    ).root
+
+    // 1. Stamp received for Slot 1 (persists slotIndex: 1).
+    const slot1Stamp = await payer.payStamp({
+      stampKey: slot1Key,
+      sharedPoint: proof1.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 80_000n,
+    })
+    await recipient.wallet.claimReceivedStamp({
+      network: 'lotus-regtest',
+      sharedPoint: proof1.sharedPoint,
+      childIndex: 0,
+      txid: slot1Stamp.txid,
+      vout: 0,
+      value: 80_000n,
+      expectedBranchRoot: slot1Stamp.branchRootHex,
+      slotIndex: 1,
+    })
+
+    // 2. Legacy stamp received for Slot 0 (no slotIndex persisted).
+    const legacySlot0Stamp = await payer.payStamp({
+      stampKey: slot0Key,
+      sharedPoint: proof0.sharedPoint,
+      childIndex: 1,
+      valueAtoms: 60_000n,
+    })
+    await recipient.wallet.claimReceivedStamp({
+      network: 'lotus-regtest',
+      sharedPoint: proof0.sharedPoint,
+      childIndex: 1,
+      txid: legacySlot0Stamp.txid,
+      vout: 0,
+      value: 60_000n,
+      expectedBranchRoot: legacySlot0Stamp.branchRootHex,
+    })
+
+    const persisted = JSON.parse(recipient.store.load() ?? '{}') as {
+      claimedStamps?: Array<{ txid: string; slotIndex?: number }>
+    }
+    expect(
+      persisted.claimedStamps?.find(s => s.txid === slot1Stamp.txid)?.slotIndex,
+    ).toBe(1)
+    expect(
+      persisted.claimedStamps?.find(s => s.txid === legacySlot0Stamp.txid)
+        ?.slotIndex,
+    ).toBeUndefined()
+
+    // 3. Spend BOTH stamps together in one transaction (verifying both BIP340 Schnorr signatures).
+    const spend = await recipient.wallet.signCustomTransaction({
+      outputs: [{ kind: 'spendable', value: 120_000n, root: destRoot }],
+      skipSync: true,
+    })
+    expect(observedSlotIndices).toContain(1)
+    expect(observedSlotIndices).toContain(undefined)
+
+    const tx1 = decodeLotusTransaction(chain, slot1Stamp.rawBytes)
+    const tx0 = decodeLotusTransaction(chain, legacySlot0Stamp.rawBytes)
+    const spendTx = decodeLotusTransaction(chain, spend.rawBytes)
+    const prevOuts = spendTx.inputs.map(inp => {
+      if (inp.kind !== 'spend') throw new Error('expected spend input')
+      const prevTxid = toHex(inp.prevTxid)
+      if (prevTxid === slot1Stamp.txid) return tx1.outputs[0]!
+      if (prevTxid === legacySlot0Stamp.txid) return tx0.outputs[0]!
+      throw new Error(`unexpected input ${prevTxid}`)
+    })
+    expect(prevOuts).toHaveLength(2)
+    for (let i = 0; i < spendTx.inputs.length; i++) {
+      const inp = spendTx.inputs[i]!
+      expect(inp.kind).toBe('spend')
+      if (inp.kind === 'spend') {
+        const [signature, xOnlyPubkey] = inp.witnesses[0]!.arguments
+        expect(
+          verifyLotusSignature(
+            chain,
+            spendTx,
+            prevOuts,
+            { inputIndex: i, witnessIndex: 0 },
+            signature!,
+            xOnlyPubkey!,
+          ),
+        ).toBe(true)
+      }
+    }
+  })
 })
