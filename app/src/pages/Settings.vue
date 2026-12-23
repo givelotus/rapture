@@ -235,7 +235,7 @@
               <div class="row items-center justify-between no-wrap q-mb-sm">
                 <div class="col q-pr-sm" style="min-width: 0">
                   <div class="text-body2 text-weight-medium">
-                    {{ $t('settings.testnetMode') }}
+                    {{ $t('settings.activeIdentityNetwork') }}
                   </div>
                   <div
                     class="text-caption settings-muted"
@@ -244,11 +244,38 @@
                     {{ $t('settings.networkModeHint') }}
                   </div>
                 </div>
-                <UiSwitch
-                  :model-value="isTestnetMode"
-                  :aria-label="$t('settings.testnetMode')"
-                  data-test="testnet-mode-toggle"
-                  @update:model-value="onToggleTestnetMode"
+                <UiBadge
+                  :color="isTestnetMode ? 'warning' : 'primary'"
+                  outline
+                  :label="
+                    isTestnetMode
+                      ? $t('identities.testnet')
+                      : $t('identities.mainnet')
+                  "
+                  data-test="active-identity-network-badge"
+                />
+              </div>
+              <div class="row items-center justify-between no-wrap q-mb-sm">
+                <div class="col q-pr-sm" style="min-width: 0">
+                  <div class="text-caption text-weight-medium">
+                    {{ $t('settings.activeRelayServer') }}
+                  </div>
+                  <div
+                    class="text-caption settings-muted ellipsis"
+                    data-test="active-identity-relay-url"
+                  >
+                    {{ activeIdentityRelayUrl }}
+                  </div>
+                </div>
+                <UiButton
+                  outline
+                  dense
+                  no-caps
+                  size="sm"
+                  color="primary"
+                  :label="$t('settings.manageIdentities')"
+                  data-test="networking-manage-identities-btn"
+                  @click="openRoute('/settings/identities')"
                 />
               </div>
               <UiBanner
@@ -274,6 +301,7 @@
                 rounded
                 tone="info"
                 class="settings-mode-banner settings-mode-banner--mainnet q-mb-md"
+                data-test="mainnet-active-banner"
               >
                 <template #avatar>
                   <UiIcon name="verified" color="primary" />
@@ -549,6 +577,10 @@
                   </UiCardActions>
                 </UiCard>
               </UiDialog>
+            </template>
+
+            <template v-else-if="activeSection === 'identities'">
+              <identity-switcher />
             </template>
 
             <template v-else-if="activeSection === 'appearance'">
@@ -892,6 +924,12 @@ import { storeToRefs } from 'pinia'
 import NotificationPermissionPanel from 'src/components/settings/NotificationPermissionPanel.vue'
 import PersistentStoragePanel from 'src/components/settings/PersistentStoragePanel.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
+import IdentitySwitcher from 'src/components/IdentitySwitcher.vue'
+import { getActiveIdentityProfile } from 'src/accounts/identity-profiles'
+import {
+  identityProfilesVersion,
+  resolveRelayUrlForIdentity,
+} from 'src/accounts/identity-hotswap'
 import {
   UiAvatar,
   UiBadge,
@@ -1008,6 +1046,7 @@ function syncNotificationPolicy(
 
 export default defineComponent({
   components: {
+    IdentitySwitcher,
     PersistentStoragePanel,
     NotificationPermissionPanel,
     ExtensionPopoutBtn,
@@ -1423,12 +1462,16 @@ export default defineComponent({
     }
     onBeforeUnmount(flushPendingEdits)
 
-    const isTestnetMode = computed(
-      () => settingsStore.networkMode === 'testnet',
+    const activeIdentity = computed(() => {
+      void identityProfilesVersion.value
+      return getActiveIdentityProfile()
+    })
+    const activeIdentityRelayUrl = computed(() =>
+      resolveRelayUrlForIdentity(activeIdentity.value),
     )
-    const onToggleTestnetMode = (enabled: boolean) => {
-      settingsStore.setNetworkMode(enabled ? 'testnet' : 'mainnet')
-    }
+    const isTestnetMode = computed(
+      () => activeIdentity.value.networkMode === 'testnet',
+    )
     // What the app supports on a network is not enough: the account's relay must also route
     // it (its /chains advertisement), or nothing can be sent or received there. Unknown until
     // the relay answers; a relay that cannot be asked asserts nothing.
@@ -1498,8 +1541,9 @@ export default defineComponent({
       emailGatewayFee,
       appearanceStore,
       settingsStore,
+      activeIdentity,
+      activeIdentityRelayUrl,
       isTestnetMode,
-      onToggleTestnetMode,
       darkMode,
       colorScheme,
       theme,

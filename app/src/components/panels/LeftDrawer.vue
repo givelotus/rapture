@@ -10,6 +10,18 @@
       <relay-connect-dialog />
     </UiDialog>
 
+    <!-- Compact Identity Switcher dialog -->
+    <UiDialog
+      :open="identitySwitcherOpen"
+      hide-header
+      data-test="rail-identity-switcher-dialog"
+      @update:open="identitySwitcherOpen = $event"
+    >
+      <UiCard style="min-width: 320px; max-width: 440px" class="q-pa-md">
+        <identity-switcher compact @switched="identitySwitcherOpen = false" />
+      </UiCard>
+    </UiDialog>
+
     <div
       v-if="isExtension && !$status.setup"
       class="column items-center icon-rail"
@@ -80,6 +92,17 @@
         :aria-label="$t('leftDrawer.openFullPage')"
         :tooltip="$t('leftDrawer.openFullPage')"
         @click="openFullPage"
+      />
+      <UiButton
+        flat
+        round
+        dense
+        icon="swap_horiz"
+        class="q-my-xs"
+        data-test="rail-identity-switcher"
+        :aria-label="$t('identities.switchIdentity')"
+        :tooltip="activeIdentityTooltip"
+        @click="identitySwitcherOpen = true"
       />
       <UiButton
         flat
@@ -385,6 +408,9 @@ import SettingsPanel from '../panels/SettingsPanel.vue'
 import WalletPanel from '../panels/WalletPanel.vue'
 import RelayConnectDialog from '../dialogs/RelayConnectDialog.vue'
 import MailboxStatusIndicator from '../chat/MailboxStatusIndicator.vue'
+import IdentitySwitcher from '../IdentitySwitcher.vue'
+import { getActiveIdentityProfile } from '../../accounts/identity-profiles'
+import { identityProfilesVersion } from '../../accounts/identity-hotswap'
 
 import { isNarrowWidth } from '../../utils/layout'
 import { getEffectiveScreenWidth } from '../../utils/mobile-viewport-scale'
@@ -407,6 +433,7 @@ import {
 import {
   UiBadge,
   UiButton,
+  UiCard,
   UiDialog,
   UiIcon,
   UiList,
@@ -764,6 +791,13 @@ export default defineComponent({
       router.push('/backup')
     }
 
+    const identitySwitcherOpen = ref(false)
+    const activeIdentityTooltip = computed(() => {
+      void identityProfilesVersion.value
+      const profile = getActiveIdentityProfile()
+      return `${profile.label} (${profile.networkMode === 'testnet' ? 'Testnet' : 'Mainnet'})`
+    })
+
     function openProfileFromRail() {
       tab.value = 'settings'
       if (isNarrow.value) {
@@ -801,6 +835,8 @@ export default defineComponent({
       openDappBridgeTab,
       openDappBridgeMainPage,
       openProfileFromRail,
+      identitySwitcherOpen,
+      activeIdentityTooltip,
       discoveredTopicNames,
       selectedForumTopic,
       browseForumTopic,
@@ -831,8 +867,10 @@ export default defineComponent({
     WalletPanel,
     RelayConnectDialog,
     MailboxStatusIndicator,
+    IdentitySwitcher,
     UiBadge,
     UiButton,
+    UiCard,
     UiDialog,
     UiIcon,
     UiList,

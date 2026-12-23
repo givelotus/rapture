@@ -2071,6 +2071,31 @@ export const rawEnUS = {
     inboxPrice: 'Inbox Price',
     notFound: 'Not Found',
   },
+  identities: {
+    title: 'Identities',
+    subtitle:
+      'Derived from your same recovery backup — separate contacts, chats, and wallets.',
+    addIdentity: 'Add Identity',
+    active: 'Active',
+    mainnet: 'Mainnet',
+    testnet: 'Testnet',
+    slotNumber: 'Identity #{slot}',
+    createTitle: 'Create New Identity',
+    nameLabel: 'Identity name',
+    namePlaceholder: 'Work, Personal, Testnet…',
+    networkLabel: 'Network',
+    networkFixedHint:
+      'An identity’s network is set when created and cannot be changed later.',
+    customRelayLabel: 'Custom relay URL (optional)',
+    customRelayHint: 'Leave blank to use {url}',
+    invalidRelayUrl: 'Enter a valid http:// or https:// relay URL.',
+    legacyAccountUnsupported:
+      'Additional identities require a newer account backup — this account currently supports a single identity.',
+    switchFailed: 'Could not switch identities right now. Please try again.',
+    cancel: 'Cancel',
+    createAndSwitch: 'Create & Switch',
+    switchIdentity: 'Switch identity',
+  },
   settings: {
     moreAndAccount: 'More & Account',
     title: 'Settings',
@@ -2129,7 +2154,11 @@ export const rawEnUS = {
     resetDefault: 'Reset to default',
     save: 'Save',
     gateways: 'Gateways',
+    identities: 'Identities',
     networkModeTitle: 'Network Environment & Chains',
+    activeIdentityNetwork: 'Active identity network',
+    activeRelayServer: 'Relay server',
+    manageIdentities: 'Manage identities',
     testnetMode: 'Testnet Mode',
     mainBalanceNetwork: 'Main balance',
     messagingNetwork: 'messages and stamps on {network}',
@@ -2139,7 +2168,7 @@ export const rawEnUS = {
     mainnetActiveBanner:
       'Mainnet is active. Real assets are used for transactions and settlements.',
     networkModeHint:
-      'Turn on to use test networks. Turn off to use live Mainnet networks.',
+      'Each identity has a fixed Mainnet or Testnet network chosen when it is created. Switch or add an identity in Identities to use another network.',
     supportedChainsTitle: 'Supported Settlement Networks',
     chainSendReceive: 'Send and receive',
     chainUnsupported: 'Not supported',

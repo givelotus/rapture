@@ -741,8 +741,8 @@ export default defineComponent({
     useCuratedContactDiscovery(deferContactDiscovery)
 
     watch(
-      () => accountStatus.status,
-      (status, _, onCleanup) => {
+      () => [accountStatus.status, accountStatus.revision] as const,
+      ([status], _, onCleanup) => {
         if (status === 'ready') {
           void syncActivePersonaToExtension()
           void retryDappRecovery()
@@ -775,10 +775,11 @@ export default defineComponent({
     watch(
       [
         () => accountStatus.status,
+        () => accountStatus.revision,
         () => messagingState.status,
         () => gatewayRefreshEpoch.value,
       ],
-      ([account, messaging]) => {
+      ([account, _revision, messaging]) => {
         const wallet = messaging === 'ready' ? messagingWallet() : undefined
         if (account !== 'ready' || !wallet) {
           // Initial hydration is read-only. Only clear a discovery that this

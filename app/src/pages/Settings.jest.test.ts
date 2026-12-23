@@ -222,6 +222,22 @@ import {
   resetStampChainStateForTest,
   setStampChainStateForTest,
 } from 'src/composables/useStampChain'
+import {
+  createIdentityProfile,
+  resetIdentityProfilesForTest,
+  setActiveIdentityProfileId,
+} from 'src/accounts/identity-profiles'
+import { bumpIdentityProfilesVersion } from 'src/accounts/identity-hotswap'
+
+function activateTestnetIdentityForTest() {
+  const testnet = createIdentityProfile({
+    label: 'Testnet',
+    networkMode: 'testnet',
+  })
+  setActiveIdentityProfileId(testnet.id)
+  bumpIdentityProfilesVersion()
+  return testnet
+}
 
 type LocaleMessages = Record<string, unknown>
 
@@ -352,6 +368,8 @@ beforeEach(() => {
   mockContactStore.updateInterval = 60_000
   mockSettingsStore.networkMode = 'mainnet'
   mockSetNetworkMode.mockClear()
+  resetIdentityProfilesForTest()
+  bumpIdentityProfilesVersion()
 })
 
 describe('Settings list and section navigation', () => {
@@ -770,13 +788,21 @@ describe('Settings Gateways section and Email Gateway Configuration (#1133)', ()
 })
 
 describe('Network Environment & Chains Section', () => {
-  it('defaults to Mainnet with an enabled Testnet Mode toggle that switches networks live', async () => {
+  it('shows the active identity fixed network badge and relay URL without a global Testnet toggle, and links to Identities', async () => {
     const router = await openAt('/settings/networking')
     const wrapper = mountSettings(router, WIDE, true)
 
-    const toggle = wrapper.get('[data-test="testnet-mode-toggle"]')
-    expect((toggle.element as HTMLInputElement).checked).toBe(false)
-    expect(toggle.attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-test="testnet-mode-toggle"]').exists()).toBe(
+      false,
+    )
+    expect(
+      wrapper
+        .get('[data-test="active-identity-network-badge"]')
+        .attributes('label'),
+    ).toBe('identities.mainnet')
+    expect(wrapper.get('[data-test="active-identity-relay-url"]').text()).toBe(
+      'https://relay.rapture.im',
+    )
     expect(wrapper.get('[data-test="network-mode-hint"]').text()).toBe(
       'settings.networkModeHint',
     )
@@ -788,25 +814,35 @@ describe('Network Environment & Chains Section', () => {
     expect(captions).toContain('Solana')
     expect(captions).toContain('walletPanel.monad')
 
-    // Flipping Testnet Mode on calls setNetworkMode('testnet') and updates labels live.
-    await toggle.setValue(true)
-    expect(mockSetNetworkMode).toHaveBeenCalledWith('testnet')
+    // Activating a Testnet identity updates the fixed badge, relay URL, and chain labels live.
+    activateTestnetIdentityForTest()
+    await wrapper.vm.$nextTick()
     expect((wrapper.vm as any).isTestnetMode).toBe(true)
-    expect((toggle.element as HTMLInputElement).checked).toBe(true)
+    expect(
+      wrapper
+        .get('[data-test="active-identity-network-badge"]')
+        .attributes('label'),
+    ).toBe('identities.testnet')
+    expect(wrapper.get('[data-test="active-identity-relay-url"]').text()).toBe(
+      'https://testnet-relay.rapture.im',
+    )
 
     captions = wrapper.findAll('.text-caption').map(caption => caption.text())
     expect(captions).toContain('Solana Devnet')
     expect(captions).toContain('walletPanel.monadTestnet')
 
-    // Flipping Testnet Mode back off calls setNetworkMode('mainnet').
-    await toggle.setValue(false)
-    expect(mockSetNetworkMode).toHaveBeenCalledWith('mainnet')
-    expect((wrapper.vm as any).isTestnetMode).toBe(false)
+    // Clicking Manage identities opens the Identities section.
+    await wrapper
+      .get('[data-test="networking-manage-identities-btn"]')
+      .trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/settings/identities')
+    expect(wrapper.find('identity-switcher-stub').exists()).toBe(true)
     wrapper.unmount()
   })
 
   it('parameterizes the testnet active banner for Lotus vs EVM-only Monad builds in en-us and fr-fr', async () => {
-    mockSettingsStore.networkMode = 'testnet'
+    activateTestnetIdentityForTest()
     const router = await openAt('/settings/networking')
     const prevChainId = getActiveStampChainId()
     try {
@@ -875,7 +911,7 @@ describe('Network Environment & Chains Section', () => {
   })
 
   it('does not call a network active that the app cannot use', async () => {
-    mockSettingsStore.networkMode = 'testnet'
+    activateTestnetIdentityForTest()
     const router = await openAt('/settings/networking')
     const wrapper = mountSettings(router)
     const vm = wrapper.vm as any
@@ -910,7 +946,7 @@ describe('Network Environment & Chains Section', () => {
 
 describe('Networking reflects what the account’s relay routes', () => {
   it('a network the app supports but the relay does not route is shown as unavailable through this relay', async () => {
-    mockSettingsStore.networkMode = 'testnet'
+    activateTestnetIdentityForTest()
     const { RelayWalletRouteUnavailableError } = jest.requireActual(
       'src/accounts/relay-wallet-route',
     )
