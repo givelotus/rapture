@@ -131,6 +131,9 @@ const SAME_IN_FRENCH = new Set([
   'emailThread.showCc',
   'emailThread.formatCode',
   'walletPanel.testnet',
+  'identities.active',
+  'identities.mainnet',
+  'identities.testnet',
 ])
 
 const placeholders = (text: string) =>
