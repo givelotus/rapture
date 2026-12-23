@@ -566,6 +566,8 @@ describe('StateChannel on a local EVM node', () => {
       const id = await openFunded()
       const latest: Balances = [ethers.parseEther('2'), ethers.parseEther('18')]
       await mined(as(alice).startChallenge(id))
+      // Advance 1s so gas estimation prices a real challengeExpiresAt SSTORE instead of a same-second no-op.
+      await anvil.advanceTime(1)
       await mined(checkpoint(bob, id, 6, latest))
       await anvil.advanceTime(CHALLENGE + 1)
       const bobBefore = await balance(bob)
