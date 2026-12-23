@@ -1624,7 +1624,7 @@ export default defineComponent({
       myAvatar: computed(() => profileStore.profile?.avatar ?? ''),
       rowGroups: SETTINGS_ROW_GROUPS,
       screenWidth: breakpoints.width,
-      showMore: false,
+      showMore: ref(false),
     }
   },
   computed: {
