@@ -22,7 +22,7 @@ export const GLOBAL_PINIA_STORE_IDS: ReadonlySet<string> = new Set([
 ])
 
 export function piniaStorageNameForProfile(
-  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>,
 ): string {
   return `vuex-store${profileStorageSuffix(profile)}`
 }
@@ -39,14 +39,14 @@ export interface PiniaIdentityStorageController {
   getActiveDbName(): string
   registerStore(entry: RegisteredIdentityStore): void
   switchIdentity(
-    profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+    profile: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>,
   ): Promise<void>
 }
 
 export function createPiniaIdentityStorageController(options: {
   globalStorage: LevelDB
   globalMetadataPromise: Promise<StoreMetadata>
-  initialProfile?: Pick<IdentityProfile, 'slotIndex' | 'id'>
+  initialProfile?: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>
   openDb?: (dbName: string) => LevelDB
 }): PiniaIdentityStorageController {
   const openDb = options.openDb ?? (dbName => level(dbName))
@@ -102,7 +102,7 @@ export function setActivePiniaIdentityControllerForTest(
 }
 
 export async function switchPiniaIdentityStorage(
-  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>,
 ): Promise<void> {
   if (!activeIdentityController) return
   await activeIdentityController.switchIdentity(profile)

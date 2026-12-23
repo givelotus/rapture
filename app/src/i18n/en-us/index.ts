@@ -2074,7 +2074,7 @@ export const rawEnUS = {
   identities: {
     title: 'Identities',
     subtitle:
-      'Derived from your same recovery backup — separate contacts, chats, and wallets.',
+      'Derived from your same recovery backup — separate contacts and chats, shared wallet balances per network.',
     addIdentity: 'Add Identity',
     active: 'Active',
     mainnet: 'Mainnet',
@@ -2084,8 +2084,18 @@ export const rawEnUS = {
     nameLabel: 'Identity name',
     namePlaceholder: 'Work, Personal, Testnet…',
     networkLabel: 'Network',
-    networkFixedHint:
-      'An identity’s network is set when created and cannot be changed later.',
+    networkSwitchableHint:
+      'You can switch any identity between Mainnet and Testnet later. All identities share your wallet balance per network.',
+    switchToTestnet: 'Switch to Testnet',
+    switchToMainnet: 'Switch to Mainnet',
+    networkSwitchTitle: 'Switch “{label}” to {network}?',
+    networkSwitchStorageBody:
+      'This connects this identity to the {network} server and switches to its separate local message and contact list for {network}. Your saved messages and contacts on {otherNetwork} stay safe if you switch back.',
+    networkSwitchProfileBody:
+      'If this identity already has a profile on {network}, it will load from the server; otherwise you can set up a profile on {network}.',
+    networkSwitchWalletBody:
+      'All of your identities share your {network} wallet balance.',
+    confirmNetworkSwitch: 'Switch to {network}',
     customRelayLabel: 'Custom relay URL (optional)',
     customRelayHint: 'Leave blank to use {url}',
     invalidRelayUrl: 'Enter a valid http:// or https:// relay URL.',
@@ -2173,7 +2183,7 @@ export const rawEnUS = {
     mainnetActiveBanner:
       'Mainnet is active. Real assets are used for transactions and settlements.',
     networkModeHint:
-      'Each identity has a fixed Mainnet or Testnet network chosen when it is created. Switch or add an identity in Identities to use another network.',
+      'Switch any identity between Mainnet and Testnet in Identities. Each network keeps its own saved messages and contacts, while all identities share your wallet balance per network.',
     supportedChainsTitle: 'Supported Settlement Networks',
     chainSendReceive: 'Send and receive',
     chainUnsupported: 'Not supported',

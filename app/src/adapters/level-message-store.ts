@@ -6,7 +6,7 @@ import {
 } from '../accounts/identity-profiles'
 
 export function messageStoreNameForProfile(
-  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>,
 ): string {
   return `MessageStore${profileStorageSuffix(profile)}`
 }
@@ -36,7 +36,7 @@ export function getActiveMessageStoreName(): string {
 }
 
 export async function switchMessageStoreIdentity(
-  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>,
 ): Promise<LevelMessageStore> {
   const targetDbName = messageStoreNameForProfile(profile)
   if (targetDbName === activeDbName) {

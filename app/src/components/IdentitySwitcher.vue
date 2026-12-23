@@ -112,19 +112,108 @@
               color="primary"
               data-test="identity-swap-spinner"
             />
-            <UiChip
-              v-else-if="profile.id === activeProfile.id"
-              dense
-              color="primary"
-              text-color="white"
-              size="sm"
-              :label="$t('identities.active')"
-              :data-test="`identity-active-${profile.id}`"
-            />
+            <div v-else class="row items-center no-wrap q-gutter-xs">
+              <UiButton
+                outline
+                dense
+                no-caps
+                size="sm"
+                :color="
+                  profile.networkMode === 'mainnet' ? 'warning' : 'primary'
+                "
+                :label="
+                  profile.networkMode === 'mainnet'
+                    ? $t('identities.switchToTestnet')
+                    : $t('identities.switchToMainnet')
+                "
+                :disable="swapState.swapping || scanning"
+                :data-test="`identity-network-switch-${profile.id}`"
+                @click.stop="requestNetworkSwitch(profile)"
+              />
+              <UiChip
+                v-if="profile.id === activeProfile.id"
+                dense
+                color="primary"
+                text-color="white"
+                size="sm"
+                :label="$t('identities.active')"
+                :data-test="`identity-active-${profile.id}`"
+              />
+            </div>
           </template>
         </UiListItem>
       </template>
     </UiList>
+
+    <UiCard
+      v-if="pendingNetworkSwitch"
+      bordered
+      flat
+      class="q-pa-md q-mb-md"
+      data-test="identity-network-confirm"
+    >
+      <div class="text-subtitle2 q-mb-xs">
+        {{
+          $t('identities.networkSwitchTitle', {
+            label: pendingNetworkSwitch.profile.label,
+            network: networkLabel(pendingNetworkSwitch.targetMode),
+          })
+        }}
+      </div>
+      <div class="text-body2 q-mb-xs">
+        {{
+          $t('identities.networkSwitchStorageBody', {
+            network: networkLabel(pendingNetworkSwitch.targetMode),
+            otherNetwork: networkLabel(
+              pendingNetworkSwitch.profile.networkMode,
+            ),
+          })
+        }}
+      </div>
+      <div class="text-body2 q-mb-xs">
+        {{
+          $t('identities.networkSwitchProfileBody', {
+            network: networkLabel(pendingNetworkSwitch.targetMode),
+          })
+        }}
+      </div>
+      <div class="text-caption identity-switcher__muted q-mb-md">
+        {{
+          $t('identities.networkSwitchWalletBody', {
+            network: networkLabel(pendingNetworkSwitch.targetMode),
+          })
+        }}
+      </div>
+      <div class="row justify-end q-gutter-sm">
+        <UiButton
+          flat
+          dense
+          no-caps
+          :label="$t('identities.cancel')"
+          :disable="swapState.swapping"
+          data-test="identity-network-confirm-cancel"
+          @click="cancelNetworkSwitch"
+        />
+        <UiButton
+          :color="
+            pendingNetworkSwitch.targetMode === 'testnet'
+              ? 'warning'
+              : 'primary'
+          "
+          dense
+          no-caps
+          :loading="swapState.swapping"
+          :disable="swapState.swapping"
+          :label="
+            $t('identities.confirmNetworkSwitch', {
+              network: networkLabel(pendingNetworkSwitch.targetMode),
+            })
+          "
+          data-test="identity-network-confirm-submit"
+          @click="confirmNetworkSwitch"
+        />
+      </div>
+    </UiCard>
 
     <UiCard
       v-if="showAddForm"
@@ -175,7 +264,7 @@
         />
       </div>
       <div class="text-caption identity-switcher__muted q-mb-sm">
-        {{ $t('identities.networkFixedHint') }}
+        {{ $t('identities.networkSwitchableHint') }}
       </div>
 
       <UiInput
@@ -233,6 +322,7 @@ import {
   identityProfilesVersion,
   identitySwapState,
   resolveRelayUrlForIdentity,
+  switchIdentityNetworkMode,
 } from 'src/accounts/identity-hotswap'
 import { discoverIdentitySlots } from 'src/accounts/identity-discovery'
 import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
@@ -302,6 +392,10 @@ export default defineComponent({
     })
 
     const showAddForm = ref(false)
+    const pendingNetworkSwitch = ref<{
+      profile: IdentityProfile
+      targetMode: IdentityNetworkMode
+    } | null>(null)
     const newLabel = ref('')
     const newNetworkMode = ref<IdentityNetworkMode>('mainnet')
     const newRelayUrl = ref('')
@@ -358,6 +452,7 @@ export default defineComponent({
 
     function openAddForm() {
       localError.value = ''
+      pendingNetworkSwitch.value = null
       newLabel.value = ''
       newNetworkMode.value = 'mainnet'
       newRelayUrl.value = ''
@@ -367,6 +462,37 @@ export default defineComponent({
     function closeAddForm() {
       showAddForm.value = false
       localError.value = ''
+    }
+
+    function requestNetworkSwitch(profile: IdentityProfile) {
+      if (identitySwapState.swapping || scanning.value) return
+      localError.value = ''
+      showAddForm.value = false
+      pendingNetworkSwitch.value = {
+        profile,
+        targetMode: profile.networkMode === 'mainnet' ? 'testnet' : 'mainnet',
+      }
+    }
+
+    function cancelNetworkSwitch() {
+      pendingNetworkSwitch.value = null
+      localError.value = ''
+    }
+
+    async function confirmNetworkSwitch() {
+      const pending = pendingNetworkSwitch.value
+      if (!pending || identitySwapState.swapping) return
+      localError.value = ''
+      try {
+        const updated = await switchIdentityNetworkMode(
+          pending.profile.id,
+          pending.targetMode,
+        )
+        pendingNetworkSwitch.value = null
+        emit('switched', updated)
+      } catch (err) {
+        localError.value = formatIdentityError(err)
+      }
     }
 
     async function scanIdentities() {
@@ -449,6 +575,7 @@ export default defineComponent({
       activeProfile,
       swapState: identitySwapState,
       showAddForm,
+      pendingNetworkSwitch,
       newLabel,
       newNetworkMode,
       newRelayUrl,
@@ -463,6 +590,9 @@ export default defineComponent({
       profileCaption,
       openAddForm,
       closeAddForm,
+      requestNetworkSwitch,
+      cancelNetworkSwitch,
+      confirmNetworkSwitch,
       scanIdentities,
       selectIdentity,
       submitCreate,

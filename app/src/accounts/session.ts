@@ -636,8 +636,13 @@ export function createAccountSession(deps: {
      * Switches the active identity slot derived from the master account root.
      * Closes the previous primary wallet and all opened EVM/UTXO/Solana wallets,
      * opens the target slot in custody, bumps `state.revision`, and wipes previous key material.
+     * Pass `{ force: true }` when switching network mode on the same slot so all wallets
+     * close and reopen cleanly on the new network.
      */
-    async switchIdentitySlot(slotIndex: number): Promise<void> {
+    async switchIdentitySlot(
+      slotIndex: number,
+      options?: { force?: boolean },
+    ): Promise<void> {
       if (
         typeof slotIndex !== 'number' ||
         !Number.isSafeInteger(slotIndex) ||
@@ -649,7 +654,9 @@ export function createAccountSession(deps: {
       return exclusive(async () => {
         if (closed) throw new CustodyError('closed')
         if (state.status === 'standby') throw new CustodyError('locked')
+        const force = options?.force === true
         if (
+          !force &&
           slotIndex === activeSlotIndex &&
           state.status === 'ready' &&
           wallet
@@ -677,7 +684,7 @@ export function createAccountSession(deps: {
           await release()
           check(token)
           activeSlotIndex = slotIndex
-          if (slotIndex !== previousSlotIndex) {
+          if (slotIndex !== previousSlotIndex || force) {
             slotRevisionOffset += 1
           }
           await refresh(token, current => {
@@ -762,9 +769,10 @@ export function createAccountSession(deps: {
         const identityAddress = MonadIdentity.fromDomainRoot(
           authRoot as DomainRoot<'identity-authentication'>,
         ).displayAddress
-        const btcRoot = roots.find(
-          value => value.purpose === 'ecash-bch-wallet',
-        )
+        const btcRoot =
+          slotIndex === 0
+            ? roots.find(value => value.purpose === 'ecash-bch-wallet')
+            : undefined
         let lotusMainnetAddress: string | undefined
         let lotusMainnetBranchRoot: string | undefined
         let lotusTestnetAddress: string | undefined

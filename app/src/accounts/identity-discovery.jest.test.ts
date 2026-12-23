@@ -41,10 +41,6 @@ function fakeSlot(slotIndex: number): SlotPublicInfo {
   return {
     slotIndex,
     identityAddress: `0x${hex}`,
-    lotusMainnetAddress: `lotus_main_${slotIndex}`,
-    lotusMainnetBranchRoot: `aa${slotIndex.toString(16).padStart(62, '0')}`,
-    lotusTestnetAddress: `lotus_test_${slotIndex}`,
-    lotusTestnetBranchRoot: `bb${slotIndex.toString(16).padStart(62, '0')}`,
   }
 }
 
@@ -82,7 +78,6 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
         return fakeSlot(slotIndex)
       },
       probeProfile: async () => ({ found: false }),
-      probeLotusHistory: async () => false,
     })
 
     expect(result.unsupported).toBe(false)
@@ -92,7 +87,7 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
     expect(listIdentityProfiles().map(p => p.id)).toEqual(['slot-0'])
   })
 
-  it('discovers mainnet and testnet slots with published profile names and Chronik-only fallback labels', async () => {
+  it('discovers mainnet and testnet slots with published profile names and unnamed fallback labels', async () => {
     const mainnetRelay = 'https://relay.rapture.im'
     const testnetRelay = 'https://testnet-relay.rapture.im'
 
@@ -107,15 +102,11 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
         if (relay === testnetRelay && address === fakeSlot(2).identityAddress) {
           return { found: true, name: 'QA Sandbox' }
         }
+        if (relay === testnetRelay && address === fakeSlot(3).identityAddress) {
+          // Published testnet profile without a display name falls back to "Identity #3".
+          return { found: true }
+        }
         return { found: false }
-      },
-      probeLotusHistory: async (relay, chainId, branchRoot) => {
-        // Slot 3 has only Lotus testnet Chronik history, no published profile.
-        return (
-          relay === testnetRelay &&
-          chainId === 'lotus-testnet' &&
-          branchRoot === fakeSlot(3).lotusTestnetBranchRoot
-        )
       },
     })
 
@@ -165,7 +156,6 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
         }
         return { found: false }
       },
-      probeLotusHistory: async () => false,
     })
 
     // Slot 1 active (gap=0), slot 2 empty (gap=1), slot 3 active (gap=0), slots 4 & 5 empty (gap=2 -> stop).
@@ -207,7 +197,6 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
         }
         return { found: false }
       },
-      probeLotusHistory: async () => false,
     })
 
     // Slot 1 already had a custom label so it was not probed; slot 2 had generic label so it was upgraded.
@@ -241,9 +230,6 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
         }
         return { found: false }
       },
-      probeLotusHistory: async (_relay, _chainId, branchRoot) =>
-        branchRoot === fakeSlot(1).lotusMainnetBranchRoot ||
-        branchRoot === fakeSlot(1).lotusTestnetBranchRoot,
     })
 
     expect(result.discovered).toHaveLength(1)
@@ -287,9 +273,6 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
         }
         throw new Error('network timeout')
       },
-      probeLotusHistory: async () => {
-        throw new Error('chronik unreachable')
-      },
     })
 
     expect(result.unsupported).toBe(false)
@@ -299,5 +282,33 @@ describe('discoverIdentitySlots (gap-limit identity rediscovery)', () => {
       label: 'Resilient',
       networkMode: 'mainnet',
     })
+  })
+
+  it('never false-positives slots when shared wallet Lotus branch roots are present', async () => {
+    const fetchSpy = jest.fn(async () => ({
+      ok: false,
+      status: 404,
+      headers: { get: () => '' },
+    }))
+    const result = await discoverIdentitySlots({
+      gapLimit: 3,
+      maxSlot: 10,
+      deriveSlot: async slotIndex => ({
+        ...fakeSlot(slotIndex),
+        // Same shared wallet branch root across all slots must not trigger Chronik probes.
+        lotusMainnetBranchRoot: 'aa'.repeat(32),
+        lotusTestnetBranchRoot: 'bb'.repeat(32),
+      }),
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+    })
+
+    expect(result.discovered).toEqual([])
+    expect(result.scannedSlots).toBe(3)
+    // Only metadata profile endpoints should be fetched, never Chronik chain-rpc endpoints.
+    expect(fetchSpy).toHaveBeenCalled()
+    for (const [url] of fetchSpy.mock.calls) {
+      expect(String(url)).toContain('/api/v1/metadata/')
+      expect(String(url)).not.toContain('chronik')
+    }
   })
 })

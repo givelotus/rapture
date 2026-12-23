@@ -28,13 +28,15 @@ jest.mock('../utils/identity-session', () => ({
 }))
 
 const mockSwitchMessageStoreIdentity = jest.fn(
-  async (profile: { id: string }) => {
-    callOrder.push(`switchMessageStore:${profile.id}`)
+  async (profile: { id: string; networkMode?: string }) => {
+    callOrder.push(
+      `switchMessageStore:${profile.id}${profile.networkMode === 'testnet' ? ':testnet' : ''}`,
+    )
   },
 )
 jest.mock('../adapters/level-message-store', () => ({
   store: Promise.resolve({}),
-  switchMessageStoreIdentity: (profile: { id: string }) =>
+  switchMessageStoreIdentity: (profile: { id: string; networkMode?: string }) =>
     mockSwitchMessageStoreIdentity(profile),
 }))
 
@@ -59,12 +61,16 @@ const mockAccountStatus = {
   slotIndex: 0,
   account: null,
 }
-const mockSwitchIdentitySlot = jest.fn(async (slotIndex: number) => {
-  swapGuardDuringSlotSwitch = mockSwapInProgress
-  callOrder.push(`switchIdentitySlot:${slotIndex}`)
-  mockAccountStatus.slotIndex = slotIndex
-  mockAccountStatus.revision += 1
-})
+const mockSwitchIdentitySlot = jest.fn(
+  async (slotIndex: number, options?: { force?: boolean }) => {
+    swapGuardDuringSlotSwitch = mockSwapInProgress
+    callOrder.push(
+      `switchIdentitySlot:${slotIndex}${options?.force ? ':force' : ''}`,
+    )
+    mockAccountStatus.slotIndex = slotIndex
+    mockAccountStatus.revision += 1
+  },
+)
 const mockSessionRetry = jest.fn(async () => {
   callOrder.push('accountSession.retry')
   mockAccountStatus.status = 'ready'
@@ -72,8 +78,10 @@ const mockSessionRetry = jest.fn(async () => {
 jest.mock('./session', () => ({
   accountStatus: mockAccountStatus,
   accountSession: {
-    switchIdentitySlot: (slotIndex: number) =>
-      mockSwitchIdentitySlot(slotIndex),
+    switchIdentitySlot: (slotIndex: number, options?: { force?: boolean }) =>
+      options !== undefined
+        ? mockSwitchIdentitySlot(slotIndex, options)
+        : mockSwitchIdentitySlot(slotIndex),
     retry: () => mockSessionRetry(),
   },
 }))
@@ -99,6 +107,7 @@ import {
   createAndSwitchIdentity,
   hotSwapIdentity,
   identitySwapState,
+  switchIdentityNetworkMode,
 } from './identity-hotswap'
 import { ownProfileCheck } from '../utils/own-profile'
 import { useSwapStore } from '../stores/swaps'
@@ -329,7 +338,7 @@ describe('multi-identity in-place hot-swap', () => {
     expect(callOrder).toEqual([
       'swapGuard:true',
       'stopMessaging',
-      'switchMessageStore:slot-1',
+      'switchMessageStore:slot-1:testnet',
       'chats.restore',
       'applyNetworkMode:testnet',
       'setCustomRelayBaseUrl:https://testnet-relay.rapture.im',
@@ -338,24 +347,24 @@ describe('multi-identity in-place hot-swap', () => {
       'startMessaging',
     ])
 
-    // Write Identity B data and verify it persists to vuex-store--slot-1, not vuex-store.
+    // Write Identity B data and verify it persists to vuex-store--slot-1--testnet, not vuex-store.
     chats.messages = ['testnet-msg']
     contacts.names = ['Bob']
     await Promise.all([chats.flushPersistence(), contacts.flushPersistence()])
-    expect(dbs.get('vuex-store--slot-1')?._map.get('chats')).toContain(
+    expect(dbs.get('vuex-store--slot-1--testnet')?._map.get('chats')).toContain(
       'testnet-msg',
     )
     expect(dbs.get('vuex-store')?._map.get('chats')).toContain(
       'hello-from-slot-0',
     )
 
-    // Hot-swap back to slot 0 (Mainnet): Identity A data returns, slot 1 DB closes cleanly!
+    // Hot-swap back to slot 0 (Mainnet): Identity A data returns, slot 1 testnet DB closes cleanly!
     callOrder.length = 0
     await hotSwapIdentity('slot-0')
     expect(getActiveIdentityProfile().id).toBe('slot-0')
     expect(chats.messages).toEqual(['hello-from-slot-0'])
     expect(contacts.names).toEqual(['Alice'])
-    expect(dbs.get('vuex-store--slot-1')?._isClosed()).toBe(true)
+    expect(dbs.get('vuex-store--slot-1--testnet')?._isClosed()).toBe(true)
     expect(dbs.get('vuex-store')?._isClosed()).toBe(false)
     expect(callOrder).toEqual([
       'swapGuard:true',
@@ -418,7 +427,7 @@ describe('multi-identity in-place hot-swap', () => {
     expect(callOrder).toEqual([
       'swapGuard:true',
       'stopMessaging',
-      'switchMessageStore:slot-1',
+      'switchMessageStore:slot-1:testnet',
       'chats.restore',
       'applyNetworkMode:testnet',
       'setCustomRelayBaseUrl:https://testnet-relay.rapture.im',
@@ -480,5 +489,115 @@ describe('multi-identity in-place hot-swap', () => {
     )
     expect(mockSwitchIdentitySlot).toHaveBeenCalledWith(1)
     expect(mockStartMessaging).toHaveBeenCalledTimes(1)
+  })
+
+  it('switches active slot-0 between Mainnet and Testnet using separate per-network DBs without data loss', async () => {
+    const chats = useChatsTestStore() as unknown as {
+      messages: string[]
+      restored: Promise<boolean>
+      flushPersistence: () => Promise<void>
+    }
+    const contacts = useContactsTestStore() as unknown as {
+      names: string[]
+      restored: Promise<boolean>
+      flushPersistence: () => Promise<void>
+    }
+    await Promise.all([chats.restored, contacts.restored])
+
+    // Populate slot-0 Mainnet DB (`vuex-store`).
+    chats.messages = ['mainnet-slot-0-msg']
+    contacts.names = ['Mainnet Alice']
+    await Promise.all([chats.flushPersistence(), contacts.flushPersistence()])
+
+    // Switch slot-0 to Testnet (`vuex-store--slot-0--testnet`).
+    callOrder.length = 0
+    const testnetProfile = await switchIdentityNetworkMode('slot-0', 'testnet')
+    expect(testnetProfile.networkMode).toBe('testnet')
+    expect(getActiveIdentityProfile().networkMode).toBe('testnet')
+    expect(chats.messages).toEqual([])
+    expect(contacts.names).toEqual([])
+    expect(callOrder).toEqual([
+      'swapGuard:true',
+      'stopMessaging',
+      'switchMessageStore:slot-0:testnet',
+      'chats.restore',
+      'applyNetworkMode:testnet',
+      'setCustomRelayBaseUrl:https://testnet-relay.rapture.im',
+      'switchIdentitySlot:0:force',
+      'swapGuard:false',
+      'startMessaging',
+    ])
+
+    // Save slot-0 Testnet data and confirm it is isolated from Mainnet DB.
+    chats.messages = ['testnet-slot-0-msg']
+    contacts.names = ['Testnet Bob']
+    await Promise.all([chats.flushPersistence(), contacts.flushPersistence()])
+    expect(dbs.get('vuex-store--slot-0--testnet')?._map.get('chats')).toContain(
+      'testnet-slot-0-msg',
+    )
+    expect(dbs.get('vuex-store')?._map.get('chats')).toContain(
+      'mainnet-slot-0-msg',
+    )
+
+    // Switch slot-0 back to Mainnet: Mainnet messages/contacts return intact!
+    callOrder.length = 0
+    const mainnetProfile = await switchIdentityNetworkMode('slot-0', 'mainnet')
+    expect(mainnetProfile.networkMode).toBe('mainnet')
+    expect(getActiveIdentityProfile().networkMode).toBe('mainnet')
+    expect(chats.messages).toEqual(['mainnet-slot-0-msg'])
+    expect(contacts.names).toEqual(['Mainnet Alice'])
+    expect(dbs.get('vuex-store--slot-0--testnet')?._isClosed()).toBe(true)
+    expect(callOrder).toEqual([
+      'swapGuard:true',
+      'stopMessaging',
+      'switchMessageStore:slot-0',
+      'chats.restore',
+      'applyNetworkMode:mainnet',
+      'setCustomRelayBaseUrl:https://relay.rapture.im',
+      'switchIdentitySlot:0:force',
+      'swapGuard:false',
+      'startMessaging',
+    ])
+  })
+
+  it('updates inactive profile networkMode without disrupting the active identity', async () => {
+    const slot1 = createIdentityProfile({
+      label: 'Work',
+      networkMode: 'mainnet',
+    })
+    callOrder.length = 0
+    const updated = await switchIdentityNetworkMode(slot1.id, 'testnet')
+    expect(updated.networkMode).toBe('testnet')
+    expect(getActiveIdentityProfile().id).toBe('slot-0')
+    expect(getActiveIdentityProfile().networkMode).toBe('mainnet')
+    expect(callOrder).toEqual([])
+  })
+
+  it('rolls back active network switch when switchIdentitySlot fails', async () => {
+    const chats = useChatsTestStore() as unknown as {
+      messages: string[]
+      restored: Promise<boolean>
+      flushPersistence: () => Promise<void>
+    }
+    await chats.restored
+    chats.messages = ['stay-on-mainnet']
+    await chats.flushPersistence()
+
+    mockSwitchIdentitySlot.mockImplementationOnce(async (slotIndex: number) => {
+      callOrder.push(`switchIdentitySlot:fail:${slotIndex}`)
+      mockAccountStatus.status = 'unavailable'
+      throw new Error('Network wallet reopen failed')
+    })
+
+    callOrder.length = 0
+    await expect(
+      switchIdentityNetworkMode('slot-0', 'testnet'),
+    ).rejects.toThrow('Network wallet reopen failed')
+
+    expect(getActiveIdentityProfile().networkMode).toBe('mainnet')
+    expect(chats.messages).toEqual(['stay-on-mainnet'])
+    expect(mockSwapInProgress).toBe(false)
+    expect(identitySwapState.swapping).toBe(false)
+    expect(mockSessionRetry).toHaveBeenCalledTimes(1)
   })
 })

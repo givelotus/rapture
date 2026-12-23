@@ -9,6 +9,7 @@ import {
   renameIdentityProfile,
   resetIdentityProfilesForTest,
   setActiveIdentityProfileId,
+  setIdentityNetworkMode,
   upsertIdentityProfiles,
 } from './identity-profiles'
 
@@ -73,13 +74,83 @@ describe('identity-profiles registry', () => {
     expect(localStorage.getItem(IDENTITY_PROFILES_STORAGE_KEY)).toBeNull()
   })
 
-  it('preserves empty storage suffix for slot-0 and isolates slots >= 1', () => {
-    expect(profileStorageSuffix({ slotIndex: 0, id: 'slot-0' })).toBe('')
-    expect(profileStorageSuffix({ slotIndex: 1, id: 'slot-1' })).toBe(
-      '--slot-1',
+  it('preserves legacy storage suffix for slot-0 mainnet and isolates per-(slot, network) DBs', () => {
+    expect(
+      profileStorageSuffix({
+        slotIndex: 0,
+        id: 'slot-0',
+        networkMode: 'mainnet',
+      }),
+    ).toBe('')
+    expect(
+      profileStorageSuffix({
+        slotIndex: 0,
+        id: 'slot-0',
+        networkMode: 'testnet',
+      }),
+    ).toBe('--slot-0--testnet')
+    expect(
+      profileStorageSuffix({
+        slotIndex: 1,
+        id: 'slot-1',
+        networkMode: 'mainnet',
+      }),
+    ).toBe('--slot-1')
+    expect(
+      profileStorageSuffix({
+        slotIndex: 1,
+        id: 'slot-1',
+        networkMode: 'testnet',
+      }),
+    ).toBe('--slot-1--testnet')
+    expect(
+      profileStorageSuffix({
+        slotIndex: 2,
+        id: 'slot-2',
+        networkMode: 'mainnet',
+      }),
+    ).toBe('--slot-2')
+  })
+
+  it('switches networkMode on any slot (including slot-0) and resets or updates relayUrl', () => {
+    const slot0Testnet = setIdentityNetworkMode('slot-0', 'testnet')
+    expect(slot0Testnet).toMatchObject({
+      id: 'slot-0',
+      slotIndex: 0,
+      label: 'Default',
+      networkMode: 'testnet',
+    })
+    expect(slot0Testnet.relayUrl).toBeUndefined()
+    expect(getActiveIdentityProfile().networkMode).toBe('testnet')
+
+    const slot0BackToMainnet = setIdentityNetworkMode('slot-0', 'mainnet')
+    expect(slot0BackToMainnet.networkMode).toBe('mainnet')
+
+    const work = createIdentityProfile({
+      label: 'Work',
+      networkMode: 'mainnet',
+      relayUrl: 'https://custom-mainnet.example.com',
+    })
+    // Switching mainnet -> testnet without custom relay clears the old mainnet custom relay.
+    const workTestnet = setIdentityNetworkMode(work.id, 'testnet')
+    expect(workTestnet.networkMode).toBe('testnet')
+    expect(workTestnet.relayUrl).toBeUndefined()
+
+    // Providing a custom relay stores it normalized.
+    const workCustomTestnet = setIdentityNetworkMode(
+      work.id,
+      'testnet',
+      'https://custom-testnet.example.com///',
     )
-    expect(profileStorageSuffix({ slotIndex: 2, id: 'slot-2' })).toBe(
-      '--slot-2',
+    expect(workCustomTestnet.relayUrl).toBe(
+      'https://custom-testnet.example.com',
+    )
+
+    expect(() => setIdentityNetworkMode('slot-0', 'regtest' as never)).toThrow(
+      'networkMode',
+    )
+    expect(() => setIdentityNetworkMode('slot-99', 'testnet')).toThrow(
+      'not found',
     )
   })
 
