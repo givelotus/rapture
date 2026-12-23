@@ -71,7 +71,15 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onBeforeUnmount, provide, ref, watch } from 'vue'
+import {
+  computed,
+  defineComponent,
+  getCurrentInstance,
+  onBeforeUnmount,
+  provide,
+  ref,
+  watch,
+} from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 
@@ -90,6 +98,7 @@ import { usePersistentStorageStore } from 'src/stores/persistent-storage'
 import { applyTheme } from 'src/utils/theme'
 import { applyViewportScaleAndMetrics } from 'src/utils/mobile-viewport-scale'
 import { invokeNotificationClickCallback } from 'src/utils/notifications'
+import { updateAppIconBadge } from 'src/utils/app-badge'
 import { openChat } from 'src/utils/routes'
 import { hasOpenOverlay, navigationPending } from 'src/utils/navigation'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
@@ -106,6 +115,7 @@ import {
 } from 'src/components/ui'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { accountSession, accountStatus } from './accounts/session'
+import { totalInactiveIdentityUnread } from './accounts/identity-unread-poller'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
 import {
   activeChain,
@@ -299,6 +309,34 @@ export default defineComponent({
       totalUnread,
       activeConversationId,
     } = storeToRefs(chatStore)
+
+    const combinedUnreadBadgeCount = computed(() => {
+      const active =
+        typeof totalUnread.value === 'number' &&
+        Number.isFinite(totalUnread.value) &&
+        totalUnread.value > 0
+          ? Math.floor(totalUnread.value)
+          : 0
+      const inactive =
+        typeof totalInactiveIdentityUnread.value === 'number' &&
+        Number.isFinite(totalInactiveIdentityUnread.value) &&
+        totalInactiveIdentityUnread.value > 0
+          ? Math.floor(totalInactiveIdentityUnread.value)
+          : 0
+      return active + inactive
+    })
+
+    const runtimeInstance = getCurrentInstance()
+    watch(
+      combinedUnreadBadgeCount,
+      count => {
+        updateAppIconBadge(
+          count,
+          runtimeInstance?.appContext.config.globalProperties.updateBadge,
+        )
+      },
+      { immediate: true },
+    )
 
     const router = useRouter()
     const dappRecoveryError = ref('')

@@ -1226,6 +1226,8 @@ export const rawEnUS = {
   },
   notifications: {
     addressCopied: 'Address copied to clipboard.',
+    inactiveIdentityNewMessageOne: '1 new message for {label}',
+    inactiveIdentityNewMessageOther: '{count} new messages for {label}',
     insufficientStamp: 'Stamp is too small, receiver will not be notified.',
     seedCopied: 'Your recovery phrase has been copied to your clipboard.',
     sentTransaction: 'Sent transaction',

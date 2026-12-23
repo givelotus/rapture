@@ -1260,6 +1260,8 @@ export const rawFrFR = {
   },
   notifications: {
     addressCopied: 'Adresse copiée dans le presse-papier.',
+    inactiveIdentityNewMessageOne: '1 nouveau message pour {label}',
+    inactiveIdentityNewMessageOther: '{count} nouveaux messages pour {label}',
     insufficientStamp:
       'Le timbre est trop petit, le destinataire ne sera pas notifié.',
     seedCopied:
