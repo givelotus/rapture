@@ -20,8 +20,6 @@ import {
 import { verifyPreviewDirectoryEvidence } from '@frank/codec'
 import type { Current, Timestamp } from '@frank/directory-admission'
 import { getActiveBrand } from '../config/brand'
-import { translateMessage } from '../i18n'
-import { desktopNotify } from '../utils/notifications'
 import { CustodyError } from './custody'
 import {
   defaultRelayUrlForNetwork,
@@ -85,7 +83,7 @@ export interface InactiveUnreadPollerDeps {
   readonly canNotify: () => boolean
   readonly notifyInactiveUnread: (
     params: InactiveIdentityNotificationParams,
-  ) => void
+  ) => Promise<void> | void
   readonly switchToIdentity: (profileId: string) => Promise<unknown> | void
   readonly deriveSlotPublicInfo: (slotIndex: number) => Promise<SlotPublicInfo>
   readonly signSlotMailboxDigest: (
@@ -402,12 +400,21 @@ export async function fetchReadOnlyDirectoryCurrent(params: {
 // Poller runtime & scheduling
 // ---------------------------------------------------------------------------
 
-function formatInactiveNotificationBody(count: number, label: string): string {
+async function formatInactiveNotificationBody(
+  count: number,
+  label: string,
+): Promise<string> {
   const key =
     count === 1
       ? 'notifications.inactiveIdentityNewMessageOne'
       : 'notifications.inactiveIdentityNewMessageOther'
-  const template = translateMessage(key)
+  let template = key
+  try {
+    const { translateMessage } = await import('../i18n')
+    template = translateMessage(key)
+  } catch {
+    // Fall back to plain English when i18n is unavailable in minimal test environments.
+  }
   const resolved =
     template === key
       ? count === 1
@@ -432,7 +439,8 @@ function createDefaultDeps(): InactiveUnreadPollerDeps {
     canNotify: () =>
       typeof Notification !== 'undefined' &&
       Notification.permission === 'granted',
-    notifyInactiveUnread: params => {
+    notifyInactiveUnread: async params => {
+      const { desktopNotify } = await import('../utils/notifications')
       desktopNotify(params.title, params.body, '', params.onClick, params.tag)
     },
     switchToIdentity: async profileId => {
@@ -462,11 +470,11 @@ const backoffByProfile = new Map<string, BackoffEntry>()
 const slotIdentityCache = new Map<number, CachedSlotIdentity>()
 let cachedAccountId: string | undefined
 
-function maybeNotifyInactiveIdentityUnread(
+async function maybeNotifyInactiveIdentityUnread(
   profile: IdentityProfile,
   freshUnread: number,
   maxTimestampMs: number,
-): void {
+): Promise<void> {
   const key = cursorKey(profile)
   const prev = lastNotifiedByProfile.get(key)
   const hasIncrease =
@@ -482,11 +490,11 @@ function maybeNotifyInactiveIdentityUnread(
 
   const title = activeDeps.getBrandName()
   const label = profile.label.trim() || title
-  const body = formatInactiveNotificationBody(freshUnread, label)
+  const body = await formatInactiveNotificationBody(freshUnread, label)
   const tag = `inactive-identity:${key}`
 
   try {
-    activeDeps.notifyInactiveUnread({
+    await activeDeps.notifyInactiveUnread({
       profile,
       count: freshUnread,
       title,
@@ -705,7 +713,11 @@ async function pollSingleInactiveProfile(
   backoffByProfile.delete(profile.id)
   if (freshUnread > 0) {
     unreadCountsOwner[profile.id] = freshUnread
-    maybeNotifyInactiveIdentityUnread(profile, freshUnread, maxTimestampMs)
+    await maybeNotifyInactiveIdentityUnread(
+      profile,
+      freshUnread,
+      maxTimestampMs,
+    )
   } else {
     clearInactiveIdentityUnread(profile.id)
   }
