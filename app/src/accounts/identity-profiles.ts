@@ -1,10 +1,12 @@
 /**
  * Global persisted registry of multi-identity profiles derived from one master seed.
  *
- * Slot 0 is always the default mainnet identity and preserves legacy storage names
- * (`vuex-store`, `MessageStore`) via an empty storage suffix. Additional identities
- * (`slot-1`, `slot-2`, ...) have a fixed `networkMode` set at creation time and use
- * isolated `--slot-N` storage suffixes.
+ * Every identity slot (including slot 0 `Default`) can switch between `'mainnet'` and
+ * `'testnet'`, keeping separate local storage per `(slot, network)`:
+ * - Slot 0 + Mainnet -> `''` (preserves legacy `vuex-store` and `MessageStore`)
+ * - Slot 0 + Testnet -> `'--slot-0--testnet'`
+ * - Slot N + Mainnet -> `'--slot-N'`
+ * - Slot N + Testnet -> `'--slot-N--testnet'`
  */
 
 export type IdentityNetworkMode = 'mainnet' | 'testnet'
@@ -13,7 +15,7 @@ export interface IdentityProfile {
   readonly id: string
   readonly slotIndex: number
   readonly label: string
-  /** Fixed at creation time; never mutated after creation. */
+  /** Current network mode for this identity slot (`'mainnet'` or `'testnet'`). */
   readonly networkMode: IdentityNetworkMode
   /** Optional custom relay override; defaults to brand mainnet/testnet relay. */
   readonly relayUrl?: string
@@ -236,15 +238,20 @@ export function defaultRelayUrlForNetwork(
 }
 
 /**
- * Returns the IndexedDB / store name suffix for an identity profile.
- * Slot 0 returns `''` so existing single-identity storage (`vuex-store`, `MessageStore`)
- * continues to work with zero migration or data loss.
+ * Returns the IndexedDB / store name suffix for an identity profile and network mode.
+ * - Slot 0 + mainnet -> `''` (preserves legacy `vuex-store`, `MessageStore` with zero migration)
+ * - Slot 0 + testnet -> `'--slot-0--testnet'`
+ * - Slot N + mainnet -> `'--slot-N'`
+ * - Slot N + testnet -> `'--slot-N--testnet'`
  */
 export function profileStorageSuffix(
-  profile: Pick<IdentityProfile, 'slotIndex' | 'id'>,
+  profile: Pick<IdentityProfile, 'slotIndex' | 'id' | 'networkMode'>,
 ): string {
-  if (profile.slotIndex === 0) return ''
-  return `--${profile.id}`
+  const isTestnet = profile.networkMode === 'testnet'
+  if (profile.slotIndex === 0) {
+    return isTestnet ? '--slot-0--testnet' : ''
+  }
+  return isTestnet ? `--${profile.id}--testnet` : `--${profile.id}`
 }
 
 export function listIdentityProfiles(): readonly IdentityProfile[] {
@@ -319,6 +326,44 @@ export function renameIdentityProfile(
   return updated
 }
 
+export function setIdentityNetworkMode(
+  id: string,
+  networkMode: IdentityNetworkMode,
+  relayUrl?: string,
+): IdentityProfile {
+  if (!isValidNetworkMode(networkMode)) {
+    throw new Error('Identity networkMode must be "mainnet" or "testnet"')
+  }
+  const state = loadState()
+  const index = state.profiles.findIndex(profile => profile.id === id)
+  if (index === -1) {
+    throw new Error(`Identity profile not found: ${id}`)
+  }
+  const existing = state.profiles[index]!
+  const nextRelayUrl =
+    relayUrl !== undefined
+      ? normalizeOptionalRelayUrl(relayUrl)
+      : existing.networkMode === networkMode
+        ? existing.relayUrl
+        : undefined
+  const updated: IdentityProfile = Object.freeze({
+    id: existing.id,
+    slotIndex: existing.slotIndex,
+    label: existing.label,
+    networkMode,
+    ...(nextRelayUrl !== undefined ? { relayUrl: nextRelayUrl } : {}),
+    createdAt: existing.createdAt,
+  })
+  const nextProfiles = [...state.profiles]
+  nextProfiles[index] = updated
+  saveState({
+    version: 1,
+    activeIdentityId: state.activeIdentityId,
+    profiles: nextProfiles,
+  })
+  return updated
+}
+
 export function setActiveIdentityProfileId(id: string): IdentityProfile {
   const state = loadState()
   const target = state.profiles.find(profile => profile.id === id)
@@ -337,7 +382,7 @@ export function setActiveIdentityProfileId(id: string): IdentityProfile {
  * Merges discovered or synced identity profiles into the persisted registry by
  * `slotIndex` / `id` without losing existing local profiles or changing `activeIdentityId`.
  *
- * - Existing profiles keep their fixed `networkMode`, `slotIndex`, `id`, and custom labels.
+ * - Existing profiles keep their current `networkMode`, `slotIndex`, `id`, and custom labels.
  * - A generic local label (`Default` or `Identity #N`) is upgraded when an incoming profile
  *   carries a non-generic label; missing `relayUrl` is filled if the incoming profile specifies one.
  * - New slots are inserted with canonical `slot-${slotIndex}` IDs and sorted by `slotIndex`.
@@ -390,7 +435,7 @@ export function upsertIdentityProfiles(
       id: canonicalId,
       slotIndex: clean.slotIndex,
       label: clean.label,
-      networkMode: clean.slotIndex === 0 ? 'mainnet' : clean.networkMode,
+      networkMode: clean.networkMode,
       ...(clean.relayUrl !== undefined ? { relayUrl: clean.relayUrl } : {}),
       createdAt: clean.createdAt,
     })

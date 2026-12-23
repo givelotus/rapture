@@ -3,16 +3,19 @@
  *
  * Scans derived identity slots `1..maxSlot` read-only from the active Codex32 master
  * root without disturbing the currently active wallet or messaging session. For each
- * slot, probes both Mainnet and Testnet relays in parallel for:
- *   1. A published directory profile (`GET <relay>/api/v1/metadata/<address>`).
- *   2. Any Lotus Chronik confirmed or mempool output history on the slot's lead receive
- *      branch root (`<relay>/api/v1/chain-rpc/<lotus-mainnet|lotus-testnet>/chronik`).
+ * slot, probes both Mainnet and Testnet relays in parallel for a published directory
+ * profile (`GET <relay>/api/v1/metadata/<identityAddress>`).
+ *
+ * Note: Wallet domain roots (`ecash-bch-wallet`, `evm-wallet`, `solana-wallet`) are
+ * shared across all identity slots per network, so gap-limit discovery deliberately
+ * probes only each slot's unique identity address / relay directory profile and never
+ * probes shared-wallet Chronik history on slots > 0 (which would false-positive every
+ * slot whenever the shared wallet has history).
  *
  * Stops once `gapLimit` consecutive empty slots are observed (or `maxSlot` is reached)
  * and merges newly discovered slots into the persisted identity profile registry.
  */
 import { decodeProfileBytes, isCborFrame } from '@frank/wallet/evm-identity'
-import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
 import { getActiveBrand } from '../config/brand'
 import { CustodyError } from './custody'
 import {
@@ -57,13 +60,6 @@ export interface DiscoverIdentitySlotsOptions {
     identityAddress: string,
     signal?: AbortSignal,
   ) => Promise<ProfileProbeResult>
-  /** Test/override seam for Lotus Chronik history check. */
-  readonly probeLotusHistory?: (
-    relayBaseUrl: string,
-    chainIdentifier: 'lotus-mainnet' | 'lotus-testnet',
-    branchRoot: string,
-    signal?: AbortSignal,
-  ) => Promise<boolean>
   /** Optional fetch implementation for network probes. */
   readonly fetchImpl?: typeof fetch
 }
@@ -162,39 +158,6 @@ async function defaultProbeProfile(
   }
 }
 
-async function defaultProbeLotusHistory(
-  relayBaseUrl: string,
-  chainIdentifier: 'lotus-mainnet' | 'lotus-testnet',
-  branchRoot: string,
-  fetchImpl: typeof fetch,
-  timeoutMs: number,
-  parentSignal?: AbortSignal,
-): Promise<boolean> {
-  const { signal, cleanup } = createTimedSignal(timeoutMs, parentSignal)
-  try {
-    const chronikUrl = `${relayBaseUrl}/api/v1/chain-rpc/${chainIdentifier}/chronik`
-    const timedFetch: typeof fetch = (input, init) =>
-      fetchImpl(input, { ...init, signal })
-    const indexer = chronikLotusIndexer({ url: chronikUrl, fetch: timedFetch })
-    if (await indexer.hasHistory(branchRoot)) {
-      return true
-    }
-    if (indexer.listMempoolOutputs) {
-      const mempool = await indexer
-        .listMempoolOutputs([branchRoot], { includeSpent: true })
-        .catch(() => [])
-      if (mempool.length > 0) {
-        return true
-      }
-    }
-    return false
-  } catch {
-    return false
-  } finally {
-    cleanup()
-  }
-}
-
 /**
  * Scans derived identity slots `1..maxSlot` with hardware-wallet-style gap-limit
  * termination and merges any active slots into the persisted identity profile list.
@@ -231,17 +194,6 @@ export async function discoverIdentitySlots(
     options.probeProfile ??
     ((relay, address, signal) =>
       defaultProbeProfile(relay, address, fetchImpl, probeTimeoutMs, signal))
-  const probeLotusHistory =
-    options.probeLotusHistory ??
-    ((relay, chainId, branchRoot, signal) =>
-      defaultProbeLotusHistory(
-        relay,
-        chainId,
-        branchRoot,
-        fetchImpl,
-        probeTimeoutMs,
-        signal,
-      ))
 
   const existingBySlot = new Map<number, IdentityProfile>()
   for (const profile of listIdentityProfiles()) {
@@ -299,42 +251,25 @@ export async function discoverIdentitySlots(
       continue
     }
 
-    const [mainnetProfile, mainnetLotus, testnetProfile, testnetLotus] =
-      await Promise.all([
-        mainnetRelay
-          ? probeProfile(
-              mainnetRelay,
-              slotInfo.identityAddress,
-              options.signal,
-            ).catch(() => ({ found: false }) as ProfileProbeResult)
-          : Promise.resolve<ProfileProbeResult>({ found: false }),
-        mainnetRelay && slotInfo.lotusMainnetBranchRoot
-          ? probeLotusHistory(
-              mainnetRelay,
-              'lotus-mainnet',
-              slotInfo.lotusMainnetBranchRoot,
-              options.signal,
-            ).catch(() => false)
-          : Promise.resolve(false),
-        testnetRelay
-          ? probeProfile(
-              testnetRelay,
-              slotInfo.identityAddress,
-              options.signal,
-            ).catch(() => ({ found: false }) as ProfileProbeResult)
-          : Promise.resolve<ProfileProbeResult>({ found: false }),
-        testnetRelay && slotInfo.lotusTestnetBranchRoot
-          ? probeLotusHistory(
-              testnetRelay,
-              'lotus-testnet',
-              slotInfo.lotusTestnetBranchRoot,
-              options.signal,
-            ).catch(() => false)
-          : Promise.resolve(false),
-      ])
+    const [mainnetProfile, testnetProfile] = await Promise.all([
+      mainnetRelay
+        ? probeProfile(
+            mainnetRelay,
+            slotInfo.identityAddress,
+            options.signal,
+          ).catch(() => ({ found: false }) as ProfileProbeResult)
+        : Promise.resolve<ProfileProbeResult>({ found: false }),
+      testnetRelay
+        ? probeProfile(
+            testnetRelay,
+            slotInfo.identityAddress,
+            options.signal,
+          ).catch(() => ({ found: false }) as ProfileProbeResult)
+        : Promise.resolve<ProfileProbeResult>({ found: false }),
+    ])
 
-    const hasMainnet = mainnetProfile.found || mainnetLotus
-    const hasTestnet = testnetProfile.found || testnetLotus
+    const hasMainnet = mainnetProfile.found
+    const hasTestnet = testnetProfile.found
 
     if (!hasMainnet && !hasTestnet) {
       consecutiveEmpty += 1

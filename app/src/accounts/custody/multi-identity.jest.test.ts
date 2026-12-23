@@ -88,7 +88,7 @@ afterEach(() => {
 })
 
 describe('custody multi-identity slot derivation', () => {
-  it('keeps slot 0 byte-identical and derives isolated roots, addresses, browser-connect keys, and Nostr keys for slots >= 1', async () => {
+  it('keeps slot 0 byte-identical, shares wallet roots across all slots, and isolates identity/messaging/browser-connect/Nostr keys for slots >= 1', async () => {
     const custody = await openCustody('multi-id-codex32')
     const masterRoot = await stageAndActivateCodex32(custody, 0x21)
 
@@ -118,23 +118,43 @@ describe('custody multi-identity slot derivation', () => {
 
       // Slot 0 matches direct masterRoot derivation byte-for-byte.
       expect(mapSlot0).toEqual(mapDefault)
+
+      const identityScopedPurposes = new Set([
+        'identity-authentication',
+        'messaging-encryption',
+      ])
+      const walletSharedPurposes = new Set([
+        'ecash-bch-wallet',
+        'evm-wallet',
+        'solana-wallet',
+      ])
+
       for (const purpose of DOMAIN_PURPOSES) {
-        expect(mapSlot0[purpose]).toBe(
-          hex(deriveDomainRoot(masterRoot, purpose).bytes),
-        )
-        expect(mapSlot1[purpose]).toBe(
-          hex(
-            deriveDomainRoot(deriveIdentityRoot(masterRoot, 1), purpose).bytes,
-          ),
-        )
-        expect(mapSlot2[purpose]).toBe(
-          hex(
-            deriveDomainRoot(deriveIdentityRoot(masterRoot, 2), purpose).bytes,
-          ),
-        )
-        expect(mapSlot1[purpose]).not.toBe(mapSlot0[purpose])
-        expect(mapSlot2[purpose]).not.toBe(mapSlot0[purpose])
-        expect(mapSlot2[purpose]).not.toBe(mapSlot1[purpose])
+        const masterDerived = hex(deriveDomainRoot(masterRoot, purpose).bytes)
+        expect(mapSlot0[purpose]).toBe(masterDerived)
+
+        if (identityScopedPurposes.has(purpose)) {
+          expect(mapSlot1[purpose]).toBe(
+            hex(
+              deriveDomainRoot(deriveIdentityRoot(masterRoot, 1), purpose)
+                .bytes,
+            ),
+          )
+          expect(mapSlot2[purpose]).toBe(
+            hex(
+              deriveDomainRoot(deriveIdentityRoot(masterRoot, 2), purpose)
+                .bytes,
+            ),
+          )
+          expect(mapSlot1[purpose]).not.toBe(mapSlot0[purpose])
+          expect(mapSlot2[purpose]).not.toBe(mapSlot0[purpose])
+          expect(mapSlot2[purpose]).not.toBe(mapSlot1[purpose])
+        } else {
+          expect(walletSharedPurposes.has(purpose)).toBe(true)
+          // Wallet domain roots are shared identically across all identity slots.
+          expect(mapSlot1[purpose]).toBe(masterDerived)
+          expect(mapSlot2[purpose]).toBe(masterDerived)
+        }
       }
 
       // Derived identity addresses are completely distinct across slots.
@@ -294,6 +314,25 @@ describe('custody multi-identity slot derivation', () => {
       expect(closedWallets).toEqual([addr0, addr1])
       expect((await session.getWallet()).identity.displayAddress).toBe(addr0)
       expect(await session.getNostrPublicKey({ mode: 'shared' })).toBe(nostr0)
+
+      // Force-reopening the same slot (e.g. for Mainnet <-> Testnet switch) closes secondary
+      // wallets, closes & reopens the primary wallet, and bumps state.revision.
+      const revBeforeForce = session.state.revision
+      await session.switchIdentitySlot(0, { force: true })
+      expect(session.activeSlotIndex).toBe(0)
+      expect(session.state.revision).toBeGreaterThan(revBeforeForce)
+      expect(closeSecondaryWallets).toHaveBeenCalledTimes(3)
+      expect(closedWallets).toEqual([addr0, addr1, addr0])
+
+      // deriveSlotPublicInfo omits shared-wallet Lotus branch roots on slots > 0 so
+      // gap-limit discovery never false-positives on shared wallet history.
+      const info0 = await session.deriveSlotPublicInfo(0)
+      const info1 = await session.deriveSlotPublicInfo(1)
+      expect(info0.identityAddress).toBe(addr0)
+      expect(info1.identityAddress).toBe(addr1)
+      expect(info0.lotusMainnetBranchRoot).toBeTruthy()
+      expect(info1.lotusMainnetBranchRoot).toBeUndefined()
+      expect(info1.lotusTestnetBranchRoot).toBeUndefined()
 
       // Custody staging & activation using state.custodyRevision succeeds even after slot switches
       // (regression test for ceremony.ts & extension-account-sync.ts).

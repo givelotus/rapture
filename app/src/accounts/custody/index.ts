@@ -11,6 +11,7 @@ import {
 import {
   DOMAIN_PURPOSES,
   deriveDomainRoot,
+  type DomainPurpose,
   type DomainRoot,
 } from '@frank/domain-roots'
 import { deriveIdentityRoot } from '@frank/domain-roots/identity-slots'
@@ -89,6 +90,16 @@ export type {
 const MAX_IDENTITY_SLOT_INDEX = 0x7fffffff
 const MULTI_IDENTITY_UNSUPPORTED_MESSAGE =
   'Multi-identity slots require a Codex32 master account root'
+/**
+ * Domain purposes isolated per identity slot.
+ * Wallet domain roots (`ecash-bch-wallet`, `evm-wallet`, `solana-wallet`) are
+ * always derived from the master account root (slot 0) so all identities share
+ * the account's wallet balances per network.
+ */
+const IDENTITY_SCOPED_DOMAIN_PURPOSES: ReadonlySet<DomainPurpose> = new Set([
+  'identity-authentication',
+  'messaging-encryption',
+])
 
 function normalizeSlotIndex(slotIndex = 0): number {
   if (
@@ -434,14 +445,31 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
           roots = seed ? undefined : await vault.open(state.active.receipt)
         } else {
           const slotRoot = await openSlotAccountRoot(state.active, slot)
+          let masterRoots: readonly DomainRoot[] | undefined
           try {
-            roots = Object.freeze(
-              DOMAIN_PURPOSES.map(purpose =>
-                deriveDomainRoot(slotRoot, purpose),
-              ),
+            masterRoots = await vault.open(state.active.receipt)
+            const masterByPurpose = new Map(
+              masterRoots.map(root => [root.purpose, root]),
             )
+            const composed: DomainRoot[] = []
+            for (const purpose of DOMAIN_PURPOSES) {
+              if (IDENTITY_SCOPED_DOMAIN_PURPOSES.has(purpose)) {
+                composed.push(deriveDomainRoot(slotRoot, purpose))
+              } else {
+                const shared = masterByPurpose.get(purpose)
+                if (!shared) throw new CustodyError('locked')
+                composed.push(
+                  Object.freeze({
+                    ...shared,
+                    bytes: new Uint8Array(shared.bytes),
+                  }),
+                )
+              }
+            }
+            roots = Object.freeze(composed)
           } finally {
             slotRoot.fill(0)
+            if (masterRoots) wipe(masterRoots)
           }
         }
         try {

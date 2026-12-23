@@ -2130,7 +2130,7 @@ export const rawFrFR = {
   identities: {
     title: 'Identités',
     subtitle:
-      'Issues de votre même sauvegarde de récupération — contacts, discussions et portefeuilles séparés.',
+      'Issues de votre même sauvegarde de récupération — contacts et discussions séparés, soldes de portefeuille partagés par réseau.',
     addIdentity: 'Ajouter une identité',
     active: 'Active',
     mainnet: 'Mainnet',
@@ -2140,8 +2140,18 @@ export const rawFrFR = {
     nameLabel: 'Nom de l’identité',
     namePlaceholder: 'Travail, Personnel, Testnet…',
     networkLabel: 'Réseau',
-    networkFixedHint:
-      'Le réseau d’une identité est défini lors de sa création et ne peut pas être modifié ensuite.',
+    networkSwitchableHint:
+      'Vous pouvez basculer n’importe quelle identité entre Mainnet et Testnet plus tard. Toutes les identités partagent votre solde de portefeuille par réseau.',
+    switchToTestnet: 'Passer sur Testnet',
+    switchToMainnet: 'Passer sur Mainnet',
+    networkSwitchTitle: 'Passer « {label} » sur {network} ?',
+    networkSwitchStorageBody:
+      'Cette identité se connectera au serveur {network} et basculera vers sa liste locale distincte de messages et de contacts pour {network}. Vos messages et contacts enregistrés sur {otherNetwork} restent conservés si vous revenez en arrière.',
+    networkSwitchProfileBody:
+      'Si cette identité possède déjà un profil sur {network}, il sera chargé depuis le serveur ; sinon, vous pourrez créer un profil sur {network}.',
+    networkSwitchWalletBody:
+      'Toutes vos identités partagent votre solde de portefeuille {network}.',
+    confirmNetworkSwitch: 'Passer sur {network}',
     customRelayLabel: 'URL de relais personnalisée (facultatif)',
     customRelayHint: 'Laissez vide pour utiliser {url}',
     invalidRelayUrl: 'Saisissez une URL de relais http:// ou https:// valide.',
@@ -2232,7 +2242,7 @@ export const rawFrFR = {
     mainnetActiveBanner:
       'Le réseau principal est actif. De vrais actifs sont utilisés pour les transactions et règlements.',
     networkModeHint:
-      'Chaque identité utilise un réseau Mainnet ou Testnet fixé lors de sa création. Changez ou ajoutez une identité dans Identités pour utiliser un autre réseau.',
+      'Basculez n’importe quelle identité entre Mainnet et Testnet dans Identités. Chaque réseau conserve ses propres messages et contacts enregistrés, tandis que toutes les identités partagent votre solde de portefeuille par réseau.',
     supportedChainsTitle: 'Réseaux de règlement pris en charge',
     chainSendReceive: 'Envoi et réception',
     chainUnsupported: 'Non pris en charge',
