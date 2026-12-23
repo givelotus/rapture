@@ -103,6 +103,27 @@
           <div class="text-caption identity-switcher__muted ellipsis">
             {{ profileCaption(profile) }}
           </div>
+          <div
+            v-if="compact"
+            class="identity-switcher__row-actions q-mt-xs"
+            :data-test="`identity-row-actions-${profile.id}`"
+          >
+            <UiButton
+              outline
+              dense
+              no-caps
+              size="sm"
+              :color="profile.networkMode === 'mainnet' ? 'warning' : 'primary'"
+              :label="
+                profile.networkMode === 'mainnet'
+                  ? $t('identities.switchToTestnet')
+                  : $t('identities.switchToMainnet')
+              "
+              :disable="swapState.swapping || scanning"
+              :data-test="`identity-network-switch-${profile.id}`"
+              @click.stop="requestNetworkSwitch(profile)"
+            />
+          </div>
           <template #side>
             <UiSpinner
               v-if="
@@ -129,6 +150,7 @@
                 :data-test="`identity-unread-${profile.id}`"
               />
               <UiButton
+                v-if="!compact"
                 outline
                 dense
                 no-caps
@@ -643,5 +665,29 @@ export default defineComponent({
 
 .identity-switcher__row--active {
   background: var(--ui-surface-active, rgba(128, 128, 128, 0.1));
+}
+
+.identity-switcher--compact :deep(.ui-list-item) {
+  align-items: flex-start;
+}
+
+.identity-switcher__row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 599px) {
+  .identity-switcher:not(.identity-switcher--compact) :deep(.ui-list-item) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .identity-switcher:not(.identity-switcher--compact)
+    :deep(.ui-list-item__side) {
+    flex: 1 0 100%;
+    padding-left: 48px;
+  }
 }
 </style>

@@ -426,4 +426,80 @@ describe('custody multi-identity slot derivation', () => {
       await session.close()
     }
   })
+
+  it('allows switchIdentitySlot(0, { force: true }) on legacy BIP-39 accounts to reopen wallets and bump revision', async () => {
+    const phrase = 'test test test test test test test test test test test junk'
+    const seed = getBytes(Mnemonic.fromPhrase(phrase).computeSeed())
+    const custody = await openCustody('multi-id-bip39-force-slot0')
+    const expectedActive = { revision: 0, accountId: null }
+    await custody.stage({
+      attemptId: 'attempt-bip39-force',
+      accountId: 'account-bip39-force',
+      expectedActive,
+      displayName: '',
+      custodyEpoch: 1,
+      bip39Seed: Uint8Array.from(seed),
+    })
+    await custody.activate('attempt-bip39-force', expectedActive)
+
+    let openedCount = 0
+    const closedWallets: string[] = []
+    const closeSecondaryWallets = jest.fn(async () => undefined)
+    const session = createAccountSession({
+      open: async () => custody,
+      closeSecondaryWallets,
+      createWallet: async (material: MonadRootBundle | HistoricalBip39Seed) => {
+        openedCount += 1
+        const identity =
+          'seed' in material
+            ? MonadIdentity.fromBip39Seed(material.seed)
+            : MonadIdentity.fromDomainRoot(material.authentication)
+        const address = identity.displayAddress
+        return {
+          chainIdentifier: 'monad-testnet',
+          identity,
+          getReceiveAddress: async () => address,
+          close: async () => {
+            closedWallets.push(address)
+          },
+        } as unknown as RuntimeWallet
+      },
+    })
+
+    try {
+      await session.initialize()
+      expect(session.state.status).toBe('ready')
+      expect(session.activeSlotIndex).toBe(0)
+      expect(session.state.slotIndex).toBe(0)
+      const rev0 = session.state.revision
+      const custodyRev0 = session.state.custodyRevision
+      const wallet0 = await session.getWallet()
+      const addr0 = wallet0.identity.displayAddress
+      expect(openedCount).toBe(1)
+
+      // Switching slot 0 with { force: true } (e.g. Mainnet <-> Testnet) succeeds on legacy BIP-39.
+      await session.switchIdentitySlot(0, { force: true })
+      expect(session.state.status).toBe('ready')
+      expect(session.activeSlotIndex).toBe(0)
+      expect(session.state.slotIndex).toBe(0)
+      expect(session.state.revision).toBeGreaterThan(rev0)
+      expect(session.state.custodyRevision).toBe(custodyRev0)
+      expect(closeSecondaryWallets).toHaveBeenCalledTimes(1)
+      expect(closedWallets).toEqual([addr0])
+
+      const reopenedWallet = await session.getWallet()
+      expect(openedCount).toBe(2)
+      expect(reopenedWallet).not.toBe(wallet0)
+      expect(reopenedWallet.identity.displayAddress).toBe(addr0)
+
+      // Non-zero slots remain unsupported on legacy BIP-39 accounts.
+      await expect(session.switchIdentitySlot(1)).rejects.toMatchObject({
+        code: 'unavailable',
+      })
+      expect(session.activeSlotIndex).toBe(0)
+      expect(session.state.slotIndex).toBe(0)
+    } finally {
+      await session.close()
+    }
+  })
 })

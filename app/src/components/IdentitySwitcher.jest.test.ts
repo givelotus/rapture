@@ -57,8 +57,9 @@ jest.mock('../config/brand', () => ({
   getActiveBrand: () => ({ id: 'rapture', productName: 'Rapture' }),
 }))
 
-function mountSwitcher() {
+function mountSwitcher(props?: { compact?: boolean }) {
   return mount(IdentitySwitcher, {
+    props,
     global: {
       mocks: {
         $t: (key: string, params?: Record<string, unknown>) =>
@@ -269,5 +270,65 @@ describe('IdentitySwitcher', () => {
     expect(
       wrapper.find(`[data-test="identity-unread-${work.id}"]`).exists(),
     ).toBe(false)
+  })
+
+  it('renders the network switch button below the caption in compact mode without duplicating data-test hooks', async () => {
+    createIdentityProfile({ label: 'Work', networkMode: 'testnet' })
+    const updatedSlot0 = {
+      id: 'slot-0',
+      slotIndex: 0,
+      label: 'Default',
+      networkMode: 'testnet' as const,
+      createdAt: 1,
+    }
+    mockSwitchIdentityNetworkMode.mockResolvedValueOnce(updatedSlot0)
+
+    const defaultWrapper = mountSwitcher()
+    expect(
+      defaultWrapper.find('[data-test="identity-row-actions-slot-0"]').exists(),
+    ).toBe(false)
+    expect(
+      defaultWrapper.findAll('[data-test="identity-network-switch-slot-0"]'),
+    ).toHaveLength(1)
+
+    const wrapper = mountSwitcher({ compact: true })
+    expect(wrapper.get('[data-test="identity-switcher"]').classes()).toContain(
+      'identity-switcher--compact',
+    )
+
+    const slot0Actions = wrapper.get(
+      '[data-test="identity-row-actions-slot-0"]',
+    )
+    const slot0SwitchBtn = slot0Actions.get(
+      '[data-test="identity-network-switch-slot-0"]',
+    )
+    expect(slot0SwitchBtn.text()).toBe('identities.switchToTestnet')
+    expect(
+      wrapper.findAll('[data-test="identity-network-switch-slot-0"]'),
+    ).toHaveLength(1)
+
+    // Active chip remains in the side slot, outside the below-caption actions container.
+    expect(wrapper.find('[data-test="identity-active-slot-0"]').exists()).toBe(
+      true,
+    )
+    expect(
+      slot0Actions.find('[data-test="identity-active-slot-0"]').exists(),
+    ).toBe(false)
+
+    // Clicking the below-caption switch button opens confirmation without selecting the row.
+    await slot0SwitchBtn.trigger('click')
+    expect(mockHotSwapIdentity).not.toHaveBeenCalled()
+    expect(
+      wrapper.find('[data-test="identity-network-confirm"]').exists(),
+    ).toBe(true)
+
+    await wrapper
+      .get('[data-test="identity-network-confirm-submit"]')
+      .trigger('click')
+    expect(mockSwitchIdentityNetworkMode).toHaveBeenCalledWith(
+      'slot-0',
+      'testnet',
+    )
+    expect(wrapper.emitted('switched')?.[0]).toEqual([updatedSlot0])
   })
 })
