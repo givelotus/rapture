@@ -31,11 +31,9 @@ function mountAt(width: number) {
 }
 
 describe('Contacts page', () => {
-  it('on a phone is the contact list under the app header, titled once', () => {
+  it('on a phone shows the contact list without a redundant top title bar', () => {
     const wrapper = mountAt(390)
-    expect(wrapper.find('header').text()).toContain(
-      'contactBookDialog.contacts',
-    )
+    expect(wrapper.find('header').exists()).toBe(false)
     const panel = wrapper.get('[data-testid="contacts-panel"]')
     expect(panel.attributes('data-show-title')).toBe('false')
   })
