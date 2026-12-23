@@ -1,6 +1,6 @@
 <template>
   <div class="settings-container column full-height">
-    <UiHeader>
+    <UiHeader v-if="wide || sectionOnly">
       <UiToolbar class="q-pl-sm">
         <UiButton
           v-if="sectionOnly"

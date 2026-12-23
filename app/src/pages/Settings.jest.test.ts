@@ -521,18 +521,13 @@ describe('Settings list and section navigation', () => {
     expect(router.currentRoute.value.fullPath).toBe('/profile?tab=identity')
   })
 
-  it('the list header has the title and the menu control that toggles the drawer', async () => {
+  it('omits the redundant top title bar on the narrow root settings list (bottom tab labels it)', async () => {
     const router = await openAt('/settings')
     const wrapper = mountSettings(router, NARROW)
 
-    expect(wrapper.find('[data-test="settings-title"]').text()).toBe(
-      'settings.title',
-    )
+    expect(wrapper.find('[data-test="settings-title"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="settings-back"]').exists()).toBe(false)
-    const menu = wrapper.find('[data-test="settings-menu"]')
-    expect(menu.attributes('aria-label')).toBe('settings.openMenu')
-    await menu.trigger('click')
-    expect(wrapper.emitted('toggleMyDrawerOpen')).toHaveLength(1)
+    expect(wrapper.find('[data-test="settings-menu"]').exists()).toBe(false)
   })
 })
 

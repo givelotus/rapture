@@ -1,24 +1,8 @@
 <template>
   <div class="column full-height overflow-hidden">
-    <!-- Phone: the Contacts tab is the contact list, under the same app header as the other
-    tabs. Wide: the list is already in the sidebar, so this pane only invites picking one
-    (as the Messages pane does), not a second copy of the list. -->
-    <UiHeader v-if="narrow">
-      <UiToolbar class="q-pl-sm">
-        <UiButton
-          class="q-px-sm"
-          flat
-          dense
-          icon="menu"
-          :aria-label="$t('a11y.openNavigation')"
-          data-testid="contacts-menu"
-          @click="$emit('toggleMyDrawerOpen')"
-        />
-        <div class="ui-toolbar__title col ellipsis h6">
-          {{ $t('contactBookDialog.contacts') }}
-        </div>
-      </UiToolbar>
-    </UiHeader>
+    <!-- Phone: the Contacts tab is the contact list (bottom tab bar labels it, so no redundant
+    top title bar). Wide: the list is already in the sidebar, so this pane only invites picking
+    one (as the Messages pane does), not a second copy of the list. -->
     <UiPageContainer class="col full-height overflow-hidden">
       <UiPage
         v-if="narrow"
@@ -67,11 +51,9 @@ import ContactsPanel from 'src/components/panels/ContactsPanel.vue'
 import { useContactStore } from 'src/stores/contacts'
 import {
   UiButton,
-  UiHeader,
   UiIcon,
   UiPage,
   UiPageContainer,
-  UiToolbar,
   type UiPageStyleFn,
 } from 'src/components/ui'
 import { isNarrowWidth, viewportPageStyle } from 'src/utils/layout'
@@ -83,11 +65,9 @@ export default defineComponent({
   components: {
     ContactsPanel,
     UiButton,
-    UiHeader,
     UiIcon,
     UiPage,
     UiPageContainer,
-    UiToolbar,
   },
   emits: ['toggleMyDrawerOpen'],
   setup() {
