@@ -1,6 +1,6 @@
 ---
 name: review
-description: Independently review the candidate that will land from risk-derived perspectives, verify each finding with a separate reviewer, and decide integration readiness. May split or stack work and file follow-up tickets. Use for code review, PR review, or after an implementation pass. Use when the user runs /review.
+description: Independently review the candidate that will land from risk-derived perspectives, verify blocking findings with a separate reviewer, and decide integration readiness. May split or stack work and file follow-up tickets. Use for code review, PR review, or after an implementation pass. Use when the user runs /review.
 ---
 
 # Review
@@ -23,10 +23,10 @@ If the candidate changes during a round, discard that round and restart at the n
 
 ## Workflow
 
-Register any review, verifier, mutant or probe worktree using [local workspace state](../../references/local-workspace-state.md) before executing checks. Before delegating, run the [execution evidence session preflight](../../references/execution-evidence.md) if this session has not done it already.
+Before delegating, run the [execution evidence session preflight](../../references/execution-evidence.md) if this session has not done it already.
 
 1. Inspect `git diff <base>...<tip>` and use the protocol's [perspective coverage and grouping](../../references/review-protocol.md#review-the-actual-risk).
-2. Run independent discovery and [finding verification](../../references/review-protocol.md#record-actionable-findings). Each finding has a different verifier; choose and resolve lanes through [task-packet](../../references/task-packet.md).
+2. Run independent discovery and [finding verification](../../references/review-protocol.md#record-actionable-findings). Each finding that would block integration has a different verifier; record the rest as plausible. Choose and resolve lanes through [task-packet](../../references/task-packet.md).
 3. Label verified defects `CONFIRMED`, unresolved concerns `PLAUSIBLE`, and disproven recurring concerns `SETTLED` with counterevidence and validity premises. Disposition each finding by the protocol's obligation rules.
 4. Follow [repair and convergence](../../references/review-protocol.md#stop-on-a-rule-not-on-fatigue). For a repair deferred or delegated to another harness, record a [portable lifecycle handoff](../../references/lifecycle-handoffs.md). Use the incremental evidence pilot only when explicitly opted into and eligible. Required proof cannot be deferred as optional test debt.
 5. File new work discovered in review through `$ticket-creation`; do not silently widen the candidate.
@@ -40,6 +40,6 @@ Split only independently provable work. Stack when each intermediate state is sa
 - Run candidate code only within the execution boundary stated by its task packet.
 - Do not mutate the frozen candidate from a reviewer context.
 - Do not integrate with an unresolved confirmed blocker or missing required proof.
-- Land only from this skill, per the loaded binding's land rule. Follow [pre-fetch preservation](../../references/work-claims.md#pre-fetch-preservation) before a landing fetch.
+- Land only from this skill, per the loaded binding's land rule.
 - Applied-but-unlanded configuration, or a saved plan awaiting apply, is a blocking finding. After landing, apply from the default branch ([live mutations](../../references/live-mutations.md)).
 - Verdicts belong to the exact commit; a production edit invalidates the verdict. Carry supporting evidence only under the protocol's explicit revalidation rules.
