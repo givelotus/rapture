@@ -640,8 +640,13 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .active-chat-list-item {
-  background: var(--q-color-bg-active);
-  color: var(--q-theme-primary-text, var(--q-primary));
+  background: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 10%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  color: var(--q-color-text);
+  box-shadow: inset 3px 0 0 0 var(--q-primary, #c8431e);
 }
 
 .chat-list-toolbar {

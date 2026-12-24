@@ -26,6 +26,7 @@
         top-level pages so back and hamburger never appear side-by-side. -->
         <UiButton
           v-else
+          v-show="narrow || !myDrawerOpen"
           class="q-px-sm no-shrink"
           flat
           dense

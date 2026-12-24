@@ -21,8 +21,14 @@ body {
 
 .ui-header,
 .q-header {
-  background-color: var(--q-theme-header, var(--q-primary));
-  color: var(--q-theme-header-text, var(--q-on-primary-color-text));
+  background-color: var(
+    --q-color-bg-header,
+    var(--q-theme-header, var(--q-color-bg-surface, var(--q-color-background)))
+  );
+  color: var(
+    --q-color-header-text,
+    var(--q-theme-header-text, var(--q-color-text))
+  );
 }
 
 .ui-footer,
@@ -160,6 +166,12 @@ body.body--dark {
   .q-message-text--received {
     border: 1px solid rgba(255, 255, 255, 0.05);
   }
+}
+
+// Reveal the message bubble overflow trigger cleanly on hover/focus while keeping it visible on touch devices.
+.q-message-text:hover .suffix-action-btn--overflow,
+.q-message-text:focus-within .suffix-action-btn--overflow {
+  opacity: 1;
 }
 
 // A conversation with more than two people (ChatMessage.vue's `attribution`): the sender's

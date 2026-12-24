@@ -1060,8 +1060,7 @@ export default defineComponent({
 }
 
 .profile-tabs :deep(.ui-tabs__trigger) {
-  min-width: 0;
-  padding-inline: clamp(6px, 2vw, 14px);
+  padding-inline: clamp(8px, 2vw, 14px);
 }
 
 @media (max-width: 767px) {

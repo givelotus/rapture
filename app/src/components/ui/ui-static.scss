@@ -1045,11 +1045,11 @@
 .ui-header {
   background-color: var(
     --q-color-bg-header,
-    var(--q-theme-header, var(--q-primary))
+    var(--q-theme-header, var(--q-color-bg-surface, var(--q-color-background)))
   );
   color: var(
     --q-color-header-text,
-    var(--q-theme-header-text, var(--q-on-primary-color-text, #ffffff))
+    var(--q-theme-header-text, var(--q-color-text))
   );
 }
 

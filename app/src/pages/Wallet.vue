@@ -3,6 +3,7 @@
     <UiHeader>
       <UiToolbar class="q-pl-sm">
         <UiButton
+          v-show="narrow || !myDrawerOpen"
           class="q-px-sm"
           flat
           dense
@@ -142,7 +143,10 @@
                 </template>
               </UiTabs>
               <UiSeparator
-                v-if="selectedHasNativeCoin || walletStatus !== 'available'"
+                v-if="
+                  narrow &&
+                  (selectedHasNativeCoin || walletStatus !== 'available')
+                "
               />
 
               <div
@@ -1759,27 +1763,9 @@ export default defineComponent({
   margin-bottom: 8px;
 }
 
-.wallet-tabs :deep(.ui-tabs__list) {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
-  padding: 4px;
-  border: 1px solid var(--ui-overlay-border);
-  border-radius: 12px;
-  background: var(--ui-overlay-subtle-bg);
-  overflow: visible;
-}
-
 .wallet-tabs :deep(.ui-tabs__trigger) {
-  min-width: 0;
   min-height: 48px;
-  padding: 6px;
-}
-
-.wallet-tabs :deep(.ui-tabs__trigger[data-state='active']) {
-  background: var(--ui-overlay-active-bg);
-  border-color: var(--ui-overlay-border-strong);
-  color: var(--ui-overlay-text);
+  padding: 8px 10px;
 }
 
 /* The bracket wraps whole under the total instead of breaking in the middle. */

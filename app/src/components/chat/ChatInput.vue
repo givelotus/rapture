@@ -142,598 +142,620 @@
     </div>
     <UiToolbar class="chat-input-toolbar full-width items-center column">
       <div
-        v-if="voiceRecording"
-        class="col chat-voice-recording-bar full-width row no-wrap items-center justify-between q-px-sm"
-        data-testid="chat-voice-recording-bar"
+        class="chat-composer-shell full-width column no-wrap"
+        :class="{
+          'chat-composer-shell--focused': isInputFocused,
+          'chat-composer-shell--recording': voiceRecording,
+        }"
+        data-testid="chat-composer-shell"
       >
-        <div class="row items-center no-wrap q-gutter-x-sm">
-          <span class="chat-voice-recording-dot" aria-hidden="true" />
-          <span
-            class="text-body2 text-weight-medium"
-            data-testid="chat-voice-timer"
-            >{{ formattedVoiceElapsed }}</span
-          >
-          <span class="text-caption chat-input-muted">{{
-            $t('chatInput.voiceNoteRecording')
-          }}</span>
+        <div
+          v-if="voiceRecording"
+          class="col chat-voice-recording-bar full-width row no-wrap items-center justify-between q-px-sm"
+          data-testid="chat-voice-recording-bar"
+        >
+          <div class="row items-center no-wrap q-gutter-x-sm">
+            <span class="chat-voice-recording-dot" aria-hidden="true" />
+            <span
+              class="text-body2 text-weight-medium"
+              data-testid="chat-voice-timer"
+              >{{ formattedVoiceElapsed }}</span
+            >
+            <span class="text-caption chat-input-muted">{{
+              $t('chatInput.voiceNoteRecording')
+            }}</span>
+          </div>
+          <div class="row items-center no-wrap q-gutter-x-xs">
+            <UiButton
+              flat
+              dense
+              round
+              color="negative"
+              icon="delete"
+              data-testid="chat-voice-cancel"
+              :aria-label="$t('chatInput.cancelVoiceNote')"
+              @click="cancelVoiceRecording"
+            />
+            <UiButton
+              unelevated
+              dense
+              round
+              color="primary"
+              icon="send"
+              data-testid="chat-voice-send"
+              :aria-label="$t('chatInput.sendVoiceNote')"
+              @click="finishVoiceRecording"
+            />
+          </div>
         </div>
-        <div class="row items-center no-wrap q-gutter-x-xs">
-          <UiButton
-            flat
+        <div
+          v-else
+          class="col chat-input-container full-width row no-wrap items-center"
+          :class="{ 'chat-input-container--focused': isInputFocused }"
+          @focusin="isInputFocused = true"
+          @focusout="onContainerFocusout"
+        >
+          <UiInput
+            ref="inputBox"
+            v-model="innerMessage"
+            class="col chat-input-field"
+            :class="{ 'chat-input-field--empty': !innerMessage }"
             dense
-            round
-            color="negative"
-            icon="delete"
-            data-testid="chat-voice-cancel"
-            :aria-label="$t('chatInput.cancelVoiceNote')"
-            @click="cancelVoiceRecording"
-          />
-          <UiButton
-            unelevated
-            dense
-            round
-            color="primary"
-            icon="send"
-            data-testid="chat-voice-send"
-            :aria-label="$t('chatInput.sendVoiceNote')"
-            @click="finishVoiceRecording"
+            borderless
+            autogrow
+            :rows="1"
+            :placeholder="$t('chatInput.placeHolder')"
+            @focus="isInputFocused = true"
+            @blur="isInputFocused = false"
+            @paste="pasted($event)"
+            @drop.prevent="dropped($event)"
+            @keydown.esc.exact="onEscapeKey"
+            @keydown.enter.exact.prevent="onEnterKey"
+            @keydown.up="onMentionArrowUp"
+            @keydown.down="onMentionArrowDown"
+            @keydown.tab="onMentionTab"
+            @keyup="syncMentionCursor"
+            @click="syncMentionCursor"
+            @mousedown.self.stop
           />
         </div>
-      </div>
-      <div
-        v-else
-        class="col chat-input-container full-width row no-wrap items-center"
-        :class="{ 'chat-input-container--focused': isInputFocused }"
-        @focusin="isInputFocused = true"
-        @focusout="onContainerFocusout"
-      >
-        <UiInput
-          ref="inputBox"
-          v-model="innerMessage"
-          class="col chat-input-field"
-          :class="{ 'chat-input-field--empty': !innerMessage }"
-          dense
-          borderless
-          autogrow
-          :rows="1"
-          :placeholder="$t('chatInput.placeHolder')"
-          @focus="isInputFocused = true"
-          @blur="isInputFocused = false"
-          @paste="pasted($event)"
-          @drop.prevent="dropped($event)"
-          @keydown.esc.exact="onEscapeKey"
-          @keydown.enter.exact.prevent="onEnterKey"
-          @keydown.up="onMentionArrowUp"
-          @keydown.down="onMentionArrowDown"
-          @keydown.tab="onMentionTab"
-          @keyup="syncMentionCursor"
-          @click="syncMentionCursor"
-          @mousedown.self.stop
-        />
-      </div>
 
-      <div
-        class="chat-input-bottom-bar full-width row no-wrap items-center justify-between"
-        data-testid="chat-input-bottom-bar"
-      >
-        <div class="chat-input-actions row no-wrap items-center q-gutter-x-xs">
-          <UiMenu
-            ref="attachMenu"
-            v-model:open="attachMenuOpen"
-            side="top"
-            align="start"
+        <div
+          class="chat-input-bottom-bar full-width row no-wrap items-center justify-between"
+          data-testid="chat-input-bottom-bar"
+        >
+          <div
+            class="chat-input-actions row no-wrap items-center q-gutter-x-xs"
           >
-            <template #trigger>
-              <UiButton
-                dense
-                flat
-                round
-                icon="unfold_more"
-                class="chat-attach-btn"
-                :aria-label="$t('a11y.attachmentOptions')"
-                aria-haspopup="menu"
-                :disable="disable"
-              />
-            </template>
-            <template #default="{ close }">
-              <UiList dense style="min-width: 220px" class="q-py-xs">
-                <UiListItem
-                  clickable
-                  data-testid="attach-image-menu-item"
-                  @click="
-                    () => {
-                      close()
-                      pickImages()
-                    }
-                  "
-                >
-                  <template #avatar>
-                    <UiIcon name="image" />
-                  </template>
-                  {{ $t('chatInput.attachImage') }}
-                </UiListItem>
+            <UiMenu
+              ref="attachMenu"
+              v-model:open="attachMenuOpen"
+              side="top"
+              align="start"
+            >
+              <template #trigger>
+                <UiButton
+                  dense
+                  flat
+                  round
+                  icon="unfold_more"
+                  class="chat-attach-btn"
+                  :aria-label="$t('a11y.attachmentOptions')"
+                  aria-haspopup="menu"
+                  :disable="disable"
+                />
+              </template>
+              <template #default="{ close }">
+                <UiList dense style="min-width: 220px" class="q-py-xs">
+                  <UiListItem
+                    clickable
+                    data-testid="attach-image-menu-item"
+                    @click="
+                      () => {
+                        close()
+                        pickImages()
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="image" />
+                    </template>
+                    {{ $t('chatInput.attachImage') }}
+                  </UiListItem>
 
-                <UiListItem
-                  clickable
-                  data-testid="attach-calendar-vcard-menu-item"
-                  @click="
-                    () => {
-                      close()
-                      pickImages()
-                    }
-                  "
-                >
-                  <template #avatar>
-                    <UiIcon name="attach_file" />
-                  </template>
-                  {{ $t('chatInput.attachFile') }}
-                </UiListItem>
+                  <UiListItem
+                    clickable
+                    data-testid="attach-calendar-vcard-menu-item"
+                    @click="
+                      () => {
+                        close()
+                        pickImages()
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="attach_file" />
+                    </template>
+                    {{ $t('chatInput.attachFile') }}
+                  </UiListItem>
 
-                <!-- Send Stealth: encrypted transfer inside direct message payload -->
-                <UiListItem
-                  v-if="!groupMode"
-                  clickable
-                  data-testid="send-stealth-menu-item"
-                  @click="
-                    () => {
-                      close()
-                      sendStealthClicked()
-                    }
-                  "
-                >
-                  <template #avatar>
-                    <UiIcon name="visibility_off" />
-                  </template>
-                  {{ $t('chatInput.sendStealth') }}
-                </UiListItem>
+                  <!-- Send Stealth: encrypted transfer inside direct message payload -->
+                  <UiListItem
+                    v-if="!groupMode"
+                    clickable
+                    data-testid="send-stealth-menu-item"
+                    @click="
+                      () => {
+                        close()
+                        sendStealthClicked()
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="visibility_off" />
+                    </template>
+                    {{ $t('chatInput.sendStealth') }}
+                  </UiListItem>
 
-                <UiListItem
-                  v-if="!groupMode"
-                  clickable
-                  data-testid="webrtc-call-menu-item"
-                  @click="
-                    () => {
-                      close()
-                      emitAndClose('webrtcCallClicked', { withVideo: false })
-                    }
-                  "
-                >
-                  <template #avatar>
-                    <UiIcon name="call" />
-                  </template>
-                  {{ $t('chatInput.phoneCall') }}
-                </UiListItem>
+                  <UiListItem
+                    v-if="!groupMode"
+                    clickable
+                    data-testid="webrtc-call-menu-item"
+                    @click="
+                      () => {
+                        close()
+                        emitAndClose('webrtcCallClicked', { withVideo: false })
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="call" />
+                    </template>
+                    {{ $t('chatInput.phoneCall') }}
+                  </UiListItem>
 
-                <UiListItem
-                  v-if="!groupMode"
-                  clickable
-                  data-testid="webrtc-video-call-menu-item"
-                  @click="
-                    () => {
-                      close()
-                      emitAndClose('webrtcCallClicked', { withVideo: true })
-                    }
-                  "
-                >
-                  <template #avatar>
-                    <UiIcon name="videocam" />
-                  </template>
-                  {{ $t('webrtcCall.mediaMode.video') }}
-                </UiListItem>
+                  <UiListItem
+                    v-if="!groupMode"
+                    clickable
+                    data-testid="webrtc-video-call-menu-item"
+                    @click="
+                      () => {
+                        close()
+                        emitAndClose('webrtcCallClicked', { withVideo: true })
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="videocam" />
+                    </template>
+                    {{ $t('webrtcCall.mediaMode.video') }}
+                  </UiListItem>
 
-                <div class="chat-menu-divider q-my-xs" role="separator" />
+                  <div class="chat-menu-divider q-my-xs" role="separator" />
 
-                <!-- Submenu: Payments & Docs (Invoices, Articles) -->
-                <UiMenu
-                  :open="attachSubmenu === 'documents'"
-                  side="right"
-                  align="start"
-                  :side-offset="0"
-                  @update:open="setAttachSubmenu('documents', $event)"
-                >
-                  <template #trigger>
-                    <UiListItem
-                      clickable
-                      data-testid="more-actions-submenu-item"
-                      @click.stop="toggleAttachSubmenu('documents')"
-                      @keydown.right.prevent="
-                        setAttachSubmenu('documents', true)
-                      "
+                  <!-- Submenu: Payments & Docs (Invoices, Articles) -->
+                  <UiMenu
+                    :open="attachSubmenu === 'documents'"
+                    side="right"
+                    align="start"
+                    :side-offset="0"
+                    @update:open="setAttachSubmenu('documents', $event)"
+                  >
+                    <template #trigger>
+                      <UiListItem
+                        clickable
+                        data-testid="more-actions-submenu-item"
+                        @click.stop="toggleAttachSubmenu('documents')"
+                        @keydown.right.prevent="
+                          setAttachSubmenu('documents', true)
+                        "
+                        @pointerenter="hoverAttachSubmenu('documents', $event)"
+                        @pointerleave="leaveAttachSubmenu('documents', $event)"
+                      >
+                        <template #avatar>
+                          <UiIcon name="apps" />
+                        </template>
+                        {{ $t('chatInput.moreActionsSubmenu') }}
+                        <template #side>
+                          <UiIcon name="keyboard_arrow_right" />
+                        </template>
+                      </UiListItem>
+                    </template>
+                    <UiList
+                      dense
+                      style="min-width: 210px"
+                      class="q-py-xs"
                       @pointerenter="hoverAttachSubmenu('documents', $event)"
                       @pointerleave="leaveAttachSubmenu('documents', $event)"
                     >
-                      <template #avatar>
-                        <UiIcon name="apps" />
-                      </template>
-                      {{ $t('chatInput.moreActionsSubmenu') }}
-                      <template #side>
-                        <UiIcon name="keyboard_arrow_right" />
-                      </template>
-                    </UiListItem>
-                  </template>
-                  <UiList
-                    dense
-                    style="min-width: 210px"
-                    class="q-py-xs"
-                    @pointerenter="hoverAttachSubmenu('documents', $event)"
-                    @pointerleave="leaveAttachSubmenu('documents', $event)"
+                      <UiListItem
+                        v-if="!groupMode"
+                        clickable
+                        data-testid="invoice-menu-item"
+                        @click="closeMenuAndEmit('invoiceClicked')"
+                      >
+                        <template #avatar>
+                          <UiIcon name="receipt_long" />
+                        </template>
+                        {{ $t('chatInput.createInvoice') }}
+                      </UiListItem>
+
+                      <UiListItem
+                        clickable
+                        data-testid="article-menu-item"
+                        @click="closeMenuAndEmit('articleClicked')"
+                      >
+                        <template #avatar>
+                          <UiIcon name="article" />
+                        </template>
+                        {{ $t('chatInput.writeArticle') }}
+                      </UiListItem>
+                    </UiList>
+                  </UiMenu>
+
+                  <!-- Submenu: Games (Blackjack, Satoshi Dice, Rock-Paper-Scissors, Heads-Up Poker) -->
+                  <UiMenu
+                    v-if="!groupMode"
+                    :open="attachSubmenu === 'games'"
+                    side="right"
+                    align="start"
+                    :side-offset="0"
+                    @update:open="setAttachSubmenu('games', $event)"
                   >
-                    <UiListItem
-                      v-if="!groupMode"
-                      clickable
-                      data-testid="invoice-menu-item"
-                      @click="closeMenuAndEmit('invoiceClicked')"
-                    >
-                      <template #avatar>
-                        <UiIcon name="receipt_long" />
-                      </template>
-                      {{ $t('chatInput.createInvoice') }}
-                    </UiListItem>
-
-                    <UiListItem
-                      clickable
-                      data-testid="article-menu-item"
-                      @click="closeMenuAndEmit('articleClicked')"
-                    >
-                      <template #avatar>
-                        <UiIcon name="article" />
-                      </template>
-                      {{ $t('chatInput.writeArticle') }}
-                    </UiListItem>
-                  </UiList>
-                </UiMenu>
-
-                <!-- Submenu: Games (Blackjack, Satoshi Dice, Rock-Paper-Scissors, Heads-Up Poker) -->
-                <UiMenu
-                  v-if="!groupMode"
-                  :open="attachSubmenu === 'games'"
-                  side="right"
-                  align="start"
-                  :side-offset="0"
-                  @update:open="setAttachSubmenu('games', $event)"
-                >
-                  <template #trigger>
-                    <UiListItem
-                      clickable
-                      data-testid="games-submenu-item"
-                      @click.stop="toggleAttachSubmenu('games')"
-                      @keydown.right.prevent="setAttachSubmenu('games', true)"
+                    <template #trigger>
+                      <UiListItem
+                        clickable
+                        data-testid="games-submenu-item"
+                        @click.stop="toggleAttachSubmenu('games')"
+                        @keydown.right.prevent="setAttachSubmenu('games', true)"
+                        @pointerenter="hoverAttachSubmenu('games', $event)"
+                        @pointerleave="leaveAttachSubmenu('games', $event)"
+                      >
+                        <template #avatar>
+                          <UiIcon name="sports_esports" />
+                        </template>
+                        {{ $t('chatInput.gamesSubmenu') }}
+                        <template #side>
+                          <UiIcon name="keyboard_arrow_right" />
+                        </template>
+                      </UiListItem>
+                    </template>
+                    <UiList
+                      dense
+                      style="min-width: 220px"
+                      class="q-py-xs"
                       @pointerenter="hoverAttachSubmenu('games', $event)"
                       @pointerleave="leaveAttachSubmenu('games', $event)"
                     >
-                      <template #avatar>
-                        <UiIcon name="sports_esports" />
-                      </template>
-                      {{ $t('chatInput.gamesSubmenu') }}
-                      <template #side>
-                        <UiIcon name="keyboard_arrow_right" />
-                      </template>
-                    </UiListItem>
-                  </template>
-                  <UiList
-                    dense
-                    style="min-width: 220px"
-                    class="q-py-xs"
-                    @pointerenter="hoverAttachSubmenu('games', $event)"
-                    @pointerleave="leaveAttachSubmenu('games', $event)"
-                  >
-                    <UiListItem
-                      clickable
-                      data-testid="blackjack-menu-item"
-                      @click="
-                        () => {
-                          close()
-                          blackjackClicked()
-                        }
-                      "
-                    >
-                      <template #avatar>
-                        <UiIcon name="casino" />
-                      </template>
-                      {{ $t('chatInput.blackjackChallenge') }}
-                    </UiListItem>
-
-                    <UiListItem
-                      clickable
-                      data-testid="dice-menu-item"
-                      @click="
-                        () => {
-                          close()
-                          diceClicked()
-                        }
-                      "
-                    >
-                      <template #avatar>
-                        <UiIcon name="casino" />
-                      </template>
-                      {{ $t('chatInput.diceChallenge') }}
-                    </UiListItem>
-
-                    <UiListItem
-                      clickable
-                      data-testid="rps-menu-item"
-                      @click="
-                        () => {
-                          close()
-                          rpsClicked()
-                        }
-                      "
-                    >
-                      <template #avatar>
-                        <UiIcon name="sports_esports" />
-                      </template>
-                      {{ $t('chatInput.rpsChallenge') }}
-                    </UiListItem>
-
-                    <UiListItem
-                      clickable
-                      data-testid="mental-poker-menu-item"
-                      @click="closeMenuAndEmit('mentalPokerClicked')"
-                    >
-                      <template #avatar>
-                        <UiIcon name="style" />
-                      </template>
-                      {{ $t('chatInput.mentalPokerChallenge') }}
-                    </UiListItem>
-                  </UiList>
-                </UiMenu>
-              </UiList>
-            </template>
-          </UiMenu>
-
-          <UiMenu
-            v-if="!groupMode"
-            v-model:open="stampMenuOpen"
-            side="top"
-            align="start"
-          >
-            <template #trigger>
-              <span class="chat-stamp-trigger inline-flex">
-                <UiTooltip>
-                  <UiButton
-                    dense
-                    flat
-                    rounded
-                    no-caps
-                    icon="local_post_office"
-                    class="chat-stamp-btn"
-                    :aria-label="$t('a11y.stampPayment')"
-                    aria-haspopup="menu"
-                    :disable="disable"
-                  >
-                    <!-- What the message will carry, in the compact form: the chip is a tight place. -->
-                    <!-- AVU first, so people learn to read stamps in AVU; the coin amount beside it. -->
-                    <span
-                      v-if="stampAvu"
-                      class="chat-stamp-pill-avu q-ml-xs"
-                      :class="{ 'chat-stamp-pill-avu--stale': stampAvu.stale }"
-                      data-testid="stamp-pill-avu"
-                      ><UiIcon
-                        v-if="stampAvu.stale"
-                        name="schedule"
-                        size="12px"
-                        class="chat-stamp-pill-stale q-mr-xs"
-                        data-testid="stamp-pill-avu-stale"
-                      />{{ stampAvu.figure }}</span
-                    >
-                    <span
-                      class="chat-stamp-pill-text q-ml-xs"
-                      :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
-                      >{{ stampPillText }}</span
-                    >
-                    <span
-                      v-if="defaultStampMode && suggestedIncrease"
-                      class="chat-stamp-pill-increase q-ml-xs text-warning text-weight-bold"
-                      data-testid="stamp-pill-increase"
-                      aria-hidden="true"
-                      >↑</span
-                    >
-                    <span
-                      v-if="
-                        !stampAvu && stampMultiplier && stampMultiplier !== '1'
-                      "
-                      class="chat-stamp-pill-multiple q-ml-xs"
-                      data-testid="stamp-pill-multiple"
-                      >{{ stampMultiplier }}×</span
-                    >
-                  </UiButton>
-                  <template #content>
-                    <div style="max-width: 280px">
-                      <div data-testid="stamp-tooltip-amount">
-                        {{ stampLabel }}
-                      </div>
-                      <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
-                        {{
-                          $t('chatInput.stampChipAvu', { value: stampAvu.line })
-                        }}
-                      </div>
-                      <div
-                        v-if="defaultStampMode && suggestedIncrease"
-                        data-testid="stamp-tooltip-increase"
+                      <UiListItem
+                        clickable
+                        data-testid="blackjack-menu-item"
+                        @click="
+                          () => {
+                            close()
+                            blackjackClicked()
+                          }
+                        "
                       >
-                        {{ $t('chatInput.stampSuggestedIncreaseNotice') }}
-                      </div>
-                      <div>{{ $t('chatInput.stampWhat') }}</div>
-                      <div
-                        v-if="defaultStampMode && stampBasisNote"
-                        data-testid="stamp-basis-note"
-                      >
-                        {{ stampBasisNote }}
-                      </div>
-                    </div>
-                  </template>
-                </UiTooltip>
-              </span>
-            </template>
+                        <template #avatar>
+                          <UiIcon name="casino" />
+                        </template>
+                        {{ $t('chatInput.blackjackChallenge') }}
+                      </UiListItem>
 
-            <div
-              class="q-pa-md"
-              style="min-width: min(300px, 88vw); max-width: calc(100vw - 24px)"
+                      <UiListItem
+                        clickable
+                        data-testid="dice-menu-item"
+                        @click="
+                          () => {
+                            close()
+                            diceClicked()
+                          }
+                        "
+                      >
+                        <template #avatar>
+                          <UiIcon name="casino" />
+                        </template>
+                        {{ $t('chatInput.diceChallenge') }}
+                      </UiListItem>
+
+                      <UiListItem
+                        clickable
+                        data-testid="rps-menu-item"
+                        @click="
+                          () => {
+                            close()
+                            rpsClicked()
+                          }
+                        "
+                      >
+                        <template #avatar>
+                          <UiIcon name="sports_esports" />
+                        </template>
+                        {{ $t('chatInput.rpsChallenge') }}
+                      </UiListItem>
+
+                      <UiListItem
+                        clickable
+                        data-testid="mental-poker-menu-item"
+                        @click="closeMenuAndEmit('mentalPokerClicked')"
+                      >
+                        <template #avatar>
+                          <UiIcon name="style" />
+                        </template>
+                        {{ $t('chatInput.mentalPokerChallenge') }}
+                      </UiListItem>
+                    </UiList>
+                  </UiMenu>
+                </UiList>
+              </template>
+            </UiMenu>
+
+            <UiMenu
+              v-if="!groupMode"
+              v-model:open="stampMenuOpen"
+              side="top"
+              align="start"
             >
-              <div class="row items-center justify-between q-mb-xs">
-                <div class="text-subtitle2 text-weight-medium">
-                  {{ $t('chatInput.stampPayment') }}
+              <template #trigger>
+                <span class="chat-stamp-trigger inline-flex">
+                  <UiTooltip>
+                    <UiButton
+                      dense
+                      flat
+                      rounded
+                      no-caps
+                      icon="local_post_office"
+                      class="chat-stamp-btn"
+                      :aria-label="$t('a11y.stampPayment')"
+                      aria-haspopup="menu"
+                      :disable="disable"
+                    >
+                      <!-- What the message will carry, in the compact form: the chip is a tight place. -->
+                      <!-- AVU first, so people learn to read stamps in AVU; the coin amount beside it. -->
+                      <span
+                        v-if="stampAvu"
+                        class="chat-stamp-pill-avu q-ml-xs"
+                        :class="{
+                          'chat-stamp-pill-avu--stale': stampAvu.stale,
+                        }"
+                        data-testid="stamp-pill-avu"
+                        ><UiIcon
+                          v-if="stampAvu.stale"
+                          name="schedule"
+                          size="12px"
+                          class="chat-stamp-pill-stale q-mr-xs"
+                          data-testid="stamp-pill-avu-stale"
+                        />{{ stampAvu.figure }}</span
+                      >
+                      <span
+                        class="chat-stamp-pill-text q-ml-xs"
+                        :class="{ 'chat-stamp-pill-text--secondary': stampAvu }"
+                        >{{ stampPillText }}</span
+                      >
+                      <span
+                        v-if="defaultStampMode && suggestedIncrease"
+                        class="chat-stamp-pill-increase q-ml-xs text-warning text-weight-bold"
+                        data-testid="stamp-pill-increase"
+                        aria-hidden="true"
+                        >↑</span
+                      >
+                      <span
+                        v-if="
+                          !stampAvu &&
+                          stampMultiplier &&
+                          stampMultiplier !== '1'
+                        "
+                        class="chat-stamp-pill-multiple q-ml-xs"
+                        data-testid="stamp-pill-multiple"
+                        >{{ stampMultiplier }}×</span
+                      >
+                    </UiButton>
+                    <template #content>
+                      <div style="max-width: 280px">
+                        <div data-testid="stamp-tooltip-amount">
+                          {{ stampLabel }}
+                        </div>
+                        <div v-if="stampAvu" data-testid="stamp-tooltip-avu">
+                          {{
+                            $t('chatInput.stampChipAvu', {
+                              value: stampAvu.line,
+                            })
+                          }}
+                        </div>
+                        <div
+                          v-if="defaultStampMode && suggestedIncrease"
+                          data-testid="stamp-tooltip-increase"
+                        >
+                          {{ $t('chatInput.stampSuggestedIncreaseNotice') }}
+                        </div>
+                        <div>{{ $t('chatInput.stampWhat') }}</div>
+                        <div
+                          v-if="defaultStampMode && stampBasisNote"
+                          data-testid="stamp-basis-note"
+                        >
+                          {{ stampBasisNote }}
+                        </div>
+                      </div>
+                    </template>
+                  </UiTooltip>
+                </span>
+              </template>
+
+              <div
+                class="q-pa-md"
+                style="
+                  min-width: min(300px, 88vw);
+                  max-width: calc(100vw - 24px);
+                "
+              >
+                <div class="row items-center justify-between q-mb-xs">
+                  <div class="text-subtitle2 text-weight-medium">
+                    {{ $t('chatInput.stampPayment') }}
+                  </div>
+                  <UiBadge
+                    outline
+                    :color="isDefaultStamp ? 'primary' : 'warning'"
+                    data-testid="stamp-mode-status"
+                  >
+                    {{
+                      isDefaultStamp
+                        ? $t('chatInput.stampSuggestedMode')
+                        : $t('chatInput.stampOverriddenMode')
+                    }}
+                  </UiBadge>
                 </div>
-                <UiBadge
-                  outline
-                  :color="isDefaultStamp ? 'primary' : 'warning'"
-                  data-testid="stamp-mode-status"
-                >
-                  {{
-                    isDefaultStamp
-                      ? $t('chatInput.stampSuggestedMode')
-                      : $t('chatInput.stampOverriddenMode')
-                  }}
-                </UiBadge>
-              </div>
 
-              <div
-                v-if="lastPeerStampText"
-                class="text-caption chat-input-muted q-mb-xs"
-                data-testid="stamp-last-peer-paid"
-              >
-                {{
-                  $t('chatInput.stampPeerLastPaid', {
-                    amount: lastPeerStampText,
-                  })
-                }}
-              </div>
-
-              <div
-                v-if="isDefaultStamp && suggestedIncrease"
-                class="text-caption text-warning text-weight-medium q-mb-xs"
-                data-testid="stamp-suggested-increase"
-              >
-                ↑ {{ $t('chatInput.stampSuggestedIncreaseNotice') }}
-              </div>
-
-              <div
-                class="text-caption chat-stamp-explanation q-mb-sm"
-                data-testid="stamp-explanation"
-              >
-                <div>{{ $t('chatInput.stampWhat') }}</div>
                 <div
-                  v-if="defaultStampMode && stampBasisNote"
-                  data-testid="stamp-basis-note"
+                  v-if="lastPeerStampText"
+                  class="text-caption chat-input-muted q-mb-xs"
+                  data-testid="stamp-last-peer-paid"
                 >
-                  {{ stampBasisNote }}
-                </div>
-                <div class="q-mt-xs">{{ $t('chatInput.stampWhy') }}</div>
-              </div>
-
-              <UiInput
-                v-model="innerStampAmount"
-                dense
-                autofocus
-                type="number"
-                min="0"
-                step="any"
-                data-testid="chat-input-stamp-amount"
-                :suffix="chainUnit"
-                :label="$t('chatInput.stampPayment')"
-              />
-              <!-- An action, not the stamp's value: shown only while the stamp is not 0. -->
-              <UiButton
-                v-if="stampWei !== 0n"
-                flat
-                dense
-                no-caps
-                color="primary"
-                icon="money_off"
-                data-testid="chat-input-stamp-free"
-                :label="$t('chatInput.stampMakeFree')"
-                :disable="disable"
-                @click="chooseFreeStamp"
-              />
-              <!-- Multipliers use the current quote or network static fallback. -->
-              <div class="q-mt-sm q-px-md">
-                <UiSlider
-                  v-model="decadeIndex"
-                  class="q-mt-md"
-                  :min="0"
-                  :max="multiplierSteps.length - 1"
-                  :disabled="disable"
-                  :step="1"
-                  :aria-label="$t('chatInput.stampPayment')"
-                  data-testid="chat-input-stamp-slider"
-                />
-              </div>
-              <div
-                class="text-caption q-mt-sm"
-                style="overflow-wrap: anywhere"
-                data-testid="chat-input-stamp-selection"
-              >
-                {{ sliderLabelValue }}
-              </div>
-              <div class="text-caption chat-input-muted q-mt-sm">
-                {{ $t('chatInput.stampQuickSelection') }}
-              </div>
-
-              <div
-                v-if="!isDefaultStamp"
-                class="row items-center justify-between q-mt-sm"
-              >
-                <div class="text-caption chat-input-muted">
                   {{
-                    $t('chatInput.defaultStamp', { amount: defaultStampText })
+                    $t('chatInput.stampPeerLastPaid', {
+                      amount: lastPeerStampText,
+                    })
                   }}
                 </div>
+
+                <div
+                  v-if="isDefaultStamp && suggestedIncrease"
+                  class="text-caption text-warning text-weight-medium q-mb-xs"
+                  data-testid="stamp-suggested-increase"
+                >
+                  ↑ {{ $t('chatInput.stampSuggestedIncreaseNotice') }}
+                </div>
+
+                <div
+                  class="text-caption chat-stamp-explanation q-mb-sm"
+                  data-testid="stamp-explanation"
+                >
+                  <div>{{ $t('chatInput.stampWhat') }}</div>
+                  <div
+                    v-if="defaultStampMode && stampBasisNote"
+                    data-testid="stamp-basis-note"
+                  >
+                    {{ stampBasisNote }}
+                  </div>
+                  <div class="q-mt-xs">{{ $t('chatInput.stampWhy') }}</div>
+                </div>
+
+                <UiInput
+                  v-model="innerStampAmount"
+                  dense
+                  autofocus
+                  type="number"
+                  min="0"
+                  step="any"
+                  data-testid="chat-input-stamp-amount"
+                  :suffix="chainUnit"
+                  :label="$t('chatInput.stampPayment')"
+                />
+                <!-- An action, not the stamp's value: shown only while the stamp is not 0. -->
                 <UiButton
+                  v-if="stampWei !== 0n"
                   flat
                   dense
                   no-caps
-                  size="sm"
                   color="primary"
-                  icon="restart_alt"
-                  class="q-px-xs"
-                  data-testid="chat-input-reset-default"
-                  :label="$t('chatInput.resetToDefault')"
-                  @click="resetToDefault"
+                  icon="money_off"
+                  data-testid="chat-input-stamp-free"
+                  :label="$t('chatInput.stampMakeFree')"
+                  :disable="disable"
+                  @click="chooseFreeStamp"
                 />
-              </div>
-            </div>
-          </UiMenu>
-        </div>
+                <!-- Multipliers use the current quote or network static fallback. -->
+                <div class="q-mt-sm q-px-md">
+                  <UiSlider
+                    v-model="decadeIndex"
+                    class="q-mt-md"
+                    :min="0"
+                    :max="multiplierSteps.length - 1"
+                    :disabled="disable"
+                    :step="1"
+                    :aria-label="$t('chatInput.stampPayment')"
+                    data-testid="chat-input-stamp-slider"
+                  />
+                </div>
+                <div
+                  class="text-caption q-mt-sm"
+                  style="overflow-wrap: anywhere"
+                  data-testid="chat-input-stamp-selection"
+                >
+                  {{ sliderLabelValue }}
+                </div>
+                <div class="text-caption chat-input-muted q-mt-sm">
+                  {{ $t('chatInput.stampQuickSelection') }}
+                </div>
 
-        <div class="row items-center no-wrap q-gutter-x-xs">
-          <UiButton
-            v-if="
-              !editingMessage &&
-              !voiceRecording &&
-              !innerMessage.trim() &&
-              attachments.length === 0
-            "
-            dense
-            flat
-            round
-            icon="mic"
-            class="chat-attach-btn"
-            data-testid="chat-voice-record-btn"
-            :aria-label="$t('chatInput.recordVoiceNote')"
-            :disable="disable || Boolean(stampUnavailable)"
-            @click="startVoiceRecording"
-          />
-          <UiButton
-            v-if="!voiceRecording"
-            unelevated
-            color="primary"
-            :icon="editingMessage ? 'check' : 'send'"
-            class="chat-send-btn"
-            :aria-label="
-              editingMessage ? $t('chatInput.saveEdit') : $t('a11y.sendMessage')
-            "
-            :disable="
-              disable ||
-              (!editingMessage && Boolean(stampUnavailable)) ||
-              overBudget ||
-              (Boolean(editingMessage) && !innerMessage.trim())
-            "
-            :loading="disable"
-            @mousedown.prevent="sendMessage"
-            @keydown.enter.prevent="sendMessage"
-            @keydown.space.prevent="sendMessage"
-            @click="onSendClick"
-          />
+                <div
+                  v-if="!isDefaultStamp"
+                  class="row items-center justify-between q-mt-sm"
+                >
+                  <div class="text-caption chat-input-muted">
+                    {{
+                      $t('chatInput.defaultStamp', { amount: defaultStampText })
+                    }}
+                  </div>
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    size="sm"
+                    color="primary"
+                    icon="restart_alt"
+                    class="q-px-xs"
+                    data-testid="chat-input-reset-default"
+                    :label="$t('chatInput.resetToDefault')"
+                    @click="resetToDefault"
+                  />
+                </div>
+              </div>
+            </UiMenu>
+          </div>
+
+          <div class="row items-center no-wrap q-gutter-x-xs">
+            <UiButton
+              v-if="
+                !editingMessage &&
+                !voiceRecording &&
+                !innerMessage.trim() &&
+                attachments.length === 0
+              "
+              dense
+              flat
+              round
+              icon="mic"
+              class="chat-attach-btn"
+              data-testid="chat-voice-record-btn"
+              :aria-label="$t('chatInput.recordVoiceNote')"
+              :disable="disable || Boolean(stampUnavailable)"
+              @click="startVoiceRecording"
+            />
+            <UiButton
+              v-if="!voiceRecording"
+              unelevated
+              color="primary"
+              :icon="editingMessage ? 'check' : 'send'"
+              class="chat-send-btn"
+              :aria-label="
+                editingMessage
+                  ? $t('chatInput.saveEdit')
+                  : $t('a11y.sendMessage')
+              "
+              :disable="
+                disable ||
+                (!editingMessage && Boolean(stampUnavailable)) ||
+                overBudget ||
+                (Boolean(editingMessage) && !innerMessage.trim())
+              "
+              :loading="disable"
+              @mousedown.prevent="sendMessage"
+              @keydown.enter.prevent="sendMessage"
+              @keydown.space.prevent="sendMessage"
+              @click="onSendClick"
+            />
+          </div>
         </div>
       </div>
     </UiToolbar>
@@ -2128,14 +2150,12 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
   padding: 1px 8px;
 }
 
-.chat-input-container {
-  flex: 1 1 auto;
+.chat-composer-shell {
   width: 100%;
   min-width: 0;
-  min-height: 34px;
-  margin: 0;
+  gap: 2px;
+  padding: 4px 8px 6px 10px;
   border-radius: 14px;
-  padding: 0 10px;
   background-color: var(--q-chat-input-bg, rgba(0, 0, 0, 0.04));
   border: 1px solid var(--q-chat-input-border, rgba(0, 0, 0, 0.12));
   transition:
@@ -2144,10 +2164,23 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
     background-color 0.2s ease;
 
   &:focus-within,
-  &.chat-input-container--focused {
-    border-color: var(--q-primary);
-    box-shadow: 0 0 0 1px var(--q-primary);
+  &.chat-composer-shell--focused {
+    border-color: color-mix(in srgb, var(--q-primary) 55%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-primary) 14%, transparent);
   }
+}
+
+.chat-input-container {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 2px;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* The left-hand controls give way before the send button: without a zero minimum width
@@ -2267,9 +2300,16 @@ body.body--dark {
     color: var(--q-theme-primary-text, var(--q-primary)) !important;
   }
 
-  .chat-input-container {
-    background-color: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.12);
+  .chat-composer-shell {
+    background-color: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 255, 255, 0.11);
+
+    &:focus-within,
+    &.chat-composer-shell--focused {
+      border-color: color-mix(in srgb, var(--q-primary) 62%, transparent);
+      box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--q-primary) 18%, transparent);
+    }
   }
 
   .chat-send-btn {
