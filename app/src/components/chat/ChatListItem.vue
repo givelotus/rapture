@@ -762,7 +762,7 @@ export default defineComponent({
     var(--q-color-bg-active, #2a201c)
   );
   color: var(--q-color-text);
-  box-shadow: inset 3px 0 0 0 var(--q-primary, #c8431e);
+  box-shadow: inset -3px 0 0 0 var(--q-primary, #c8431e);
 }
 
 .chat-list-row.active-chat-list-item .chat-list-name,
