@@ -39,8 +39,12 @@ describe('Changelog layout and rendering', () => {
   it('renders changelog content including recent versions', () => {
     const wrapper = mountChangelog()
     expect(wrapper.text()).toContain('Changelog')
+    expect(wrapper.text()).toContain('v0.4.1 — 2026-12-24')
     expect(wrapper.text()).toContain('v0.4.0 — 2026-12-21')
     expect(wrapper.text()).toContain('v0.3.0')
+    expect(wrapper.text().indexOf('v0.4.1')).toBeLessThan(
+      wrapper.text().indexOf('v0.4.0'),
+    )
     expect(wrapper.text().indexOf('v0.4.0')).toBeLessThan(
       wrapper.text().indexOf('v0.3.0'),
     )

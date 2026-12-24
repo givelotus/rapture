@@ -26,6 +26,48 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.1 — 2026-12-24</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Shared Wallet Balances Across Identities</strong>: Share
+                your wallet balance for each network across all of your
+                identities, including Lotus message stamps and private payments
+                sent or received on any identity.
+              </li>
+              <li>
+                <strong>Per-Identity Network Switching</strong>: Switch each
+                identity between live Mainnet and Testnet independently, with
+                separate local storage for each network.
+              </li>
+              <li>
+                <strong>Automatic Identity Recovery &amp; Device Sync</strong>:
+                Automatically rediscover your previously used identities when
+                restoring from your recovery backup, and keep your identity list
+                in sync when pairing another device.
+              </li>
+              <li>
+                <strong>Background Unread Alerts &amp; App Icon Badges</strong>:
+                Check for new messages across your other identities in the
+                background, show unread badges in the app and on your Dock or
+                taskbar icon, and deliver privacy-preserving desktop
+                notifications without revealing message contents.
+              </li>
+              <li>
+                <strong>Interface &amp; Layout Polish</strong>: Refresh light
+                and dark panel headers, unify the rounded message composer,
+                reveal message actions on hover, sharpen horizontal tab
+                underlines, and align active indicators across the navigation
+                rail and sidebar lists.
+              </li>
+              <li>
+                <strong>Mobile Settings &amp; Contacts Cleanups</strong>: Show
+                all Settings options directly on narrow screens and tidy up
+                mobile Settings and Contacts headers and layout.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.4.0 — 2026-12-21</div>
           <div class="text-body1">
             <ul>
