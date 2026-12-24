@@ -4,13 +4,13 @@
  * network effects. Custody signs through `EcashWallet.signHtlcSpend`, which supplies the
  * `sign` callback here from a key that never leaves the wallet.
  *
- * Redeem script (P2SH):
+ * Redeem script (P2SH), built by `@givelotus/browser-connect`'s `buildBitcoinFamilyHtlcScript`:
  *
  *   OP_IF
- *     OP_SIZE <0x20> OP_EQUALVERIFY OP_SHA256 <hashLock:32> OP_EQUALVERIFY <claimPublicKey:33>
+ *     OP_SIZE <0x20> OP_EQUALVERIFY OP_SHA256 <hashLock:32> OP_EQUALVERIFY <claimPublicKey:33> OP_CHECKSIG
  *   OP_ELSE
- *     <refundTime> OP_CHECKLOCKTIMEVERIFY OP_DROP <refundPublicKey:33>
- *   OP_ENDIF OP_CHECKSIG
+ *     <refundTime> OP_CHECKLOCKTIMEVERIFY OP_DROP <refundPublicKey:33> OP_CHECKSIG
+ *   OP_ENDIF
  *
  * Claim scriptSig  `<sig‖0x41> <preimage:32> OP_1 <redeem>`, nLockTime 0, sequence 0xffffffff.
  * Refund scriptSig `<sig‖0x41> OP_0 <redeem>`, nLockTime refundTime, sequence 0xfffffffe.
@@ -20,6 +20,11 @@
  * exactly XEC_HTLC_SPEND_FEE_SATS. With deterministic (RFC 6979) signatures two devices of one
  * account build byte-identical spends with the same txid.
  */
+import {
+  HTLC_PREIMAGE_BYTES,
+  MIN_CLTV_TIMESTAMP_UNIX,
+  buildBitcoinFamilyHtlcScript,
+} from '@givelotus/browser-connect'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha256'
 import { ripemd160 } from '@noble/hashes/ripemd160'
@@ -27,21 +32,9 @@ import type { ChronikClient } from 'chronik-client'
 // Deep imports: ecash-lib's index loads its WASM hashes, which this pure module never needs.
 import { Address } from 'ecash-lib/dist/address/address'
 import { Script } from 'ecash-lib/dist/script'
-import { isPushOp, pushBytesOp, pushNumberOp } from 'ecash-lib/dist/op'
+import { isPushOp, pushBytesOp } from 'ecash-lib/dist/op'
 import type { Op } from 'ecash-lib/dist/op'
-import {
-  OP_0,
-  OP_1,
-  OP_CHECKLOCKTIMEVERIFY,
-  OP_CHECKSIG,
-  OP_DROP,
-  OP_ELSE,
-  OP_ENDIF,
-  OP_EQUALVERIFY,
-  OP_IF,
-  OP_SHA256,
-  OP_SIZE,
-} from 'ecash-lib/dist/opcode'
+import { OP_0, OP_1 } from 'ecash-lib/dist/opcode'
 import {
   CHAINS,
   internalHashFromDisplay,
@@ -59,9 +52,9 @@ const shaRmd160 = (data: Uint8Array): Uint8Array => ripemd160(sha256(data))
 export const XEC_HTLC_SPEND_FEE_SATS = 1000n
 /** Smallest principal the spend output may carry (the node's dust limit). */
 export const XEC_HTLC_MIN_PRINCIPAL_SATS = 546n
-export const XEC_HTLC_PREIMAGE_BYTES = 32
+export const XEC_HTLC_PREIMAGE_BYTES = HTLC_PREIMAGE_BYTES
 /** nLockTime values at or above this are UNIX times, not heights. */
-const LOCKTIME_THRESHOLD = 500_000_000
+const LOCKTIME_THRESHOLD = MIN_CLTV_TIMESTAMP_UNIX
 const SEQUENCE_FINAL = 0xffffffff
 const SEQUENCE_LOCKTIME_ENABLED = 0xfffffffe
 /** SIGHASH_ALL | SIGHASH_FORKID. */
@@ -140,28 +133,15 @@ export function validateXecHtlcTerms(terms: XecHtlcTerms): XecHtlcTerms {
   })
 }
 
-/** The redeem script bytes, exactly as documented above. */
+/** The redeem script bytes, built via `@givelotus/browser-connect`'s shared Bitcoin-family HTLC builder. */
 export function xecHtlcRedeemScript(terms: XecHtlcTerms): Uint8Array {
   const valid = validateXecHtlcTerms(terms)
-  const ops: Op[] = [
-    OP_IF,
-    OP_SIZE,
-    pushNumberOp(XEC_HTLC_PREIMAGE_BYTES),
-    OP_EQUALVERIFY,
-    OP_SHA256,
-    pushBytesOp(valid.hashLock),
-    OP_EQUALVERIFY,
-    pushBytesOp(valid.claimPublicKey),
-    OP_ELSE,
-    // Minimal script number; 4 or 5 bytes for any time at or above LOCKTIME_THRESHOLD.
-    pushNumberOp(valid.refundTime),
-    OP_CHECKLOCKTIMEVERIFY,
-    OP_DROP,
-    pushBytesOp(valid.refundPublicKey),
-    OP_ENDIF,
-    OP_CHECKSIG,
-  ]
-  return Script.fromOps(ops).bytecode
+  return buildBitcoinFamilyHtlcScript({
+    hashLockHex: Buffer.from(valid.hashLock).toString('hex'),
+    recipientPubkeyHex: Buffer.from(valid.claimPublicKey).toString('hex'),
+    senderPubkeyHex: Buffer.from(valid.refundPublicKey).toString('hex'),
+    refundTimeUnix: valid.refundTime,
+  })
 }
 
 /** The cashaddr prefix of an eCash network, from the chain registry. */
