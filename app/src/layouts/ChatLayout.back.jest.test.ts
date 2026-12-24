@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 
 import ChatLayout from './ChatLayout.vue'
+import { MY_DRAWER_OPEN_KEY } from '../composables/useMyDrawerOpen'
 
 jest.mock('../components/panels/ChatInfoView.vue', () => ({
   template: '<i />',
@@ -57,6 +58,7 @@ function mountAt(
   width: number,
   router: Record<string, jest.Mock> = { push: jest.fn() },
   address = OWN_ADDRESS.toLowerCase(),
+  drawerOpen?: boolean,
 ) {
   mockOwnAddress.value = null
   Object.defineProperty(window, 'innerWidth', {
@@ -66,6 +68,9 @@ function mountAt(
   })
   return mount(ChatLayout, {
     global: {
+      ...(drawerOpen === undefined
+        ? {}
+        : { provide: { [MY_DRAWER_OPEN_KEY]: ref(drawerOpen) } }),
       mocks: {
         $route: { params: { address } },
         $router: router,
@@ -179,6 +184,30 @@ describe('ChatLayout conversation header', () => {
       true,
     )
     expect(wrapper.find('[data-testid="chat-back"]').exists()).toBe(false)
+  })
+
+  it('on a wide layout with the desktop drawer already open, hides the redundant navigation menu button', async () => {
+    const openWrapper = mountAt(
+      1280,
+      { push: jest.fn() },
+      OWN_ADDRESS.toLowerCase(),
+      true,
+    )
+    await flushPromises()
+    expect(
+      openWrapper.get('[data-testid="chat-open-navigation"]').isVisible(),
+    ).toBe(false)
+
+    const closedWrapper = mountAt(
+      1280,
+      { push: jest.fn() },
+      OWN_ADDRESS.toLowerCase(),
+      false,
+    )
+    await flushPromises()
+    expect(
+      closedWrapper.get('[data-testid="chat-open-navigation"]').isVisible(),
+    ).toBe(true)
   })
 
   it('a direct conversation offers voice and video calls', async () => {

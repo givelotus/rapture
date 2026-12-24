@@ -58,7 +58,8 @@
   </div>
   <div
     v-else-if="status === 'confirmed'"
-    class="suffix-buttons"
+    class="suffix-buttons suffix-buttons--confirmed"
+    :class="{ 'suffix-buttons--open': showMenu || mouseOver }"
     @mouseover="mouseoverCheckMobile()"
     @mouseleave="mouseOver = false"
   >
@@ -68,7 +69,7 @@
       flat
       size="xs"
       icon="more_vert"
-      class="suffix-action-btn"
+      class="suffix-action-btn suffix-action-btn--overflow"
       :aria-label="$t('a11y.messageActions')"
       @click.stop="menuClicked"
     />
@@ -177,5 +178,22 @@ export default defineComponent({
   min-width: 24px;
   min-height: 24px;
   color: inherit;
+}
+
+.suffix-action-btn--overflow {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.suffix-buttons--confirmed:hover .suffix-action-btn--overflow,
+.suffix-buttons--confirmed:focus-within .suffix-action-btn--overflow,
+.suffix-buttons--open .suffix-action-btn--overflow {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .suffix-action-btn--overflow {
+    opacity: 1;
+  }
 }
 </style>

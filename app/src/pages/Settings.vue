@@ -14,11 +14,13 @@
         />
         <UiButton
           v-else
+          v-show="!wide || !myDrawerOpen"
           flat
           dense
           class="q-px-sm"
           icon="menu"
           :aria-label="$t('settings.openMenu')"
+          :aria-expanded="myDrawerOpen"
           data-test="settings-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
@@ -889,6 +891,7 @@ import {
 } from 'src/accounts/relay-wallet-route'
 import { profileAvatar } from 'src/utils/avatar'
 import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
+import { useMyDrawerOpen } from 'src/composables/useMyDrawerOpen'
 import { useStampChain } from 'src/composables/useStampChain'
 import {
   SETTINGS_SECTIONS,
@@ -1006,6 +1009,7 @@ export default defineComponent({
     const settingsStore = useSettingsStore()
     const profileStore = useProfileStore()
     const breakpoints = useBreakpoints()
+    const myDrawerOpen = useMyDrawerOpen()
     const { updateInterval: storeUpdateInterval } = storeToRefs(contactStore)
     const myAddress = useReactiveOwnCanonicalAddress()
 
@@ -1545,6 +1549,7 @@ export default defineComponent({
       myAvatar: computed(() => profileStore.profile?.avatar ?? ''),
       rowGroups: SETTINGS_ROW_GROUPS,
       screenWidth: breakpoints.width,
+      myDrawerOpen,
     }
   },
   computed: {

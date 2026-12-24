@@ -62,6 +62,7 @@
         </template>
         <template v-else-if="!address">
           <UiButton
+            v-show="narrow || !myDrawerOpen"
             class="q-px-sm"
             flat
             dense
@@ -91,6 +92,7 @@
           />
           <UiButton
             v-else
+            v-show="!myDrawerOpen"
             class="q-px-sm"
             flat
             dense

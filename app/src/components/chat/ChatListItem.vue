@@ -749,8 +749,26 @@ export default defineComponent({
 }
 
 .chat-list-row {
+  position: relative;
   container-type: inline-size;
   gap: 0;
+}
+
+.chat-list-row.active-chat-list-item,
+.chat-list-row.ui-list-item--active {
+  background: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 10%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  color: var(--q-color-text);
+  box-shadow: inset 3px 0 0 0 var(--q-primary, #c8431e);
+}
+
+.chat-list-row.active-chat-list-item .chat-list-name,
+.chat-list-row.ui-list-item--active .chat-list-name {
+  color: var(--q-color-text);
+  font-weight: 600;
 }
 
 .chat-list-avatar {

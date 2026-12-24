@@ -74,7 +74,7 @@ export const SIGNET_THEMES: Record<SignetStone, ThemeDefinition> = {
       background: '#130f0e',
       text: '#f4ede8',
       bgActive: '#2a201c',
-      messageSent: '#e25732',
+      messageSent: '#b23b1a',
       messageReceived: '#221a17',
       messageMetaSent: 'rgba(255, 255, 255, 0.85)',
       chatBg1: 'rgba(226, 87, 50, 0.16)',
@@ -84,7 +84,7 @@ export const SIGNET_THEMES: Record<SignetStone, ThemeDefinition> = {
       background: '#faf6f3',
       text: '#1f1612',
       bgActive: '#f0e6e0',
-      messageSent: '#c8431e',
+      messageSent: '#b23b1a',
       messageReceived: '#ffffff',
       messageMetaSent: 'rgba(255, 255, 255, 0.85)',
       chatBg1: 'rgba(200, 67, 30, 0.09)',
@@ -293,11 +293,12 @@ export function applyTheme(
     body.style.setProperty('--q-primary', def.primary)
     body.style.setProperty('--q-secondary', def.secondary)
     body.style.setProperty('--q-accent', def.accent)
-    body.style.setProperty('--q-theme-header', def.header ?? def.primary)
-    body.style.setProperty(
-      '--q-theme-header-text',
-      darkActive ? (def.headerText ?? '') : mode.text,
-    )
+    const headerBg = darkActive ? (def.header ?? surfaceBg) : surfaceBg
+    const headerText = darkActive ? (def.headerText ?? mode.text) : mode.text
+    body.style.setProperty('--q-theme-header', def.header ?? surfaceBg)
+    body.style.setProperty('--q-theme-header-text', headerText)
+    body.style.setProperty('--q-color-bg-header', headerBg)
+    body.style.setProperty('--q-color-header-text', headerText)
     body.style.setProperty(
       '--q-theme-primary-text',
       mode.primaryText ?? def.primary,

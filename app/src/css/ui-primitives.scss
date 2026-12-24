@@ -70,12 +70,12 @@ body[data-signet-theme] {
     var(--q-secondary, #9c2e14)
   );
   --ui-header-bg: var(
-    --q-theme-header,
-    var(--q-color-bg-header, var(--q-primary, #c8431e))
+    --q-color-bg-header,
+    var(--q-theme-header, var(--q-color-bg-surface, var(--q-color-background)))
   );
   --ui-header-ink: var(
-    --q-theme-header-text,
-    var(--q-color-header-text, var(--q-on-primary-color-text, #ffffff))
+    --q-color-header-text,
+    var(--q-theme-header-text, var(--q-color-text))
   );
 
   --ui-positive: var(--q-positive, #16a34a);

@@ -24,9 +24,30 @@ describe('Signet Stone Themes', () => {
     document.documentElement.removeAttribute('style')
   })
 
-  it('defaults to carnelian', () => {
+  it('defaults to carnelian with elevated headers instead of primary fill', () => {
     expect(DEFAULT_SIGNET_THEME).toBe('carnelian')
     expect(SIGNET_THEMES.carnelian.primary).toBe('#c8431e')
+    expect(SIGNET_THEMES.carnelian.dark.messageSent).toBe('#b23b1a')
+    expect(SIGNET_THEMES.carnelian.light.messageSent).toBe('#b23b1a')
+
+    applyTheme('carnelian', true)
+    expect(document.body.style.getPropertyValue('--q-color-bg-header')).toBe(
+      SIGNET_THEMES.carnelian.dark.messageReceived,
+    )
+    expect(
+      document.body.style.getPropertyValue('--q-color-bg-header'),
+    ).not.toBe(SIGNET_THEMES.carnelian.primary)
+    expect(document.body.style.getPropertyValue('--q-color-header-text')).toBe(
+      SIGNET_THEMES.carnelian.dark.text,
+    )
+
+    applyTheme('carnelian', false)
+    expect(document.body.style.getPropertyValue('--q-color-bg-header')).toBe(
+      '#ffffff',
+    )
+    expect(document.body.style.getPropertyValue('--q-color-header-text')).toBe(
+      SIGNET_THEMES.carnelian.light.text,
+    )
   })
 
   it('updates the themed favicon when the resolved mode changes', () => {

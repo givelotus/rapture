@@ -21,11 +21,13 @@
         <!-- Phones: back only; the navigation menu belongs to top-level pages. -->
         <UiButton
           v-if="!narrow"
+          v-show="!myDrawerOpen"
           flat
           dense
           class="q-px-sm"
           icon="menu"
           :aria-label="$t('a11y.openNavigation')"
+          :aria-expanded="myDrawerOpen"
           data-test="profile-menu"
           @click="$emit('toggleMyDrawerOpen')"
         />
@@ -591,7 +593,6 @@ export default defineComponent({
 .profile-body :deep(.profile-splitter--horizontal .ui-tabs__trigger) {
   flex: 1 1 0%;
   width: auto;
-  min-width: 0;
   white-space: nowrap;
 }
 .profile-actions {

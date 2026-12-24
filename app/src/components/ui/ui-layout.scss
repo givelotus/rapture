@@ -24,11 +24,11 @@
   width: 100%;
   background-color: var(
     --q-color-bg-header,
-    var(--q-theme-header, var(--q-color-bg-surface, var(--q-primary)))
+    var(--q-theme-header, var(--q-color-bg-surface, var(--q-color-background)))
   );
   color: var(
     --q-color-header-text,
-    var(--q-theme-header-text, var(--q-on-primary-color-text))
+    var(--q-theme-header-text, var(--q-color-text))
   );
   box-sizing: border-box;
   border-bottom: 1px solid
@@ -57,12 +57,12 @@ body.body--light .ui-header {
 
 body.body--dark .ui-header {
   background-color: var(
-    --q-theme-header,
-    var(--q-color-bg-surface, var(--q-color-background, #0c0f15))
+    --q-color-bg-header,
+    var(--q-theme-header, var(--q-color-bg-surface, #221a17))
   );
   color: var(
-    --q-theme-header-text,
-    var(--q-on-primary-color-text, var(--q-color-text, #f4ede8))
+    --q-color-header-text,
+    var(--q-theme-header-text, var(--q-color-text, #f4ede8))
   );
 }
 
