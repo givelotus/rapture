@@ -593,7 +593,6 @@ export default defineComponent({
 .profile-body :deep(.profile-splitter--horizontal .ui-tabs__trigger) {
   flex: 1 1 0%;
   width: auto;
-  min-width: 0;
   white-space: nowrap;
 }
 .profile-actions {

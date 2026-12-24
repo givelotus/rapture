@@ -84,11 +84,10 @@ body {
 }
 
 // Retry moves focus here instead of the clipped live region (#429).
-// legacy UI's .q-message-stamp is opacity .6, and --q-primary matches the sent
-// bubble, so that ring composites away. Black still clears 3:1 on both sent
-// bubbles after that composite.
+// White clears 3:1 against the deepened terracotta sent bubbles even when
+// composited at 0.6 opacity.
 .outgoing-focus-target:focus-visible {
-  outline: 2px solid #000;
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 .outgoing-focus-target:focus:not(:focus-visible) {

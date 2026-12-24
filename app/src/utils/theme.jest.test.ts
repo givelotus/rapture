@@ -27,7 +27,8 @@ describe('Signet Stone Themes', () => {
   it('defaults to carnelian with elevated headers instead of primary fill', () => {
     expect(DEFAULT_SIGNET_THEME).toBe('carnelian')
     expect(SIGNET_THEMES.carnelian.primary).toBe('#c8431e')
-    expect(SIGNET_THEMES.carnelian.dark.messageSent).toBe('#b84220')
+    expect(SIGNET_THEMES.carnelian.dark.messageSent).toBe('#b23b1a')
+    expect(SIGNET_THEMES.carnelian.light.messageSent).toBe('#b23b1a')
 
     applyTheme('carnelian', true)
     expect(document.body.style.getPropertyValue('--q-color-bg-header')).toBe(

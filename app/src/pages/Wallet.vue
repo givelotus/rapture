@@ -35,7 +35,7 @@
             <UiBadge
               v-if="selectedWalletIsTestnet"
               outline
-              color="white"
+              color="warning"
               class="q-ml-sm wallet-header-unit"
               :label="$t('walletPanel.testnet')"
               data-testid="wallet-testnet-badge"
