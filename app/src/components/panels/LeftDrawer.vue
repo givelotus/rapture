@@ -1092,8 +1092,13 @@ export default defineComponent({
 // (text color only), which was too subtle to register as "this is selected" against the
 // established, much more visible background+color pattern used everywhere else in the app.
 .active-chat-list-item {
-  background: var(--q-color-bg-active);
-  color: var(--q-theme-primary-text, var(--q-primary));
+  background: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 10%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  color: var(--q-color-text);
+  box-shadow: inset -3px 0 0 0 var(--q-primary, #c8431e);
 }
 
 .topic-list-item {
@@ -1117,9 +1122,14 @@ export default defineComponent({
 }
 
 .active-topic-item {
-  background: var(--q-color-bg-active);
-  color: var(--q-theme-primary-text, var(--q-primary));
+  background: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 10%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  color: var(--q-color-text);
   font-weight: 600;
+  box-shadow: inset -3px 0 0 0 var(--q-primary, #c8431e);
 
   .topic-hash {
     opacity: 1;
@@ -1153,9 +1163,11 @@ export default defineComponent({
 
 .icon-rail :deep(.ui-tabs__trigger) {
   flex: 0 0 48px;
+  width: 100%;
   height: 48px;
   min-height: 48px;
-  padding: 0 16px;
+  padding: 0;
+  margin: 0;
   justify-content: center;
 }
 
@@ -1172,18 +1184,25 @@ export default defineComponent({
 .icon-rail--profile-active :deep(#rail-tab-settings[data-state='active']) {
   background: transparent;
   border-color: transparent;
-  color: inherit;
+  color: var(--ui-overlay-text-muted);
+
+  &::after {
+    background-color: transparent;
+  }
 }
 
 .profile-rail-btn--active {
+  width: 100%;
+  height: 48px;
+  border-radius: 0;
+  border: none;
   background-color: color-mix(
     in srgb,
-    var(--q-primary, #c8431e) 18%,
+    var(--q-primary, #c8431e) 10%,
     var(--q-color-bg-active, #f0e6e0)
   );
-  border: 1px solid
-    color-mix(in srgb, var(--q-primary, #c8431e) 50%, transparent);
-  color: var(--q-theme-primary-text, var(--q-primary, #c8431e));
+  color: var(--q-color-text);
+  box-shadow: inset -3px 0 0 0 var(--q-primary, #c8431e);
 }
 
 .icon-rail {
@@ -1217,6 +1236,8 @@ export default defineComponent({
 .icon-rail :deep(.settings-pin-content) {
   display: flex !important;
   flex-direction: column;
+  width: 100%;
+  padding: 0;
   height: 100%;
   max-height: 100%;
   overflow-y: auto;

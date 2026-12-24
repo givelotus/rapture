@@ -1726,8 +1726,14 @@ export default defineComponent({
   min-height: 48px;
 }
 .settings-group :deep(.settings-row--active) {
-  background: var(--q-color-bg-active);
-  color: inherit;
+  background: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 10%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  color: var(--q-color-text);
+  font-weight: 600;
+  box-shadow: inset -3px 0 0 0 var(--q-primary, #c8431e);
 }
 .settings-section-pane {
   flex: 1 1 0%;

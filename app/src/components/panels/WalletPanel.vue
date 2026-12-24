@@ -508,10 +508,26 @@ function openBackup() {
   outline-offset: -2px;
 }
 
-.active-chat-list-item {
+.active-chat-list-item,
+.wallet-list-item.ui-list-item--active {
   width: 100%;
   box-sizing: border-box;
-  background: var(--q-color-bg-active);
-  color: var(--q-theme-primary-text, var(--q-primary));
+  background: color-mix(
+    in srgb,
+    var(--q-primary, #c8431e) 10%,
+    var(--q-color-bg-active, #2a201c)
+  );
+  color: var(--q-color-text);
+  box-shadow: inset -3px 0 0 0 var(--q-primary, #c8431e);
+}
+
+.active-chat-list-item .wallet-row-name,
+.wallet-list-item.ui-list-item--active .wallet-row-name {
+  font-weight: 600;
+}
+
+.active-chat-list-item .wallet-row-trigger:hover,
+.wallet-list-item.ui-list-item--active .wallet-row-trigger:hover {
+  background: transparent;
 }
 </style>

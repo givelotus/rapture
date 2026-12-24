@@ -374,7 +374,7 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
         'utf8',
       )
       expect(walletPanel).toMatch(
-        /\.active-chat-list-item\s*\{[\s\S]*?color:\s*var\(--q-theme-primary-text,\s*var\(--q-primary\)\)/,
+        /\.active-chat-list-item[\s\S]*?\{[\s\S]*?color:\s*var\(--q-color-text\)[\s\S]*?box-shadow:\s*inset\s+-3px\s+0\s+0\s+0\s+var\(--q-primary/,
       )
 
       const chatList = fs.readFileSync(
@@ -383,6 +383,41 @@ describe('UI Consistency & Rendering Glitch Contract Gate', () => {
       )
       expect(chatList).toMatch(
         /\.screener-chip--tollbooth\s*\{[\s\S]*?color:\s*var\(--q-theme-primary-text,\s*var\(--q-primary/,
+      )
+      expect(chatList).toMatch(
+        /\.active-chat-list-item\s*\{[\s\S]*?box-shadow:\s*inset\s+-3px\s+0\s+0\s+0\s+var\(--q-primary/,
+      )
+
+      const chatListItem = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'components/chat/ChatListItem.vue'),
+        'utf8',
+      )
+      expect(chatListItem).toMatch(
+        /\.chat-list-row\.ui-list-item--active\s*\{[\s\S]*?box-shadow:\s*inset\s+-3px\s+0\s+0\s+0\s+var\(--q-primary/,
+      )
+
+      const leftDrawer = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'components/panels/LeftDrawer.vue'),
+        'utf8',
+      )
+      expect(leftDrawer).toMatch(
+        /\.active-topic-item\s*\{[\s\S]*?color:\s*var\(--q-color-text\)[\s\S]*?box-shadow:\s*inset\s+-3px\s+0\s+0\s+0\s+var\(--q-primary/,
+      )
+
+      const settingsPage = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'pages/Settings.vue'),
+        'utf8',
+      )
+      expect(settingsPage).toMatch(
+        /\.settings-group\s*:deep\(\.settings-row--active\)\s*\{[\s\S]*?color:\s*var\(--q-color-text\)[\s\S]*?box-shadow:\s*inset\s+-3px\s+0\s+0\s+0\s+var\(--q-primary/,
+      )
+
+      const uiOverlays = fs.readFileSync(
+        path.join(APP_SRC_DIR, 'components/ui/ui-overlays.scss'),
+        'utf8',
+      )
+      expect(uiOverlays).toMatch(
+        /\.ui-tabs--vertical\s*\{[\s\S]*?&::after\s*\{[\s\S]*?right:\s*0;[\s\S]*?width:\s*3px;/,
       )
     })
 
