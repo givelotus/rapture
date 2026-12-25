@@ -3026,6 +3026,14 @@ export const rawFrFR = {
         'Impossible de récupérer les fonds du lien pour le moment : {reason}',
       retrySweepBtn: 'Réessayer la récupération',
       continueToChatBtn: 'Continuer vers la discussion',
+      claimGiftAndConnect: 'Récupérer le cadeau et se connecter',
+      handshakeMessage: 'Rejoint via votre lien d’invitation',
+      networkMismatchWarning:
+        'Ce lien d’invitation est destiné à {targetNetwork}, mais votre compte est actuellement sur {currentNetwork}. Passez sur {targetNetwork} avant de récupérer le cadeau.',
+      switchNetworkBtn: 'Passer sur {targetNetwork}',
+      switchProfileNetworkBtn: 'Passer à {profile} ({targetNetwork})',
+      networkMainnet: 'Réseau principal',
+      networkTestnet: 'Réseau de test',
     },
   },
   handleInvite: {
@@ -3318,6 +3326,7 @@ export const rawFrFR = {
     networkFeeUnavailable:
       'Le réseau n’a pas indiqué ses frais ; ce lien ne peut donc pas être financé pour le moment. Rien n’a été envoyé. Réessayez dans un instant.',
     copyClaimLink: 'Copier le lien de réclamation',
+    scanClaimLinkPrompt: 'Scannez pour récupérer le cadeau et vous connecter',
     startCameraBtn: 'Scanner le code QR avec la caméra',
     stopCameraBtn: 'Masquer la caméra',
     extViewLabel: 'Affichage :',

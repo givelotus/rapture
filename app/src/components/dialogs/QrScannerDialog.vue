@@ -41,6 +41,7 @@ import {
 import type { PropType } from 'vue'
 import type { IScannerControls } from '@zxing/browser'
 import { UiButton, UiDialog } from '../ui'
+import { extractClaimLinkRouteTarget } from 'src/utils/claim-link-target'
 
 // Only raw addresses are accepted. Cashaddr's protocol address prefix is part of the
 // address; payment URIs, parameters, URLs, structured data and scripts are not.
@@ -145,6 +146,14 @@ export default defineComponent({
           result => {
             if (!result || !current()) return
             const value = result.getText()
+            const claimTarget = extractClaimLinkRouteTarget(value)
+            if (claimTarget) {
+              // Invalidate before publishing so duplicate frames cannot fill the task twice.
+              stop()
+              emit('scan', claimTarget)
+              emit('update:modelValue', false)
+              return
+            }
             let valid = false
             try {
               valid = isRawQrAddress(value) && props.validateAddress(value)

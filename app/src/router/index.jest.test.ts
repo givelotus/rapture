@@ -262,3 +262,26 @@ test.each([
     ).toBeUndefined()
   },
 )
+
+test.each(['standby', 'locked', 'unavailable'])(
+  'preserves #claim= fragment in returnTo when %s account redirects to /setup',
+  async status => {
+    mockStatus.status = status
+    const token = 'testClaimToken_123-ABC'
+    expect(
+      await mockGuard(
+        {
+          path: '/onboard',
+          fullPath: `/onboard#claim=${token}`,
+          hash: `#claim=${token}`,
+          params: {},
+        },
+        {},
+      ),
+    ).toEqual({
+      path: '/setup',
+      query: { returnTo: `/onboard#claim=${token}` },
+      hash: `#claim=${token}`,
+    })
+  },
+)

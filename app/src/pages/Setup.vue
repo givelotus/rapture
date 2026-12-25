@@ -1203,7 +1203,7 @@ async function takeoverHere() {
   await tabCoordinator.requestTakeover()
   if (account.status === 'ready') {
     emit('setupCompleted')
-    void leaveSetup('/wallet')
+    void leaveSetup('/wallet', true)
   }
 }
 
@@ -1225,7 +1225,7 @@ watch(
       if (tabCoordinator.wasAutoReleased) {
         tabCoordinator.wasAutoReleased = false
         emit('setupCompleted')
-        void leaveSetup('/wallet')
+        void leaveSetup('/wallet', true)
       }
     }
   },
@@ -1750,8 +1750,15 @@ function retry() {
   return run(async () => {
     await retryLegacyInspection()
     await accountSession.retry()
-    if (account.status === 'ready' && !account.account?.displayName)
-      await completeProfileRecovery()
+    if (account.status === 'ready') {
+      if (!account.account?.displayName) {
+        await completeProfileRecovery()
+      } else if (
+        onboardingReturnTarget(router.currentRoute?.value?.query?.returnTo)
+      ) {
+        await leaveSetup('/wallet', true)
+      }
+    }
   })
 }
 function startRestoreLocked() {

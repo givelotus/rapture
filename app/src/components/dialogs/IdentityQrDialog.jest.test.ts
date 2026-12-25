@@ -4,10 +4,16 @@
  */
 
 import { mount, flushPromises } from '@vue/test-utils'
-import IdentityQrDialog from './IdentityQrDialog.vue'
+import IdentityQrDialog, {
+  extractScannablePeerTarget,
+} from './IdentityQrDialog.vue'
+import IdentityQrPage from '../../pages/IdentityQrPage.vue'
 import * as extensionRuntime from '../../../src-bex/runtime-adapter'
 import { setOwnUsername } from 'src/utils/own-username'
-import { parseClaimLink } from '../../../../packages/wallet/claim-link'
+import {
+  createClaimLink,
+  parseClaimLink,
+} from '../../../../packages/wallet/claim-link'
 import enUS from '../../i18n/en-us'
 
 const mockCopy = jest.fn()
@@ -455,6 +461,12 @@ describe('IdentityQrDialog', () => {
       const url = output.text().trim()
       expect(url.startsWith('https://app.rapture.im/#claim=')).toBe(true)
 
+      const claimQr = wrapper.get('[data-test="generated-claim-link-qr"]')
+      expect(claimQr.attributes('data-value')).toBe(url)
+      expect(
+        wrapper.get('[data-test="generated-claim-link-qr-caption"]').text(),
+      ).toBe(enUS.identityQr.scanClaimLinkPrompt)
+
       const parsed = parseClaimLink(url)
       expect(parsed).not.toBeNull()
       expect(parsed?.chainIdentifier).toBe('lotus-testnet')
@@ -509,5 +521,45 @@ describe('IdentityQrDialog', () => {
     expect(shown).toBe(enUS.identityQr.networkFeeUnavailable)
     expect(shown).not.toMatch(/Chronik|UTXO|atoms|\bcu\b|kcu/i)
     wrapper.unmount()
+  })
+
+  it('accepts valid #claim= URLs in extractScannablePeerTarget and routes them to /onboard#claim= in IdentityQrPage', () => {
+    const created = createClaimLink({
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'lotus-testnet',
+      senderAddress: '0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3',
+      senderName: 'Alice',
+      amountAtomic: 5_000_000n,
+      createdAtMs: 1720000700000,
+    })
+    const expected = `/onboard#claim=${created.fragmentToken}`
+    expect(extractScannablePeerTarget(created.url)).toBe(expected)
+    expect(extractScannablePeerTarget(`#claim=${created.fragmentToken}`)).toBe(
+      expected,
+    )
+    expect(
+      extractScannablePeerTarget('https://app.rapture.im/#claim=not-valid'),
+    ).toBeNull()
+
+    const replace = jest.fn()
+    const page = mount(IdentityQrPage, {
+      global: {
+        mocks: {
+          $t: translator(enUS),
+          $route: { query: { mode: 'contact' } },
+          $router: { replace },
+        },
+        stubs: {
+          UiPageContainer: { template: '<div><slot /></div>' },
+          UiPage: { template: '<div><slot /></div>' },
+          IdentityQrDialog: { template: '<div />' },
+        },
+      },
+    })
+    ;(page.vm as unknown as { onScan: (scanned: string) => void }).onScan(
+      created.url,
+    )
+    expect(replace).toHaveBeenCalledWith(expected)
+    page.unmount()
   })
 })

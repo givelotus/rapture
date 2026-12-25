@@ -2924,6 +2924,14 @@ export const rawEnUS = {
       statusError: 'Could not sweep claim funds right now: {reason}',
       retrySweepBtn: 'Retry Claim Sweep',
       continueToChatBtn: 'Continue to Chat',
+      claimGiftAndConnect: 'Claim gift & connect',
+      handshakeMessage: 'Joined via your invite link',
+      networkMismatchWarning:
+        'This invite link is for {targetNetwork}, but your account is currently on {currentNetwork}. Switch to {targetNetwork} before claiming.',
+      switchNetworkBtn: 'Switch to {targetNetwork}',
+      switchProfileNetworkBtn: 'Switch to {profile} ({targetNetwork})',
+      networkMainnet: 'Mainnet',
+      networkTestnet: 'Testnet',
     },
   },
   handleInvite: {
@@ -3206,6 +3214,7 @@ export const rawEnUS = {
     networkFeeUnavailable:
       'The network did not report its fee, so this link cannot be funded right now. Nothing was sent. Try again in a moment.',
     copyClaimLink: 'Copy Claim Link',
+    scanClaimLinkPrompt: 'Scan to claim gift & connect',
     startCameraBtn: 'Scan QR Code with Camera',
     stopCameraBtn: 'Hide Camera',
     extViewLabel: 'View:',
