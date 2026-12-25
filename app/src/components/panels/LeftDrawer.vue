@@ -311,42 +311,46 @@
       >
         <UiListItem class="drawer-balance-item">
           <div
-            class="cursor-pointer"
+            class="cursor-pointer drawer-balance-trigger"
             role="button"
             tabindex="0"
             @click="openReceive"
             @keydown.enter.prevent="openReceive"
             @keydown.space.prevent="openReceive"
           >
-            <div>{{ $t('chatList.balance') }}</div>
-            <div
-              class="text-caption drawer-empty-muted"
-              role="status"
-              aria-live="polite"
-              :aria-label="
-                loaded
-                  ? undefined
-                  : $t('receiveBitcoinDialog.balanceUnavailable')
-              "
-              data-testid="drawer-balance"
-              :title="loaded ? exactBalance : undefined"
-            >
-              {{ balanceText
-              }}<template v-if="balanceStale">
-                {{ ' ' + $t('chatList.balanceStale') }}</template
+            <span class="drawer-balance-label drawer-empty-muted">{{
+              $t('chatList.balance')
+            }}</span>
+            <span class="drawer-balance-values">
+              <span
+                class="drawer-balance-amount"
+                role="status"
+                aria-live="polite"
+                :aria-label="
+                  loaded
+                    ? undefined
+                    : $t('receiveBitcoinDialog.balanceUnavailable')
+                "
+                data-testid="drawer-balance"
+                :title="loaded ? exactBalance : undefined"
               >
-            </div>
-            <div
-              v-if="unconfirmedIncoming > 0n"
-              class="text-caption text-warning"
-              data-testid="drawer-balance-pending"
-            >
-              {{
-                $t('chatList.balancePending', {
-                  amount: formattedUnconfirmedIncoming,
-                })
-              }}
-            </div>
+                {{ balanceText
+                }}<template v-if="balanceStale">
+                  {{ ' ' + $t('chatList.balanceStale') }}</template
+                >
+              </span>
+              <span
+                v-if="unconfirmedIncoming > 0n"
+                class="text-caption text-warning drawer-balance-pending"
+                data-testid="drawer-balance-pending"
+              >
+                {{
+                  $t('chatList.balancePending', {
+                    amount: formattedUnconfirmedIncoming,
+                  })
+                }}
+              </span>
+            </span>
           </div>
           <template #side>
             <div class="row items-center no-wrap">
@@ -1259,7 +1263,7 @@ export default defineComponent({
 }
 
 .list-column--with-balance-pill :deep(.ui-scroll-area__content) {
-  padding-bottom: 72px;
+  padding-bottom: 56px;
 }
 
 .list-column > div:not(.drawer-balance-footer),
@@ -1294,8 +1298,9 @@ export default defineComponent({
   max-width: 100%;
   min-height: 0;
   height: auto;
-  padding: 8px 14px;
-  border-radius: 16px;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
   box-sizing: border-box;
   background: color-mix(
     in srgb,
@@ -1309,6 +1314,49 @@ export default defineComponent({
   box-shadow:
     0 6px 20px rgba(0, 0, 0, 0.12),
     0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.drawer-balance-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.drawer-balance-label {
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.drawer-balance-values {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.drawer-balance-amount {
+  color: var(--q-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.drawer-balance-pending {
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
 }
 
 body.body--dark {

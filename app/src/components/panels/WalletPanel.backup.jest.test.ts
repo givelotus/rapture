@@ -1,8 +1,12 @@
 /** @jest-environment jsdom */
 import { mount, flushPromises } from '@vue/test-utils'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import Panel from './WalletPanel.vue'
 import en from '../../i18n/en-us'
+import {
+  clearAccountBackedUp,
+  markAccountBackedUp,
+} from '../../accounts/backup-status'
 
 const t = (key: string) =>
   key.split('.').reduce((v: any, p) => v?.[p], en) ?? key
@@ -44,7 +48,11 @@ jest.mock('../../accounts/session', () => ({
   accountSession: {
     getChainAddress: jest.fn(async () => '0x0'),
   },
-  accountStatus: { status: 'ready', revision: 1 },
+  accountStatus: {
+    status: 'ready',
+    revision: 1,
+    account: { receipt: { context: { accountId: 'acc-1' } } },
+  },
 }))
 
 function render() {
@@ -78,6 +86,7 @@ function render() {
 describe('WalletPanel Backup Account (Codex32) (Issue #848, #1042)', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    clearAccountBackedUp()
   })
 
   test('keeps the complete accessible backup row in a footer outside the scrolling wallets', () => {
@@ -110,5 +119,25 @@ describe('WalletPanel Backup Account (Codex32) (Issue #848, #1042)', () => {
     expect(view.find('[data-test="backup-codex32-dialog"]').exists()).toBe(
       false,
     )
+  })
+
+  test('hides the backup footer reactively once the account is backed up', async () => {
+    const view = render()
+    expect(view.find('[data-test="wallet-backup-footer"]').exists()).toBe(true)
+    expect(view.find('[data-test="backup-codex32-button"]').exists()).toBe(true)
+
+    markAccountBackedUp('acc-1')
+    await nextTick()
+
+    expect(view.find('[data-test="wallet-backup-footer"]').exists()).toBe(false)
+    expect(view.find('[data-test="backup-codex32-button"]').exists()).toBe(
+      false,
+    )
+
+    clearAccountBackedUp('acc-1')
+    await nextTick()
+
+    expect(view.find('[data-test="wallet-backup-footer"]').exists()).toBe(true)
+    view.unmount()
   })
 })

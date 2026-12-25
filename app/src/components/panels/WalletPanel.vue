@@ -180,7 +180,11 @@
         </template>
       </UiList>
     </UiScrollArea>
-    <footer class="wallet-backup-footer" data-test="wallet-backup-footer">
+    <footer
+      v-if="needsBackup"
+      class="wallet-backup-footer"
+      data-test="wallet-backup-footer"
+    >
       <UiSeparator />
       <button
         type="button"
@@ -199,6 +203,8 @@
 import { computed, getCurrentInstance, onBeforeUnmount, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import { isAccountBackedUp } from '../../accounts/backup-status'
+import { accountStatus } from '../../accounts/session'
 import { useMultichainBalance } from '../../composables/useChainBalance'
 import { displayAmountText } from '../../utils/chain-amount'
 import { useWalletNames } from '../../composables/useWalletNames'
@@ -309,6 +315,10 @@ const selectedChain = computed(() => {
   }
   return null
 })
+
+const needsBackup = computed(
+  () => !isAccountBackedUp(accountStatus.account?.receipt.context.accountId),
+)
 
 function getRouter() {
   return router || instance?.proxy?.$router

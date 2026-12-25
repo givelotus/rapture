@@ -643,5 +643,19 @@ describe('BackupAccount page', () => {
       expect(isAccountBackedUp('account')).toBe(false)
       wrapper.unmount()
     })
+
+    it('separates verify textarea, actions row, and status message without negative-margin gutters', async () => {
+      await device()
+      const wrapper = mountPage()
+      await shownShares(wrapper, 3)
+
+      const box = wrapper.get('.verify-shards-box')
+      const actions = box.get('.verify-shards-actions')
+      expect(actions.classes()).not.toContain('q-gutter-sm')
+      expect(actions.find('[data-test="verify-shards-btn"]').exists()).toBe(
+        true,
+      )
+      wrapper.unmount()
+    })
   })
 })
