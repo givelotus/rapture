@@ -219,7 +219,7 @@
               data-test="verify-shards-expansion"
             >
               <div class="verify-shards-box q-pa-sm rounded-borders q-mt-xs">
-                <div class="text-caption backup-muted q-mb-sm">
+                <div class="text-caption backup-muted">
                   {{ $t('accountRecovery.verify_shards_explainer') }}
                 </div>
                 <UiInput
@@ -234,7 +234,7 @@
                   autocomplete="off"
                   data-test="verify-shards-input"
                 />
-                <div class="row q-gutter-sm q-mt-sm items-center">
+                <div class="verify-shards-actions">
                   <UiButton
                     unelevated
                     no-caps
@@ -261,7 +261,7 @@
                 <div
                   v-if="verifySuccess"
                   role="status"
-                  class="text-caption text-positive q-mt-sm"
+                  class="text-caption text-positive"
                   data-test="verify-success"
                 >
                   {{ $t('accountRecovery.verify_shards_success') }}
@@ -269,7 +269,7 @@
                 <div
                   v-else-if="verifyError"
                   role="alert"
-                  class="text-caption text-negative q-mt-sm"
+                  class="text-caption text-negative"
                   data-test="verify-error"
                 >
                   {{ verifyError }}
@@ -557,6 +557,19 @@ onBeforeUnmount(clearShares)
   overflow-wrap: anywhere;
   font-family: monospace;
   user-select: all;
+}
+
+.verify-shards-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.verify-shards-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .share-card,

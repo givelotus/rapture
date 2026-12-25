@@ -507,7 +507,7 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
 
       expect(drawerSfc).toMatch(/\.list-column\s*\{[^}]*position:\s*relative/)
       expect(drawerSfc).toMatch(
-        /\.list-column--with-balance-pill\s*:deep\(\.ui-scroll-area__content\)\s*\{[^}]*padding-bottom:\s*\d+px/,
+        /\.list-column--with-balance-pill\s*:deep\(\.ui-scroll-area__content\)\s*\{[^}]*padding-bottom:\s*56px/,
       )
       expect(drawerSfc).toMatch(
         /\.drawer-balance-footer\s*\{[^}]*position:\s*absolute/,
@@ -526,12 +526,21 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
         /\.drawer-balance-item\s*\{[^}]*min-height:\s*0/,
       )
       expect(drawerSfc).toMatch(
+        /\.drawer-balance-item\s*\{[^}]*padding:\s*7px 14px/,
+      )
+      expect(drawerSfc).toMatch(
         /\.drawer-balance-item\s*\{[^}]*backdrop-filter:\s*blur\(/,
       )
       expect(drawerSfc).toMatch(
-        /\.drawer-balance-item\s*\{[^}]*border-radius:\s*\d+px/,
+        /\.drawer-balance-item\s*\{[^}]*border-radius:\s*999px/,
       )
       expect(drawerSfc).toMatch(/\.drawer-balance-item\s*\{[^}]*color-mix\(/)
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-trigger\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*justify-content:\s*space-between[^}]*gap:\s*8px[^}]*width:\s*100%/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-amount\s*\{[^}]*font-variant-numeric:\s*tabular-nums[^}]*white-space:\s*nowrap[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/,
+      )
       expect(drawerSfc).toMatch(
         /\.drawer-balance-status-side\s*\{[^}]*flex-direction:\s*row\s*!important/,
       )
@@ -540,14 +549,23 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       )
     })
 
-    it('renders the floating balance pill hooks and scroll clearance class when setup is ready', () => {
+    it('renders the floating 1-line balance pill hooks and scroll clearance class when setup is ready', () => {
       const wrapper = mountDrawer(true)
       expect(wrapper.find('.list-column').classes()).toContain(
         'list-column--with-balance-pill',
       )
       expect(wrapper.find('.drawer-balance-footer').exists()).toBe(true)
       expect(wrapper.find('.drawer-balance-item').exists()).toBe(true)
-      expect(wrapper.find('[data-testid="drawer-balance"]').exists()).toBe(true)
+      const trigger = wrapper.get('.drawer-balance-trigger')
+      expect(trigger.attributes('role')).toBe('button')
+      expect(trigger.find('.drawer-balance-label').text()).toBe(
+        'chatList.balance',
+      )
+      expect(
+        trigger
+          .find('.drawer-balance-amount[data-testid="drawer-balance"]')
+          .exists(),
+      ).toBe(true)
     })
   })
 
