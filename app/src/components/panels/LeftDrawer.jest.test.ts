@@ -492,27 +492,62 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
     })
   })
 
-  describe('sidebar balance footer container height alignment (#1043)', () => {
-    it('matches chat input bar standard height (85px) with separator', () => {
-      const sfc = fs.readFileSync(
+  describe('sidebar floating translucent balance pill', () => {
+    it('styles the balance footer as a self-sized frosted-glass floating pill without a top separator', () => {
+      const drawerSfc = fs.readFileSync(
         path.join(__dirname, 'LeftDrawer.vue'),
         'utf8',
       )
-      expect(sfc).toMatch(/\.drawer-balance-footer\s*\{[^}]*height:\s*85px/)
-      expect(sfc).toMatch(/\.drawer-balance-footer\s*\{[^}]*min-height:\s*85px/)
-      expect(sfc).toMatch(/\.drawer-balance-item\s*\{[^}]*min-height:\s*84px/)
-      expect(sfc).toMatch(
+
+      const footerTemplateMatch = drawerSfc.match(
+        /<UiList[^>]*class="drawer-balance-footer"[\s\S]*?<\/UiList>/,
+      )
+      expect(footerTemplateMatch).not.toBeNull()
+      expect(footerTemplateMatch![0]).not.toContain('<UiSeparator')
+
+      expect(drawerSfc).toMatch(/\.list-column\s*\{[^}]*position:\s*relative/)
+      expect(drawerSfc).toMatch(
+        /\.list-column--with-balance-pill\s*:deep\(\.ui-scroll-area__content\)\s*\{[^}]*padding-bottom:\s*\d+px/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-footer\s*\{[^}]*position:\s*absolute/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-footer\s*\{[^}]*pointer-events:\s*none/,
+      )
+      expect(drawerSfc).not.toMatch(
+        /\.drawer-balance-footer\s*\{[^}]*(?:min-|max-)?height:\s*(?:85|93)px/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-item\s*\{[^}]*pointer-events:\s*auto/,
+      )
+      expect(drawerSfc).toMatch(/\.drawer-balance-item\s*\{[^}]*height:\s*auto/)
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-item\s*\{[^}]*min-height:\s*0/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-item\s*\{[^}]*backdrop-filter:\s*blur\(/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-item\s*\{[^}]*border-radius:\s*\d+px/,
+      )
+      expect(drawerSfc).toMatch(/\.drawer-balance-item\s*\{[^}]*color-mix\(/)
+      expect(drawerSfc).toMatch(
         /\.drawer-balance-status-side\s*\{[^}]*flex-direction:\s*row\s*!important/,
       )
-      expect(sfc).toMatch(
+      expect(drawerSfc).toMatch(
         /\.drawer-balance-status-side\s*\{[^}]*flex-wrap:\s*nowrap\s*!important/,
       )
     })
 
-    it('renders the drawer-balance-footer class when setup is ready', () => {
+    it('renders the floating balance pill hooks and scroll clearance class when setup is ready', () => {
       const wrapper = mountDrawer(true)
+      expect(wrapper.find('.list-column').classes()).toContain(
+        'list-column--with-balance-pill',
+      )
       expect(wrapper.find('.drawer-balance-footer').exists()).toBe(true)
       expect(wrapper.find('.drawer-balance-item').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="drawer-balance"]').exists()).toBe(true)
     })
   })
 

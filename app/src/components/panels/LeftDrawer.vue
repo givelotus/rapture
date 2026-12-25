@@ -135,6 +135,9 @@
     <div
       v-show="!$status.setup || isNarrow || !pageOwnsNavigation"
       class="column full-height col list-column"
+      :class="{
+        'list-column--with-balance-pill': $status.setup && tab !== 'wallet',
+      }"
     >
       <settings-panel
         v-if="$status.setup"
@@ -301,12 +304,11 @@
       </div>
 
       <!-- Keep the legacy-relay reconnect affordance while that runtime mode exists. The Wallet
-      panel is the primary balance surface; this compatibility footer is not shown when on the wallet tab. -->
+      panel is the primary balance surface; this floating translucent balance pill is not shown when on the wallet tab. -->
       <UiList
         v-if="$status.setup && tab !== 'wallet'"
         class="drawer-balance-footer"
       >
-        <UiSeparator />
         <UiListItem class="drawer-balance-item">
           <div
             class="cursor-pointer"
@@ -1244,6 +1246,7 @@ export default defineComponent({
 }
 
 .list-column {
+  position: relative;
   height: 100%;
   max-height: 100%;
   min-height: 0;
@@ -1253,6 +1256,10 @@ export default defineComponent({
   flex-wrap: nowrap;
   min-width: 0; // allow the flex child to shrink below its content's natural width, so long chat
   // names/previews ellipsize instead of forcing the whole drawer wider than intended.
+}
+
+.list-column--with-balance-pill :deep(.ui-scroll-area__content) {
+  padding-bottom: 72px;
 }
 
 .list-column > div:not(.drawer-balance-footer),
@@ -1270,22 +1277,52 @@ export default defineComponent({
 }
 
 .drawer-balance-footer {
-  height: 85px;
-  min-height: 85px;
-  max-height: 85px;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: auto;
 }
 
 .drawer-balance-item {
-  min-height: 84px;
-  height: 84px;
+  pointer-events: auto;
+  width: 100%;
   max-width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: 8px 14px;
+  border-radius: 16px;
   box-sizing: border-box;
+  background: color-mix(
+    in srgb,
+    var(--q-color-bg-surface, var(--ui-surface-elevated, #ffffff)) 72%,
+    transparent
+  );
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid
+    color-mix(in srgb, var(--q-color-text, #1f1612) 12%, transparent);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.12),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+body.body--dark {
+  .drawer-balance-item {
+    background: color-mix(
+      in srgb,
+      var(--q-color-bg-surface, #221a17) 72%,
+      transparent
+    );
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.42),
+      0 1px 3px rgba(0, 0, 0, 0.28);
+  }
 }
 
 .drawer-balance-status-side {
