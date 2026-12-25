@@ -111,7 +111,7 @@
               dense
               no-caps
               size="xs"
-              icon="undo"
+              icon="replay"
               color="primary"
               :disable="reclaimingId !== null"
               :label="

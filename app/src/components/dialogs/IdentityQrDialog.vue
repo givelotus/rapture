@@ -1457,11 +1457,11 @@ export default defineComponent({
           return
         }
 
+        const inviteScope = activeInviteScope.value
         const funded = await executor.fundBearer(
           created.bearerDestination.address,
           current.breakdown.totalFundingRequiredAtomic,
         )
-        const inviteScope = activeInviteScope.value
         const amountDisplay = `${formatBaseUnit(
           current.breakdown.giftAmountAtomic,
           current.decimals,
