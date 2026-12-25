@@ -14,6 +14,10 @@ import {
   createClaimLink,
   parseClaimLink,
 } from '../../../../packages/wallet/claim-link'
+import {
+  listPendingInvites,
+  resetPendingInvitesForTest,
+} from '../../accounts/pending-invites'
 import enUS from '../../i18n/en-us'
 
 const mockCopy = jest.fn()
@@ -23,9 +27,11 @@ jest.mock('src/utils/clipboard', () => ({
 
 const mockCopiedNotify = jest.fn()
 const mockErrorNotify = jest.fn()
+const mockInfoNotify = jest.fn()
 jest.mock('src/utils/notifications', () => ({
   addressCopiedNotify: () => mockCopiedNotify(),
   errorNotify: (...args: unknown[]) => mockErrorNotify(...args),
+  infoNotify: (...args: unknown[]) => mockInfoNotify(...args),
 }))
 
 jest.mock('qrcode.vue', () => ({
@@ -71,6 +77,7 @@ function translator(messages: unknown) {
 describe('IdentityQrDialog', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    resetPendingInvitesForTest()
     mockCopy.mockResolvedValue(undefined)
   })
 
@@ -561,5 +568,201 @@ describe('IdentityQrDialog', () => {
     )
     expect(replace).toHaveBeenCalledWith(expected)
     page.unmount()
+  })
+
+  it('persists funded invites across dialog close/reopen and supports Copy, Show QR, Reclaim, and Dismiss', async () => {
+    const prevBrand = process.env.APP_BRAND
+    process.env.APP_BRAND = 'rapture'
+    const fundBearer = jest.fn(async () => ({ txHash: '44'.repeat(32) }))
+    const claimSweepRunner = jest.fn(async claim => ({
+      status: 'swept' as const,
+      family: 'bitcoin' as const,
+      kind: 'lotus' as const,
+      chainIdentifier: claim.chainIdentifier,
+      txid: '55'.repeat(32),
+      rawTxHex: '0100',
+      fromAddress: claim.bearerDestination.address,
+      toAddress: 'txpi1senderwallet',
+      observedBalanceAtomic: 6_006_800n,
+      feeAtomic: 6_800n,
+      sweptAmountAtomic: 6_000_000n,
+      inputCount: 1,
+    }))
+    try {
+      const wrapper = mountDialog({
+        inline: true,
+        chainIdentifier: 'lotus-testnet',
+        claimFundingExecutor: {
+          getBalance: async () => 25_000_000n,
+          estimateFundingFee: async () => 200n,
+          sweepFeeRate: async () => ({
+            relayAtomsPerKcu: 8000n,
+            floorAtomsPerKcu: 2000n,
+            dustLimitAtoms: 546n,
+            height: 200,
+          }),
+          fundBearer,
+        },
+        claimSweepRunner,
+      })
+      await flushPromises()
+
+      expect(
+        wrapper.find('[data-test="pending-invites-section"]').exists(),
+      ).toBe(false)
+
+      await wrapper
+        .get('[data-test="toggle-claim-link-creator-btn"]')
+        .trigger('click')
+      await wrapper
+        .get('[data-test="claim-link-amount-input"] input')
+        .setValue('5')
+      await wrapper
+        .get('[data-test="claim-link-note-input"] input')
+        .setValue('Dinner split')
+      await wrapper
+        .get('[data-test="generate-claim-link-btn"]')
+        .trigger('click')
+      await flushPromises()
+
+      const createdUrl = wrapper
+        .get('[data-test="generated-claim-link-output"]')
+        .text()
+        .trim()
+      expect(
+        wrapper.find('[data-test="pending-invites-section"]').exists(),
+      ).toBe(true)
+      expect(wrapper.get('[data-test="pending-invite-note"]').text()).toBe(
+        'Dinner split',
+      )
+      expect(wrapper.get('[data-test="pending-invite-status"]').text()).toBe(
+        enUS.identityQr.inviteStatusPending,
+      )
+
+      // Unmount (simulate closing the dialog) and remount: pending invite is still there!
+      wrapper.unmount()
+
+      const reopened = mountDialog({
+        inline: false,
+        chainIdentifier: 'lotus-testnet',
+        claimSweepRunner,
+      })
+      await flushPromises()
+
+      expect(
+        reopened.find('[data-test="pending-invites-section"]').exists(),
+      ).toBe(true)
+
+      // Copy link
+      await reopened
+        .get('[data-test="pending-invite-copy-btn"]')
+        .trigger('click')
+      expect(mockCopy).toHaveBeenCalledWith(createdUrl)
+      expect(mockCopiedNotify).toHaveBeenCalled()
+
+      // Show QR & hide QR
+      expect(reopened.find('[data-test="pending-invite-qr"]').exists()).toBe(
+        false,
+      )
+      await reopened.get('[data-test="pending-invite-qr-btn"]').trigger('click')
+      expect(
+        reopened
+          .get('[data-test="pending-invite-qr"]')
+          .attributes('data-value'),
+      ).toBe(createdUrl)
+
+      // Reclaim sweeps funds back to sender and updates status to Reclaimed
+      await reopened
+        .get('[data-test="pending-invite-reclaim-btn"]')
+        .trigger('click')
+      await flushPromises()
+
+      expect(claimSweepRunner).toHaveBeenCalledTimes(1)
+      expect(reopened.get('[data-test="pending-invite-status"]').text()).toBe(
+        enUS.identityQr.inviteStatusReclaimed,
+      )
+      expect(reopened.get('[data-test="pending-invite-feedback"]').text()).toBe(
+        enUS.identityQr.reclaimSuccess.replace('{amount}', '6 tXPI'),
+      )
+      expect(mockInfoNotify).toHaveBeenCalled()
+
+      // Dismiss removes the reclaimed entry
+      await reopened
+        .get('[data-test="pending-invite-dismiss-btn"]')
+        .trigger('click')
+      await flushPromises()
+      expect(
+        reopened.find('[data-test="pending-invites-section"]').exists(),
+      ).toBe(false)
+      expect(
+        listPendingInvites({ profileId: 'slot-0', networkMode: 'mainnet' }),
+      ).toHaveLength(0)
+
+      reopened.unmount()
+    } finally {
+      if (prevBrand === undefined) {
+        delete process.env.APP_BRAND
+      } else {
+        process.env.APP_BRAND = prevBrand
+      }
+    }
+  })
+
+  it('marks pending invite as Claimed with plain-English message when already claimed on-chain', async () => {
+    const claimSweepRunner = jest.fn(async claim => ({
+      status: 'empty_or_swept' as const,
+      family: 'bitcoin' as const,
+      kind: 'lotus' as const,
+      chainIdentifier: claim.chainIdentifier,
+      fromAddress: claim.bearerDestination.address,
+      toAddress: 'txpi1senderwallet',
+      observedBalanceAtomic: 0n,
+      feeAtomic: 0n,
+      sweptAmountAtomic: 0n as const,
+      inputCount: 0,
+    }))
+
+    const wrapper = mountDialog({
+      inline: true,
+      chainIdentifier: 'lotus-testnet',
+      claimFundingExecutor: {
+        getBalance: async () => 25_000_000n,
+        estimateFundingFee: async () => 200n,
+        sweepFeeRate: async () => ({
+          relayAtomsPerKcu: 8000n,
+          floorAtomsPerKcu: 2000n,
+          dustLimitAtoms: 546n,
+          height: 200,
+        }),
+        fundBearer: async () => ({ txHash: '66'.repeat(32) }),
+      },
+      claimSweepRunner,
+    })
+    await flushPromises()
+
+    await wrapper
+      .get('[data-test="toggle-claim-link-creator-btn"]')
+      .trigger('click')
+    await wrapper
+      .get('[data-test="claim-link-amount-input"] input')
+      .setValue('5')
+    await wrapper.get('[data-test="generate-claim-link-btn"]').trigger('click')
+    await flushPromises()
+
+    await wrapper
+      .get('[data-test="pending-invite-reclaim-btn"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="pending-invite-status"]').text()).toBe(
+      enUS.identityQr.inviteStatusClaimed,
+    )
+    expect(wrapper.get('[data-test="pending-invite-feedback"]').text()).toBe(
+      enUS.identityQr.reclaimAlreadyClaimed,
+    )
+    expect(
+      wrapper.find('[data-test="pending-invite-dismiss-btn"]').exists(),
+    ).toBe(true)
+    wrapper.unmount()
   })
 })

@@ -385,7 +385,10 @@ import {
   PasskeyAccountError,
   supportsPasskeyPrf,
 } from '../accounts/passkey-prf'
-import { requireRelayOperatorCheckpoint } from '../accounts/relay-wallet-route'
+import {
+  runDefaultOnChainClaimSweep,
+  type ClaimSweepRunner,
+} from '../utils/claim-sweep'
 import { usePersistentStorageStore } from '../stores/persistent-storage'
 import { pendingRelayData, useContactStore } from '../stores/contacts'
 import {
@@ -421,25 +424,17 @@ import { getOwnCanonicalAddress } from '../utils/own-address'
 import { START_TAB } from '../utils/navigation'
 import {
   getChainRegistryEntry,
-  loadMonadChainConfigFromEnv,
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
 import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
-import { chronikLotusIndexer } from '@frank/wallet/lotus/chronik'
 import {
-  createJsonRpcEvmClaimSweepTransport,
   deriveClaimBearerAccount,
   deriveClaimBearerDestination,
   parseClaimLink,
-  resolveClaimChain,
-  sweepClaimBearer,
-  type ClaimSweepResult,
   type ParsedClaimLink,
 } from '../../../packages/wallet/claim-link'
 
-export type OnboardClaimSweepRunner = (
-  claim: ParsedClaimLink,
-) => Promise<ClaimSweepResult>
+export type OnboardClaimSweepRunner = ClaimSweepRunner
 
 export type OnboardClaimSweepState =
   | { readonly phase: 'idle' }
@@ -964,85 +959,6 @@ async function fetchClaimTokenPayload(
   } catch {
     return null
   }
-}
-
-async function runDefaultOnChainClaimSweep(
-  claim: ParsedClaimLink,
-): Promise<ClaimSweepResult> {
-  if (account.status !== 'ready') {
-    throw new Error('Wallet must be activated before sweeping claim funds')
-  }
-  const resolvedChain = resolveClaimChain(claim.chainIdentifier)
-  const relayBaseUrl = loadMonadChainConfigFromEnv()
-    .relayBaseUrl.trim()
-    .replace(/\/+$/, '')
-  if (!relayBaseUrl) {
-    throw new Error('Relay endpoint is unavailable for on-chain claim sweep')
-  }
-
-  if (resolvedChain.family === 'bitcoin') {
-    const { openUtxoWallet } = await import('../accounts/utxo-wallets')
-    const { wallet } = await openUtxoWallet(resolvedChain.chainIdentifier)
-    const recipientAddress = (await wallet.getReceiveAddress()).raw
-    const opCheckpoint =
-      resolvedChain.network === 'regtest'
-        ? await requireRelayOperatorCheckpoint(
-            relayBaseUrl,
-            resolvedChain.chainIdentifier,
-          )
-        : undefined
-    const indexer = chronikLotusIndexer({
-      url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
-        resolvedChain.chainIdentifier,
-      )}/chronik`,
-    })
-    return sweepClaimBearer({
-      family: 'bitcoin',
-      seedBytes: claim.seedBytes,
-      chainIdentifier: resolvedChain.chainIdentifier,
-      recipientAddress,
-      indexer,
-      ...(opCheckpoint
-        ? {
-            checkpoint: {
-              height: opCheckpoint.blockNumber,
-              hash: opCheckpoint.blockHash,
-            },
-          }
-        : {}),
-    })
-  }
-
-  const { openEvmWallet } = await import('../accounts/evm-wallets')
-  const { wallet } = await openEvmWallet(resolvedChain.chainIdentifier)
-  const recipientAddress = (await wallet.getReceiveAddress()).raw
-  const opCheckpoint =
-    resolvedChain.entry.network === 'regtest'
-      ? await requireRelayOperatorCheckpoint(
-          relayBaseUrl,
-          resolvedChain.chainIdentifier,
-        )
-      : undefined
-  const rpc = createJsonRpcEvmClaimSweepTransport({
-    rpcUrl: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
-      resolvedChain.chainIdentifier,
-    )}/rpc`,
-  })
-  return sweepClaimBearer({
-    family: 'evm',
-    seedBytes: claim.seedBytes,
-    chainIdentifier: resolvedChain.chainIdentifier,
-    recipientAddress,
-    rpc,
-    ...(opCheckpoint
-      ? {
-          checkpoint: {
-            height: opCheckpoint.blockNumber,
-            hash: opCheckpoint.blockHash,
-          },
-        }
-      : {}),
-  })
 }
 
 async function executePostActivationClaimSweep(
