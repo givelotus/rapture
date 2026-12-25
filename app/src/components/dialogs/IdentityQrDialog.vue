@@ -306,6 +306,12 @@
           </div>
         </div>
 
+        <pending-invites-list
+          :invites="pendingInvites"
+          :scope="activeInviteScope"
+          :claim-sweep-runner="claimSweepRunner"
+        />
+
         <!-- 1-Click Web App <-> Browser Extension Account Sync -->
         <div
           class="q-mt-sm q-pa-sm identity-qr-panel"
@@ -651,6 +657,12 @@
           </div>
         </div>
 
+        <pending-invites-list
+          :invites="pendingInvites"
+          :scope="activeInviteScope"
+          :claim-sweep-runner="claimSweepRunner"
+        />
+
         <!-- 1-Click Web App <-> Browser Extension Account Sync -->
         <div
           class="q-mt-sm q-pa-sm identity-qr-panel"
@@ -820,6 +832,15 @@ function detectExtensionProtocol(): boolean {
 }
 
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
+import PendingInvitesList from 'src/components/dialogs/PendingInvitesList.vue'
+import { identityProfilesVersion } from 'src/accounts/identity-hotswap'
+import {
+  getActivePendingInviteScope,
+  listPendingInvites,
+  pendingInvitesVersion,
+  recordPendingInvite,
+} from 'src/accounts/pending-invites'
+import type { ClaimSweepRunner } from 'src/utils/claim-sweep'
 import {
   UiAvatar,
   UiButton,
@@ -837,6 +858,7 @@ export default defineComponent({
     QrcodeVue,
     UsernameHandle,
     ExtensionPopoutBtn,
+    PendingInvitesList,
     UiAvatar,
     UiButton,
     UiCard,
@@ -879,6 +901,10 @@ export default defineComponent({
       type: Object as PropType<ClaimLinkFundingExecutor | undefined>,
       default: undefined,
     },
+    claimSweepRunner: {
+      type: Function as PropType<ClaimSweepRunner | undefined>,
+      default: undefined,
+    },
   },
   emits: ['update:modelValue', 'go-to-wallet', 'scan'],
   setup(props, { emit }) {
@@ -893,6 +919,16 @@ export default defineComponent({
     const effectiveChainIdentifier = computed(
       () => props.chainIdentifier || stampChain.value.chainId,
     )
+
+    const activeInviteScope = computed(() => {
+      void identityProfilesVersion.value
+      return getActivePendingInviteScope()
+    })
+
+    const pendingInvites = computed(() => {
+      void pendingInvitesVersion.value
+      return listPendingInvites(activeInviteScope.value)
+    })
 
     const showClaimLinkCreator = ref(false)
     const claimLinkAmount = ref(
@@ -1425,6 +1461,20 @@ export default defineComponent({
           created.bearerDestination.address,
           current.breakdown.totalFundingRequiredAtomic,
         )
+        const inviteScope = activeInviteScope.value
+        const amountDisplay = `${formatBaseUnit(
+          current.breakdown.giftAmountAtomic,
+          current.decimals,
+        )} ${current.entry.unit}`
+        recordPendingInvite(inviteScope, {
+          id: created.bearerAccount.claimIdHex,
+          url: created.url,
+          chainIdentifier: chainId,
+          networkMode: inviteScope.networkMode,
+          amountDisplay,
+          ...(trimmedNote ? { note: trimmedNote } : {}),
+          createdAt: created.metadata.createdAtMs,
+        })
         if (disposed) return
         fundingTxHash.value = funded.txHash
         generatedClaimLinkUrl.value = created.url
@@ -1502,6 +1552,8 @@ export default defineComponent({
       fundingTxHash,
       claimFundingBreakdownSummary,
       claimUiLabels,
+      activeInviteScope,
+      pendingInvites,
       detectedRuntimeKind,
       isExtensionMode,
       toggleClaimLinkCreator,

@@ -3334,6 +3334,22 @@ export const rawFrFR = {
     extPopOutBtn: 'Fenêtre détachée',
     extFullTabBtn: 'Onglet complet',
     openDappBridgeBtn: 'Compagnon & Pont',
+    pendingInvitesTitle: 'Invitations en attente',
+    inviteStatusPending: 'En attente',
+    inviteStatusClaimed: 'Réclamée',
+    inviteStatusReclaimed: 'Récupérée',
+    copyInviteAction: 'Copier le lien',
+    showQrAction: 'Afficher le QR',
+    hideQrAction: 'Masquer le QR',
+    reclaimAction: 'Récupérer',
+    reclaimingAction: 'Récupération…',
+    dismissAction: 'Effacer',
+    reclaimSuccess: '{amount} récupéré dans votre portefeuille.',
+    reclaimAlreadyClaimed: 'Déjà réclamée — aucun fonds restant à récupérer.',
+    reclaimBelowFee:
+      'Le montant restant est trop faible pour couvrir les frais réseau.',
+    reclaimFailed:
+      'Impossible de récupérer les fonds pour le moment. Veuillez réessayer.',
   },
   dappBridge: {
     openBridgeTitle: 'Extension navigateur et connexion dApp',
