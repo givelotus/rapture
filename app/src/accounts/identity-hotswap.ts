@@ -98,7 +98,9 @@ function clearTransientIdentityStores(): void {
   }
 }
 
-function syncSettingsNetworkMode(networkMode: IdentityNetworkMode): void {
+export function syncSettingsNetworkMode(
+  networkMode: IdentityNetworkMode,
+): void {
   try {
     const settings = useSettingsStore()
     if (settings.networkMode !== networkMode) {

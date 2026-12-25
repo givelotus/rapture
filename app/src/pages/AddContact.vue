@@ -321,13 +321,13 @@
         :network-name="scannerNetwork"
         :context="scannerContext"
         :validate-address="validateScannedAddress"
-        @scan="address = $event"
+        @scan="onScannedTarget"
       />
       <identity-qr-dialog
         v-model="showMyQrDialog"
         inline
         class="q-mt-md"
-        @scan="address = $event"
+        @scan="onScannedTarget"
       />
     </UiPage>
   </UiPageContainer>
@@ -420,6 +420,7 @@ import {
 import { discoverWellKnown } from 'src/utils/frank-wellknown-discovery'
 import { assertDiscoveryRelay } from 'src/utils/frank-discovery-relay'
 import { relayHandleOf, resolveUsername } from 'src/utils/contact-username'
+import { extractClaimLinkRouteTarget } from 'src/utils/claim-link-target'
 import { isValidCanonicalUsername } from '@frank/codec'
 
 type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
@@ -647,6 +648,11 @@ export default defineComponent({
       if (newAddress.trim() === '') {
         return
       }
+      const claimTarget = extractClaimLinkRouteTarget(newAddress)
+      if (claimTarget) {
+        void this.$router.replace(claimTarget)
+        return
+      }
       if (EMAIL_REGEX.test(newAddress.trim())) {
         this.lookupPending = true
         const fire = () => {
@@ -757,6 +763,14 @@ export default defineComponent({
     },
   },
   methods: {
+    onScannedTarget(value: string) {
+      const claimTarget = extractClaimLinkRouteTarget(value)
+      if (claimTarget) {
+        void this.$router.replace(claimTarget)
+        return
+      }
+      this.address = value
+    },
     findExactExistingContact(
       query: string,
     ): { address: string; contact: ContactState } | null {

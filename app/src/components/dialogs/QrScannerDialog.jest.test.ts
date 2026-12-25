@@ -2,6 +2,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
 import QrScannerDialog, { isRawQrAddress } from './QrScannerDialog.vue'
+import { createClaimLink } from '../../../../packages/wallet/claim-link'
 const mockDecode = jest.fn()
 jest.mock('@zxing/browser', () => ({
   BrowserQRCodeReader: jest.fn(() => ({ decodeFromStream: mockDecode })),
@@ -209,3 +210,35 @@ it.each([
 ])('passes raw shape %p to consumer validation', value =>
   expect(isRawQrAddress(value)).toBe(true),
 )
+it('accepts a valid #claim= invite QR and emits normalized /onboard#claim= target while rejecting malformed #claim= payloads', async () => {
+  const { stream, stop } = makeStream()
+  const controls = { stop: jest.fn() }
+  let callback: (r: unknown) => void = jest.fn()
+  getUserMedia.mockResolvedValue(stream)
+  mockDecode.mockImplementation(async (_s, _v, cb) => {
+    callback = cb
+    return controls
+  })
+  const created = createClaimLink({
+    baseUrl: 'https://app.rapture.im/#/onboard',
+    chainIdentifier: 'lotus-testnet',
+    senderAddress: address,
+    senderName: 'Alice',
+    amountAtomic: 2_000_000n,
+    createdAtMs: 1720000800000,
+  })
+  const w = dialog()
+  await w.setProps({ modelValue: true })
+  await flushPromises()
+  callback({ getText: () => 'https://app.rapture.im/#claim=not-a-valid-token' })
+  expect(w.emitted('scan')).toBeUndefined()
+  await flushPromises()
+  expect(document.body.textContent).toContain('qrScanner.invalid')
+
+  callback({ getText: () => created.url })
+  expect(w.emitted('scan')).toEqual([
+    [`/onboard#claim=${created.fragmentToken}`],
+  ])
+  expect(stop).toHaveBeenCalled()
+  expect(controls.stop).toHaveBeenCalled()
+})

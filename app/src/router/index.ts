@@ -72,6 +72,46 @@ async function ensureChatState(
   }
 }
 
+function extractClaimReturnTarget(to: RouteLocationNormalized): string | null {
+  const hash = typeof to.hash === 'string' ? to.hash : ''
+  if (/(?:^|[#&])claim=[A-Za-z0-9\-_]+/.test(hash)) {
+    const claimHash = hash.startsWith('#') ? hash : `#${hash}`
+    if (to.path === '/onboard' || to.path.startsWith('/onboard/')) {
+      return to.fullPath?.includes('#') ? to.fullPath : `${to.path}${claimHash}`
+    }
+    return `/onboard${claimHash}`
+  }
+  const fullPath = typeof to.fullPath === 'string' ? to.fullPath : ''
+  const hashIndex = fullPath.indexOf('#')
+  if (hashIndex !== -1) {
+    const fullHash = fullPath.slice(hashIndex)
+    if (/(?:^|[#&])claim=[A-Za-z0-9\-_]+/.test(fullHash)) {
+      if (to.path === '/onboard' || to.path.startsWith('/onboard/')) {
+        return fullPath
+      }
+      return `/onboard${fullHash}`
+    }
+  }
+  if (to.path.startsWith('/claim=')) {
+    const token = to.path.slice('/claim='.length).trim()
+    if (token) return `/onboard#claim=${token}`
+  }
+  return null
+}
+
+function setupRedirectLocation(to: RouteLocationNormalized) {
+  const claimTarget = extractClaimReturnTarget(to)
+  if (claimTarget) {
+    const hashIndex = claimTarget.indexOf('#')
+    return {
+      path: '/setup',
+      query: { returnTo: claimTarget },
+      ...(hashIndex !== -1 ? { hash: claimTarget.slice(hashIndex) } : {}),
+    }
+  }
+  return '/setup'
+}
+
 // Note: ssrContext is also available
 export default () => {
   // Ticket-adjacent fix (console noise found live throughout tonight's testing): rewritten from
@@ -95,7 +135,7 @@ export default () => {
       to.path !== '/docs' &&
       !to.path.startsWith('/docs/')
     ) {
-      return '/setup'
+      return setupRedirectLocation(to)
     }
     // A saved account that did not open (its wallet state was refused, or custody is locked or
     // unavailable) is not a signed-out session either. The landing and signup pages would hide
@@ -108,7 +148,7 @@ export default () => {
         to.path === '/onboard' ||
         to.path.startsWith('/onboard/'))
     ) {
-      return '/setup'
+      return setupRedirectLocation(to)
     }
     // Release notes, documentation, and legal notices are readable without an account.
     if (
@@ -142,7 +182,7 @@ export default () => {
       }
       return
     }
-    if (accountStatus.status !== 'ready') return '/setup'
+    if (accountStatus.status !== 'ready') return setupRedirectLocation(to)
   }
 
   const routes = createRoutes()

@@ -1,12 +1,13 @@
 /** @jest-environment jsdom */
 
-import { mount, VueWrapper } from '@vue/test-utils'
+import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 import enUS from 'src/i18n/en-us'
 import frFR from 'src/i18n/fr-fr'
 import { activeChain } from '@frank/wallet/chain'
 import { OpenHandleError } from '@frank/cashweb/directory'
+import { createClaimLink } from '../../../packages/wallet/claim-link'
 import { openChat } from 'src/utils/routes'
 import AddContact from './AddContact.vue'
 
@@ -1852,6 +1853,33 @@ describe('AddContact latest lookup', () => {
       ).toBeDefined()
       expect(mockDiscoverFrankDomain).not.toHaveBeenCalled()
       expect(mockAddContactToStore).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('bearer #claim= invite links', () => {
+    it('routes straight to /onboard#claim=<token> when a valid claim link is pasted or scanned', async () => {
+      const created = createClaimLink({
+        baseUrl: 'https://app.rapture.im/#/onboard',
+        chainIdentifier: 'lotus-testnet',
+        senderAddress: ADDRESS_A,
+        senderName: 'Alice',
+        amountAtomic: 2_000_000n,
+        createdAtMs: 1720000900000,
+      })
+      const expectedRoute = `/onboard#claim=${created.fragmentToken}`
+
+      // Pasting into the address input routes straight to /onboard#claim=<token>
+      const input = wrapper.find('[data-test="address-input"] input')
+      await input.setValue(created.url)
+      await flushPromises()
+      expect(mockRouter.replace).toHaveBeenCalledWith(expectedRoute)
+
+      mockRouter.replace.mockClear()
+      // Scanning from QrScannerDialog routes straight to /onboard#claim=<token>
+      const scanner = wrapper.findComponent({ name: 'QrScannerDialog' })
+      scanner.vm.$emit('scan', expectedRoute)
+      await flushPromises()
+      expect(mockRouter.replace).toHaveBeenCalledWith(expectedRoute)
     })
   })
 })

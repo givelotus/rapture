@@ -21,6 +21,7 @@ import IdentityQrDialog from '../components/dialogs/IdentityQrDialog.vue'
 import { UiPage, UiPageContainer, type UiPageStyleFn } from 'src/components/ui'
 import { viewportPageStyle } from '../utils/layout'
 import { goBack } from '../utils/navigation'
+import { extractClaimLinkRouteTarget } from '../utils/claim-link-target'
 
 export default defineComponent({
   name: 'IdentityQrPage',
@@ -49,6 +50,11 @@ export default defineComponent({
     onScan(scanned: string) {
       const trimmed = (scanned || '').trim()
       if (!trimmed) return
+      const claimTarget = extractClaimLinkRouteTarget(trimmed)
+      if (claimTarget) {
+        void this.$router.replace(claimTarget)
+        return
+      }
       const mode = this.$route?.query?.mode
       const basePath = mode === 'contact' ? '/add-contact' : '/new-conversation'
       // The scan is done: its result takes this screen's place.

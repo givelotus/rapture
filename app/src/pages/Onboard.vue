@@ -109,7 +109,10 @@
                 {{ claimSweepStatusText }}
               </div>
               <div
-                v-if="claimSweepState.phase === 'error'"
+                v-if="
+                  claimSweepState.phase === 'error' ||
+                  claimSweepState.phase === 'empty'
+                "
                 class="row q-gutter-sm q-mt-sm"
               >
                 <UiButton
@@ -217,6 +220,35 @@
                   $t('onboard.localFrankAccount')
                 }}</strong>
               </p>
+              <UiBanner
+                v-if="networkMismatch && claimTargetNetworkMode"
+                dense
+                rounded
+                class="onboard-info-banner q-pa-sm q-mb-md"
+                data-test="onboard-network-mismatch-banner"
+              >
+                <div class="text-caption">
+                  {{
+                    $t('onboard.bearerClaim.networkMismatchWarning', {
+                      targetNetwork: networkDisplayName(claimTargetNetworkMode),
+                      currentNetwork: networkDisplayName(
+                        activeIdentityProfile.networkMode,
+                      ),
+                    })
+                  }}
+                </div>
+                <UiButton
+                  color="primary"
+                  no-caps
+                  unelevated
+                  class="full-width q-mt-sm text-weight-bold onboard-primary-cta"
+                  :label="switchNetworkButtonLabel"
+                  data-test="onboard-switch-network-btn"
+                  :loading="switchingNetwork"
+                  :disable="busy || switchingNetwork"
+                  @click="switchToClaimNetwork"
+                />
+              </UiBanner>
               <!-- Without a claim, peer or bearer gift there is nothing to import. -->
               <UiButton
                 v-if="hasThreadToImport"
@@ -224,10 +256,14 @@
                 no-caps
                 unelevated
                 class="full-width q-py-sm text-weight-bold onboard-primary-cta"
-                :label="$t('onboard.importThreadAndOpenChat')"
+                :label="
+                  bearerClaim
+                    ? $t('onboard.bearerClaim.claimGiftAndConnect')
+                    : $t('onboard.importThreadAndOpenChat')
+                "
                 data-test="onboard-import-existing"
                 :loading="busy"
-                :disable="busy"
+                :disable="busy || switchingNetwork || networkMismatch"
                 @click="importWithExistingAccount"
               />
               <p
@@ -361,8 +397,24 @@ import {
 import { useSettingsStore } from '../stores/settings'
 import {
   ensureConversationIdSalt,
+  messagingWallet,
   nameOwnProfile,
 } from '../utils/identity-session'
+import { applyNetworkMode } from '../accounts/base-wallet'
+import {
+  defaultRelayUrlForNetwork,
+  getActiveIdentityProfile,
+  listIdentityProfiles,
+  setIdentityNetworkMode,
+  type IdentityNetworkMode,
+} from '../accounts/identity-profiles'
+import {
+  bumpIdentityProfilesVersion,
+  hotSwapIdentity,
+  identityProfilesVersion,
+  switchIdentityNetworkMode,
+  syncSettingsNetworkMode,
+} from '../accounts/identity-hotswap'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { shortAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress } from '../utils/own-address'
@@ -398,7 +450,11 @@ export type OnboardClaimSweepState =
       readonly txid: string
       readonly sweptAmountAtomic: bigint
     }
-  | { readonly phase: 'empty'; readonly chainIdentifier: string }
+  | {
+      readonly phase: 'empty'
+      readonly chainIdentifier: string
+      readonly targetRoute: string
+    }
   | { readonly phase: 'already_claimed'; readonly chainIdentifier: string }
   | {
       readonly phase: 'error'
@@ -429,7 +485,9 @@ const windowHash = ref(
   typeof window !== 'undefined' ? window.location.hash : '',
 )
 const redeemedClaimIds = ref<string[]>([])
+const sentHandshakeClaimIds = ref<string[]>([])
 const claimSweepState = ref<OnboardClaimSweepState>({ phase: 'idle' })
+const switchingNetwork = ref(false)
 
 function onWindowHashChange() {
   if (typeof window !== 'undefined') {
@@ -515,6 +573,116 @@ const formattedBearerClaimAmount = computed(() => {
   return formatChainAtomicAmount(claim.amountAtomic, claim.chainIdentifier)
 })
 
+function deriveClaimTargetNetworkMode(
+  chainIdentifier: string,
+): IdentityNetworkMode {
+  const entry = getChainRegistryEntry(chainIdentifier)
+  if (entry) {
+    return entry.isTestnet || entry.network !== 'mainnet'
+      ? 'testnet'
+      : 'mainnet'
+  }
+  return chainIdentifier.includes('testnet') ||
+    chainIdentifier.includes('regtest')
+    ? 'testnet'
+    : 'mainnet'
+}
+
+const claimTargetNetworkMode = computed<IdentityNetworkMode | null>(() => {
+  const claim = bearerClaim.value
+  if (!claim) return null
+  return deriveClaimTargetNetworkMode(claim.chainIdentifier)
+})
+
+const activeIdentityProfile = computed(() => {
+  void identityProfilesVersion.value
+  return getActiveIdentityProfile()
+})
+
+const matchingNetworkProfile = computed(() => {
+  const targetMode = claimTargetNetworkMode.value
+  if (!targetMode) return null
+  void identityProfilesVersion.value
+  return (
+    listIdentityProfiles().find(
+      profile => profile.networkMode === targetMode,
+    ) ?? null
+  )
+})
+
+const networkMismatch = computed(
+  () =>
+    account.status === 'ready' &&
+    claimTargetNetworkMode.value !== null &&
+    activeIdentityProfile.value.networkMode !== claimTargetNetworkMode.value,
+)
+
+function networkDisplayName(mode: IdentityNetworkMode): string {
+  return mode === 'testnet'
+    ? t('onboard.bearerClaim.networkTestnet')
+    : t('onboard.bearerClaim.networkMainnet')
+}
+
+const switchNetworkButtonLabel = computed(() => {
+  const targetMode = claimTargetNetworkMode.value
+  if (!targetMode) return ''
+  const targetNetwork = networkDisplayName(targetMode)
+  if (matchingNetworkProfile.value) {
+    return t('onboard.bearerClaim.switchProfileNetworkBtn', {
+      profile: matchingNetworkProfile.value.label,
+      targetNetwork,
+    })
+  }
+  return t('onboard.bearerClaim.switchNetworkBtn', { targetNetwork })
+})
+
+function alignNewUserNetworkForClaim(
+  claim: ParsedClaimLink,
+  discoveredRelayUrl?: string,
+) {
+  const targetMode = deriveClaimTargetNetworkMode(claim.chainIdentifier)
+  const activeProfile = getActiveIdentityProfile()
+  if (activeProfile.networkMode === targetMode) {
+    return
+  }
+  const brandId = getActiveBrand().id
+  const targetRelayUrl =
+    discoveredRelayUrl || defaultRelayUrlForNetwork(targetMode, brandId)
+  setIdentityNetworkMode(
+    activeProfile.id,
+    targetMode,
+    discoveredRelayUrl ? targetRelayUrl : undefined,
+  )
+  applyNetworkMode(targetMode)
+  setCustomRelayBaseUrl(targetRelayUrl)
+  syncSettingsNetworkMode(targetMode)
+  bumpIdentityProfilesVersion()
+}
+
+async function switchToClaimNetwork() {
+  const targetMode = claimTargetNetworkMode.value
+  if (!targetMode || switchingNetwork.value || busy.value) return
+  switchingNetwork.value = true
+  error.value = ''
+  try {
+    const existingTarget = matchingNetworkProfile.value
+    if (existingTarget) {
+      await hotSwapIdentity(existingTarget.id)
+    } else {
+      await switchIdentityNetworkMode(
+        activeIdentityProfile.value.id,
+        targetMode,
+      )
+    }
+  } catch (switchErr) {
+    if (alive) {
+      error.value = recoveryErrorMessage(switchErr)
+    }
+  } finally {
+    if (alive) switchingNetwork.value = false
+  }
+}
+
 const claimSweepStatusText = computed(() => {
   const state = claimSweepState.value
   switch (state.phase) {
@@ -576,6 +744,82 @@ function recordRedeemedClaimId(claimIdHex: string) {
     }
   } catch {
     // ignore storage failures in restricted contexts
+  }
+}
+
+function hasSentClaimHandshake(claimIdHex: string): boolean {
+  if (!claimIdHex) return false
+  if (sentHandshakeClaimIds.value.includes(claimIdHex)) return true
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const existingRaw = localStorage.getItem('frank:claim-handshake-sent-ids')
+      if (existingRaw) {
+        const parsed = JSON.parse(existingRaw) as unknown
+        if (Array.isArray(parsed) && parsed.includes(claimIdHex)) {
+          return true
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false
+}
+
+function recordClaimHandshakeSent(claimIdHex: string) {
+  if (!claimIdHex) return
+  if (!sentHandshakeClaimIds.value.includes(claimIdHex)) {
+    sentHandshakeClaimIds.value.push(claimIdHex)
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const existingRaw = localStorage.getItem('frank:claim-handshake-sent-ids')
+      const existing = existingRaw ? (JSON.parse(existingRaw) as string[]) : []
+      const merged = Array.from(
+        new Set([...(Array.isArray(existing) ? existing : []), claimIdHex]),
+      )
+      localStorage.setItem(
+        'frank:claim-handshake-sent-ids',
+        JSON.stringify(merged),
+      )
+    }
+  } catch {
+    // ignore storage failures in restricted contexts
+  }
+}
+
+async function sendBestEffortClaimHandshake(
+  claim: ParsedClaimLink,
+  canonicalPeer: string,
+  conversationId?: string,
+) {
+  const claimId = claim.bearerAccount.claimIdHex
+  if (!claimId || hasSentClaimHandshake(claimId)) return
+  const wallet =
+    messagingWallet() ??
+    (typeof accountSession.getWallet === 'function'
+      ? await accountSession.getWallet().catch(() => undefined)
+      : undefined)
+  if (!wallet) return
+  recordClaimHandshakeSent(claimId)
+  try {
+    const chatStore = useChatStore()
+    if (typeof chatStore.sendMessage !== 'function') return
+    await chatStore.sendMessage({
+      wallet,
+      address: canonicalPeer,
+      ...(conversationId ? { conversationId } : {}),
+      operationId: `claim-handshake:${claimId}`,
+      items: [
+        {
+          type: 'text',
+          text: t('onboard.bearerClaim.handshakeMessage'),
+        },
+      ],
+      discardOnPreflightInsufficientFunds: true,
+    })
+  } catch {
+    // Best-effort handshake must never block onboarding navigation.
   }
 }
 
@@ -836,12 +1080,12 @@ async function executePostActivationClaimSweep(
       }
       return true
     }
-    recordRedeemedClaimId(claimId)
     claimSweepState.value = {
       phase: 'empty',
       chainIdentifier: result.chainIdentifier,
+      targetRoute,
     }
-    return true
+    return false
   } catch (sweepErr) {
     if (!alive) return false
     const reason =
@@ -860,6 +1104,9 @@ async function executePostActivationClaimSweep(
 
 async function completeOnboardingMigration() {
   const activeBearerClaim = bearerClaim.value
+  if (activeBearerClaim && networkMismatch.value) {
+    return
+  }
   const claimData = claimParam.value
     ? await fetchClaimTokenPayload(claimParam.value)
     : null
@@ -897,9 +1144,12 @@ async function completeOnboardingMigration() {
   ).trim()
 
   let targetRoute = START_TAB
+  let canonicalPeerForHandshake: string | null = null
+  let conversationIdForHandshake: string | undefined
 
   if (resolvedPeer && isChainAddress(resolvedPeer)) {
     const canonicalPeer = toChainDisplayAddress(resolvedPeer)
+    canonicalPeerForHandshake = canonicalPeer
     targetRoute = '/chat/' + encodeURIComponent(canonicalPeer)
     const contactsStore = useContactStore()
     // Never accept or import unbound wakeup capabilities from URL parameters or gateway JSON;
@@ -934,6 +1184,7 @@ async function completeOnboardingMigration() {
       chatStore.chats?.[canonicalPeer] ??
       chatStore.activeConversation ??
       chatStore.openDirectConversation?.(canonicalPeer)
+    conversationIdForHandshake = conv?.id
 
     if (conv && !activeBearerClaim) {
       if (resolvedSubject && !conv.name) {
@@ -1003,6 +1254,13 @@ async function completeOnboardingMigration() {
       emit('setupCompleted')
       return
     }
+    if (canonicalPeerForHandshake) {
+      void sendBestEffortClaimHandshake(
+        activeBearerClaim,
+        canonicalPeerForHandshake,
+        conversationIdForHandshake,
+      )
+    }
   }
 
   emit('setupCompleted')
@@ -1016,6 +1274,9 @@ async function activateStagedAndMigrate(outcome?: {
 }) {
   if (outcome?.discoveredRelayUrl) {
     setCustomRelayBaseUrl(outcome.discoveredRelayUrl)
+  }
+  if (bearerClaim.value) {
+    alignNewUserNetworkForClaim(bearerClaim.value, outcome?.discoveredRelayUrl)
   }
   const pending = account.pending
   const operationId =
@@ -1093,7 +1354,8 @@ function retryFailedClaimSweep() {
     const activeBearerClaim = bearerClaim.value
     if (!activeBearerClaim || account.status !== 'ready') return
     const targetRoute =
-      claimSweepState.value.phase === 'error'
+      claimSweepState.value.phase === 'error' ||
+      claimSweepState.value.phase === 'empty'
         ? claimSweepState.value.targetRoute
         : START_TAB
     const ok = await executePostActivationClaimSweep(
@@ -1101,6 +1363,15 @@ function retryFailedClaimSweep() {
       targetRoute,
     )
     if (ok) {
+      if (
+        activeBearerClaim.senderAddress &&
+        isChainAddress(activeBearerClaim.senderAddress)
+      ) {
+        void sendBestEffortClaimHandshake(
+          activeBearerClaim,
+          toChainDisplayAddress(activeBearerClaim.senderAddress),
+        )
+      }
       await router.replace(targetRoute)
     }
   })
@@ -1108,9 +1379,20 @@ function retryFailedClaimSweep() {
 
 async function continueAfterSweepError() {
   const targetRoute =
-    claimSweepState.value.phase === 'error'
+    claimSweepState.value.phase === 'error' ||
+    claimSweepState.value.phase === 'empty'
       ? claimSweepState.value.targetRoute
       : START_TAB
+  const activeBearerClaim = bearerClaim.value
+  if (
+    activeBearerClaim?.senderAddress &&
+    isChainAddress(activeBearerClaim.senderAddress)
+  ) {
+    void sendBestEffortClaimHandshake(
+      activeBearerClaim,
+      toChainDisplayAddress(activeBearerClaim.senderAddress),
+    )
+  }
   await router.replace(targetRoute)
 }
 

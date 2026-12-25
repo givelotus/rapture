@@ -276,6 +276,28 @@
           </div>
           <div
             v-if="generatedClaimLinkUrl"
+            class="q-mt-sm column items-center"
+            data-test="generated-claim-link-qr-container"
+          >
+            <div
+              class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
+            >
+              <qrcode-vue
+                :value="generatedClaimLinkUrl"
+                :size="164"
+                level="M"
+                data-test="generated-claim-link-qr"
+              />
+              <div
+                class="text-caption identity-qr-caption q-mt-xs"
+                data-test="generated-claim-link-qr-caption"
+              >
+                {{ claimUiLabels.scanClaimLinkPrompt }}
+              </div>
+            </div>
+          </div>
+          <div
+            v-if="generatedClaimLinkUrl"
             class="text-caption q-mt-xs ellipsis"
             :data-value="generatedClaimLinkUrl"
             data-test="generated-claim-link-output"
@@ -599,6 +621,28 @@
           </div>
           <div
             v-if="generatedClaimLinkUrl"
+            class="q-mt-sm column items-center"
+            data-test="generated-claim-link-qr-container"
+          >
+            <div
+              class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
+            >
+              <qrcode-vue
+                :value="generatedClaimLinkUrl"
+                :size="164"
+                level="M"
+                data-test="generated-claim-link-qr"
+              />
+              <div
+                class="text-caption identity-qr-caption q-mt-xs"
+                data-test="generated-claim-link-qr-caption"
+              >
+                {{ claimUiLabels.scanClaimLinkPrompt }}
+              </div>
+            </div>
+          </div>
+          <div
+            v-if="generatedClaimLinkUrl"
             class="text-caption q-mt-xs ellipsis"
             :data-value="generatedClaimLinkUrl"
             data-test="generated-claim-link-output"
@@ -679,6 +723,7 @@ import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
 import { ownUsername } from 'src/utils/own-username'
 import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
 import { isRawQrAddress } from 'src/components/dialogs/QrScannerDialog.vue'
+import { extractClaimLinkRouteTarget } from 'src/utils/claim-link-target'
 import { isDevicePairingUri } from '@frank/wallet/device-pairing'
 import { getActiveBrand } from 'src/config/brand'
 import { createNativeTransferContext } from 'src/accounts/native-transfer'
@@ -751,9 +796,12 @@ export function resolveActiveBrandOrigin(): string {
   return 'https://app.rapture.im'
 }
 
-function extractScannablePeerTarget(raw: string): string | null {
+export function extractScannablePeerTarget(raw: string): string | null {
   const trimmed = raw.trim()
-  if (!trimmed || trimmed.length > 512) return null
+  if (!trimmed) return null
+  const claimTarget = extractClaimLinkRouteTarget(trimmed)
+  if (claimTarget) return claimTarget
+  if (trimmed.length > 512) return null
   if (isDevicePairingUri(trimmed)) return trimmed
   if (trimmed.length > 256) return null
   if (isRawQrAddress(trimmed)) return trimmed
@@ -944,6 +992,7 @@ export default defineComponent({
       generateClaimLink: t('identityQr.generateClaimLink'),
       sendingClaimLink: t('sendContactDialog.sending'),
       copyClaimLink: t('identityQr.copyClaimLink'),
+      scanClaimLinkPrompt: t('identityQr.scanClaimLinkPrompt'),
       startCameraBtn: t('identityQr.startCameraBtn'),
       stopCameraBtn: t('identityQr.stopCameraBtn'),
       extViewLabel: t('identityQr.extViewLabel'),

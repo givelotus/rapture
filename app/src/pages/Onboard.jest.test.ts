@@ -10,7 +10,17 @@ import {
   accountStatus,
 } from '../accounts/session'
 import { useChatStore, setConversationIdSalt } from '../stores/chats'
+import { useSettingsStore } from '../stores/settings'
 import { pendingRelayData, useContactStore } from '../stores/contacts'
+import {
+  IDENTITY_PROFILES_STORAGE_KEY,
+  createIdentityProfile,
+  defaultRelayUrlForNetwork,
+  getActiveIdentityProfile,
+  setIdentityNetworkMode,
+} from '../accounts/identity-profiles'
+import * as identityHotswap from '../accounts/identity-hotswap'
+import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
 import { createRoutes } from '../router/routes'
 import createAppRouter from '../router/index'
 import { setStartupRestoration } from '../boot/startup-state'
@@ -67,10 +77,12 @@ const mockEnsureConversationIdSalt = jest.fn(async () => {
   setConversationIdSalt(new Uint8Array(16).fill(7))
 })
 
+const mockMessagingWallet = jest.fn<unknown, []>(() => undefined)
+
 jest.mock('../utils/identity-session', () => ({
   nameOwnProfile: (...args: unknown[]) => mockNameOwnProfile(...args),
   ensureConversationIdSalt: () => mockEnsureConversationIdSalt(),
-  messagingWallet: () => undefined,
+  messagingWallet: () => mockMessagingWallet(),
 }))
 
 jest.mock('../utils/own-address', () => ({
@@ -199,7 +211,13 @@ beforeEach(() => {
   mockRoute.fullPath = '/onboard'
   if (typeof window !== 'undefined') {
     window.location.hash = ''
+    window.localStorage.removeItem(IDENTITY_PROFILES_STORAGE_KEY)
+    window.localStorage.removeItem('frank:redeemed-claim-ids')
+    window.localStorage.removeItem('frank:claim-handshake-sent-ids')
   }
+  identityHotswap.bumpIdentityProfilesVersion()
+  mockMessagingWallet.mockReset()
+  mockMessagingWallet.mockReturnValue(undefined)
   mockPush.mockClear()
   mockReplace.mockClear()
   mockCreateDirect.mockReset()
@@ -552,6 +570,9 @@ describe('Onboard.vue & /onboard route', () => {
       nonce: 0,
     }))
 
+    setIdentityNetworkMode('slot-0', 'testnet')
+    identityHotswap.bumpIdentityProfilesVersion()
+
     const view = renderOnboard({ claimSweepRunner: sweepRunner })
     try {
       const banner = view.get('[data-test="onboard-bearer-claim-banner"]')
@@ -561,6 +582,9 @@ describe('Onboard.vue & /onboard route', () => {
       expect(banner.text()).toContain(
         'Welcome to Rapture! Here is 0.05 MONT to reply.',
       )
+      expect(
+        view.get('[data-test="onboard-import-existing"]').text(),
+      ).toContain('onboard.bearerClaim.claimGiftAndConnect')
 
       await view.get('[data-test="onboard-import-existing"]').trigger('click')
       await flushPromises()
@@ -762,6 +786,9 @@ describe('Onboard.vue & /onboard route', () => {
         inputCount: 1,
       }
     })
+
+    setIdentityNetworkMode('slot-0', 'testnet')
+    identityHotswap.bumpIdentityProfilesVersion()
 
     const view = renderOnboard({ claimSweepRunner: sweepRunner })
     try {
@@ -1042,5 +1069,347 @@ describe('Onboard.vue & /onboard route', () => {
     expect(btnOpen.attributes('aria-label')).toBe('a11y.openNavigation')
     expect(btnOpen.attributes('aria-expanded')).toBe('true')
     open.unmount()
+  })
+
+  test('switches a new user on Mainnet to Testnet + testnet relay before activatePending when opening a Testnet #claim= link', async () => {
+    process.env.APP_BRAND = 'rapture'
+    expect(getActiveIdentityProfile().networkMode).toBe('mainnet')
+
+    const created = createClaimLink({
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'lotus-testnet',
+      senderAddress: PEER_ADDRESS,
+      senderName: 'Alice Testnet',
+      amountAtomic: 5_000_000n,
+      createdAtMs: 1720000300000,
+    })
+    window.location.hash = `#claim=${created.fragmentToken}`
+    mockRoute.hash = `#claim=${created.fragmentToken}`
+
+    mockCreateDirect.mockImplementation(async (name: string) => {
+      mockAccount.pending = {
+        status: 'staging',
+        account: {
+          accountId: 'acc-testnet-auto',
+          displayName: name,
+          descriptor: 'DESC-TESTNET-AUTO',
+          receipt: { operationId: 'op-testnet-auto' },
+        },
+        expectedActive: { revision: 0, accountId: null },
+      } as never
+      mockAccount.pendingReady = true
+      return { attemptId: 'op-testnet-auto' }
+    })
+
+    let networkModeAtActivate = ''
+    let relayAtActivate = ''
+    jest.spyOn(mockSession, 'activatePending').mockImplementation(async () => {
+      networkModeAtActivate = getActiveIdentityProfile().networkMode
+      relayAtActivate = loadMonadChainConfigFromEnv().relayBaseUrl
+      mockAccount.account = mockAccount.pending?.account ?? null
+      mockAccount.status = 'ready'
+      mockAccount.revision = 1
+      mockAccount.pending = null
+    })
+
+    const contactStore = useContactStore()
+    jest
+      .spyOn(contactStore, 'fetchAndAddContact')
+      .mockResolvedValue(undefined as never)
+
+    const sweepRunner = jest.fn(async () => ({
+      status: 'swept' as const,
+      family: 'bitcoin' as const,
+      kind: 'lotus' as const,
+      chainIdentifier: 'lotus-testnet',
+      txid: 'dd'.repeat(32),
+      rawTxHex: '07',
+      fromAddress: created.bearerDestination.address,
+      toAddress: 'txpi1bob',
+      observedBalanceAtomic: 5_000_200n,
+      feeAtomic: 200n,
+      sweptAmountAtomic: 5_000_000n,
+      inputCount: 1,
+    }))
+
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
+    try {
+      await view.get('[data-test="onboard-create-direct"]').trigger('click')
+      await flushPromises()
+
+      expect(networkModeAtActivate).toBe('testnet')
+      expect(relayAtActivate).toBe(
+        defaultRelayUrlForNetwork('testnet', 'rapture'),
+      )
+      expect(useSettingsStore().networkMode).toBe('testnet')
+      expect(sweepRunner).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test('shows network mismatch banner for an existing Mainnet user opening a Testnet #claim= link and switches via hotSwapIdentity or switchIdentityNetworkMode', async () => {
+    Object.assign(mockAccount, {
+      status: 'ready',
+      revision: 1,
+      account: {
+        accountId: 'acc-mainnet-ready',
+        displayName: 'Bob',
+        descriptor: 'DESC-MAINNET',
+        receipt: { operationId: 'op-mainnet' },
+      },
+    })
+    const created = createClaimLink({
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'lotus-testnet',
+      senderAddress: PEER_ADDRESS,
+      senderName: 'Alice',
+      amountAtomic: 2_000_000n,
+      createdAtMs: 1720000400000,
+    })
+    window.location.hash = `#claim=${created.fragmentToken}`
+    mockRoute.hash = `#claim=${created.fragmentToken}`
+
+    const switchModeSpy = jest
+      .spyOn(identityHotswap, 'switchIdentityNetworkMode')
+      .mockImplementation(async (profileId, mode) => {
+        const updated = setIdentityNetworkMode(profileId, mode)
+        identityHotswap.bumpIdentityProfilesVersion()
+        return updated
+      })
+
+    const sweepRunner = jest.fn()
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
+    try {
+      expect(
+        view.find('[data-test="onboard-network-mismatch-banner"]').exists(),
+      ).toBe(true)
+      expect(
+        view
+          .get('[data-test="onboard-import-existing"]')
+          .attributes('disabled'),
+      ).toBeDefined()
+
+      await view
+        .get('[data-test="onboard-switch-network-btn"]')
+        .trigger('click')
+      await flushPromises()
+
+      expect(switchModeSpy).toHaveBeenCalledWith('slot-0', 'testnet')
+      expect(
+        view.find('[data-test="onboard-network-mismatch-banner"]').exists(),
+      ).toBe(false)
+      expect(
+        view
+          .get('[data-test="onboard-import-existing"]')
+          .attributes('disabled'),
+      ).toBeUndefined()
+    } finally {
+      view.unmount()
+    }
+
+    // When an existing Testnet identity profile already exists, offers hotSwapIdentity to it.
+    setIdentityNetworkMode('slot-0', 'mainnet')
+    const testnetSlot = createIdentityProfile({
+      label: 'Testnet Identity',
+      networkMode: 'testnet',
+    })
+    identityHotswap.bumpIdentityProfilesVersion()
+    const hotSwapSpy = jest
+      .spyOn(identityHotswap, 'hotSwapIdentity')
+      .mockResolvedValue(testnetSlot)
+
+    const view2 = renderOnboard({ claimSweepRunner: sweepRunner })
+    try {
+      await view2
+        .get('[data-test="onboard-switch-network-btn"]')
+        .trigger('click')
+      await flushPromises()
+      expect(hotSwapSpy).toHaveBeenCalledWith(testnetSlot.id)
+    } finally {
+      view2.unmount()
+    }
+  })
+
+  test('sends a best-effort mutual contact handshake DM once per claimId without blocking chat navigation', async () => {
+    Object.assign(mockAccount, {
+      status: 'ready',
+      revision: 1,
+      account: {
+        accountId: 'acc-handshake',
+        displayName: 'Bob',
+        descriptor: 'DESC-HANDSHAKE',
+        receipt: { operationId: 'op-handshake' },
+      },
+    })
+    setIdentityNetworkMode('slot-0', 'testnet')
+    identityHotswap.bumpIdentityProfilesVersion()
+
+    const created = createClaimLink({
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'lotus-testnet',
+      senderAddress: PEER_ADDRESS,
+      senderName: 'Alice',
+      amountAtomic: 2_000_000n,
+      createdAtMs: 1720000500000,
+    })
+    window.location.hash = `#claim=${created.fragmentToken}`
+    mockRoute.hash = `#claim=${created.fragmentToken}`
+
+    const fakeWallet = {
+      identity: {
+        address: activeChain.parseAddress(
+          '0x9999999999999999999999999999999999999999',
+        ),
+        displayAddress: '0x9999999999999999999999999999999999999999',
+      },
+    }
+    mockMessagingWallet.mockReturnValue(fakeWallet)
+
+    const contactStore = useContactStore()
+    jest
+      .spyOn(contactStore, 'fetchAndAddContact')
+      .mockResolvedValue(undefined as never)
+    const chatStore = useChatStore()
+    const sendSpy = jest
+      .spyOn(chatStore, 'sendMessage')
+      .mockResolvedValue({ state: 'sent', payloadDigest: 'digest-1' } as never)
+
+    const sweepRunner = jest.fn(async () => ({
+      status: 'swept' as const,
+      family: 'bitcoin' as const,
+      kind: 'lotus' as const,
+      chainIdentifier: 'lotus-testnet',
+      txid: 'ee'.repeat(32),
+      rawTxHex: '07',
+      fromAddress: created.bearerDestination.address,
+      toAddress: 'txpi1bob',
+      observedBalanceAtomic: 2_000_200n,
+      feeAtomic: 200n,
+      sweptAmountAtomic: 2_000_000n,
+      inputCount: 1,
+    }))
+
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
+    try {
+      await view.get('[data-test="onboard-import-existing"]').trigger('click')
+      await flushPromises()
+
+      expect(sweepRunner).toHaveBeenCalledTimes(1)
+      expect(sendSpy).toHaveBeenCalledTimes(1)
+      expect(sendSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          wallet: fakeWallet,
+          address: PEER_ADDRESS,
+          operationId: `claim-handshake:${created.bearerAccount.claimIdHex}`,
+          items: [
+            { type: 'text', text: 'onboard.bearerClaim.handshakeMessage' },
+          ],
+          discardOnPreflightInsufficientFunds: true,
+        }),
+      )
+      expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
+
+      // Re-triggering the same claim does not double-send the handshake DM.
+      await view.get('[data-test="onboard-import-existing"]').trigger('click')
+      await flushPromises()
+      expect(sendSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test('does not record claimId as already_claimed on empty_or_swept so Retry actually re-checks on-chain', async () => {
+    Object.assign(mockAccount, {
+      status: 'ready',
+      revision: 1,
+      account: {
+        accountId: 'acc-empty-retry',
+        displayName: 'Bob',
+        descriptor: 'DESC-EMPTY-RETRY',
+        receipt: { operationId: 'op-empty-retry' },
+      },
+    })
+    setIdentityNetworkMode('slot-0', 'testnet')
+    identityHotswap.bumpIdentityProfilesVersion()
+
+    const created = createClaimLink({
+      baseUrl: 'https://app.rapture.im/#/onboard',
+      chainIdentifier: 'lotus-testnet',
+      senderAddress: PEER_ADDRESS,
+      senderName: 'Alice',
+      amountAtomic: 2_000_000n,
+      createdAtMs: 1720000600000,
+    })
+    window.location.hash = `#claim=${created.fragmentToken}`
+    mockRoute.hash = `#claim=${created.fragmentToken}`
+
+    const contactStore = useContactStore()
+    jest
+      .spyOn(contactStore, 'fetchAndAddContact')
+      .mockResolvedValue(undefined as never)
+
+    let attempt = 0
+    const sweepRunner = jest.fn(async () => {
+      attempt += 1
+      if (attempt === 1) {
+        return {
+          status: 'empty_or_swept' as const,
+          family: 'bitcoin' as const,
+          kind: 'lotus' as const,
+          chainIdentifier: 'lotus-testnet',
+          fromAddress: created.bearerDestination.address,
+          toAddress: 'txpi1bob',
+          observedBalanceAtomic: 0n,
+        }
+      }
+      return {
+        status: 'swept' as const,
+        family: 'bitcoin' as const,
+        kind: 'lotus' as const,
+        chainIdentifier: 'lotus-testnet',
+        txid: 'ff'.repeat(32),
+        rawTxHex: '07',
+        fromAddress: created.bearerDestination.address,
+        toAddress: 'txpi1bob',
+        observedBalanceAtomic: 2_000_200n,
+        feeAtomic: 200n,
+        sweptAmountAtomic: 2_000_000n,
+        inputCount: 1,
+      }
+    })
+
+    const view = renderOnboard({ claimSweepRunner: sweepRunner })
+    try {
+      await view.get('[data-test="onboard-import-existing"]').trigger('click')
+      await flushPromises()
+
+      expect(sweepRunner).toHaveBeenCalledTimes(1)
+      expect(
+        view
+          .get('[data-test="onboard-claim-sweep-status"]')
+          .attributes('data-phase'),
+      ).toBe('empty')
+      expect(mockReplace).not.toHaveBeenCalled()
+      expect(window.localStorage.getItem('frank:redeemed-claim-ids')).toBeNull()
+
+      // Tapping Retry must re-check on-chain instead of locking out with already_claimed.
+      await view.get('[data-test="onboard-retry-claim-sweep"]').trigger('click')
+      await flushPromises()
+
+      expect(sweepRunner).toHaveBeenCalledTimes(2)
+      expect(
+        view
+          .get('[data-test="onboard-claim-sweep-status"]')
+          .attributes('data-phase'),
+      ).toBe('confirmed')
+      expect(window.localStorage.getItem('frank:redeemed-claim-ids')).toContain(
+        created.bearerAccount.claimIdHex,
+      )
+      expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
+    } finally {
+      view.unmount()
+    }
   })
 })
