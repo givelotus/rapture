@@ -26,6 +26,32 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.2 — 2026-12-25</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Invite Links &amp; QR Auto-Join</strong>: Share
+                scannable QR codes for funded invite links, scan or paste invite
+                links in the app to jump straight into onboarding, match live
+                Mainnet or Testnet automatically, and send an automatic intro
+                message so you and your contact connect right away.
+              </li>
+              <li>
+                <strong>Pending Invites &amp; Reclaim Funds</strong>: Save
+                funded invite links per identity and network so you can re-copy
+                the link, show its QR code, or reclaim unclaimed funds back to
+                your wallet anytime.
+              </li>
+              <li>
+                <strong>Sidebar &amp; Backup Polish</strong>: Refresh the
+                sidebar balance into a sleek one-line floating frosted-glass
+                pill, tidy up spacing on the backup verification screen, and
+                hide the Wallet backup reminder automatically once your backup
+                codes are verified.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.4.1 — 2026-12-24</div>
           <div class="text-body1">
             <ul>
