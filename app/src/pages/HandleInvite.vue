@@ -166,7 +166,8 @@ import {
   OpenHandleError,
   type OpenHandleResolutionResult,
 } from '@frank/cashweb/directory'
-import { activeChain } from '@frank/wallet/chain'
+import type { ChainAddress } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import {
   identityLotusAddress,
   isLotusKeyhashAddress,
@@ -249,16 +250,17 @@ export function resolveDefaultBrandHandleDomain(): string {
 
 function canonicalizeCandidateAddress(candidate: string): {
   resolvedAddress: string
-  chainAddress?: Parameters<typeof activeChain.fetchProfile>[0]
+  chainAddress?: ChainAddress
   isLotus?: boolean
 } | null {
   const trimmed = candidate.trim()
   if (!trimmed) return null
   try {
-    const parsed = activeChain.parseAddress(trimmed)
+    const relay = getRelayClient()
+    const parsed = relay.parseAddress(trimmed)
     if (parsed) {
       return {
-        resolvedAddress: activeChain.formatAddress(parsed),
+        resolvedAddress: relay.formatAddress(parsed),
         chainAddress: parsed,
       }
     }
@@ -395,7 +397,7 @@ export default defineComponent({
     }
 
     async function enrichDisplayProfile(
-      chainAddr: Parameters<typeof activeChain.fetchProfile>[0] | undefined,
+      chainAddr: ChainAddress | undefined,
       relayBaseUrl: string | undefined,
       seq: number,
     ): Promise<boolean> {
@@ -422,7 +424,7 @@ export default defineComponent({
           } catch {
             return false
           }
-          const canonical = activeChain.formatAddress(profile.address)
+          const canonical = getRelayClient().formatAddress(profile.address)
           if (!canonical || isLotusKeyhashAddress(canonical)) {
             return false
           }
@@ -526,7 +528,7 @@ export default defineComponent({
       const isBareLocal = !cleaned.includes('@') && !isBareDomainHandle(cleaned)
       const defaultDomain = resolveDefaultBrandHandleDomain()
       const qualified = isBareLocal ? `${cleaned}@${defaultDomain}` : cleaned
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getRelayClient().chainIdentifier
 
       try {
         const normalized = normalizeOpenHandle(qualified)

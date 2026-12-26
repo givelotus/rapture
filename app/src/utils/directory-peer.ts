@@ -8,7 +8,8 @@
  */
 import axios from 'axios'
 import { computeAddress, hexlify } from 'ethers'
-import { activeChain } from '@frank/wallet/chain'
+import type { ChainAddress, ProfileInfo } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { decodeProfileBytes } from '@frank/wallet/evm-identity'
 import {
@@ -19,10 +20,6 @@ import {
 } from '@frank/wallet/lotus/network'
 import { fromHex } from '@frank/codec'
 
-type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
-type ProfileInfo = NonNullable<
-  Awaited<ReturnType<typeof activeChain.fetchProfile>>
->
 export type DirectoryLookup = (address: string) => Promise<{ subject: string }>
 
 /**
@@ -179,9 +176,10 @@ async function fetchLotusDisplayProfile(
   options?: { relayBaseUrl?: string },
 ): Promise<ProfileInfo | undefined> {
   try {
+    const relay = getRelayClient()
     const profile = await (options
-      ? activeChain.fetchProfile(address, options)
-      : activeChain.fetchProfile(address))
+      ? relay.fetchProfile(address, options)
+      : relay.fetchProfile(address))
     if (profile) {
       const derivedLotus = identityLotusAddress(
         profile.pubKey,
@@ -224,8 +222,8 @@ export async function fetchContactProfileResult(
     const profile = parsedLotus
       ? await fetchLotusDisplayProfile(address, parsedLotus, options)
       : await (options
-          ? activeChain.fetchProfile(address, options)
-          : activeChain.fetchProfile(address))
+          ? getRelayClient().fetchProfile(address, options)
+          : getRelayClient().fetchProfile(address))
     return { profile, failure: null }
   }
   if (lookup === 'pending') {
@@ -302,8 +300,8 @@ export async function fetchContactProfileResult(
   let displayLookupFailed: true | undefined
   try {
     display = await (options
-      ? activeChain.fetchProfile(address, options)
-      : activeChain.fetchProfile(address))
+      ? getRelayClient().fetchProfile(address, options)
+      : getRelayClient().fetchProfile(address))
   } catch {
     displayLookupFailed = true
     display = undefined

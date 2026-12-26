@@ -454,7 +454,7 @@ import {
   ref,
 } from 'vue'
 import type { VNode } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { accountStatus } from '../accounts/session'
 import { useChatDeletionNavigation } from 'src/utils/chat-deletion-navigation'
 
@@ -617,7 +617,7 @@ export default defineComponent({
         accountStatus.account,
         accountStatus.revision,
         accountStatus.status,
-        activeChain.chainIdentifier,
+        getRelayClient().chainIdentifier,
       ],
       () => {
         this.retainedChat = null
@@ -653,7 +653,7 @@ export default defineComponent({
         instanceId: vnode.component.uid,
         account: accountStatus.account,
         revision: accountStatus.revision,
-        chainIdentifier: activeChain.chainIdentifier,
+        chainIdentifier: getRelayClient().chainIdentifier,
       }
     },
     forgetMountedChat(vnode: VNode) {
@@ -788,7 +788,7 @@ export default defineComponent({
         retained.id === this.address &&
         retained.account === accountStatus.account &&
         retained.revision === accountStatus.revision &&
-        retained.chainIdentifier === activeChain.chainIdentifier &&
+        retained.chainIdentifier === getRelayClient().chainIdentifier &&
         accountStatus.status === 'ready',
       )
     },

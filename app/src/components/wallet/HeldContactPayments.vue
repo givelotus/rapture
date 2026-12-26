@@ -50,11 +50,11 @@
 import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { UiButton, UiList, UiListItem } from 'src/components/ui'
 import {
-  activeChain,
   ContactPaymentNotSettledError,
   UnsupportedContactPaymentRecordError,
 } from '@frank/wallet/chain'
 import type { ContactPaymentInfo } from '@frank/wallet/chain'
+import { getMessagingChain } from 'src/composables/useRelayClient'
 import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { errorNotify } from 'src/utils/notifications'
 
@@ -118,7 +118,7 @@ export default defineComponent({
       }
     }
     const amountOf = (payment: ContactPaymentInfo) =>
-      `${activeChain.toDisplayAmount(payment.valueWei)} ${activeChain.unit}`
+      `${getMessagingChain().toDisplayAmount(payment.valueWei)} ${getMessagingChain().unit}`
 
     onMounted(() => {
       void read()

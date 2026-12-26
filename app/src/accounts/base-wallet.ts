@@ -11,12 +11,11 @@
  * An explicit build setting takes precedence for the main balance.
  * Signing in and looking up contacts use the account's existing identity.
  */
+import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
 import {
-  activeChain,
-  getActiveChain,
-  loadMonadChainConfigFromEnv,
-  setActiveChain,
-} from '@frank/wallet/chain'
+  getMessagingChain,
+  syncMessagingChainTestnetFlag,
+} from '../composables/useRelayClient'
 // The seam's own modules, not the package index: suites that stub the index keep them real.
 import {
   resolveBaseChain,
@@ -78,7 +77,8 @@ export function resolveDefaultNetworkMode(
 export function resolveMainWalletChain(
   configured: string | undefined,
   messaging:
-    { chainIdentifier?: string; isTestnet?: boolean } | undefined = activeChain,
+    | { chainIdentifier?: string; isTestnet?: boolean }
+    | undefined = getMessagingChain(),
   brandId?: string,
 ): ChainRegistryEntry | undefined {
   const trimmed = configured?.trim()
@@ -133,7 +133,26 @@ const configuredBaseChain = readViteEnv(BASE_CHAIN_SETTING)
 const brand = getActiveBrand().id
 
 export let MAIN_WALLET_CHAIN: ChainRegistryEntry | undefined =
-  resolveMainWalletChain(configuredBaseChain, activeChain, brand)
+  resolveMainWalletChain(configuredBaseChain, getMessagingChain(), brand)
+
+const networkModeListeners = new Set<(mode: NetworkMode) => void>()
+
+export function getNetworkMode(): NetworkMode {
+  return (getMessagingChain()?.isTestnet ?? false) ? 'testnet' : 'mainnet'
+}
+
+export function isTestnetMode(): boolean {
+  return getNetworkMode() === 'testnet'
+}
+
+export function onNetworkModeChange(
+  listener: (mode: NetworkMode) => void,
+): () => void {
+  networkModeListeners.add(listener)
+  return () => {
+    networkModeListeners.delete(listener)
+  }
+}
 
 const mainWalletChainListeners = new Set<
   (entry: ChainRegistryEntry | undefined) => void
@@ -196,18 +215,18 @@ export function applyNetworkMode(mode: NetworkMode): void {
     setStampChainId(nextLotusId)
   }
 
-  const current =
-    typeof getActiveChain === 'function' ? getActiveChain() : activeChain
-  if (
-    typeof setActiveChain === 'function' &&
-    (current.isTestnet ?? false) !== isTestnet
-  ) {
-    setActiveChain({ ...current, isTestnet })
+  syncMessagingChainTestnetFlag(isTestnet)
+  for (const listener of networkModeListeners) {
+    try {
+      listener(mode)
+    } catch (err) {
+      console.error('Error in networkMode change listener', err)
+    }
   }
 }
 
 function fallbackMessagingChainId(
-  messaging: { chainIdentifier?: string } | undefined = activeChain,
+  messaging: { chainIdentifier?: string } | undefined = getMessagingChain(),
 ): ChainId {
   return messaging?.chainIdentifier &&
     isCanonicalChainId(messaging.chainIdentifier)
@@ -221,7 +240,10 @@ function fallbackMessagingChainId(
  */
 export function resolveStampChainId(
   configured: string | undefined = configuredBaseChain,
-  messaging: { chainIdentifier: string; isTestnet?: boolean } = activeChain,
+  messaging: {
+    chainIdentifier: string
+    isTestnet?: boolean
+  } = getMessagingChain(),
   brandId: string | undefined = brand,
 ): ChainId {
   const main = resolveMainWalletChain(configured, messaging, brandId)
@@ -243,7 +265,7 @@ export function resolveStampChainIdForRelay(
     readonly mainWalletChainId?: string
   },
 ): ChainId {
-  const messaging = options?.messaging ?? activeChain
+  const messaging = options?.messaging ?? getMessagingChain()
   const brandId = options?.brandId ?? brand
   const preferred: ChainId =
     options?.mainWalletChainId && isCanonicalChainId(options.mainWalletChainId)
@@ -275,7 +297,7 @@ const stampChainListeners = new Set<(chainId: ChainId) => void>()
 let activeStampChainId: ChainId =
   MAIN_WALLET_CHAIN && isCanonicalChainId(MAIN_WALLET_CHAIN.id)
     ? MAIN_WALLET_CHAIN.id
-    : fallbackMessagingChainId(activeChain)
+    : fallbackMessagingChainId(getMessagingChain())
 
 setPrimaryStampChainId(activeStampChainId)
 let activeStampChainAdapter: ChainAdapter = createChainAdapter(
@@ -341,9 +363,10 @@ export async function loadRelayBaseWallet(): Promise<boolean> {
   if (!relay) return false
   const accepted = await relayAcceptedPaymentNetworks(relay)
   const [preferred] = accepted
+  const messaging = getMessagingChain()
   if (
     !preferred ||
-    (preferred !== activeChain.chainIdentifier &&
+    (preferred !== messaging.chainIdentifier &&
       !isLotusPaymentNetwork(preferred))
   )
     return false
@@ -351,15 +374,16 @@ export async function loadRelayBaseWallet(): Promise<boolean> {
   if (
     preferredEntry &&
     isLotusPaymentNetwork(preferred) &&
-    preferredEntry.isTestnet !== (activeChain.isTestnet ?? false)
+    preferredEntry.isTestnet !== (messaging.isTestnet ?? false)
   ) {
     applyNetworkMode(preferredEntry.isTestnet ? 'testnet' : 'mainnet')
   }
-  const next = resolveMainWalletChain(preferred, activeChain, brand)
+  const updatedMessaging = getMessagingChain()
+  const next = resolveMainWalletChain(preferred, updatedMessaging, brand)
   const nextStampChainId: ChainId =
     next && isCanonicalChainId(next.id)
       ? next.id
-      : fallbackMessagingChainId(activeChain)
+      : fallbackMessagingChainId(updatedMessaging)
   const changed =
     next?.id !== MAIN_WALLET_CHAIN?.id ||
     nextStampChainId !== activeStampChainId

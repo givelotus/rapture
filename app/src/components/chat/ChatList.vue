@@ -279,7 +279,7 @@ import { useBreakpoints } from 'src/utils/platform'
 import { isNarrowWidth } from '../../utils/layout'
 import { messagingState } from '../../utils/messaging-state'
 import { accountSession } from '../../accounts/session'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../composables/useRelayClient'
 import { formatAvu } from 'src/utils/avu-units'
 import { nativeAmountAvu } from 'src/utils/stamp-display'
 import {
@@ -469,7 +469,7 @@ export default defineComponent({
       groupsAvailable: computed(
         () =>
           messagingState.status === 'ready' &&
-          activeChain.capabilities.directMessages,
+          getRelayClient().capabilities.directMessages,
       ),
       initialInboxLoading: computed(
         () =>

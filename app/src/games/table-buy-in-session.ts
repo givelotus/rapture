@@ -11,7 +11,7 @@
  * refused by the bot anyway.
  */
 import type { TableBuyInLockItem } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import { tableJoinSignerOf } from '@frank/wallet/chain/evm-chain'
 import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 import { readHtlcLock, type EvmHtlcLock } from '@frank/wallet/swap-escrow'
@@ -70,7 +70,8 @@ export async function openTableBuyInSession(
 ): Promise<TableBuyInSession> {
   await accountSession.getWallet()
   const { account: signedIn, revision } = accountSession.state
-  const chainIdentifier = activeChain.chainIdentifier
+  const messagingChain = getMessagingChain()
+  const chainIdentifier = messagingChain.chainIdentifier
   const open = await openEvmWallet(chainIdentifier)
   const wallet = open.wallet
   if (wallet.family !== 'evm' || wallet.chainIdentifier !== chainIdentifier)
@@ -81,11 +82,11 @@ export async function openTableBuyInSession(
   const reader = evm.evmReader as unknown as TableEscrowReader | undefined
   if (!reader || !wallet.sendContractCall || !wallet.getContractCallFunds)
     throw new TableBuyInUnavailableError('no-wallet')
-  if (!activeChain.getHtlcAddress)
+  if (!messagingChain.getHtlcAddress)
     throw new TableBuyInUnavailableError('no-contract')
   let contract: string
   try {
-    contract = activeChain.getHtlcAddress()
+    contract = messagingChain.getHtlcAddress()
   } catch {
     throw new TableBuyInUnavailableError('no-contract')
   }

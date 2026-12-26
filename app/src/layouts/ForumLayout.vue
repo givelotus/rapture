@@ -201,7 +201,8 @@ import { useForumStore } from 'src/stores/forum'
 import { useTopicStore } from 'src/stores/topics'
 import { peekAccountWallet } from 'src/composables/useAccountWallet'
 import { accountStatus } from 'src/accounts/session'
-import { activeChain } from '@frank/wallet/chain'
+import type { RelayProtocolClient } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 
 import ForumDrawer from '../components/panels/ForumDrawer.vue'
 import ExtensionPopoutBtn from '../components/navigation/ExtensionPopoutBtn.vue'
@@ -233,7 +234,7 @@ type RefreshFeedbackContext = {
   duration: number
   revision: number
   status: typeof accountStatus.status
-  chain: typeof activeChain
+  chain: RelayProtocolClient
 }
 
 export default defineComponent({
@@ -480,7 +481,7 @@ export default defineComponent({
         duration: this.duration,
         revision: accountStatus.revision,
         status: accountStatus.status,
-        chain: activeChain,
+        chain: getRelayClient(),
       }
     },
     canShowRefreshResult(
@@ -497,7 +498,7 @@ export default defineComponent({
         this.duration === context.duration &&
         accountStatus.revision === context.revision &&
         accountStatus.status === context.status &&
-        activeChain === context.chain &&
+        getRelayClient() === context.chain &&
         (succeeded === false || this.outageStatus === 'ok')
       )
     },

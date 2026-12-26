@@ -424,10 +424,10 @@ import { shortAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress, isOwnAddress } from '../utils/own-address'
 import { START_TAB } from '../utils/navigation'
 import {
-  activeChain,
   getChainRegistryEntry,
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import {
   identityLotusAddress,
   isLotusKeyhashAddress,
@@ -1088,7 +1088,7 @@ async function completeOnboardingMigration() {
               profile.pubKey,
               parsedLotusPeer.network,
             )
-            const formatted = activeChain.formatAddress(profile.address)
+            const formatted = getRelayClient().formatAddress(profile.address)
             if (
               derivedLotus === parsedLotusPeer.address &&
               formatted &&

@@ -327,10 +327,10 @@ import {
 } from 'src/stores/contacts'
 import { profileAvatar } from 'src/utils/avatar'
 import {
-  activeChain,
   loadMonadChainConfigFromEnv,
   onCustomRelayChange,
 } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import { openChat, openContactProfile } from 'src/utils/routes'
 import { isNarrowWidth } from 'src/utils/layout'
 import DeleteContactDialog from 'src/components/dialogs/DeleteContactDialog.vue'
@@ -536,8 +536,9 @@ export default defineComponent({
     )
 
     function formatAddr(address: string): string {
-      const parsed = activeChain.parseAddress(address)
-      return parsed ? activeChain.formatAddress(parsed) : address
+      const relay = getRelayClient()
+      const parsed = relay.parseAddress(address)
+      return parsed ? relay.formatAddress(parsed) : address
     }
 
     function formatAddrCompact(address: string): string {

@@ -114,14 +114,14 @@ import {
   UiDialog,
 } from 'src/components/ui'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
+import {
+  getRelayClient,
+  onMessagingChainChange,
+} from './composables/useRelayClient'
 import { accountSession, accountStatus } from './accounts/session'
 import { totalInactiveIdentityUnread } from './accounts/identity-unread-poller'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
-import {
-  activeChain,
-  onActiveChainChange,
-  onCustomRelayChange,
-} from '@frank/wallet/chain'
+import { onCustomRelayChange } from '@frank/wallet/chain'
 import {
   CHAT_SEARCH_SHORTCUT,
   createChatSearchShortcut,
@@ -804,7 +804,7 @@ export default defineComponent({
     const bumpGatewayRefresh = () => {
       gatewayRefreshEpoch.value += 1
     }
-    const offGatewayChainChange = onActiveChainChange?.(bumpGatewayRefresh)
+    const offGatewayChainChange = onMessagingChainChange(bumpGatewayRefresh)
     const offGatewayRelayChange = onCustomRelayChange?.(bumpGatewayRefresh)
     onBeforeUnmount(() => {
       offGatewayChainChange?.()
@@ -833,7 +833,7 @@ export default defineComponent({
           (wallet as { relayBaseUrl?: string }).relayBaseUrl ??
           loadMonadChainConfigFromEnv().relayBaseUrl
         void settings
-          .refreshEmailGateway(relayBaseUrl, activeChain.chainIdentifier)
+          .refreshEmailGateway(relayBaseUrl, getRelayClient().chainIdentifier)
           .then(() => {
             if (settings.emailGatewayAddress) {
               chatStore.reverifyEmailGateways(settings.emailGatewayAddress)

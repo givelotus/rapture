@@ -1,9 +1,6 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  activeChain,
-  onActiveChainChange,
-  type ContactPaymentInfo,
-} from '@frank/wallet/chain'
+import type { ContactPaymentInfo } from '@frank/wallet/chain'
+import { getMessagingChain, onMessagingChainChange } from './useRelayClient'
 import { accountStatus } from 'src/accounts/session'
 import { useAccountWallet } from './useAccountWallet'
 
@@ -23,7 +20,7 @@ export function useSentContactPayments(enabled: () => boolean) {
   const read = async () => {
     const admitted = generation
     const revision = accountStatus.revision
-    const chainIdentifier = activeChain.chainIdentifier
+    const chainIdentifier = getMessagingChain().chainIdentifier
     try {
       if (!enabled()) return
       const wallet = await useAccountWallet()
@@ -31,7 +28,7 @@ export function useSentContactPayments(enabled: () => boolean) {
         stopped ||
         admitted !== generation ||
         revision !== accountStatus.revision ||
-        chainIdentifier !== activeChain.chainIdentifier ||
+        chainIdentifier !== getMessagingChain().chainIdentifier ||
         wallet.chainIdentifier !== chainIdentifier
       )
         return
@@ -55,8 +52,7 @@ export function useSentContactPayments(enabled: () => boolean) {
     stopChain = undefined
     invalidate()
     if (!mounted || !enabled()) return
-    // activeChain is a plain object; its owner supplies change notifications, including A→B→A.
-    stopChain = onActiveChainChange(restart)
+    stopChain = onMessagingChainChange(restart)
     void read()
   }
   watch(() => accountStatus.revision, restart, { flush: 'sync' })

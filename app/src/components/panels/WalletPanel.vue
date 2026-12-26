@@ -202,7 +202,10 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, onBeforeUnmount, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  onMessagingChainChange,
+} from '../../composables/useRelayClient'
 import { isAccountBackedUp } from '../../accounts/backup-status'
 import { accountStatus } from '../../accounts/session'
 import { useMultichainBalance } from '../../composables/useChainBalance'
@@ -220,9 +223,9 @@ import {
   UiSeparator,
 } from 'src/components/ui'
 
-const isTestnet = shallowRef(activeChain.isTestnet ?? false)
+const isTestnet = shallowRef(getMessagingChain().isTestnet ?? false)
 onBeforeUnmount(
-  onActiveChainChange(chain => {
+  onMessagingChainChange(chain => {
     isTestnet.value = chain.isTestnet ?? false
   }),
 )

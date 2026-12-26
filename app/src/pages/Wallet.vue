@@ -882,6 +882,10 @@ import {
 import { useTranslate } from 'src/composables/useTranslate'
 import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useChainBalance } from 'src/composables/useChainBalance'
+import {
+  getMessagingChain,
+  onMessagingChainChange,
+} from 'src/composables/useRelayClient'
 import { useBalance } from 'src/composables/useBalance'
 import { getActiveStampChainId } from 'src/composables/useStampChain'
 import { useMyDrawerOpen } from 'src/composables/useMyDrawerOpen'
@@ -890,8 +894,6 @@ import { useWalletNames } from 'src/composables/useWalletNames'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
 import { accountSession, accountStatus } from '../accounts/session'
 import {
-  activeChain,
-  onActiveChainChange,
   getChainRegistryEntry,
   NativeTransactionSubmissionError,
   type NativeTransferRecord,
@@ -993,9 +995,9 @@ export default defineComponent({
     const router = useRouter()
     // The global adapter is a plain object; subscribe to its owner instead of
     // expecting Vue to observe in-place network replacement.
-    const network = shallowRef({ ...activeChain })
+    const network = shallowRef({ ...getMessagingChain() })
     onBeforeUnmount(
-      onActiveChainChange(chain => {
+      onMessagingChainChange(chain => {
         network.value = { ...chain }
       }),
     )

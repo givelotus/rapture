@@ -7,7 +7,8 @@ import {
   formatConversationId,
   uuidv5Bytes,
 } from '@frank/cashweb/relay/conversation-id'
-import { activeChain, type WalletHandle } from '@frank/wallet/chain'
+import type { WalletHandle } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import {
   conversationIdSaltOf,
   htlcMainAccountOf,
@@ -65,7 +66,7 @@ export function negotiationErrorCode(error: unknown): string {
 }
 export function negotiationUnavailable(): string {
   if (
-    activeChain.chainIdentifier !==
+    getMessagingChain().chainIdentifier !==
     TESTNET_NEGOTIATION_POLICY.evmChainIdentifier
   )
     return 'unsupported'
@@ -180,13 +181,14 @@ const addressBytes = (address: string): Uint8Array => {
 }
 /** This network's GenericHTLC: the contract the wallet sends HTLC calls to (deployment record). */
 function htlcContract(): Uint8Array {
+  const messagingChain = getMessagingChain()
   if (
-    activeChain.chainIdentifier !==
+    messagingChain.chainIdentifier !==
       TESTNET_NEGOTIATION_POLICY.evmChainIdentifier ||
-    !activeChain.getHtlcAddress
+    !messagingChain.getHtlcAddress
   )
     throw new Error('unsupported')
-  return addressBytes(activeChain.getHtlcAddress())
+  return addressBytes(messagingChain.getHtlcAddress())
 }
 function evmMainAccount(wallet: WalletHandle): Uint8Array {
   const main = htlcMainAccountOf(wallet)

@@ -1,6 +1,7 @@
 import type { ChatMessage, Conversation } from '../stores/chats'
 import type { EmailItem } from '@frank/cashweb/types/messages'
-import { activeChain, type ActiveChain } from '@frank/wallet/chain'
+import type { ActiveChain } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import type { SupportedAsset } from '@frank/wallet/oracle'
 import { formatCompactAmount, formatDisplayAmount } from './chain-amount'
 import { formatAvu } from './avu-units'
@@ -435,7 +436,7 @@ export function formatScreenerStampValue(
       ? { avuRate: optionsOrRate }
       : (optionsOrRate ?? {})
   const valueWei = safeBigInt(rawValue)
-  const chain: ChainDisplayAdapter = options.chain ?? activeChain
+  const chain: ChainDisplayAdapter = options.chain ?? getMessagingChain()
 
   let nativeDisplay = `0 ${chain.unit}`
   let compactNativeDisplay = `0 ${chain.unit}`

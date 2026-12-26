@@ -1,5 +1,4 @@
 import {
-  activeChain,
   createChain,
   getChainRegistryEntry,
   loadMonadChainConfigFromEnv,
@@ -10,6 +9,7 @@ import {
 } from '@frank/wallet/chain'
 import { getSolanaRpcUrls } from '@frank/wallet/chain/solana-balance'
 import protocol from '../../../docs/protocol/chains/v1.json'
+import { getMessagingChain } from '../composables/useRelayClient'
 import { accountSession } from './session'
 import { solanaLegacyWiring } from './solana-legacy'
 
@@ -101,8 +101,8 @@ export async function createNativeTransferContext(
   if (entry.nativeDecimals === null)
     throw new Error(`Native Send is unavailable for ${chainIdentifier}`)
 
-  // activeChain is mutated in place on UI network changes. Never retain that object.
-  const primaryChain = { ...activeChain }
+  // Snapshot the messaging chain so a later UI network change never mutates it in place.
+  const primaryChain = { ...getMessagingChain() }
   let chain: NativeAssetChain
   let createWallet: (() => Promise<NativeWalletHandle>) | undefined
   let contextIsCurrent: (() => boolean) | undefined

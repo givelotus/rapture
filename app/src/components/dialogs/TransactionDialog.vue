@@ -232,7 +232,7 @@ import { formatRawAmount, registryAmountAdapter } from 'src/utils/chain-amount'
 import type { StealthTransactionGroup } from 'src/utils/stealth-transaction-details'
 import { infoNotify } from 'src/utils/notifications'
 import { translateMessage } from 'src/i18n'
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from 'src/composables/useRelayClient'
 import {
   UiButton,
   UiCard,
@@ -321,11 +321,15 @@ export default defineComponent({
       closeDialog,
       copyTxHash,
       stampExplorerUrl: (txHash: string, network?: string) =>
-        transactionExplorerUrl(txHash, network ?? activeChain.chainIdentifier),
+        transactionExplorerUrl(
+          txHash,
+          network ?? getMessagingChain().chainIdentifier,
+        ),
       transactionExplorerUrl,
       groupValue(value: bigint, group: StealthTransactionGroup) {
-        return group.chainIdentifier === activeChain.chainIdentifier
-          ? `${activeChain.toDisplayAmount(value)} ${activeChain.unit}`
+        const chain = getMessagingChain()
+        return group.chainIdentifier === chain.chainIdentifier
+          ? `${chain.toDisplayAmount(value)} ${chain.unit}`
           : `${value} ${translateMessage('transactionDialog.baseUnits')} (${
               group.chainIdentifier ?? '?'
             })`
@@ -340,14 +344,17 @@ export default defineComponent({
           (sum, tx) => sum + (tx.valueWei ?? 0n),
           0n,
         )
-        return group.chainIdentifier === activeChain.chainIdentifier
-          ? `${activeChain.toDisplayAmount(total)} ${activeChain.unit}`
+        const chain = getMessagingChain()
+        return group.chainIdentifier === chain.chainIdentifier
+          ? `${chain.toDisplayAmount(total)} ${chain.unit}`
           : `${total} ${translateMessage('transactionDialog.baseUnits')} (${
               group.chainIdentifier ?? '?'
             })`
       },
       formatValue(valueWei: bigint, network?: string) {
-        const chain = network ? registryAmountAdapter(network) : activeChain
+        const chain = network
+          ? registryAmountAdapter(network)
+          : getMessagingChain()
         return chain
           ? formatRawAmount(chain, valueWei)
           : translateMessage('transactionDialog.valueUnavailable')
@@ -365,12 +372,11 @@ export default defineComponent({
       }))
     },
     formattedTotal(): string {
-      const network =
-        this.stampPayments[0]?.network ?? activeChain.chainIdentifier
+      const fallbackNetwork = getMessagingChain().chainIdentifier
+      const network = this.stampPayments[0]?.network ?? fallbackNetwork
       if (
         this.stampPayments.some(
-          payment =>
-            (payment.network ?? activeChain.chainIdentifier) !== network,
+          payment => (payment.network ?? fallbackNetwork) !== network,
         )
       )
         return translateMessage('transactionDialog.valueUnavailable')

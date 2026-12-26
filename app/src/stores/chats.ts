@@ -75,7 +75,10 @@ import {
   sendsWaitingForChain,
   sendsWaitingForPreviousPayment,
 } from '../utils/outgoing-waiting'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  getRelayClient,
+} from '../composables/useRelayClient'
 import { nativeAmountAvu } from '../utils/stamp-display'
 import {
   receivedValueRevision,
@@ -3134,11 +3137,11 @@ class StaleOutgoingResult extends Error {}
 function captureOutgoingContext(): () => boolean {
   const account = accountSession.state.account
   const revision = accountSession.state.revision
-  const chainIdentifier = activeChain.chainIdentifier
+  const chainIdentifier = getRelayClient().chainIdentifier
   return () =>
     accountSession.state.account === account &&
     accountSession.state.revision === revision &&
-    activeChain.chainIdentifier === chainIdentifier
+    getRelayClient().chainIdentifier === chainIdentifier
 }
 
 function outgoingResultAssertion(
@@ -3178,7 +3181,7 @@ function createChatOutgoingRecovery(owner: RecoveryOwner) {
     starting: startingOutgoing,
     withLock: withOutgoingLock,
     captureContext() {
-      const messagingChain = { ...activeChain }
+      const messagingChain = { ...getMessagingChain() }
       const directMessages = wrapDirectMessagesWithLotusPayer(
         messagingChain.directMessages,
       )
@@ -3307,7 +3310,7 @@ function createChatOutgoingExecution(owner: ExecutionOwner) {
     applyAttemptStatus: params => owner.applyAttemptStatus(params),
     reconcileOutgoing: params => owner.reconcileOutgoing(params),
     captureMessagingContext() {
-      const messagingChain = { ...activeChain }
+      const messagingChain = { ...getMessagingChain() }
       const current = captureOutgoingContext()
       return {
         chainIdentifier: messagingChain.chainIdentifier,
@@ -3402,12 +3405,12 @@ function captureGroupContext(
 ): () => void {
   const revision = accountSession.state.revision
   const account = accountSession.state.account
-  const chainIdentifier = activeChain.chainIdentifier
+  const chainIdentifier = getRelayClient().chainIdentifier
   return () => {
     if (
       accountSession.state.revision !== revision ||
       accountSession.state.account !== account ||
-      activeChain.chainIdentifier !== chainIdentifier ||
+      getRelayClient().chainIdentifier !== chainIdentifier ||
       (conversation && owner.conversations[conversation.id] !== conversation)
     )
       throw new Error('Group operation account or conversation changed')
@@ -3575,7 +3578,7 @@ export const useChatStore = defineStore('chats', {
         conversations,
         state.activeConversationId,
         {
-          stampChainIdentifier: activeChain.chainIdentifier,
+          stampChainIdentifier: getRelayClient().chainIdentifier,
           verifiedReceipts: verifiedReceiptsReader(),
           toAvu: nativeAmountAvu,
         },
@@ -4141,7 +4144,7 @@ export const useChatStore = defineStore('chats', {
         if (wallet) {
           try {
             const orphans =
-              await activeChain.directMessages?.unattributedAttempts?.({
+              await getRelayClient().directMessages?.unattributedAttempts?.({
                 wallet,
                 knownDigests: Object.keys(this.messages).filter(
                   k => !k.startsWith('pending:'),
@@ -4157,7 +4160,7 @@ export const useChatStore = defineStore('chats', {
           }
           for (const d of digestsToDiscard) {
             try {
-              await activeChain.directMessages?.discardAttempt?.({
+              await getRelayClient().directMessages?.discardAttempt?.({
                 wallet,
                 payloadDigest: d,
               })
@@ -4582,7 +4585,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error(
           'Financial messages require an explicit nonnegative stamp value',
         )
-      const recipient = activeChain.parseAddress(address)
+      const recipient = getRelayClient().parseAddress(address)
       assert(recipient, `Invalid recipient address: ${address}`)
       const displayAddress = toChainDisplayAddress(address)
 
@@ -4805,7 +4808,7 @@ export const useChatStore = defineStore('chats', {
             })
         } else {
           // Lookup is required even for a missing bubble: its original paid/free attempt survives deletion.
-          const attemptOf = activeChain.directMessages.attemptOf
+          const attemptOf = getRelayClient().directMessages.attemptOf
           if (!attemptOf)
             throw new Error('Original message recovery unavailable')
           const held = await attemptOf({ wallet, messageId })
@@ -6082,7 +6085,7 @@ export const useChatStore = defineStore('chats', {
         noteConversationsAgain = true
         return notingConversations
       }
-      const ownAddress = activeChain.formatAddress(wallet.identity.address)
+      const ownAddress = getRelayClient().formatAddress(wallet.identity.address)
       const pass = async (): Promise<void> => {
         // A note that cannot be sent is left for a later pass and the others go on: one
         // conversation's failure never holds back another's note. It is not tried again in
@@ -6102,7 +6105,7 @@ export const useChatStore = defineStore('chats', {
                 : undefined
             if (!note) continue
             try {
-              await activeChain.directMessages.send({
+              await getRelayClient().directMessages.send({
                 wallet,
                 recipient: wallet.identity.address,
                 items: [note],
@@ -7414,18 +7417,18 @@ export const useChatStore = defineStore('chats', {
       groupLiveStops.get(toRaw(this))?.()
       const revision = accountSession.state.revision
       const account = accountSession.state.account
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getRelayClient().chainIdentifier
       const sameSession = () =>
         accountSession.state.revision === revision &&
         accountSession.state.account === account &&
-        activeChain.chainIdentifier === chainIdentifier
+        getRelayClient().chainIdentifier === chainIdentifier
       const subscriptions = new Map<string, { key: string; close(): void }>()
       let stopped = false
       const stopWatch = watch(
         () => [
           accountSession.state.revision,
           accountSession.state.account,
-          activeChain.chainIdentifier,
+          getRelayClient().chainIdentifier,
           ...Object.values(this.conversations).map(conv => [
             conv.id,
             conv.membershipStatus,
@@ -7447,7 +7450,7 @@ export const useChatStore = defineStore('chats', {
               continue
             desired.add(conv.id)
             const state = conv.groupState
-            const key = `${accountSession.state.revision}:${activeChain.chainIdentifier}:${state.homeRelay}:${state.epoch}:${state.epochSecretHex}`
+            const key = `${accountSession.state.revision}:${getRelayClient().chainIdentifier}:${state.homeRelay}:${state.epoch}:${state.epochSecretHex}`
             if (subscriptions.get(conv.id)?.key === key) continue
             subscriptions.get(conv.id)?.close()
             let cancelled = false
@@ -7658,7 +7661,7 @@ export const useChatStore = defineStore('chats', {
         creatorIdentityPubKeyHex: identityPubKeyHex,
         members: await Promise.all(
           normalizedMembers.map(async address => {
-            const parsed = activeChain.parseAddress(address)
+            const parsed = getRelayClient().parseAddress(address)
             if (!parsed) throw new Error('Invalid group member address')
             const profile = await fetchContactProfile(parsed)
             if (!profile?.pubKey)
@@ -8484,7 +8487,7 @@ export const useChatStore = defineStore('chats', {
               // The account's own other devices learn of the group (and its administrative
               // secret) from a free note to self, like every note to self: it is a record,
               // never a conversation with oneself.
-              await activeChain.directMessages.send({
+              await getRelayClient().directMessages.send({
                 wallet,
                 recipient: wallet.identity.address,
                 items: deliveries[0].items,
@@ -9051,7 +9054,7 @@ export const useChatStore = defineStore('chats', {
             sameCanonicalAddress(member.address, address),
           )
           if (existingMember) return existingMember
-          const parsed = activeChain.parseAddress(address)
+          const parsed = getRelayClient().parseAddress(address)
           if (!parsed) throw new Error('Invalid group member address')
           const profile = await fetchContactProfile(parsed)
           if (!profile?.pubKey)

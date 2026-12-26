@@ -1,7 +1,7 @@
 /** One configured EVM owner per canonical network and account session. This cache owns no keys. */
 import {
-  activeChain,
   createNativeOnlyEvmChain,
+  type ActiveChain,
   DirectMessageAlreadyAttemptedError,
   getChainRegistryEntry,
   getWallets,
@@ -18,6 +18,7 @@ import type { WalletSyncItem } from '@frank/cashweb/types/messages'
 import type { ContractCallRecordItem } from '@frank/wallet/chain/evm-legacy-consolidator'
 import { findWalletStateNetworks } from '@frank/wallet/storage/wallet-state-location'
 import { registrySpendRule } from '@frank/wallet/chain/evm-spend-rule'
+import { getMessagingChain } from '../composables/useRelayClient'
 import { accountSession } from './session'
 import {
   RelayWalletRouteUnavailableError,
@@ -147,7 +148,7 @@ export function openEvmWallet(
 ): Promise<OpenEvmWallet> {
   // A secondary chain emits a transport-free sync event. Capture the primary messaging service
   // now, so a later UI network change cannot redirect a pending operation's self note.
-  const messenger = { ...activeChain }
+  const messenger = { ...getMessagingChain() }
   const homeWallet = accountSession.peekWallet()
   if (!homeWallet) throw new Error('No account wallet is open')
   if (
@@ -190,7 +191,7 @@ export function openEvmWallet(
 function openEvmWalletAt(
   chainIdentifier: string,
   operatorCheckpoint: EvmOperatorCheckpoint | undefined,
-  messenger: typeof activeChain,
+  messenger: ActiveChain,
   homeWallet: NativeWalletHandle,
 ): Promise<OpenEvmWallet> {
   const checkpointInput = operatorCheckpoint && { ...operatorCheckpoint }

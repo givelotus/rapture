@@ -54,7 +54,7 @@ import {
 } from 'src/components/ui'
 import NewGroupForm from '../components/chat/NewGroupForm.vue'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { messagingState } from '../utils/messaging-state'
 import { viewportPageStyle } from '../utils/layout'
 import { returnTo } from '../utils/navigation'
@@ -74,7 +74,7 @@ export default defineComponent({
     const route = useRoute()
     const router = useRouter()
     const unavailableReason = computed(() =>
-      !activeChain.capabilities.directMessages
+      !getRelayClient().capabilities.directMessages
         ? 'groupChat.unavailableNetwork'
         : messagingState.status !== 'ready'
           ? 'groupChat.messagingNotReady'

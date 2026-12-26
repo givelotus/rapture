@@ -37,7 +37,7 @@ import {
   refreshOutgoingStealthPayments,
   type StealthPaymentOwner,
 } from '../utils/outgoing-stealth-payments'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { createCooperativeBatchYielder } from '@frank/wallet/chain/event-loop-yield'
 import { applyWalletSyncItem } from '@frank/wallet/sync-dispatcher'
 import { accountSession } from '../accounts/session'
@@ -120,7 +120,8 @@ export async function toReceivedMessageWrapper(
     ? record.recipientPublicKey
     : record.senderPublicKey
   if (copartyPubKey === undefined) {
-    const copartyProfile = await activeChain.fetchProfile(copartyChainAddress)
+    const copartyProfile =
+      await getRelayClient().fetchProfile(copartyChainAddress)
     if (copartyProfile === undefined) {
       if (!isOutbound) {
         console.error(
@@ -134,9 +135,10 @@ export async function toReceivedMessageWrapper(
     }
   }
 
-  const copartyAddress = activeChain.formatAddress(copartyChainAddress)
-  const destinationAddress = activeChain.formatAddress(record.recipientAddress)
-  const senderAddress = activeChain.formatAddress(record.senderAddress)
+  const relay = getRelayClient()
+  const copartyAddress = relay.formatAddress(copartyChainAddress)
+  const destinationAddress = relay.formatAddress(record.recipientAddress)
+  const senderAddress = relay.formatAddress(record.senderAddress)
   const stampValue = Number(record.stampValueWei)
 
   return {
@@ -244,7 +246,9 @@ export function startDirectMessagePolling({
   const firstRead = new Promise<void>(resolve => {
     settleFirstRead = resolve
   })
-  const recipientAddress = activeChain.formatAddress(wallet.identity.address)
+  const recipientAddress = getRelayClient().formatAddress(
+    wallet.identity.address,
+  )
   let sinceMs = 0
   const cursorReady = chats.relayCursor(recipientAddress).then(cursor => {
     sinceMs = cursor
@@ -272,7 +276,7 @@ export function startDirectMessagePolling({
       // Terminally invalid or unsupported rows are durably quarantined below so neither
       // the in-session replay nor the durable frontier stays pinned behind them.
       const quarantined: RelayReceiptIdentity[] = []
-      const received = await activeChain.directMessages.fetchSince({
+      const received = await getRelayClient().directMessages.fetchSince({
         wallet,
         sinceMs,
         onForeignWalletSync: async item => {
@@ -637,40 +641,44 @@ export function startDirectMessagePolling({
 
   let unsubscribeStream: (() => void) | undefined
   try {
-    unsubscribeStream = activeChain.directMessages.subscribeMailboxStream?.({
-      wallet,
-      onRecord: async record => {
-        if (stopped) return
-        void claimIncomingLotusDmStampsForWallet({
-          wallet,
-          message: record,
-        })
-          .then(claimed => {
-            if (claimed.length === 0) return
-            const networks = new Set(
-              record.stampPayments
-                .map(p => p.network)
-                .filter(
-                  (n): n is string =>
-                    typeof n === 'string' && n.startsWith('lotus-'),
-                ),
-            )
-            for (const network of networks) {
-              void fetchChainBalance(network, true)
-            }
+    unsubscribeStream =
+      getRelayClient().directMessages.subscribeMailboxStream?.({
+        wallet,
+        onRecord: async record => {
+          if (stopped) return
+          void claimIncomingLotusDmStampsForWallet({
+            wallet,
+            message: record,
           })
-          .catch(err =>
-            console.warn('direct-message stream lotus stamp claim failed', err),
-          )
-        const wrapper = await toReceivedMessageWrapper(record)
-        if (wrapper && !stopped) {
-          await chats.receiveMessages([wrapper])
-        }
-      },
-      onError: err => {
-        console.warn('direct-message stream error', err)
-      },
-    })
+            .then(claimed => {
+              if (claimed.length === 0) return
+              const networks = new Set(
+                record.stampPayments
+                  .map(p => p.network)
+                  .filter(
+                    (n): n is string =>
+                      typeof n === 'string' && n.startsWith('lotus-'),
+                  ),
+              )
+              for (const network of networks) {
+                void fetchChainBalance(network, true)
+              }
+            })
+            .catch(err =>
+              console.warn(
+                'direct-message stream lotus stamp claim failed',
+                err,
+              ),
+            )
+          const wrapper = await toReceivedMessageWrapper(record)
+          if (wrapper && !stopped) {
+            await chats.receiveMessages([wrapper])
+          }
+        },
+        onError: err => {
+          console.warn('direct-message stream error', err)
+        },
+      })
   } catch (err) {
     console.warn('direct-message stream subscription failed', err)
   }
@@ -819,17 +827,19 @@ export function startOutgoingReconciliation({
   // still points at them: once the messaging owner says the carrying message was delivered, the
   // payment's stored signed bytes are submitted (again). This is also how an operation left
   // `exposed` by a restart between delivery and submission is finished. Opens no wallet.
-  const messaging = wrapDirectMessagesWithLotusPayer(activeChain.directMessages)
+  const messaging = wrapDirectMessagesWithLotusPayer(
+    getRelayClient().directMessages,
+  )
   const account = accountSession.state.account
   const revision = accountSession.state.revision
-  const messagingChainIdentifier = activeChain.chainIdentifier
+  const messagingChainIdentifier = getRelayClient().chainIdentifier
   const envelopeContextCurrent = () =>
     !stopped &&
     accountSession.state.status === 'ready' &&
     accountSession.state.account === account &&
     accountSession.state.revision === revision &&
     accountSession.peekWallet() === wallet &&
-    activeChain.chainIdentifier === messagingChainIdentifier &&
+    getRelayClient().chainIdentifier === messagingChainIdentifier &&
     wallet.chainIdentifier === messagingChainIdentifier
   const envelopeRecovery = account
     ? createFinancialEnvelopeRecovery({
@@ -962,17 +972,18 @@ export function startOutgoingReconciliation({
    */
   const askTheWholeWallet = async (): Promise<number> => {
     if (unsettled.size === 0) {
-      const reported = await activeChain.directMessages.unattributedAttempts({
-        wallet,
-        knownDigests: [],
-      })
+      const reported =
+        await getRelayClient().directMessages.unattributedAttempts({
+          wallet,
+          knownDigests: [],
+        })
       unsettled = new Set(reported.filter(digest => !finished.has(digest)))
       return unsettled.size
     }
     const following = [...unsettled]
     let statuses: Record<string, DirectMessageAttemptStatus> = {}
     try {
-      statuses = await activeChain.directMessages.reconcileAttempts({
+      statuses = await getRelayClient().directMessages.reconcileAttempts({
         wallet,
         payloadDigests: following,
       })
@@ -1069,7 +1080,7 @@ export function startOutgoingReconciliation({
         !stopped &&
         refreshOutgoingPaymentSummaries(wallet, sentMessages()) > 0
       ) {
-        await activeChain.directMessages.reconcileAttempts({
+        await getRelayClient().directMessages.reconcileAttempts({
           wallet,
           payloadDigests: [],
         })

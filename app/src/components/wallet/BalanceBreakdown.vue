@@ -95,7 +95,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, onMounted, ref } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from 'src/composables/useRelayClient'
 import { UiSpinner } from 'src/components/ui'
 import { useAccountWallet } from 'src/composables/useAccountWallet'
 import {
@@ -174,8 +174,9 @@ export default defineComponent({
       otherRows: computed(() => rows.value.filter(r => r.id === 'tooSmall')),
       total: computed(() => breakdown.value?.total ?? 0n),
       shortAddress,
-      display: (amount: bigint) => formatDisplayAmount(activeChain, amount),
-      exact: (amount: bigint) => formatRawAmount(activeChain, amount),
+      display: (amount: bigint) =>
+        formatDisplayAmount(getMessagingChain(), amount),
+      exact: (amount: bigint) => formatRawAmount(getMessagingChain(), amount),
     }
   },
 })

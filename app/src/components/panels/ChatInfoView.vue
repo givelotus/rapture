@@ -258,7 +258,7 @@ import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
 import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
 import { useContactStore } from 'src/stores/contacts'
 import { type ConversationMuteDuration, useChatStore } from 'src/stores/chats'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import { formatContactDisplayAddress } from 'src/utils/own-address'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
@@ -391,8 +391,9 @@ export default defineComponent({
         const lotus = formatContactDisplayAddress(this.address, pubKey)
         if (lotus && lotus !== this.address) return lotus
       }
-      const parsed = activeChain.parseAddress(this.address)
-      return parsed ? activeChain.formatAddress(parsed) : this.address
+      const relay = getRelayClient()
+      const parsed = relay.parseAddress(this.address)
+      return parsed ? relay.formatAddress(parsed) : this.address
     },
     contactBio(): string | undefined {
       return (

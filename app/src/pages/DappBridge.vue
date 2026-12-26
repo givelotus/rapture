@@ -39,7 +39,10 @@
 
 <script lang="ts">
 import { defineComponent, onBeforeUnmount, shallowRef } from 'vue'
-import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  onMessagingChainChange,
+} from 'src/composables/useRelayClient'
 import DappBridgePanel from 'src/components/panels/DappBridgePanel.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
 import {
@@ -74,9 +77,9 @@ export default defineComponent({
   ],
   setup() {
     // The app's selected network; personas follow it when it changes.
-    const chainIdentifier = shallowRef(activeChain.chainIdentifier)
+    const chainIdentifier = shallowRef(getMessagingChain().chainIdentifier)
     onBeforeUnmount(
-      onActiveChainChange(chain => {
+      onMessagingChainChange(chain => {
         chainIdentifier.value = chain.chainIdentifier
       }),
     )
