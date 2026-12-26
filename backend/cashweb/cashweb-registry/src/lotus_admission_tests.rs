@@ -3352,7 +3352,7 @@ fn sign_test_profile_payload(sk: &SecretKey, timestamp: i64, name: &str) -> Vec<
     .encode_to_vec()
 }
 
-fn make_signed_directory_entry(
+fn make_signed_directory_entry_with_predecessor(
     network: &str,
     subject_sk: &SecretKey,
     msg_pk: &[u8; 33],
@@ -3360,6 +3360,7 @@ fn make_signed_directory_entry(
     relay: &RelayBinding,
     revision: u64,
     seconds: i64,
+    predecessor_hash: Option<[u8; 32]>,
 ) -> Vec<u8> {
     let secp = Secp256k1::new();
     let subject_pk = PublicKey::from_secret_key(&secp, subject_sk).serialize();
@@ -3428,7 +3429,14 @@ fn make_signed_directory_entry(
     set_field(&mut stmt_payload, 10, acct(msg_pk));
     set_field(&mut stmt_payload, 11, CborValue::Int(0));
     set_field(&mut stmt_payload, 12, CborValue::Int(0));
-    set_field(&mut stmt_payload, 13, CborValue::Null);
+    set_field(
+        &mut stmt_payload,
+        13,
+        match predecessor_hash {
+            Some(hash) => CborValue::Bytes(hash.to_vec()),
+            None => CborValue::Null,
+        },
+    );
     let statement_frame = make_frame(mt::TYPE_DIRECTORY_STATEMENT, 4, &stmt_payload);
     let digest = directory_signature_digest(network, &statement_frame).unwrap();
     let sig = secp
@@ -3453,6 +3461,20 @@ fn make_signed_directory_entry(
     frank_cbor::verify_preview_directory_evidence(&out, network)
         .expect("make_signed_directory_entry must produce valid preview directory evidence");
     out
+}
+
+fn make_signed_directory_entry(
+    network: &str,
+    subject_sk: &SecretKey,
+    msg_pk: &[u8; 33],
+    stamp_pk: &[u8; 33],
+    relay: &RelayBinding,
+    revision: u64,
+    seconds: i64,
+) -> Vec<u8> {
+    make_signed_directory_entry_with_predecessor(
+        network, subject_sk, msg_pk, stamp_pk, relay, revision, seconds, None,
+    )
 }
 
 #[tokio::test]
@@ -3851,6 +3873,129 @@ async fn paid_account_enrollment_gates_new_accounts_and_allows_free_updates_and_
         serde_json::from_slice(&hyper::body::to_bytes(replay_d.into_body()).await.unwrap())
             .unwrap();
     assert_eq!(replay_json["error"], "enrollment_burn_already_used");
+
+    // 8. 2-step remote-replica -> local-home migration bypass regression test:
+    //    Even when a remote-home entry (seq=0) is cached in DirectoryRuntime, migrating to this
+    //    local relay (seq=1) OR submitting `/metadata/:addr` without a burn tx MUST return 402!
+    let sk_e = SecretKey::from_slice(&[0x75; 32]).unwrap();
+    let pk_e = PublicKey::from_secret_key(&secp, &sk_e).serialize();
+    let msg_pk_e =
+        PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&[0x65; 32]).unwrap()).serialize();
+    let stamp_pk_e =
+        PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&[0x55; 32]).unwrap()).serialize();
+    let evm_e = recipient_address_from_public_key(&pk_e).unwrap().to_hex();
+    let subject_e = hex::encode(pk_e);
+    let mut remote_relay = relay_binding.clone();
+    remote_relay.relay_id = vec![0xee; 16];
+    remote_relay.endpoint = "https://remote-relay.example".to_owned();
+    let remote_entry_e0 = make_signed_directory_entry(
+        "monad-testnet",
+        &sk_e,
+        &msg_pk_e,
+        &stamp_pk_e,
+        &remote_relay,
+        0,
+        clock_s - 10,
+    );
+    let remote_verified =
+        frank_cbor::verify_preview_directory_evidence(&remote_entry_e0, "monad-testnet").unwrap();
+    let remote_t1 = remote_verified.statement_hash;
+    // Seed the cached remote-home entry (simulating federated replication of seq=0).
+    let slot_e = fixture
+        .directory
+        .reserve("monad-testnet", &subject_e)
+        .unwrap();
+    fixture
+        .directory
+        .submit(
+            slot_e,
+            crate::directory_runtime::Operation::Put(remote_entry_e0),
+        )
+        .wait()
+        .await
+        .unwrap();
+    assert!(
+        fixture
+            .directory
+            .is_published("monad-testnet", &subject_e)
+            .await
+    );
+
+    // 8a. Cached remote replica MUST NOT bypass `/api/v1/metadata/:addr` enrollment.
+    let meta_e_402 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/metadata/{evm_e}"))
+                .header(header::CONTENT_TYPE, "application/x-protobuf")
+                .body(Body::from(sign_test_profile_payload(
+                    &sk_e,
+                    1_700_000_001,
+                    "Eve",
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(meta_e_402.status(), StatusCode::PAYMENT_REQUIRED);
+
+    // 8b. Migrating seq=1 to this local relay WITHOUT burn tx MUST return 402 Payment Required.
+    let local_entry_e1 = make_signed_directory_entry_with_predecessor(
+        "monad-testnet",
+        &sk_e,
+        &msg_pk_e,
+        &stamp_pk_e,
+        &relay_binding,
+        1,
+        clock_s,
+        Some(remote_t1),
+    );
+    let migrate_402 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_e}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .body(Body::from(local_entry_e1.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(migrate_402.status(), StatusCode::PAYMENT_REQUIRED);
+    let migrate_402_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(migrate_402.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(migrate_402_json["error"], "enrollment_payment_required");
+
+    // 8c. Supplying a valid 10 XPI burn tx completes the migration to this local relay (200 OK).
+    let commit_e = account_enrollment_burn_commitment("lotus-testnet", &pk_e);
+    let valid_tx_e = build_v7_tx(
+        [0x85; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: ENROLLMENT_MIN_ATOMS,
+            branches: vec![commit_e],
+        }],
+    );
+    let migrate_ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_e}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .header(ENROLLMENT_TX_HEADER, hex::encode(&valid_tx_e))
+                .body(Body::from(local_entry_e1))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(migrate_ok.status(), StatusCode::OK);
 
     fixture.stop().await;
 }
