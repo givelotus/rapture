@@ -761,6 +761,175 @@ describe('Family-Discriminated Ephemeral Bearer Claim Links (C10)', () => {
       expect(broadcastSpy).not.toHaveBeenCalled()
     })
 
+    it('sweeps unconfirmed mempool bearer UTXOs immediately before block confirmation', async () => {
+      const bearerDest = deriveClaimBearerDestination(
+        fixedSeed16,
+        'lotus-testnet',
+      )
+      const recipientDest = deriveClaimBearerDestination(
+        recipientSeed16,
+        'lotus-testnet',
+      )
+      if (
+        bearerDest.family !== 'bitcoin' ||
+        recipientDest.family !== 'bitcoin'
+      ) {
+        throw new Error('expected lotus destinations')
+      }
+
+      const unconfirmedAmount = 16_000_000n // 16 tXPI
+      const listMempoolOutputs = jest.fn(async (roots: readonly string[]) => {
+        expect(roots).toEqual([bearerDest.branchRoot])
+        return [
+          {
+            txid: 'aa'.repeat(32),
+            outIdx: 0,
+            value: unconfirmedAmount,
+            height: -1,
+            coinbase: false,
+            spent: false,
+            branchRoot: bearerDest.branchRoot,
+          },
+        ]
+      })
+      const broadcast = jest.fn(async () => undefined)
+      const result = await sweepLotusClaimBearer({
+        seedBytes: fixedSeed16,
+        chainIdentifier: 'lotus-testnet',
+        recipientAddress: recipientDest.address,
+        indexer: {
+          blockHash: pinnedBlockHash,
+          listUnspent: jest.fn(async () => []),
+          listMempoolOutputs,
+          broadcast,
+          feeRate: async () => ({
+            ...LOTUS_TEST_FEE_RATE,
+            height: 250,
+          }),
+        },
+      })
+
+      expect(listMempoolOutputs).toHaveBeenCalledTimes(1)
+      expect(result.status).toBe('swept')
+      if (result.status !== 'swept') {
+        throw new Error('expected swept lotus result')
+      }
+      const expectedFee = keyhashPaymentFee(1, 1, LOTUS_TEST_FEE_RATE)
+      expect(result.inputCount).toBe(1)
+      expect(result.observedBalanceAtomic).toBe(unconfirmedAmount)
+      expect(result.feeAtomic).toBe(expectedFee)
+      expect(result.sweptAmountAtomic).toBe(unconfirmedAmount - expectedFee)
+      expect(broadcast).toHaveBeenCalledTimes(1)
+      expect(broadcast).toHaveBeenCalledWith(result.rawTxHex, result.txid)
+
+      const decodedTx = decodeLotusTransaction(
+        LOTUS_TESTNET,
+        fromHex(result.rawTxHex),
+      )
+      expect(decodedTx.inputs).toHaveLength(1)
+      expect(decodedTx.outputs).toHaveLength(1)
+      expect(decodedTx.outputs[0]?.value).toBe(unconfirmedAmount - expectedFee)
+    })
+
+    it('deduplicates outpoints present in both listUnspent and listMempoolOutputs and tolerates mempool lookup failures', async () => {
+      const bearerDest = deriveClaimBearerDestination(
+        fixedSeed16,
+        'lotus-testnet',
+      )
+      const recipientDest = deriveClaimBearerDestination(
+        recipientSeed16,
+        'lotus-testnet',
+      )
+      if (
+        bearerDest.family !== 'bitcoin' ||
+        recipientDest.family !== 'bitcoin'
+      ) {
+        throw new Error('expected lotus destinations')
+      }
+
+      const sharedCoin = {
+        txid: 'bb'.repeat(32),
+        outIdx: 1,
+        value: 16_000_000n,
+        height: 250,
+        coinbase: false,
+      }
+      const extraMempoolCoin = {
+        txid: 'cc'.repeat(32),
+        outIdx: 0,
+        value: 4_000_000n,
+        height: -1,
+        coinbase: false,
+        spent: false,
+        branchRoot: bearerDest.branchRoot,
+      }
+
+      const broadcastDedup = jest.fn(async () => undefined)
+      const dedupResult = await sweepLotusClaimBearer({
+        seedBytes: fixedSeed16,
+        chainIdentifier: 'lotus-testnet',
+        recipientAddress: recipientDest.address,
+        indexer: {
+          blockHash: pinnedBlockHash,
+          listUnspent: async () => [sharedCoin],
+          listMempoolOutputs: async () => [
+            {
+              ...sharedCoin,
+              height: -1,
+              spent: false,
+              branchRoot: bearerDest.branchRoot,
+            },
+            extraMempoolCoin,
+          ],
+          broadcast: broadcastDedup,
+          feeRate: async () => ({
+            ...LOTUS_TEST_FEE_RATE,
+            height: 250,
+          }),
+        },
+      })
+
+      expect(dedupResult.status).toBe('swept')
+      if (dedupResult.status !== 'swept') {
+        throw new Error('expected swept lotus result')
+      }
+      const expectedFee = keyhashPaymentFee(2, 1, LOTUS_TEST_FEE_RATE)
+      expect(dedupResult.inputCount).toBe(2)
+      expect(dedupResult.observedBalanceAtomic).toBe(20_000_000n)
+      expect(dedupResult.sweptAmountAtomic).toBe(20_000_000n - expectedFee)
+      expect(broadcastDedup).toHaveBeenCalledTimes(1)
+      const decodedDedupTx = decodeLotusTransaction(
+        LOTUS_TESTNET,
+        fromHex(dedupResult.rawTxHex),
+      )
+      expect(decodedDedupTx.inputs).toHaveLength(2)
+
+      // If listMempoolOutputs throws, confirmed coins still sweep cleanly.
+      const broadcastFallback = jest.fn(async () => undefined)
+      const fallbackResult = await sweepLotusClaimBearer({
+        seedBytes: fixedSeed16,
+        chainIdentifier: 'lotus-testnet',
+        recipientAddress: recipientDest.address,
+        indexer: {
+          blockHash: pinnedBlockHash,
+          listUnspent: async () => [sharedCoin],
+          listMempoolOutputs: async () => {
+            throw new Error('mempool query unsupported')
+          },
+          broadcast: broadcastFallback,
+          feeRate: async () => ({
+            ...LOTUS_TEST_FEE_RATE,
+            height: 250,
+          }),
+        },
+      })
+
+      expect(fallbackResult.status).toBe('swept')
+      expect(fallbackResult.inputCount).toBe(1)
+      expect(fallbackResult.observedBalanceAtomic).toBe(16_000_000n)
+      expect(broadcastFallback).toHaveBeenCalledTimes(1)
+    })
+
     describe('network fee rate', () => {
       const recipient = deriveClaimBearerDestination(
         recipientSeed16,
