@@ -29,10 +29,15 @@ import {
 } from '@frank/nakamoto'
 import { toHex } from '@frank/codec'
 import {
+  fromHex,
   lotusChain,
   lotusKeyhashDestination,
   lotusXOnlyKey,
 } from '@frank/wallet/lotus/network'
+import type {
+  LotusIndexedCoin,
+  LotusIndexer,
+} from '@frank/wallet/lotus/chronik'
 import { LotusStampPayer } from '@frank/wallet/lotus/stamp-payer'
 import { LotusWallet, memoryLotusWalletStore } from '@frank/wallet/lotus/wallet'
 import type { UtxoStealthCustody } from '@frank/wallet/utxo-stealth'
@@ -934,6 +939,187 @@ describe('custody multi-identity slot derivation', () => {
       slot1Root.fill(0)
       expectedStealth.secret.fill(0)
       expectedStealth.digest.fill(0)
+    } finally {
+      masterRoot.fill(0)
+      await session.close()
+    }
+  })
+
+  it('watches and spends XPI sent directly to any identity slot Lotus address across slot switches', async () => {
+    const custody = await openCustody('multi-identity-lotus-watch')
+    const masterRoot = await stageAndActivateCodex32(custody, 0x6d)
+    const session = createAccountSession({
+      open: async () => custody,
+      createWallet: async (material: MonadRootBundle | HistoricalBip39Seed) => {
+        const identity =
+          'seed' in material
+            ? MonadIdentity.fromBip39Seed(material.seed)
+            : MonadIdentity.fromDomainRoot(material.authentication)
+        return {
+          chainIdentifier: 'monad-testnet',
+          identity,
+          getReceiveAddress: async () => identity.displayAddress,
+          close: async () => undefined,
+        } as unknown as RuntimeWallet
+      },
+    })
+    try {
+      await session.initialize()
+      const slot0Wallet = await session.getWallet()
+      const slot0Identity = MonadIdentity.fromDomainRoot(
+        deriveDomainRoot(masterRoot, 'identity-authentication'),
+      )
+      expect(slot0Wallet.identity.address.raw).toBe(slot0Identity.address.raw)
+
+      // Provision slot 1 so both slot 0 and slot 1 are configured on this account.
+      await session.switchIdentitySlot(1)
+      const slot1Root = deriveIdentityRoot(masterRoot, 1)
+      const slot1Auth = deriveDomainRoot(slot1Root, 'identity-authentication')
+      const slot1Identity = MonadIdentity.fromDomainRoot(slot1Auth)
+
+      // Switch back to slot 0 and collect watched identities for LotusWallet.
+      await session.switchIdentitySlot(0)
+      expect(session.activeSlotIndex).toBe(0)
+
+      const watched = await session.createLotusWatchedIdentities()
+      expect(watched).toHaveLength(2)
+
+      const checkpoint = { height: 1, hash: '11'.repeat(32) }
+      const chain = lotusChain('regtest')
+      const slot0Addr = slot0Identity.toLotusAddress('lotus-regtest')
+      const slot1Addr = slot1Identity.toLotusAddress('lotus-regtest')
+      const slot0RootHex = lotusKeyhashDestination(
+        'regtest',
+        slot0Identity.compressedPubKey.subarray(1, 33),
+      ).root
+      const slot1RootHex = lotusKeyhashDestination(
+        'regtest',
+        slot1Identity.compressedPubKey.subarray(1, 33),
+      ).root
+
+      const utxos = new Map<string, LotusIndexedCoin[]>([
+        [
+          slot0RootHex,
+          [
+            {
+              txid: 'aa'.repeat(32),
+              outIdx: 0,
+              value: 40_000n,
+              height: 50,
+              coinbase: false,
+            },
+          ],
+        ],
+        [
+          slot1RootHex,
+          [
+            {
+              txid: 'bb'.repeat(32),
+              outIdx: 0,
+              value: 35_000n,
+              height: 51,
+              coinbase: false,
+            },
+          ],
+        ],
+      ])
+      const indexer: LotusIndexer = {
+        async listUnspent(root) {
+          return [...(utxos.get(root) ?? [])]
+        },
+        async hasHistory(root) {
+          return (utxos.get(root)?.length ?? 0) > 0
+        },
+        async listOutputs(root) {
+          return [...(utxos.get(root) ?? [])]
+        },
+        async transactionState() {
+          return 'unknown'
+        },
+        async broadcast() {
+          return undefined
+        },
+        async blockHash() {
+          return checkpoint.hash
+        },
+        async tipHeight() {
+          return 200
+        },
+        async feeRate() {
+          return {
+            relayAtomsPerKcu: 8_000n,
+            floorAtomsPerKcu: 2_000n,
+            dustLimitAtoms: 1_000n,
+            height: 200,
+          }
+        },
+      }
+
+      const sharedBtcRoot = deriveDomainRoot(masterRoot, 'ecash-bch-wallet')
+      const lotusWallet = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: sharedBtcRoot.bytes,
+        indexer,
+        checkpoint,
+        storeFor: () => memoryLotusWalletStore(),
+        watchedIdentities: watched,
+      })
+
+      expect(lotusWallet.watchedIdentityAddresses()).toEqual([
+        slot0Addr,
+        slot1Addr,
+      ])
+      expect(await lotusWallet.getBalance()).toBe(75_000n)
+
+      const recipient = lotusKeyhashDestination(
+        'regtest',
+        lotusXOnlyKey(new Uint8Array(32).fill(0x7c)),
+      )
+      const sent = await lotusWallet.sendNative({
+        recipient: { raw: recipient.address },
+        value: 60_000n,
+      })
+      expect(sent.rawTransactions).toHaveLength(1)
+      const decoded = decodeLotusTransaction(
+        chain,
+        fromHex(sent.rawTransactions![0]!),
+      )
+      expect(decoded.inputs).toHaveLength(2)
+      const spentOutputs = [
+        {
+          value: 40_000n,
+          branches: [fromHex(slot0RootHex, 32)],
+          paths: [[0]],
+        },
+        {
+          value: 35_000n,
+          branches: [fromHex(slot1RootHex, 32)],
+          paths: [[0]],
+        },
+      ]
+      for (let i = 0; i < 2; i++) {
+        const inp = decoded.inputs[i]!
+        expect(inp.kind).toBe('spend')
+        if (inp.kind === 'spend') {
+          const [sig, xOnly] = inp.witnesses[0]!.arguments
+          expect(
+            verifyLotusSignature(
+              chain,
+              decoded,
+              spentOutputs,
+              { inputIndex: i, witnessIndex: 0 },
+              sig!,
+              xOnly!,
+            ),
+          ).toBe(true)
+        }
+      }
+      // Active slot must never have changed.
+      expect(session.activeSlotIndex).toBe(0)
+
+      sharedBtcRoot.bytes.fill(0)
+      slot1Auth.bytes.fill(0)
+      slot1Root.fill(0)
     } finally {
       masterRoot.fill(0)
       await session.close()

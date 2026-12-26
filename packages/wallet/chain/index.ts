@@ -319,7 +319,14 @@ export { createUtxoChain } from './utxo-chain'
 export { openRelayUtxoChain } from './utxo-family'
 export type { RelayUtxoChain } from './utxo-family'
 export { resolveBaseChain, UnsupportedBaseChainError } from './base-chain'
-export { LotusUnsupportedNetworkError } from '../lotus/network'
+export {
+  identityLotusAddress,
+  isLotusKeyhashAddress,
+  LotusUnsupportedNetworkError,
+  parseLotusKeyhashAddress,
+  type LotusNetworkName,
+  type ParsedLotusKeyhashAddress,
+} from '../lotus/network'
 export type { UtxoChain, UtxoChainConfig } from './utxo-chain'
 
 export {

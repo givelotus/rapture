@@ -138,6 +138,7 @@ import {
   validateProfileDisplayName,
 } from './profile-display-name'
 import { Bip32DomainRoot, bip32MasterFromDomainRoot } from './bip32-domain-root'
+import { identityLotusAddress, type LotusNetworkName } from './lotus/network'
 
 /** Reserved BIP-44 path (account index `1'`) for the stable Frank identity key -- see this file's
  * header for why it's kept structurally separate from both `monad-hd-keyring.ts`'s burner
@@ -223,6 +224,12 @@ export class MonadIdentity implements FrankIdentityHandle {
    * store expects (mirrors `lotus-identity.ts`'s own `FrankIdentity.pubKey`). */
   get compressedPubKey(): Buffer {
     return Buffer.from(getBytes(this.wallet.signingKey.compressedPublicKey))
+  }
+
+  /** Lotus v2 Type-1 keyhash address (`xpi1p…` / `txpi1p…` / `rxpi1p…`) derived from this
+   * identity's compressed secp256k1 public key. */
+  toLotusAddress(network: LotusNetworkName): string {
+    return identityLotusAddress(this.compressedPubKey, network)
   }
 
   /** DER-encoded ECDSA signature over a 32-byte `hash`. A bad digest throws. */

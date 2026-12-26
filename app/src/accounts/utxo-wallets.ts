@@ -93,6 +93,14 @@ export function openUtxoWallet(
           : undefined
       }
       if (deriver) wallet.setStampKeyDeriver(deriver)
+      // Watch & spend every configured identity slot's static Lotus Type-1 keyhash branch root
+      // so XPI sent directly to an identity QR code appears in balance and is spendable.
+      const watchedIdentities =
+        await accountSession.createLotusWatchedIdentities?.()
+      if (sessionScope() !== scope) throw new Error('Account changed')
+      if (watchedIdentities && watchedIdentities.length > 0) {
+        wallet.setWatchedIdentities(watchedIdentities)
+      }
     }
     return { chain: relayChain.chain, wallet }
   })()

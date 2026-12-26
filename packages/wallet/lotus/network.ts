@@ -61,11 +61,23 @@ export {
 
 export type LotusNetwork = 'mainnet' | 'testnet' | 'regtest'
 
+/** Accepts either a short Lotus network tag (`mainnet`) or canonical chain identifier (`lotus-mainnet`). */
+export type LotusNetworkName =
+  LotusNetwork | 'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest'
+
 /** Boundary check for any network value that reaches the wallet from outside it. */
 export function requireLotusNetwork(network: string): LotusNetwork {
   if (network !== 'mainnet' && network !== 'testnet' && network !== 'regtest')
     throw new LotusUnsupportedNetworkError(network)
   return network
+}
+
+/** Normalize a short Lotus network tag or canonical `lotus-*` chain identifier to `LotusNetwork`. */
+export function normalizeLotusNetwork(network: string): LotusNetwork {
+  if (network === 'lotus-mainnet') return 'mainnet'
+  if (network === 'lotus-testnet') return 'testnet'
+  if (network === 'lotus-regtest') return 'regtest'
+  return requireLotusNetwork(network)
 }
 
 /** The pinned genesis in digest (wire) order for the Chronik status binding and payment codes. */
@@ -293,6 +305,78 @@ export function lotusKeyhashBranchRootFromCompressed(
     throw new Error('Invalid compressed secp256k1 public key')
   }
   return lotusKeyhashDestination(network, compressedPubkey.subarray(1, 33)).root
+}
+
+/**
+ * Derive the Lotus v2 Type-1 keyhash address (`xpi1p…` / `txpi1p…` / `rxpi1p…`) from a 33-byte
+ * compressed secp256k1 identity public key.
+ */
+export function identityLotusAddress(
+  compressedPubKey: Uint8Array,
+  network: LotusNetworkName,
+): string {
+  if (
+    !(compressedPubKey instanceof Uint8Array) ||
+    compressedPubKey.length !== 33 ||
+    (compressedPubKey[0] !== 0x02 && compressedPubKey[0] !== 0x03)
+  ) {
+    throw new Error('Invalid compressed secp256k1 public key')
+  }
+  return lotusKeyhashDestination(
+    normalizeLotusNetwork(network),
+    compressedPubKey.subarray(1, 33),
+  ).address
+}
+
+export interface ParsedLotusKeyhashAddress {
+  readonly address: string
+  readonly network: LotusNetwork
+  readonly chainIdentifier: `lotus-${LotusNetwork}`
+  readonly root: string
+}
+
+const ALL_LOTUS_NETWORKS: readonly LotusNetwork[] = [
+  'mainnet',
+  'testnet',
+  'regtest',
+]
+
+/**
+ * Parse a Lotus v2 Type-1 keyhash address (`xpi1p…`, `txpi1p…`, or `rxpi1p…`).
+ * When `network` is provided, only addresses for that network are accepted.
+ * Returns `undefined` for non-Type-1 (e.g. payment-code) or malformed addresses.
+ */
+export function parseLotusKeyhashAddress(
+  raw: string,
+  network?: LotusNetworkName,
+): ParsedLotusKeyhashAddress | undefined {
+  if (typeof raw !== 'string') return undefined
+  const input = raw.trim()
+  if (!input || /[\u0080-\uffff]/.test(input)) return undefined
+  const candidates: readonly LotusNetwork[] =
+    network !== undefined
+      ? [normalizeLotusNetwork(network)]
+      : ALL_LOTUS_NETWORKS
+  for (const candidate of candidates) {
+    const decoded = decodeLotusAddress(lotusChain(candidate), input)
+    if (decoded.ok && decoded.value.type === 1) {
+      return {
+        address: input.toLowerCase(),
+        network: candidate,
+        chainIdentifier: `lotus-${candidate}`,
+        root: toHex(decoded.value.root),
+      }
+    }
+  }
+  return undefined
+}
+
+/** Whether `raw` is a valid Lotus v2 Type-1 keyhash address (`xpi1p…` / `txpi1p…` / `rxpi1p…`). */
+export function isLotusKeyhashAddress(
+  raw: string,
+  network?: LotusNetworkName,
+): boolean {
+  return parseLotusKeyhashAddress(raw, network) !== undefined
 }
 
 /**

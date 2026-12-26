@@ -9,6 +9,7 @@ const mockState = {
 const mockSessionCreateWallet = jest.fn()
 const mockSessionGetWallet = jest.fn()
 const mockSessionCreateLotusStampKeyDeriver = jest.fn()
+const mockSessionCreateLotusWatchedIdentities = jest.fn()
 jest.mock('./session', () => ({
   accountSession: {
     get state() {
@@ -17,6 +18,8 @@ jest.mock('./session', () => ({
     createUtxoWallet: (relay: unknown) => mockSessionCreateWallet(relay),
     getWallet: () => mockSessionGetWallet(),
     createLotusStampKeyDeriver: () => mockSessionCreateLotusStampKeyDeriver(),
+    createLotusWatchedIdentities: () =>
+      mockSessionCreateLotusWatchedIdentities(),
   },
 }))
 const mockLotusStampKeyDeriverOf = jest.fn()
@@ -63,6 +66,7 @@ beforeEach(() => {
   mockState.account = publicAccount('account-a')
   mockState.revision += 1
   mockSessionCreateLotusStampKeyDeriver.mockReturnValue(undefined)
+  mockSessionCreateLotusWatchedIdentities.mockResolvedValue([])
   mockSessionCreateWallet.mockImplementation(relay =>
     relay.createWallet(new Uint8Array(32).fill(7)),
   )
@@ -347,4 +351,59 @@ it('prefers accountSession.createLotusStampKeyDeriver over single-slot messaging
   expect(
     (opened.wallet as InstanceType<typeof LotusWallet>).hasStampKeyDeriver(),
   ).toBe(true)
+})
+
+it('installs accountSession.createLotusWatchedIdentities on LotusWallet open', async () => {
+  const { MonadIdentity } = await import('@frank/wallet/evm-identity')
+  const { LotusWallet, memoryLotusWalletStore } =
+    await import('@frank/wallet/lotus/wallet')
+  const checkpoint = { height: 1, hash: 'cd'.repeat(32) }
+  const slot0 = MonadIdentity.fromPrivateKeyHex('0x' + '01'.repeat(32))
+  const slot1 = MonadIdentity.fromPrivateKeyHex('0x' + '02'.repeat(32))
+  mockSessionCreateLotusWatchedIdentities.mockResolvedValue([
+    {
+      compressedPubKey: slot0.compressedPubKey,
+      resolveSecret: () => slot0.toNakamotoPrivateKey().bytes,
+    },
+    {
+      compressedPubKey: slot1.compressedPubKey,
+      resolveSecret: () => slot1.toNakamotoPrivateKey().bytes,
+    },
+  ])
+  const fakeIndexer = {
+    listUnspent: async () => [],
+    hasHistory: async () => false,
+    listOutputs: async () => [],
+    transactionState: async () => 'unknown' as const,
+    broadcast: async () => undefined,
+    blockHash: async () => checkpoint.hash,
+    tipHeight: async () => 200,
+    feeRate: async () => ({
+      relayAtomsPerKcu: 1000n,
+      floorAtomsPerKcu: 1000n,
+      dustLimitAtoms: 546n,
+      height: 200,
+    }),
+  }
+  mockCreateWallet.mockImplementationOnce(async () =>
+    LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: new Uint8Array(32).fill(0x24),
+      indexer: fakeIndexer,
+      checkpoint,
+      storeFor: () => memoryLotusWalletStore(),
+    }),
+  )
+
+  const opened = await openUtxoWallet('lotus-regtest')
+  expect(opened.wallet).toBeInstanceOf(LotusWallet)
+  expect(mockSessionCreateLotusWatchedIdentities).toHaveBeenCalledTimes(1)
+  expect(
+    (
+      opened.wallet as InstanceType<typeof LotusWallet>
+    ).watchedIdentityAddresses(),
+  ).toEqual([
+    slot0.toLotusAddress('lotus-regtest'),
+    slot1.toLotusAddress('lotus-regtest'),
+  ])
 })
