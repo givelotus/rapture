@@ -41,7 +41,9 @@ pub enum AccountAddressError {
 
     /// Input decoded as a valid Lotus v2 address, but not a Type-1 keyhash address (`…1p…`).
     #[invalid_client_input()]
-    #[error("Unsupported Lotus address type {0:?}: account routes require a Type-1 keyhash address")]
+    #[error(
+        "Unsupported Lotus address type {0:?}: account routes require a Type-1 keyhash address"
+    )]
     UnsupportedLotusAddressType(AddressType),
 
     /// Input decoded as a valid Lotus v2 keyhash address, but for a different Lotus network.
@@ -154,7 +156,9 @@ pub fn parse_account_address_for_network(
 
 /// Derive the 32-byte Lotus v2 keyhash `lotus_core::hash::keyhash(&P[1..33])` from a 33-byte
 /// compressed secp256k1 public key `P`.
-pub fn lotus_keyhash_from_compressed_pubkey(pubkey: &[u8]) -> Result<[u8; 32], AccountAddressError> {
+pub fn lotus_keyhash_from_compressed_pubkey(
+    pubkey: &[u8],
+) -> Result<[u8; 32], AccountAddressError> {
     if pubkey.len() != 33 {
         return Err(AccountAddressError::InvalidPubkeyLength(pubkey.len()));
     }
@@ -206,7 +210,10 @@ mod tests {
             (Network::Regtest, "rxpi1p"),
         ] {
             let encoded = lotus_address_from_compressed_pubkey(&pubkey, net).unwrap();
-            assert!(encoded.starts_with(prefix), "{encoded} should start with {prefix}");
+            assert!(
+                encoded.starts_with(prefix),
+                "{encoded} should start with {prefix}"
+            );
             assert_eq!(
                 parse_account_address(&encoded).unwrap(),
                 ParsedAccountAddress::LotusKeyhash {
@@ -266,9 +273,18 @@ mod tests {
 
     #[test]
     fn maps_chain_ids_to_lotus_networks() {
-        assert_eq!(lotus_network_from_chain_id("lotus-mainnet"), Some(Network::Mainnet));
-        assert_eq!(lotus_network_from_chain_id("lotus-testnet"), Some(Network::Testnet));
-        assert_eq!(lotus_network_from_chain_id("lotus-regtest"), Some(Network::Regtest));
+        assert_eq!(
+            lotus_network_from_chain_id("lotus-mainnet"),
+            Some(Network::Mainnet)
+        );
+        assert_eq!(
+            lotus_network_from_chain_id("lotus-testnet"),
+            Some(Network::Testnet)
+        );
+        assert_eq!(
+            lotus_network_from_chain_id("lotus-regtest"),
+            Some(Network::Regtest)
+        );
         assert_eq!(lotus_network_from_chain_id("monad-testnet"), None);
 
         assert_eq!(

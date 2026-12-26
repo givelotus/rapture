@@ -1025,8 +1025,7 @@ mod tests {
     #[test]
     fn test_lotus_keyhash_index_conflict_rejection_and_backfill_on_open() -> Result<()> {
         let _ = bitcoinsuite_error::install();
-        let tempdir =
-            tempdir::TempDir::new("cashweb-registry-store--lotus-keyhash-index")?;
+        let tempdir = tempdir::TempDir::new("cashweb-registry-store--lotus-keyhash-index")?;
         let db_path = tempdir.path().join("db.rocksdb");
         let db = Db::open(&db_path)?;
         let store = db.evm_profiles();

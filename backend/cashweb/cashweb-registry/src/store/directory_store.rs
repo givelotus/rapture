@@ -188,11 +188,16 @@ impl DirectoryBackend {
     }
 }
 
+struct OpenedDirectory {
+    store: Option<Arc<DirectoryStore>>,
+    backfilled: bool,
+}
+
 /// Lazy owner of the [`DirectoryStore`]. Ordinary registry startup never opens it.
 pub(crate) struct Owner {
     backend: DirectoryBackend,
     objects: Arc<dyn ObjectStore>,
-    opened: Mutex<Option<Arc<DirectoryStore>>>,
+    opened: Mutex<OpenedDirectory>,
 }
 
 impl std::fmt::Debug for Owner {
@@ -208,7 +213,10 @@ impl Owner {
         Self {
             backend,
             objects,
-            opened: Mutex::new(None),
+            opened: Mutex::new(OpenedDirectory {
+                store: None,
+                backfilled: false,
+            }),
         }
     }
 
@@ -221,8 +229,14 @@ impl Owner {
             .opened
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(store) = opened.as_ref() {
-            return Ok(Arc::clone(store));
+        if let Some(store) = opened.store.as_ref().map(Arc::clone) {
+            if create && !opened.backfilled {
+                crate::store::directory_subjects::DbDirectorySubjects::new(Arc::clone(&store))
+                    .backfill_lotus_keyhash_index()
+                    .map_err(|error| StoreError::Unavailable(error.to_string()))?;
+                opened.backfilled = true;
+            }
+            return Ok(store);
         }
         let (kv, reset): (Arc<dyn RelayKvStore>, String) = match &self.backend {
             DirectoryBackend::RocksDbInside(registry) => {
@@ -288,7 +302,8 @@ impl Owner {
                 .backfill_lotus_keyhash_index()
                 .map_err(|error| StoreError::Unavailable(error.to_string()))?;
         }
-        *opened = Some(Arc::clone(&store));
+        opened.store = Some(Arc::clone(&store));
+        opened.backfilled = create;
         Ok(store)
     }
 }
@@ -374,5 +389,47 @@ mod tests {
         drop((first, owner));
         let reopened = Owner::new(inside, objects);
         reopened.open(false).unwrap();
+    }
+
+    #[test]
+    fn open_false_does_not_suppress_lotus_keyhash_backfill_on_subsequent_open_true() {
+        let kv = Arc::new(RocksDbKvStore::open_temporary().unwrap());
+        let objects: Arc<dyn ObjectStore> = Arc::new(LocalFsObjectStore::temporary());
+        // Seed format marker and a legacy `s/r/` subject row without its `s/k/` index.
+        let network = "monad-testnet";
+        let mut subject = [0x02u8; 33];
+        subject[1..33].copy_from_slice(&[0x66; 32]);
+        let keyhash =
+            crate::account_address::lotus_keyhash_from_compressed_pubkey(&subject).unwrap();
+        let mut row_key = b"s/r/".to_vec();
+        row_key.push(network.len() as u8);
+        row_key.extend_from_slice(network.as_bytes());
+        row_key.extend_from_slice(&subject);
+        kv.transact(|tx| {
+            tx.set(FORMAT_KEY, FORMAT)?;
+            tx.set(&row_key, b"{}")
+        })
+        .unwrap();
+
+        let owner = Owner::new(DirectoryBackend::Shared(kv), objects);
+        let ro_store = owner.open(false).unwrap();
+        let ro_subjects =
+            crate::store::directory_subjects::DbDirectorySubjects::new(Arc::clone(&ro_store));
+        assert_eq!(
+            ro_subjects
+                .subject_for_lotus_keyhash(network, &keyhash)
+                .unwrap(),
+            None
+        );
+
+        let rw_store = owner.open(true).unwrap();
+        assert!(Arc::ptr_eq(&ro_store, &rw_store));
+        let rw_subjects = crate::store::directory_subjects::DbDirectorySubjects::new(rw_store);
+        assert_eq!(
+            rw_subjects
+                .subject_for_lotus_keyhash(network, &keyhash)
+                .unwrap(),
+            Some(subject.to_vec())
+        );
     }
 }

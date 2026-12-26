@@ -136,10 +136,7 @@ pub(crate) fn profile_precondition(
 /// Resolve the canonical 20-byte EVM address for a profile PUT targeting a Lotus v2 keyhash by
 /// extracting the 33-byte compressed pubkey from the submitted payload, verifying its keyhash
 /// matches `expected_keyhash`, and deriving its EVM address.
-fn derive_evm_address_for_lotus_put(
-    pubkey: &[u8],
-    expected_keyhash: [u8; 32],
-) -> Result<Address> {
+fn derive_evm_address_for_lotus_put(pubkey: &[u8], expected_keyhash: [u8; 32]) -> Result<Address> {
     let actual_keyhash = lotus_keyhash_from_compressed_pubkey(pubkey).map_err(|_| {
         if pubkey.len() != bitcoinsuite_core::ecc::PUBKEY_LENGTH {
             Report::from(EvmProfileVerifyError::InvalidPubKeyLen(pubkey.len()))
@@ -782,7 +779,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(get_bob_evm.status(), StatusCode::OK);
-        let bob_bytes = hyper::body::to_bytes(get_bob_evm.into_body()).await.unwrap();
+        let bob_bytes = hyper::body::to_bytes(get_bob_evm.into_body())
+            .await
+            .unwrap();
         assert_eq!(bob_bytes.as_ref(), bob_signed.encode_to_vec().as_slice());
 
         // 3. PUT via txpi1p... with mismatched pubkey is rejected with 400 Bad Request.

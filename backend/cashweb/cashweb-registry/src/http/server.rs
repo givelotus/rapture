@@ -10,9 +10,7 @@ use crate::{
     },
     http::curated_defaults::{handle_get_curated_default_contacts, CuratedDefaultContact},
     http::error::HttpRegistryError,
-    http::evm_profile::{
-        handle_list_evm_profiles, handle_search_evm_profiles, BoundedProfileBody,
-    },
+    http::evm_profile::{handle_list_evm_profiles, handle_search_evm_profiles, BoundedProfileBody},
     http::evm_rpc::{
         handle_issue_rpc_capability, handle_issue_rpc_capability_challenge,
         handle_issue_rpc_challenge, handle_proxy_rpc, handle_proxy_rpc_capability, handle_proxy_ws,

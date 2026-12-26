@@ -720,6 +720,9 @@ async fn run(
     if check_db {
         return Ok(());
     }
+    if matches!(driver, RelayStorageDriver::FoundationDb { .. }) {
+        db.evm_profiles().backfill_lotus_keyhash_index()?;
+    }
     log_cluster_shape(&conf.registry, &driver);
     // Challenges, cursors and RPC capabilities are signed with this, so they survive a restart.
     // A single node keeps it beside the database (not in it); it is not a wallet key.

@@ -1938,7 +1938,8 @@ async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
     let (rpc_url, rpc_stop, rpc_task) = serve_http(rpc).await;
     let runtime_server = server(&fixture, &rpc_url);
     let (url, http_stop, http_task) =
-        serve_http(runtime_server.into_router_with_directory(Some(fixture.directory.clone()))).await;
+        serve_http(runtime_server.into_router_with_directory(Some(fixture.directory.clone())))
+            .await;
 
     // Enroll a fresh Rust-owned keypair in the directory so this test is self-contained.
     let secret_n: u32 = 51;
@@ -1951,11 +1952,9 @@ async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
     let subject_hex = entry.subject.clone();
     let recipient_evm =
         crate::evm_stamp_stealth::recipient_address_from_public_key(&subject_bytes).unwrap();
-    let recipient_txpi = lotus_address_from_compressed_pubkey(
-        &subject_bytes,
-        lotus_core::address::Network::Testnet,
-    )
-    .unwrap();
+    let recipient_txpi =
+        lotus_address_from_compressed_pubkey(&subject_bytes, lotus_core::address::Network::Testnet)
+            .unwrap();
 
     // Publish its revision-0 directory entry via the HTTP directory route.
     let client = reqwest::Client::new();
@@ -2017,9 +2016,18 @@ async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
         let inbox_resp = client
             .get(format!("{url}/api/v1/message/inbox/{addr_param}?{query}"))
             .header("x-frank-mailbox-subject", &subject_hex)
-            .header("x-frank-mailbox-epoch", challenge["epoch"].as_str().unwrap())
-            .header("x-frank-mailbox-nonce", challenge["nonce"].as_str().unwrap())
-            .header("x-frank-mailbox-token", challenge["token"].as_str().unwrap())
+            .header(
+                "x-frank-mailbox-epoch",
+                challenge["epoch"].as_str().unwrap(),
+            )
+            .header(
+                "x-frank-mailbox-nonce",
+                challenge["nonce"].as_str().unwrap(),
+            )
+            .header(
+                "x-frank-mailbox-token",
+                challenge["token"].as_str().unwrap(),
+            )
             .header(
                 "x-frank-mailbox-expires-at-ms",
                 token.expires_at_ms.to_string(),
@@ -2040,11 +2048,9 @@ async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
     // `x-frank-mailbox-subject`.
     let brand_new_sk = secp256k1_abc::SecretKey::from_slice(&[0x52; 32]).unwrap();
     let brand_new_pk = secp256k1_abc::PublicKey::from_secret_key(&secp, &brand_new_sk).serialize();
-    let brand_new_txpi = lotus_address_from_compressed_pubkey(
-        &brand_new_pk,
-        lotus_core::address::Network::Testnet,
-    )
-    .unwrap();
+    let brand_new_txpi =
+        lotus_address_from_compressed_pubkey(&brand_new_pk, lotus_core::address::Network::Testnet)
+            .unwrap();
     let policy_challenge = client
         .get(format!(
             "{url}/api/v1/mailbox/{brand_new_txpi}/notification-policy"

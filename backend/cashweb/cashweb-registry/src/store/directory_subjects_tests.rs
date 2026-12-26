@@ -603,7 +603,10 @@ fn lotus_keyhash_index_written_atomically_and_backfilled_on_open() {
         .kv()
         .transact(|tx| tx.set(&persisted(b"s/r/", NETWORK, &subject_b), &row_bytes))
         .unwrap();
-    assert_eq!(rows.subject_for_lotus_keyhash(NETWORK, &kh_b).unwrap(), None);
+    assert_eq!(
+        rows.subject_for_lotus_keyhash(NETWORK, &kh_b).unwrap(),
+        None
+    );
 
     let reopened = replica(&kv, &objects);
     assert_eq!(
