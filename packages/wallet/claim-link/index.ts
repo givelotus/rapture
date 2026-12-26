@@ -37,6 +37,7 @@ import {
   LotusBroadcastRefused,
   type LotusCoinReader,
   type LotusFeeRate,
+  type LotusIndexedCoin as LotusChronikIndexedCoin,
   type LotusIndexer,
 } from '../lotus/chronik'
 import {
@@ -329,6 +330,7 @@ export interface LotusClaimSweepIndexer {
     root: string,
     binding: LotusChainBinding,
   ): Promise<Pick<LotusCoinReader, 'listUnspent' | 'tipHeight'>>
+  listMempoolOutputs?: LotusIndexer['listMempoolOutputs']
   broadcast: LotusIndexer['broadcast']
   blockHash?(height: number): Promise<string>
   tipHeight?(): Promise<number>
@@ -1432,9 +1434,10 @@ async function verifyLotusChronikCheckpoint(
 }
 
 /**
- * Sweeps all confirmed, spendable UTXOs from a Lotus bearer claim account (`lotus-testnet` /
- * `lotus-regtest`) into `recipientAddress` using `@givelotus/lotus-wallet` output builders
- * and `@frank/nakamoto/lotus` v7 BIP-340 Schnorr transaction signing.
+ * Sweeps all spendable (confirmed and unconfirmed mempool) UTXOs from a Lotus bearer claim
+ * account (`lotus-testnet` / `lotus-regtest`) into `recipientAddress` using
+ * `@givelotus/lotus-wallet` output builders and `@frank/nakamoto/lotus` v7 BIP-340 Schnorr
+ * transaction signing.
  *
  * The fee is priced for the exact sweep transaction at the node's relay fee rate, read from
  * the indexer for the claim's chain unless the fee parameters are given. With
@@ -1481,7 +1484,33 @@ export async function sweepLotusClaimBearer(params: {
   const reader = params.indexer.readCoinSnapshot
     ? await params.indexer.readCoinSnapshot(bearerDest.branchRoot, binding)
     : params.indexer
-  const rawCoins = await reader.listUnspent(bearerDest.branchRoot)
+  const confirmedCoins = await reader.listUnspent(bearerDest.branchRoot)
+  let mempoolCoins: readonly LotusChronikIndexedCoin[] = []
+  if (typeof params.indexer.listMempoolOutputs === 'function') {
+    try {
+      mempoolCoins = await params.indexer.listMempoolOutputs([
+        bearerDest.branchRoot,
+      ])
+    } catch {
+      mempoolCoins = []
+    }
+  }
+  const seenOutpoints = new Set<string>()
+  const rawCoins: LotusIndexedCoin[] = []
+  for (const coin of confirmedCoins) {
+    const key = `${coin.txid.toLowerCase()}:${coin.outIdx}`
+    if (seenOutpoints.has(key)) continue
+    seenOutpoints.add(key)
+    rawCoins.push(coin)
+  }
+  for (const coin of mempoolCoins) {
+    if (coin.branchRoot && coin.branchRoot !== bearerDest.branchRoot) continue
+    if (coin.coinbase) continue
+    const key = `${coin.txid.toLowerCase()}:${coin.outIdx}`
+    if (seenOutpoints.has(key)) continue
+    seenOutpoints.add(key)
+    rawCoins.push(coin)
+  }
   const hasCoinbase = rawCoins.some(coin => coin.coinbase)
   let tipHeight: number | undefined
   if (hasCoinbase) {
