@@ -481,17 +481,42 @@ function parseState(
   }
 }
 
-/** One spendable coin with either its HD key or public stealth-stamp derivation metadata. */
+/**
+ * An identity key whose static Lotus Type-1 keyhash branch root is watched and spendable by
+ * `LotusWallet`. Either supplies its 32-byte secp256k1 `secret` directly (cloned internally),
+ * or supplies its 33-byte `compressedPubKey` plus an on-demand `resolveSecret` custody callback
+ * whose returned 32-byte buffer is wiped immediately after signing.
+ */
+export type LotusWatchedIdentity =
+  | {
+      readonly secret: Uint8Array
+      readonly compressedPubKey?: Uint8Array
+    }
+  | {
+      readonly compressedPubKey: Uint8Array
+      readonly resolveSecret: () =>
+        Uint8Array | Promise<Uint8Array | undefined> | undefined
+    }
+
+interface RegisteredWatchedIdentity {
+  readonly address: string
+  readonly root: string
+  readonly secret?: Uint8Array
+  readonly resolveSecret?: () =>
+    Uint8Array | Promise<Uint8Array | undefined> | undefined
+}
+
+/** One spendable coin with either its HD key or public stealth-stamp / identity derivation metadata. */
 export interface LotusCoin {
   readonly txid: string
   readonly outIdx: number
   readonly value: bigint
-  readonly origin: 'receive' | 'change' | 'stamp' | 'payment-code'
+  readonly origin: 'receive' | 'change' | 'stamp' | 'payment-code' | 'identity'
   /** `pending` while a recorded send of this wallet claims it. */
   readonly state: 'unspent' | 'pending'
   /** True when this coin is a local unconfirmed self-change output (or unconfirmed claimed stamp). */
   readonly unconfirmed?: boolean
-  /** The HD key that spends it (present for `receive`/`change` coins; omitted for `stamp` coins whose key is derived on demand at sign time). */
+  /** The HD key that spends it (present for `receive`/`change` coins; omitted for `stamp`/`identity` coins whose key is resolved on demand at sign time). */
   readonly secret?: Uint8Array
   /** Public derivation metadata for a claimed stealth stamp coin (never holds secret material). */
   readonly stampMeta?: {
@@ -505,6 +530,10 @@ export interface LotusCoin {
   readonly paymentCodeMeta?: {
     readonly ephemeralPublicKeyHex: string
     readonly destinationRoot: string
+  }
+  /** Public metadata for a coin received at a watched static identity Lotus address. */
+  readonly identityMeta?: {
+    readonly branchRoot: string
   }
 }
 
@@ -882,7 +911,12 @@ export class LotusWallet implements NativeWalletHandle {
   private state: StoredState
   /** In-memory custody callback for deriving one-time stamp secrets at sign time (never persisted). */
   private stampKeyDeriver: LotusStampKeyDeriver | undefined
-  /** When true, unfrozen mempool outputs paying this wallet's receive/change addresses are
+  /** Static identity Lotus Type-1 keyhash branch roots watched & spendable by this wallet, keyed by branch root hex. */
+  private readonly watchedIdentities = new Map<
+    string,
+    RegisteredWatchedIdentity
+  >()
+  /** When true, unfrozen mempool outputs paying this wallet's receive/change/identity addresses are
    * included as spendable coins for immediate chained transactions (used by bots). */
   private allowUnconfirmedIncoming: boolean
   private paymentCode: LotusPaymentCode
@@ -906,6 +940,7 @@ export class LotusWallet implements NativeWalletHandle {
     },
     deriveStampKey?: LotusStampKeyDeriver,
     allowUnconfirmedIncoming = false,
+    watchedIdentities?: readonly LotusWatchedIdentity[],
   ) {
     this.chainIdentifier = chainIdentifier
     this.networkId = chainIdentifier
@@ -915,6 +950,9 @@ export class LotusWallet implements NativeWalletHandle {
     this.paymentCode = paymentCodeKeys.code
     this.paymentCodeScanSecret = paymentCodeKeys.scanSecret
     this.paymentCodeSpendSecret = paymentCodeKeys.spendSecret
+    if (watchedIdentities && watchedIdentities.length > 0) {
+      this.setWatchedIdentities(watchedIdentities)
+    }
   }
 
   /** Install or replace the in-memory custody callback for spending claimed stealth stamps. */
@@ -925,6 +963,111 @@ export class LotusWallet implements NativeWalletHandle {
   /** Whether an in-memory custody callback is installed for spending claimed stealth stamps. */
   hasStampKeyDeriver(): boolean {
     return this.stampKeyDeriver !== undefined
+  }
+
+  /**
+   * Register a static identity key so its Lotus Type-1 keyhash branch root is watched in
+   * Chronik, included in balance/UTXOs/history, and spendable via BIP340 Schnorr signing.
+   * Idempotent by branch root; replacing an existing registration wipes any previously stored direct secret copy.
+   */
+  watchIdentityKey(identity: LotusWatchedIdentity): {
+    readonly address: string
+    readonly root: string
+  } {
+    const registered = this.normalizeWatchedIdentity(identity)
+    const previous = this.watchedIdentities.get(registered.root)
+    previous?.secret?.fill(0)
+    this.watchedIdentities.set(registered.root, registered)
+    return { address: registered.address, root: registered.root }
+  }
+
+  /** Replace the full set of watched static identity keys (wiping any previously stored direct secret copies). */
+  setWatchedIdentities(identities: readonly LotusWatchedIdentity[]): void {
+    const next = new Map<string, RegisteredWatchedIdentity>()
+    try {
+      for (const identity of identities) {
+        const registered = this.normalizeWatchedIdentity(identity)
+        const existing = next.get(registered.root)
+        existing?.secret?.fill(0)
+        next.set(registered.root, registered)
+      }
+    } catch (error) {
+      for (const entry of next.values()) entry.secret?.fill(0)
+      throw error
+    }
+    for (const previous of this.watchedIdentities.values()) {
+      previous.secret?.fill(0)
+    }
+    this.watchedIdentities.clear()
+    for (const [root, entry] of next) {
+      this.watchedIdentities.set(root, entry)
+    }
+  }
+
+  /** Lotus Type-1 keyhash addresses currently watched for static identity keys. */
+  watchedIdentityAddresses(): readonly string[] {
+    return [...this.watchedIdentities.values()].map(entry => entry.address)
+  }
+
+  /** 32-byte branch roots (lowercase hex) currently watched for static identity keys. */
+  watchedIdentityRoots(): readonly string[] {
+    return [...this.watchedIdentities.keys()]
+  }
+
+  private normalizeWatchedIdentity(
+    identity: LotusWatchedIdentity,
+  ): RegisteredWatchedIdentity {
+    if ('secret' in identity) {
+      if (
+        !(identity.secret instanceof Uint8Array) ||
+        identity.secret.length !== 32
+      ) {
+        throw new Error('Invalid Lotus identity private key')
+      }
+      const xOnly = lotusXOnlyKey(identity.secret)
+      if (identity.compressedPubKey !== undefined) {
+        if (
+          !(identity.compressedPubKey instanceof Uint8Array) ||
+          identity.compressedPubKey.length !== 33 ||
+          (identity.compressedPubKey[0] !== 0x02 &&
+            identity.compressedPubKey[0] !== 0x03)
+        ) {
+          throw new Error('Invalid compressed secp256k1 identity public key')
+        }
+        const expectedXOnly = identity.compressedPubKey.subarray(1, 33)
+        if (!xOnly.every((byte, idx) => byte === expectedXOnly[idx])) {
+          throw new Error(
+            'Lotus identity private key does not match compressedPubKey',
+          )
+        }
+      }
+      const dest = lotusKeyhashDestination(this.network, xOnly)
+      return {
+        address: dest.address,
+        root: dest.root,
+        secret: Uint8Array.from(identity.secret),
+      }
+    }
+    if (
+      !(identity.compressedPubKey instanceof Uint8Array) ||
+      identity.compressedPubKey.length !== 33 ||
+      (identity.compressedPubKey[0] !== 0x02 &&
+        identity.compressedPubKey[0] !== 0x03)
+    ) {
+      throw new Error('Invalid compressed secp256k1 identity public key')
+    }
+    if (typeof identity.resolveSecret !== 'function') {
+      throw new Error('Watched Lotus identity requires resolveSecret')
+    }
+    const dest = lotusKeyhashDestination(
+      this.network,
+      identity.compressedPubKey.subarray(1, 33),
+    )
+    return {
+      address: dest.address,
+      root: dest.root,
+      resolveSecret: identity.resolveSecret,
+    }
   }
 
   /** Allow or disallow spending unfrozen mempool outputs paying receive/change addresses. */
@@ -950,6 +1093,8 @@ export class LotusWallet implements NativeWalletHandle {
     checkpoint: { readonly height: number; readonly hash: string }
     /** Optional in-memory custody callback to derive one-time stamp secrets on demand at sign time. */
     deriveStampKey?: LotusStampKeyDeriver
+    /** Optional identity keys whose static Lotus Type-1 keyhash branch roots are watched & spendable. */
+    watchedIdentities?: readonly LotusWatchedIdentity[]
     /** When true, unfrozen mempool incoming outputs are immediately spendable for chained txs. */
     allowUnconfirmedIncoming?: boolean
   }): Promise<LotusWallet> {
@@ -987,6 +1132,7 @@ export class LotusWallet implements NativeWalletHandle {
       paymentCodeKeys,
       params.deriveStampKey,
       params.allowUnconfirmedIncoming,
+      params.watchedIdentities,
     )
     wallet.store = params.storeFor(wallet.addressAt(0, 0), params.checkpoint)
     wallet.reload()
@@ -1061,20 +1207,10 @@ export class LotusWallet implements NativeWalletHandle {
       for (const output of await reader.listOutputs(this.rootAt(1, index)))
         if (own.has(output.txid)) sentHeight.set(output.txid, output.height)
     const received = new Map<string, { value: bigint; height: number }>()
-    for (let index = 0; index <= receiveIndex; index++)
-      for (const output of await reader.listOutputs(this.rootAt(0, index))) {
-        if (own.has(output.txid)) continue
-        const row = received.get(output.txid)
-        received.set(output.txid, {
-          value: (row?.value ?? 0n) + output.value,
-          height: output.height,
-        })
-      }
-    for (const root of new Set(
-      (this.state.paymentCodeTargets ?? []).map(
-        target => target.destinationRoot,
-      ),
-    ))
+    const seenHistoryRoots = new Set<string>()
+    const recordReceivedRoot = async (root: string) => {
+      if (seenHistoryRoots.has(root)) return
+      seenHistoryRoots.add(root)
       for (const output of await reader.listOutputs(root)) {
         if (own.has(output.txid)) continue
         const row = received.get(output.txid)
@@ -1083,6 +1219,17 @@ export class LotusWallet implements NativeWalletHandle {
           height: output.height,
         })
       }
+    }
+    for (let index = 0; index <= receiveIndex; index++)
+      await recordReceivedRoot(this.rootAt(0, index))
+    for (const root of new Set(
+      (this.state.paymentCodeTargets ?? []).map(
+        target => target.destinationRoot,
+      ),
+    ))
+      await recordReceivedRoot(root)
+    for (const root of this.watchedIdentities.keys())
+      await recordReceivedRoot(root)
     return [
       ...sends.map((send): NativeTransferRecord => ({
         direction: 'sent',
@@ -2022,6 +2169,42 @@ export class LotusWallet implements NativeWalletHandle {
           })
           continue
         }
+        if (coin.origin === 'identity') {
+          if (!coin.identityMeta)
+            throw new Error(
+              'Lotus identity coin is missing branch root metadata',
+            )
+          const watched = this.watchedIdentities.get(
+            coin.identityMeta.branchRoot,
+          )
+          if (!watched)
+            throw new Error(
+              `Cannot spend Lotus identity coin ${coin.txid}:${coin.outIdx} without its registered identity key`,
+            )
+          const identitySecret = watched.secret
+            ? Uint8Array.from(watched.secret)
+            : await watched.resolveSecret?.()
+          if (!identitySecret || identitySecret.length !== 32)
+            throw new Error(
+              `Identity key resolver did not return a valid secret for coin ${coin.txid}:${coin.outIdx}`,
+            )
+          ephemeralSecrets.push(identitySecret)
+          const root = lotusKeyhashDestination(
+            this.network,
+            lotusXOnlyKey(identitySecret),
+          ).root
+          if (root !== coin.identityMeta.branchRoot)
+            throw new Error(
+              `Resolved Lotus identity key does not match branch root ${coin.identityMeta.branchRoot}`,
+            )
+          resolved.push({
+            txid: coin.txid,
+            outIdx: coin.outIdx,
+            value: coin.value,
+            secret: identitySecret,
+          })
+          continue
+        }
         if (!coin.secret)
           throw new Error(
             `Missing signing secret for Lotus coin ${coin.txid}:${coin.outIdx}`,
@@ -2632,7 +2815,8 @@ export class LotusWallet implements NativeWalletHandle {
     const claimedStamps = this.state.claimedStamps ?? []
     const scannedRoots = new Map<
       string,
-      { origin: 'receive' | 'change'; secret: Uint8Array }
+      | { origin: 'receive' | 'change'; secret: Uint8Array }
+      | { origin: 'identity'; branchRoot: string }
     >()
     const read = async (chain: 0 | 1, index: number) => {
       const root = this.rootAt(chain, index)
@@ -2687,6 +2871,23 @@ export class LotusWallet implements NativeWalletHandle {
     changeIndex = Math.max(changeIndex, discoveredChangeIndex)
     await this.recoverPaymentCodeOutputs(snapshot)
     coins.push(...this.recoveredPaymentCodeCoins)
+    for (const root of this.watchedIdentities.keys()) {
+      if (scannedRoots.has(root)) continue
+      scannedRoots.set(root, { origin: 'identity', branchRoot: root })
+      const found = await reader.listUnspent(root)
+      for (const coin of found) {
+        if (coin.coinbase && tip + 1 - coin.height < LOTUS_COINBASE_MATURITY)
+          continue
+        coins.push({
+          txid: coin.txid,
+          outIdx: coin.outIdx,
+          value: coin.value,
+          origin: 'identity',
+          state: 'unspent',
+          identityMeta: { branchRoot: root },
+        })
+      }
+    }
     // Reconcile claimed incoming stamps against Chronik confirmed index and mempool:
     // - Add confirmed unspent stamps to `coins` (with public derivation metadata only).
     // - NEVER prune a claimed stamp merely because `/branches/utxos` misses it while
@@ -2777,15 +2978,27 @@ export class LotusWallet implements NativeWalletHandle {
           ? scannedRoots.get(output.branchRoot)
           : undefined
         if ((output.frozen || this.allowUnconfirmedIncoming) && meta) {
-          coins.push({
-            txid: output.txid,
-            outIdx: output.outIdx,
-            value: output.value,
-            origin: meta.origin,
-            state: 'unspent',
-            unconfirmed: true,
-            secret: meta.secret,
-          })
+          if (meta.origin === 'identity') {
+            coins.push({
+              txid: output.txid,
+              outIdx: output.outIdx,
+              value: output.value,
+              origin: 'identity',
+              state: 'unspent',
+              unconfirmed: true,
+              identityMeta: { branchRoot: meta.branchRoot },
+            })
+          } else {
+            coins.push({
+              txid: output.txid,
+              outIdx: output.outIdx,
+              value: output.value,
+              origin: meta.origin,
+              state: 'unspent',
+              unconfirmed: true,
+              secret: meta.secret,
+            })
+          }
         } else {
           unconfirmedIncoming += output.value
         }

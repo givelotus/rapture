@@ -93,6 +93,14 @@ export function openUtxoWallet(
           : undefined
       }
       if (deriver) wallet.setStampKeyDeriver(deriver)
+      // Watch & spend every configured identity slot's static Lotus Type-1 keyhash branch root
+      // so XPI sent directly to an identity QR code appears in balance and is spendable.
+      const watchedIdentities =
+        await accountSession.createLotusWatchedIdentities?.()
+      if (sessionScope() !== scope) throw new Error('Account changed')
+      if (watchedIdentities && watchedIdentities.length > 0) {
+        wallet.setWatchedIdentities(watchedIdentities)
+      }
     }
     return { chain: relayChain.chain, wallet }
   })()
@@ -138,6 +146,34 @@ export function peekOpenedUtxoWallets(): readonly OpenUtxoWallet[] {
   return [...opened.values()].flatMap(entry =>
     entry.scope === scope && entry.value ? [entry.value] : [],
   )
+}
+
+/**
+ * Refreshes watched static identity Lotus branch roots on every currently opened `LotusWallet`
+ * (e.g. after a new identity profile/slot is synced or added without switching slots).
+ */
+export async function refreshLotusWatchedIdentities(): Promise<void> {
+  let scope: string
+  try {
+    scope = sessionScope()
+  } catch {
+    return
+  }
+  const lotusWallets = peekOpenedUtxoWallets()
+    .map(entry => entry.wallet)
+    .filter((wallet): wallet is LotusWallet => wallet instanceof LotusWallet)
+  if (lotusWallets.length === 0) return
+  const watchedIdentities =
+    await accountSession.createLotusWatchedIdentities?.()
+  try {
+    if (sessionScope() !== scope) return
+  } catch {
+    return
+  }
+  if (!watchedIdentities) return
+  for (const wallet of lotusWallets) {
+    wallet.setWatchedIdentities(watchedIdentities)
+  }
 }
 
 /** Cleanly closes and clears all opened UTXO wallets (e.g. on network or identity slot switch). */

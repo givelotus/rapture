@@ -53,6 +53,7 @@ import {
   deriveLotusStampSecret,
   lotusNetworkOf,
   type LotusStampKeyDeriver,
+  type LotusWatchedIdentity,
 } from '@frank/wallet/lotus/wallet'
 import {
   createMonadWalletMaterial,
@@ -1391,6 +1392,129 @@ export function createAccountSession(deps: {
         }
         return undefined
       }
+    },
+    /**
+     * Collects watched Lotus Type-1 keyhash identities across every configured identity slot of
+     * this account without mutating the active slot or retaining private keys in memory. Each
+     * entry exposes only its 33-byte compressed public key plus an on-demand custody resolver
+     * that derives the 32-byte secret only when spending and wipes temporary material in `finally`.
+     */
+    async createLotusWatchedIdentities(): Promise<
+      readonly LotusWatchedIdentity[]
+    > {
+      const checkCurrent = captureDerivation()
+      const ownerWallet = wallet
+      const isLive = () => {
+        try {
+          checkCurrent()
+          return (
+            !closed &&
+            custody !== undefined &&
+            state.status === 'ready' &&
+            (ownerWallet === undefined || wallet === ownerWallet)
+          )
+        } catch {
+          return false
+        }
+      }
+      if (!isLive() || !custody) return []
+      const isBip39 =
+        state.account?.receipt.context.recoveryFormat === BIP39_RECOVERY_FORMAT
+      const slots = isBip39 ? [0] : configuredSlotIndices(0)
+      const watched: LotusWatchedIdentity[] = []
+      const seenPubKeys = new Set<string>()
+      const readSlotPubKey = async (
+        slotIndex: number,
+      ): Promise<Uint8Array | undefined> => {
+        if (!isLive() || !custody) return undefined
+        let capability:
+          Awaited<ReturnType<AccountCustody['openActive']>> | undefined
+        let roots: readonly DomainRoot[] = []
+        let bip39Seed: Uint8Array | undefined
+        try {
+          capability = await custody.openActive(slotIndex)
+          if (!isLive()) return undefined
+          if (capability.account.receipt.context.accountId !== walletAccount)
+            return undefined
+          if (
+            capability.account.receipt.context.recoveryFormat ===
+            BIP39_RECOVERY_FORMAT
+          ) {
+            if (slotIndex !== 0) return undefined
+            bip39Seed = capability.takeBip39Seed()
+            return Uint8Array.from(
+              MonadIdentity.fromBip39Seed(bip39Seed).compressedPubKey,
+            )
+          }
+          roots = capability.takeRoots()
+          const authRoot = roots.find(
+            (r): r is DomainRoot<'identity-authentication'> =>
+              r.purpose === 'identity-authentication',
+          )
+          if (!authRoot) return undefined
+          return Uint8Array.from(
+            MonadIdentity.fromDomainRoot(authRoot).compressedPubKey,
+          )
+        } catch (error) {
+          if (error instanceof CustodyError && error.code === 'unavailable') {
+            return undefined
+          }
+          throw error
+        } finally {
+          roots.forEach(r => r.bytes.fill(0))
+          bip39Seed?.fill(0)
+          capability?.close()
+        }
+      }
+      const makeSlotResolver = (slotIndex: number) => async () => {
+        if (!isLive() || !custody) return undefined
+        let capability:
+          Awaited<ReturnType<AccountCustody['openActive']>> | undefined
+        let roots: readonly DomainRoot[] = []
+        let bip39Seed: Uint8Array | undefined
+        try {
+          capability = await custody.openActive(slotIndex)
+          if (!isLive()) return undefined
+          if (capability.account.receipt.context.accountId !== walletAccount)
+            return undefined
+          if (
+            capability.account.receipt.context.recoveryFormat ===
+            BIP39_RECOVERY_FORMAT
+          ) {
+            if (slotIndex !== 0) return undefined
+            bip39Seed = capability.takeBip39Seed()
+            return MonadIdentity.fromBip39Seed(bip39Seed).toNakamotoPrivateKey()
+              .bytes
+          }
+          roots = capability.takeRoots()
+          const authRoot = roots.find(
+            (r): r is DomainRoot<'identity-authentication'> =>
+              r.purpose === 'identity-authentication',
+          )
+          if (!authRoot) return undefined
+          return MonadIdentity.fromDomainRoot(authRoot).toNakamotoPrivateKey()
+            .bytes
+        } catch {
+          return undefined
+        } finally {
+          roots.forEach(r => r.bytes.fill(0))
+          bip39Seed?.fill(0)
+          capability?.close()
+        }
+      }
+      for (const slotIndex of slots) {
+        if (!isLive()) break
+        const compressedPubKey = await readSlotPubKey(slotIndex)
+        if (!compressedPubKey) continue
+        const pubHex = toHex(compressedPubKey)
+        if (seenPubKeys.has(pubHex)) continue
+        seenPubKeys.add(pubHex)
+        watched.push({
+          compressedPubKey,
+          resolveSecret: makeSlotResolver(slotIndex),
+        })
+      }
+      return watched
     },
     /** Construct a family wallet inside custody; neither root nor identity secret escapes. */
     async createUtxoWallet(relay: RelayUtxoChain): Promise<NativeWalletHandle> {
