@@ -10,6 +10,7 @@ export interface AuthorDisplayProfile {
   accountType?: number
   botRole?: number
   isBot?: boolean
+  pubKey?: Uint8Array | { toBuffer(): Uint8Array }
 }
 
 export function authorDisplayProfile(profile: unknown): AuthorDisplayProfile {
@@ -25,6 +26,16 @@ export function authorDisplayProfile(profile: unknown): AuthorDisplayProfile {
     fields.botRole = profile.botRole
   if ('isBot' in profile && typeof profile.isBot === 'boolean')
     fields.isBot = profile.isBot
+  if ('pubKey' in profile && profile.pubKey) {
+    if (profile.pubKey instanceof Uint8Array) {
+      fields.pubKey = profile.pubKey
+    } else if (
+      typeof profile.pubKey === 'object' &&
+      typeof (profile.pubKey as { toBuffer?: unknown }).toBuffer === 'function'
+    ) {
+      fields.pubKey = profile.pubKey as { toBuffer(): Uint8Array }
+    }
+  }
   return fields
 }
 
@@ -122,6 +133,7 @@ export async function fetchAuthorDisplayProfile(
                 bot?: boolean
                 accountType?: number
                 botRole?: number
+                pubKey?: Uint8Array
               }
             | undefined
           >
@@ -163,6 +175,9 @@ export async function fetchAuthorDisplayProfile(
         ...(accountType !== undefined ? { accountType } : {}),
         ...(botRole !== undefined ? { botRole } : {}),
         ...(isBot !== undefined ? { isBot } : {}),
+        ...(profileInfo?.pubKey instanceof Uint8Array
+          ? { pubKey: profileInfo.pubKey }
+          : {}),
       }
 
       resolvedTimestamps.set(normalizedKey, Date.now())

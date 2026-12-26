@@ -259,6 +259,7 @@ import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
 import { useContactStore } from 'src/stores/contacts'
 import { type ConversationMuteDuration, useChatStore } from 'src/stores/chats'
 import { activeChain } from '@frank/wallet/chain'
+import { formatContactDisplayAddress } from 'src/utils/own-address'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
 import { addressCopiedNotify } from '../../utils/notifications'
@@ -385,6 +386,11 @@ export default defineComponent({
       },
     },
     displayAddress(): string {
+      const pubKey = this.contact?.profile?.pubKey
+      if (pubKey && typeof formatContactDisplayAddress === 'function') {
+        const lotus = formatContactDisplayAddress(this.address, pubKey)
+        if (lotus && lotus !== this.address) return lotus
+      }
       const parsed = activeChain.parseAddress(this.address)
       return parsed ? activeChain.formatAddress(parsed) : this.address
     },

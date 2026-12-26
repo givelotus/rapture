@@ -729,7 +729,12 @@ import {
 import QrcodeVue from 'qrcode.vue'
 import { copyToClipboard } from 'src/utils/clipboard'
 import type { IScannerControls } from '@zxing/browser'
-import { getOwnCanonicalAddress } from 'src/utils/own-address'
+import {
+  getOwnCanonicalAddress,
+  getOwnLotusIdentityAddress,
+  resolveActiveLotusNetwork,
+  sameCanonicalAddress,
+} from 'src/utils/own-address'
 import { useStampChain } from 'src/composables/useStampChain'
 import { addressCopiedNotify, errorNotify } from 'src/utils/notifications'
 import { ownUsername } from 'src/utils/own-username'
@@ -910,6 +915,7 @@ export default defineComponent({
   setup(props, { emit }) {
     const instance = getCurrentInstance()
     const internalAddress = ref('')
+    const preferredLotusAddress = ref('')
     const internalProfile = ref<{
       name?: string
       avatar?: string
@@ -1172,22 +1178,50 @@ export default defineComponent({
       stopScanner()
     }
 
+    let addressLookupSeq = 0
     watch(
-      () => [props.modelValue, props.address],
-      async ([isOpen, directAddr]) => {
+      () => [props.modelValue, props.address, effectiveChainIdentifier.value],
+      async ([isOpen, directAddr, chainId]) => {
+        const seq = ++addressLookupSeq
+        preferredLotusAddress.value = ''
         if (directAddr && typeof directAddr === 'string') {
           internalAddress.value = directAddr
         }
         if (isOpen) {
-          if (!directAddr && !internalAddress.value) {
-            try {
-              const canonical = await getOwnCanonicalAddress()
-              if (canonical) {
-                internalAddress.value = canonical
+          try {
+            const lotusNetwork =
+              typeof resolveActiveLotusNetwork === 'function'
+                ? resolveActiveLotusNetwork(
+                    typeof chainId === 'string' ? chainId : undefined,
+                  )
+                : undefined
+            const [ownLotus, ownCanonical] = await Promise.all([
+              typeof getOwnLotusIdentityAddress === 'function'
+                ? getOwnLotusIdentityAddress(lotusNetwork).catch(() => null)
+                : Promise.resolve(null),
+              getOwnCanonicalAddress().catch(() => null),
+            ])
+            if (disposed || seq !== addressLookupSeq) return
+            if (!directAddr) {
+              if (ownLotus) {
+                preferredLotusAddress.value = ownLotus
+                internalAddress.value = ownLotus
+              } else if (ownCanonical) {
+                internalAddress.value = ownCanonical
               }
-            } catch {
-              // ignore
+            } else if (typeof directAddr === 'string') {
+              const matchesOwnCanonical =
+                Boolean(ownCanonical) &&
+                (directAddr.trim().toLowerCase() ===
+                  ownCanonical!.trim().toLowerCase() ||
+                  (typeof sameCanonicalAddress === 'function' &&
+                    sameCanonicalAddress(directAddr, ownCanonical)))
+              if (ownLotus && matchesOwnCanonical) {
+                preferredLotusAddress.value = ownLotus
+              }
             }
+          } catch {
+            // ignore
           }
           if (!props.name && !props.avatar) {
             try {
@@ -1240,7 +1274,8 @@ export default defineComponent({
     })
 
     const resolvedAddress = computed(
-      () => props.address || internalAddress.value,
+      () =>
+        preferredLotusAddress.value || props.address || internalAddress.value,
     )
 
     const displayName = computed(() => {

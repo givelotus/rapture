@@ -1,7 +1,10 @@
 import { activeChain } from '@frank/wallet/chain'
+import { identityLotusAddress } from '@frank/wallet/lotus/network'
 import { effectScope, reactive } from 'vue'
 import {
+  formatContactDisplayAddress,
   getOwnCanonicalAddress,
+  getOwnLotusIdentityAddress,
   isOwnAddress,
   resolveOwnAddress,
   resolveOwnAddresses,
@@ -205,4 +208,98 @@ test('does not pass an absent parsed address to the formatter', () => {
   } finally {
     format.mockRestore()
   }
+})
+
+describe('Lotus identity address helpers', () => {
+  const SAMPLE_COMPRESSED_PUBKEY = new Uint8Array([
+    0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62,
+    0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28,
+    0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+  ])
+  const SAMPLE_PUBKEY_HEX = Buffer.from(SAMPLE_COMPRESSED_PUBKEY).toString(
+    'hex',
+  )
+  const EXPECTED_MAINNET = identityLotusAddress(
+    SAMPLE_COMPRESSED_PUBKEY,
+    'lotus-mainnet',
+  )
+  const EXPECTED_TESTNET = identityLotusAddress(
+    SAMPLE_COMPRESSED_PUBKEY,
+    'lotus-testnet',
+  )
+  const EXPECTED_REGTEST = identityLotusAddress(
+    SAMPLE_COMPRESSED_PUBKEY,
+    'lotus-regtest',
+  )
+
+  beforeEach(() => {
+    mockUseAccountWallet.mockReset()
+    mockUseAccountWallet.mockResolvedValue({
+      identity: {
+        address: { raw: OWN },
+        compressedPubKey: SAMPLE_COMPRESSED_PUBKEY,
+      },
+    })
+  })
+
+  it('derives mainnet, testnet, and regtest Lotus identity addresses from wallet.identity.compressedPubKey', async () => {
+    expect(await getOwnLotusIdentityAddress('lotus-mainnet')).toBe(
+      EXPECTED_MAINNET,
+    )
+    expect(EXPECTED_MAINNET.startsWith('xpi1p')).toBe(true)
+
+    expect(await getOwnLotusIdentityAddress('lotus-testnet')).toBe(
+      EXPECTED_TESTNET,
+    )
+    expect(EXPECTED_TESTNET.startsWith('txpi1p')).toBe(true)
+
+    expect(await getOwnLotusIdentityAddress('lotus-regtest')).toBe(
+      EXPECTED_REGTEST,
+    )
+    expect(EXPECTED_REGTEST.startsWith('rxpi1p')).toBe(true)
+  })
+
+  it('falls back to canonical address when compressedPubKey is absent on wallet.identity', async () => {
+    mockUseAccountWallet.mockResolvedValue({
+      identity: { address: { raw: OWN } },
+    })
+    expect(await getOwnLotusIdentityAddress('lotus-mainnet')).toBe(canonicalOwn)
+  })
+
+  it('formats contact display addresses using pubkey bytes, ProfilePubKey, hex, or falls back cleanly', () => {
+    expect(
+      formatContactDisplayAddress(
+        OWN,
+        SAMPLE_COMPRESSED_PUBKEY,
+        'lotus-mainnet',
+      ),
+    ).toBe(EXPECTED_MAINNET)
+    expect(
+      formatContactDisplayAddress(OWN, SAMPLE_PUBKEY_HEX, 'lotus-testnet'),
+    ).toBe(EXPECTED_TESTNET)
+    expect(
+      formatContactDisplayAddress(
+        OWN,
+        { toBuffer: () => SAMPLE_COMPRESSED_PUBKEY },
+        'lotus-mainnet',
+      ),
+    ).toBe(EXPECTED_MAINNET)
+    expect(formatContactDisplayAddress(EXPECTED_TESTNET)).toBe(EXPECTED_TESTNET)
+    expect(formatContactDisplayAddress(OWN, null, 'lotus-mainnet')).toBe(OWN)
+    expect(formatContactDisplayAddress(OWN, 'not-a-pubkey')).toBe(OWN)
+  })
+
+  it('recognizes own Lotus identity address in isOwnAddress and resolveOwnAddresses', async () => {
+    expect(await isOwnAddress(EXPECTED_MAINNET)).toBe(true)
+    expect(await isOwnAddress(EXPECTED_TESTNET)).toBe(true)
+    expect(await isOwnAddress(OWN)).toBe(true)
+    expect(await isOwnAddress(OTHER)).toBe(false)
+
+    const allOwn = await resolveOwnAddresses()
+    expect(
+      allOwn.some(
+        addr => addr.startsWith('xpi1p') || addr.startsWith('txpi1p'),
+      ),
+    ).toBe(true)
+  })
 })

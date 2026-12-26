@@ -113,9 +113,15 @@ jest.mock('src/utils/frank-discovery-relay', () => ({
     mockAssertDiscoveryRelay(...args),
 }))
 const mockOwnAddress = jest.fn()
-jest.mock('src/utils/own-address', () => ({
-  getOwnCanonicalAddress: () => mockOwnAddress(),
-}))
+const mockIsOwnAddress = jest.fn<Promise<boolean>, [string]>()
+jest.mock('src/utils/own-address', () => {
+  const actual = jest.requireActual('src/utils/own-address')
+  return {
+    ...actual,
+    getOwnCanonicalAddress: () => mockOwnAddress(),
+    isOwnAddress: (addr: string) => mockIsOwnAddress(addr),
+  }
+})
 
 type ChainAddress = { raw: string }
 type ProfileInfo = {
@@ -263,6 +269,8 @@ describe('AddContact latest lookup', () => {
     chain.fetchProfile.mockReset()
     mockOwnAddress.mockReset()
     mockOwnAddress.mockResolvedValue(ADDRESS_OWN)
+    mockIsOwnAddress.mockReset()
+    mockIsOwnAddress.mockResolvedValue(false)
     chain.parseAddress.mockImplementation(input => parsedAddresses[input])
     chain.formatAddress.mockImplementation(address => address.raw)
     mockCreateEmailConversation.mockImplementation(
@@ -546,28 +554,64 @@ describe('AddContact latest lookup', () => {
     })
   })
 
-  describe('own address (#420)', () => {
+  describe('own address self-add refusal', () => {
     it.each(['OWN', 'own', '  own  '])(
-      'accepts the own address through the ordinary profile path for spelling %j',
+      'refuses adding the own 0x address for spelling %j',
       async spelling => {
+        mockIsOwnAddress.mockImplementation(
+          async addr => addr.trim().toLowerCase() === ADDRESS_OWN.toLowerCase(),
+        )
         chain.fetchProfile.mockResolvedValue(profile(ADDRESS_OWN, 'Alice'))
 
         await typeAndFire(wrapper, spelling)
 
-        expect(addButton(wrapper).attributes('disabled')).toBeUndefined()
-        expect(status(wrapper)).toContain('Alice')
+        expect(addButton(wrapper).attributes('disabled')).toBeDefined()
         expect(isBusy(wrapper)).toBe('false')
-        expect(chain.fetchProfile).toHaveBeenCalledWith(parsedAddresses.own)
-        await addButton(wrapper).trigger('click')
-        expect(mockAddContactToStore).toHaveBeenCalledWith({
-          address: ADDRESS_OWN,
-          contact: expect.objectContaining({
-            profile: expect.objectContaining({ name: 'Alice' }),
-          }),
-        })
-        expect(mockOpenChat).not.toHaveBeenCalled()
+        expect(chain.fetchProfile).not.toHaveBeenCalled()
+        expect(mockAddContactToStore).not.toHaveBeenCalled()
       },
     )
+
+    it('accepts a Lotus identity address (txpi1p.../xpi1p...), resolves canonical 0x store key, and refuses self-add on Lotus address', async () => {
+      const { identityLotusAddress } =
+        await import('@frank/wallet/lotus/network')
+      const bobLotus = identityLotusAddress(PROFILE_PUBKEY, 'lotus-testnet')
+      mockIsOwnAddress.mockResolvedValue(false)
+      chain.fetchProfile.mockResolvedValue({
+        address: parsedAddresses.a,
+        pubKey: PROFILE_PUBKEY,
+        name: 'Bob Lotus',
+      })
+
+      await typeAndFire(wrapper, bobLotus)
+
+      expect(chain.fetchProfile).toHaveBeenCalledWith({ raw: bobLotus })
+      expect(addButton(wrapper).attributes('disabled')).toBeUndefined()
+      expect(status(wrapper)).toContain('Bob Lotus')
+      expect(
+        wrapper.find('[data-test="selected-contact-address"]').text(),
+      ).toMatch(/^(?:t|r)?xpi1p/)
+
+      await addButton(wrapper).trigger('click')
+      expect(mockAddContactToStore).toHaveBeenCalledWith({
+        address: ADDRESS_A,
+        contact: expect.objectContaining({
+          profile: expect.objectContaining({ name: 'Bob Lotus' }),
+        }),
+      })
+
+      // Self-add via own Lotus identity address is refused
+      mockAddContactToStore.mockClear()
+      chain.fetchProfile.mockClear()
+      mockIsOwnAddress.mockImplementation(
+        async addr => addr.trim().toLowerCase() === bobLotus.toLowerCase(),
+      )
+      await typeAndFire(wrapper, '')
+      await typeAndFire(wrapper, bobLotus)
+      expect(addButton(wrapper).attributes('disabled')).toBeDefined()
+      expect(chain.fetchProfile).not.toHaveBeenCalled()
+      expect(mockAddContactToStore).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps B when B resolves before an older A lookup', async () => {

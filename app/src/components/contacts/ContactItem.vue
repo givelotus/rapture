@@ -49,7 +49,7 @@
         </div>
         <div class="contact-item__caption ellipsis">
           <span class="text-weight-bold">{{ $t('contactItem.address') }}:</span>
-          {{ address }}
+          {{ displayAddress }}
         </div>
         <!-- Only when the contact actually advertises a price: a Monad contact has none, and the
         label used to render with nothing after it (ticket #368). -->
@@ -125,6 +125,7 @@
 <script lang="ts">
 import { defineComponent } from 'vue'
 import type { ProfilePubKey } from 'src/utils/profile-pubkey'
+import { formatContactDisplayAddress } from 'src/utils/own-address'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
 import {
@@ -179,6 +180,15 @@ export default defineComponent({
     return { profileAvatar, closePopup }
   },
   computed: {
+    displayAddress(): string {
+      const pubKey = (
+        this.contact as { profile?: { pubKey?: ProfilePubKey | null } }
+      )?.profile?.pubKey
+      if (pubKey && typeof formatContactDisplayAddress === 'function') {
+        return formatContactDisplayAddress(this.address, pubKey)
+      }
+      return this.address
+    },
     hasInboxPrice() {
       const price = (this.contact as { inbox?: { acceptancePrice?: unknown } })
         ?.inbox?.acceptancePrice

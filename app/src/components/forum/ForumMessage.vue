@@ -298,10 +298,12 @@ import { formatCompactAmount, formatRawAmount } from 'src/utils/chain-amount'
 import { openExternalUrl } from 'src/utils/external-url'
 import { FORUM_SLOW_MS, forumFailureText } from 'src/utils/forum-failure'
 import {
+  formatContactDisplayAddress,
   isKnownOwnAddress,
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
   useReactiveOwnAddresses,
+  type PubKeyInput,
 } from 'src/utils/own-address'
 
 export default defineComponent({
@@ -503,7 +505,7 @@ export default defineComponent({
       }
       return renderMarkdown(cleaned, isDarkTheme.value)
     },
-    formatAddress(address?: string): string {
+    formatAddress(address?: string, pubKey?: PubKeyInput): string {
       if (!address || typeof address !== 'string') {
         return 'Anonymous'
       }
@@ -511,10 +513,14 @@ export default defineComponent({
       if (!trimmed) {
         return 'Anonymous'
       }
-      if (trimmed.length <= 14) {
-        return trimmed
+      const display =
+        pubKey && typeof formatContactDisplayAddress === 'function'
+          ? formatContactDisplayAddress(trimmed, pubKey)
+          : trimmed
+      if (display.length <= 14) {
+        return display
       }
-      return `${trimmed.slice(0, 8)}...${trimmed.slice(-6)}`
+      return `${display.slice(0, 8)}...${display.slice(-6)}`
     },
     isAuthorMe(message?: MessageWithReplies): boolean {
       const msg = message ?? this.message
@@ -582,7 +588,7 @@ export default defineComponent({
           : `@${profile.username}`
       }
       if (msg.poster) {
-        return this.formatAddress(msg.poster)
+        return this.formatAddress(msg.poster, profile?.pubKey)
       }
       return 'Anonymous'
     },
@@ -655,12 +661,14 @@ export default defineComponent({
         contactProfile?.accountType ?? cachedProfile?.accountType
       const botRole = contactProfile?.botRole ?? cachedProfile?.botRole
       const isBot = contactProfile?.isBot ?? cachedProfile?.isBot
+      const pubKey = contactProfile?.pubKey ?? cachedProfile?.pubKey
       if (
         !name &&
         !username &&
         accountType === undefined &&
         botRole === undefined &&
-        isBot === undefined
+        isBot === undefined &&
+        !pubKey
       ) {
         return undefined
       }
@@ -670,6 +678,7 @@ export default defineComponent({
         ...(accountType !== undefined ? { accountType } : {}),
         ...(botRole !== undefined ? { botRole } : {}),
         ...(isBot !== undefined ? { isBot } : {}),
+        ...(pubKey ? { pubKey } : {}),
       }
     },
     resolveVoteUnitValue(): bigint {

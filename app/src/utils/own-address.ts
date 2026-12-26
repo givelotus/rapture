@@ -1,4 +1,12 @@
-import { activeChain } from '@frank/wallet/chain'
+import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  identityLotusAddress,
+  isLotusKeyhashAddress,
+  parseLotusKeyhashAddress,
+  type LotusNetworkName,
+} from '@frank/wallet/lotus/network'
+import { getStampChainId, onStampChainIdChange } from '../accounts/base-wallet'
+import { getActiveIdentityProfile } from '../accounts/identity-profiles'
 import {
   effectScope,
   getCurrentScope,
@@ -45,6 +53,206 @@ export async function getOwnCanonicalAddress(): Promise<string | null> {
   return (await resolveOwnAddress()).address
 }
 
+export type PubKeyInput =
+  string | Uint8Array | { toBuffer(): Uint8Array } | null | undefined
+
+function isLotusNetworkName(value: unknown): value is LotusNetworkName {
+  return (
+    value === 'lotus-mainnet' ||
+    value === 'lotus-testnet' ||
+    value === 'lotus-regtest' ||
+    value === 'mainnet' ||
+    value === 'testnet' ||
+    value === 'regtest'
+  )
+}
+
+/**
+ * Determine the active Lotus network (`lotus-mainnet`, `lotus-testnet`, or `lotus-regtest`)
+ * from an explicit chain identifier, the active stamp chain, or the active identity/chain mode.
+ */
+export function resolveActiveLotusNetwork(
+  chainIdentifier?: string | null,
+): LotusNetworkName {
+  if (isLotusNetworkName(chainIdentifier)) {
+    return chainIdentifier
+  }
+  try {
+    const stampId =
+      typeof getStampChainId === 'function' ? getStampChainId() : undefined
+    if (isLotusNetworkName(stampId)) {
+      return stampId
+    }
+  } catch {
+    // ignore
+  }
+  const activeId = activeChain?.chainIdentifier
+  if (isLotusNetworkName(activeId)) {
+    return activeId
+  }
+  if (typeof activeChain?.isTestnet === 'boolean') {
+    return activeChain.isTestnet ? 'lotus-testnet' : 'lotus-mainnet'
+  }
+  try {
+    if (typeof getActiveIdentityProfile === 'function') {
+      return getActiveIdentityProfile().networkMode === 'testnet'
+        ? 'lotus-testnet'
+        : 'lotus-mainnet'
+    }
+  } catch {
+    // ignore
+  }
+  return 'lotus-mainnet'
+}
+
+function extractCompressedPubKeyBytes(pubKey: PubKeyInput): Uint8Array | null {
+  if (!pubKey) return null
+  if (pubKey instanceof Uint8Array) {
+    return pubKey.length === 33 && (pubKey[0] === 0x02 || pubKey[0] === 0x03)
+      ? pubKey
+      : null
+  }
+  if (typeof pubKey === 'object' && typeof pubKey.toBuffer === 'function') {
+    try {
+      const buf = pubKey.toBuffer()
+      return buf instanceof Uint8Array &&
+        buf.length === 33 &&
+        (buf[0] === 0x02 || buf[0] === 0x03)
+        ? buf
+        : null
+    } catch {
+      return null
+    }
+  }
+  if (typeof pubKey === 'string') {
+    const hex = pubKey.trim().replace(/^0x/i, '')
+    if (!/^(?:02|03)[0-9a-fA-F]{64}$/.test(hex)) return null
+    const bytes = new Uint8Array(33)
+    for (let i = 0; i < 33; i++) {
+      bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+    }
+    return bytes
+  }
+  return null
+}
+
+/**
+ * Format a contact/peer address for display: returns the Lotus v2 keyhash address (`xpi1p…` /
+ * `txpi1p…` / `rxpi1p…`) when a 33-byte compressed public key is available, preserves an already
+ * Lotus-encoded address as-is, and falls back to `address` when no public key is known yet.
+ */
+export function formatContactDisplayAddress(
+  address: string,
+  pubKeyHexOrBytes?: PubKeyInput,
+  network?: LotusNetworkName,
+): string {
+  if (!address || typeof address !== 'string') return ''
+  const trimmed = address.trim()
+  if (!trimmed) return ''
+  if (isLotusKeyhashAddress(trimmed)) {
+    return trimmed
+  }
+  const compressed = extractCompressedPubKeyBytes(pubKeyHexOrBytes)
+  if (compressed) {
+    try {
+      return identityLotusAddress(
+        compressed,
+        network ?? resolveActiveLotusNetwork(),
+      )
+    } catch {
+      // fall back to original address
+    }
+  }
+  return trimmed
+}
+
+/**
+ * The current identity's Lotus v2 Type-1 keyhash address (`xpi1p…` / `txpi1p…` / `rxpi1p…`)
+ * derived from `wallet.identity.compressedPubKey`. Falls back to `getOwnCanonicalAddress()` if
+ * the wallet handle lacks `compressedPubKey`, or `null` when no wallet is initialized.
+ */
+export async function getOwnLotusIdentityAddress(
+  network?: LotusNetworkName,
+): Promise<string | null> {
+  try {
+    const { useAccountWallet } =
+      await import('src/composables/useAccountWallet')
+    let wallet
+    try {
+      wallet = await useAccountWallet()
+    } catch {
+      return null
+    }
+    const compressed = extractCompressedPubKeyBytes(
+      (wallet?.identity as { compressedPubKey?: PubKeyInput } | undefined)
+        ?.compressedPubKey,
+    )
+    if (compressed) {
+      return identityLotusAddress(
+        compressed,
+        network ?? resolveActiveLotusNetwork(),
+      )
+    }
+    if (wallet?.identity?.address) {
+      return activeChain.formatAddress(wallet.identity.address)
+    }
+    return null
+  } catch (error) {
+    console.error('Could not determine the own Lotus identity address:', error)
+    return null
+  }
+}
+
+/**
+ * Reactive Lotus identity address (`xpi1p…` / `txpi1p…` / `rxpi1p…`) for presentation components.
+ * Re-resolves when the active account session, active chain, or stamp chain changes.
+ */
+export function useReactiveOwnLotusIdentityAddress(): DeepReadonly<
+  Ref<string | null>
+> {
+  const address = ref<string | null>(null)
+  const networkTick = ref(0)
+  let request = 0
+  const scope = effectScope()
+  let disposed = false
+  const stopStampWatch =
+    typeof onStampChainIdChange === 'function'
+      ? onStampChainIdChange(() => {
+          networkTick.value += 1
+        })
+      : undefined
+  const stopChainWatch =
+    typeof onActiveChainChange === 'function'
+      ? onActiveChainChange(() => {
+          networkTick.value += 1
+        })
+      : undefined
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true
+      stopStampWatch?.()
+      stopChainWatch?.()
+      scope.stop()
+    })
+  }
+  void import('../accounts/session').then(({ accountStatus }) => {
+    if (disposed) return
+    scope.run(() =>
+      watch(
+        () => [accountStatus.revision, accountStatus.status, networkTick.value],
+        async () => {
+          const currentRequest = ++request
+          address.value = null
+          const resolved = await getOwnLotusIdentityAddress()
+          if (!disposed && currentRequest === request) address.value = resolved
+        },
+        { immediate: true, flush: 'sync' },
+      ),
+    )
+  })
+  return readonly(address)
+}
+
 /** Reactive presentation identity for long-lived layout/list components. A seed change clears the
  * old address synchronously, then publishes only the newest async resolution. The seed remains in
  * the wallet store and is never exposed as a component key or returned from this helper. */
@@ -85,6 +293,11 @@ export function sameCanonicalAddress(
   second: string | null | undefined,
 ): boolean {
   if (!first || !second) return false
+  const firstLotus = parseLotusKeyhashAddress(first)
+  const secondLotus = parseLotusKeyhashAddress(second)
+  if (firstLotus && secondLotus) {
+    return firstLotus.address === secondLotus.address
+  }
   try {
     const firstParsed = activeChain.parseAddress(first)
     const secondParsed = activeChain.parseAddress(second)
@@ -99,10 +312,19 @@ export function sameCanonicalAddress(
   }
 }
 
-/** True when `address` (any form the chain parses) is the current identity's own address. */
+/** True when `address` (any form the chain parses, or a Lotus keyhash address) is the current identity's own address. */
 export async function isOwnAddress(address: string): Promise<boolean> {
+  const trimmed = address.trim()
+  if (!trimmed) return false
+  const parsedLotus = parseLotusKeyhashAddress(trimmed)
+  if (parsedLotus) {
+    const ownLotus = await getOwnLotusIdentityAddress(parsedLotus.network)
+    if (ownLotus && ownLotus.toLowerCase() === parsedLotus.address) {
+      return true
+    }
+  }
   const own = await getOwnCanonicalAddress()
-  return sameCanonicalAddress(address.trim(), own)
+  return sameCanonicalAddress(trimmed, own)
 }
 
 /**
@@ -163,6 +385,19 @@ export async function resolveOwnAddresses(): Promise<string[]> {
 
     if (wallet?.identity?.address) {
       addAddress(wallet.identity.address)
+    }
+    const compressedPubKey = extractCompressedPubKeyBytes(
+      (wallet?.identity as { compressedPubKey?: PubKeyInput } | undefined)
+        ?.compressedPubKey,
+    )
+    if (compressedPubKey) {
+      try {
+        addAddress(
+          identityLotusAddress(compressedPubKey, resolveActiveLotusNetwork()),
+        )
+      } catch {
+        // ignore
+      }
     }
 
     if (typeof wallet?.getReceiveAddress === 'function') {
