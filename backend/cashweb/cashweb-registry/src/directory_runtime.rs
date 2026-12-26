@@ -1021,6 +1021,19 @@ impl DirectoryRuntime {
             .flatten()
             .map(hex::encode)
     }
+    /// The published key whose Lotus v2 keyhash is `keyhash`, as lowercase hex. Callers must still
+    /// ask for its current entry; the index alone proves nothing.
+    pub async fn subject_for_lotus_keyhash(
+        &self,
+        network: &str,
+        keyhash: &[u8; 32],
+    ) -> Option<String> {
+        let (network, keyhash) = (network.to_owned(), *keyhash);
+        self.read(move |rows| rows.subject_for_lotus_keyhash(&network, &keyhash).ok())
+            .await
+            .flatten()
+            .map(hex::encode)
+    }
     /// Addresses whose first entry this relay accepted, oldest first: at most `limit` positions
     /// from `since_ms` (inclusive), or strictly after the position `after` when one is given.
     /// Returns the accepted accounts and the position to continue from. Cheap reads of public

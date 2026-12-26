@@ -283,6 +283,11 @@ impl Owner {
         };
         let store = Arc::new(DirectoryStore::new(kv, Arc::clone(&self.objects)));
         store.check_format(create, &reset)?;
+        if create {
+            crate::store::directory_subjects::DbDirectorySubjects::new(Arc::clone(&store))
+                .backfill_lotus_keyhash_index()
+                .map_err(|error| StoreError::Unavailable(error.to_string()))?;
+        }
         *opened = Some(Arc::clone(&store));
         Ok(store)
     }

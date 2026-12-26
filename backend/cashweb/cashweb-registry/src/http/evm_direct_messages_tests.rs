@@ -1490,14 +1490,13 @@ async fn signed_notification_policy_headers(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero_value_inbox_storage(
 ) {
-    use crate::evm_rpc::Hash32;
     use futures::FutureExt;
     let genuine = genuine_fixture();
     let fixture = NativeDirectoryFixture::new().await;
     let rpc = axum::Router::new().route(
         "/",
         axum::routing::post(|Json(query): Json<serde_json::Value>| async move {
-            Json(serde_json::json!({"jsonrpc":"2.0","id":query["id"],"result":Hash32([7;32]).to_hex()}))
+            Json(serde_json::json!({"jsonrpc":"2.0","id":query["id"],"result":crate::evm_rpc::Hash32([7;32]).to_hex()}))
         }),
     );
     let (rpc_url, rpc_stop, rpc_task) = serve_http(rpc).await;
@@ -1921,4 +1920,147 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
     if let Err(panic) = outcome {
         std::panic::resume_unwind(panic);
     }
+}
+
+#[tokio::test]
+async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
+    use crate::account_address::lotus_address_from_compressed_pubkey;
+    use crate::evm_mailbox::{MailboxChallenge, MailboxRequestBinding, MailboxResource};
+    use bitcoinsuite_core::Sha256;
+
+    let fixture = NativeDirectoryFixture::new().await;
+    let rpc = axum::Router::new().route(
+        "/",
+        axum::routing::post(|Json(query): Json<serde_json::Value>| async move {
+            Json(serde_json::json!({"jsonrpc":"2.0","id":query["id"],"result":crate::evm_rpc::Hash32([7;32]).to_hex()}))
+        }),
+    );
+    let (rpc_url, rpc_stop, rpc_task) = serve_http(rpc).await;
+    let runtime_server = server(&fixture, &rpc_url);
+    let (url, http_stop, http_task) =
+        serve_http(runtime_server.into_router_with_directory(Some(fixture.directory.clone()))).await;
+
+    // Enroll a fresh Rust-owned keypair in the directory so this test is self-contained.
+    let secret_n: u32 = 51;
+    let mut sk_bytes = [0u8; 32];
+    sk_bytes[28..].copy_from_slice(&secret_n.to_be_bytes());
+    let secp = secp256k1_abc::Secp256k1::new();
+    let sk = secp256k1_abc::SecretKey::from_slice(&sk_bytes).unwrap();
+    let entry = crate::http::directory::tests::entry(secret_n, |_| ());
+    let subject_bytes = hex::decode(&entry.subject).unwrap();
+    let subject_hex = entry.subject.clone();
+    let recipient_evm =
+        crate::evm_stamp_stealth::recipient_address_from_public_key(&subject_bytes).unwrap();
+    let recipient_txpi = lotus_address_from_compressed_pubkey(
+        &subject_bytes,
+        lotus_core::address::Network::Testnet,
+    )
+    .unwrap();
+
+    // Publish its revision-0 directory entry via the HTTP directory route.
+    let client = reqwest::Client::new();
+    let pub_resp = client
+        .put(format!(
+            "{url}/api/v1/directory/monad-testnet/{subject_hex}/head"
+        ))
+        .header("content-type", "application/vnd.frank.cbor")
+        .body(entry.attestation)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pub_resp.status(), StatusCode::OK);
+
+    let binding = MailboxRequestBinding {
+        resource: MailboxResource::Inbox,
+        recipient: recipient_evm,
+        since: 0,
+        cursor: None,
+        limit: 50,
+        max_bytes: MAX_REQUEST_BYTES,
+    };
+    let query = format!("since=0&limit=50&max_bytes={MAX_REQUEST_BYTES}");
+
+    // Both `0x...` and `txpi1p...` must issue valid challenges and serve the exact same inbox.
+    for addr_param in [recipient_evm.to_hex(), recipient_txpi.clone()] {
+        let challenge_resp = client
+            .post(format!(
+                "{url}/api/v1/message/auth/{addr_param}?resource=inbox&{query}"
+            ))
+            .header("x-frank-mailbox-subject", &subject_hex)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            challenge_resp.status(),
+            StatusCode::OK,
+            "challenge for {addr_param}"
+        );
+        let challenge: serde_json::Value =
+            serde_json::from_slice(&challenge_resp.bytes().await.unwrap()).unwrap();
+        let token = MailboxChallenge {
+            epoch: hash_hex(challenge["epoch"].as_str().unwrap()).unwrap(),
+            nonce: hash_hex(challenge["nonce"].as_str().unwrap()).unwrap(),
+            token: hash_hex(challenge["token"].as_str().unwrap()).unwrap(),
+            expires_at_ms: challenge["expires_at_ms"].as_i64().unwrap(),
+        };
+        let digest = Sha256::digest(
+            crate::evm_mailbox::mailbox_auth_preimage(
+                token,
+                &binding,
+                b"MONT",
+                &fixture.config.endpoint,
+            )
+            .into(),
+        );
+        let msg = secp256k1_abc::Message::from_slice(digest.as_slice()).unwrap();
+        let signature = secp.sign(&msg, &sk).serialize_der();
+        let inbox_resp = client
+            .get(format!("{url}/api/v1/message/inbox/{addr_param}?{query}"))
+            .header("x-frank-mailbox-subject", &subject_hex)
+            .header("x-frank-mailbox-epoch", challenge["epoch"].as_str().unwrap())
+            .header("x-frank-mailbox-nonce", challenge["nonce"].as_str().unwrap())
+            .header("x-frank-mailbox-token", challenge["token"].as_str().unwrap())
+            .header(
+                "x-frank-mailbox-expires-at-ms",
+                token.expires_at_ms.to_string(),
+            )
+            .header("x-frank-mailbox-signature", hex::encode(signature))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            inbox_resp.status(),
+            StatusCode::OK,
+            "inbox GET for {addr_param}"
+        );
+    }
+
+    // Brand-new account with NO profile and NO directory entry can still obtain a
+    // notification-policy challenge via its Lotus v2 address when supplying
+    // `x-frank-mailbox-subject`.
+    let brand_new_sk = secp256k1_abc::SecretKey::from_slice(&[0x52; 32]).unwrap();
+    let brand_new_pk = secp256k1_abc::PublicKey::from_secret_key(&secp, &brand_new_sk).serialize();
+    let brand_new_txpi = lotus_address_from_compressed_pubkey(
+        &brand_new_pk,
+        lotus_core::address::Network::Testnet,
+    )
+    .unwrap();
+    let policy_challenge = client
+        .get(format!(
+            "{url}/api/v1/mailbox/{brand_new_txpi}/notification-policy"
+        ))
+        .header("x-frank-mailbox-subject", hex::encode(brand_new_pk))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(policy_challenge.status(), StatusCode::UNAUTHORIZED);
+    let challenge_json: serde_json::Value =
+        serde_json::from_slice(&policy_challenge.bytes().await.unwrap()).unwrap();
+    assert_eq!(challenge_json["error"], "mailbox_auth_required");
+
+    http_stop.send(()).unwrap();
+    http_task.await.unwrap();
+    rpc_stop.send(()).unwrap();
+    rpc_task.await.unwrap();
+    fixture.stop().await;
 }

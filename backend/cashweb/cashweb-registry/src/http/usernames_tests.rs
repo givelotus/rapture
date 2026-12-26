@@ -205,6 +205,30 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(names(&body), ["bobby", "alice"]);
 
+    // User lookup includes `lotus_address` alongside `address`, and `?addresses=` accepts
+    // Lotus v2 Type-1 addresses (alone or mixed with 0x addresses).
+    let alice_lotus = crate::account_address::lotus_address_from_compressed_pubkey(
+        &hex::decode(&alice.subject).unwrap(),
+        lotus_core::address::Network::Testnet,
+    )
+    .unwrap();
+    let (status, alice_body) = get(&routes, "/api/v1/directory/user/alice").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(alice_body["address"], alice.address.to_lowercase());
+    assert_eq!(alice_body["lotus_address"], alice_lotus);
+
+    let (status, dual_body) = get(
+        &routes,
+        &format!(
+            "/api/v1/directory/users?addresses={},{}",
+            alice_lotus,
+            bob.address.to_uppercase()
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(names(&dual_body), ["alice", "bobby"]);
+
     for bad in [
         "/api/v1/directory/users",
         "/api/v1/directory/users?prefix=a&addresses=0x00",

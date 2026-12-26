@@ -112,14 +112,29 @@ async fn lookup(
     Path((network, first, second)): Path<(String, String, String)>,
 ) -> Response {
     if first == "address" {
-        let Ok(address) = crate::evm_rpc::Address::from_hex(&second) else {
-            return error(RuntimeError::Invalid);
+        let expected_lotus_net = crate::account_address::lotus_network_from_chain_id(&network);
+        let parsed = match crate::account_address::parse_account_address_for_network(
+            &second,
+            expected_lotus_net,
+        ) {
+            Ok(parsed) => parsed,
+            Err(_) => return error(RuntimeError::Invalid),
         };
-        let Some(subject) = routes
-            .runtime
-            .subject_for_address(&network, &address.0)
-            .await
-        else {
+        let subject = match parsed {
+            crate::account_address::ParsedAccountAddress::Evm(address) => {
+                routes
+                    .runtime
+                    .subject_for_address(&network, &address.0)
+                    .await
+            }
+            crate::account_address::ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
+                routes
+                    .runtime
+                    .subject_for_lotus_keyhash(&network, &keyhash)
+                    .await
+            }
+        };
+        let Some(subject) = subject else {
             return error(RuntimeError::NotFound);
         };
         let mut response = evidence(current(&routes, &network, &subject).await);

@@ -311,6 +311,16 @@ impl RelayChains {
         self.network
     }
 
+    /// Configured Lotus v2 address network (`Mainnet`, `Testnet`, or `Regtest`), if this relay
+    /// has a Lotus payment policy or runs directly on a Lotus network. Returns `None` for
+    /// EVM-only relays/fixtures.
+    pub fn lotus_network(&self) -> Option<lotus_core::address::Network> {
+        self.lotus_payment
+            .as_ref()
+            .and_then(|policy| crate::account_address::lotus_network_from_chain_id(policy.network))
+            .or_else(|| crate::account_address::lotus_network_from_chain_id(&self.network.id))
+    }
+
     /// Four-byte wire tag of [`Self::network`], bound into every signed relay request.
     pub fn network_tag(&self) -> &'static [u8; 4] {
         self.network_tag

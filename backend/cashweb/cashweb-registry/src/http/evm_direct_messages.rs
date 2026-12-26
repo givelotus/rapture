@@ -885,6 +885,69 @@ async fn consume(
         ChallengeConsumption::AtCapacity => Err(CanonicalError::Capacity),
     }
 }
+/// Resolve a `:recipient` / `:address` path parameter accepting either a legacy `0x…` EVM
+/// address or a Lotus v2 Type-1 keyhash address (`xpi1p…`/`txpi1p…`/`rxpi1p…`).
+///
+/// For Lotus addresses, resolution checks:
+/// 1. the `DbEvmProfiles` secondary index (`pk/<keyhash>`),
+/// 2. the attached `DirectoryRuntime` secondary index (`s/k/<network><keyhash>`), and
+/// 3. the `x-frank-mailbox-subject` 33-byte compressed pubkey header (verifying its keyhash
+///    matches the URL's keyhash) so brand-new accounts can authenticate before publishing a
+///    profile.
+async fn resolve_mailbox_address(
+    server: &super::server::RegistryServer,
+    raw: &str,
+    headers: &HeaderMap,
+) -> Result<Address> {
+    use crate::account_address::{
+        lotus_keyhash_from_compressed_pubkey, parse_account_address_for_network,
+        ParsedAccountAddress,
+    };
+    let parsed = parse_account_address_for_network(raw, server.chains.lotus_network())
+        .map_err(|_| CanonicalError::Unauthorized)?;
+    match parsed {
+        ParsedAccountAddress::Evm(addr) => Ok(addr),
+        ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
+            if let Ok(Some(addr)) = server.registry.get_evm_address_by_lotus_keyhash(&keyhash) {
+                return Ok(addr);
+            }
+            if let (Some(runtime), Some(directory)) = (
+                server.evm_mailbox.as_enabled(),
+                server.registry.canonical_dm().directory(),
+            ) {
+                if let Some(subject_hex) = directory
+                    .subject_for_lotus_keyhash(runtime.network(), &keyhash)
+                    .await
+                {
+                    if let Ok(subject_bytes) = hex::decode(&subject_hex) {
+                        if let Ok(addr) =
+                            crate::evm_stamp_stealth::recipient_address_from_public_key(
+                                &subject_bytes,
+                            )
+                        {
+                            return Ok(addr);
+                        }
+                    }
+                }
+            }
+            if let Ok(subject_hex) = single_header(headers, "x-frank-mailbox-subject") {
+                let mut pubkey = [0u8; 33];
+                if subject_hex.len() == 66
+                    && hex::decode_to_slice(subject_hex, &mut pubkey).is_ok()
+                    && lotus_keyhash_from_compressed_pubkey(&pubkey).ok() == Some(keyhash)
+                {
+                    if let Ok(addr) =
+                        crate::evm_stamp_stealth::recipient_address_from_public_key(&pubkey)
+                    {
+                        return Ok(addr);
+                    }
+                }
+            }
+            Err(CanonicalError::Unauthorized)
+        }
+    }
+}
+
 pub(crate) async fn handle_challenge(
     axum::extract::Path(recipient): axum::extract::Path<String>,
     axum::extract::Query(query): axum::extract::Query<PrivateQuery>,
@@ -892,7 +955,7 @@ pub(crate) async fn handle_challenge(
     headers: HeaderMap,
 ) -> Result<Response> {
     use crate::evm_mailbox::MailboxResource;
-    let recipient = Address::from_hex(&recipient).map_err(|_| CanonicalError::Unauthorized)?;
+    let recipient = resolve_mailbox_address(&server, &recipient, &headers).await?;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1135,10 +1198,11 @@ pub(crate) async fn handle_inbox(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
+    let recipient = resolve_mailbox_address(&server, &recipient, &headers).await?;
     page(
         &server,
         &headers,
-        Address::from_hex(&recipient).map_err(|_| CanonicalError::Unauthorized)?,
+        recipient,
         &query,
         crate::evm_mailbox::MailboxResource::Inbox,
     )
@@ -1150,10 +1214,11 @@ pub(crate) async fn handle_mailbox(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
+    let address = resolve_mailbox_address(&server, &address, &headers).await?;
     page(
         &server,
         &headers,
-        Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?,
+        address,
         &query,
         crate::evm_mailbox::MailboxResource::Mailbox,
     )
@@ -1310,7 +1375,7 @@ pub(crate) async fn handle_get_notification_policy(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
+    let address = resolve_mailbox_address(&server, &address, &headers).await?;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1343,7 +1408,7 @@ pub(crate) async fn handle_put_notification_policy(
     RawBody(mut body): RawBody,
 ) -> Result<Response> {
     use hyper::body::HttpBody;
-    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
+    let address = resolve_mailbox_address(&server, &address, &headers).await?;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1412,7 +1477,7 @@ pub(crate) async fn handle_put_push_subscription(
     RawBody(mut body): RawBody,
 ) -> Result<Response> {
     use hyper::body::HttpBody;
-    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
+    let address = resolve_mailbox_address(&server, &address, &headers).await?;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1470,7 +1535,7 @@ pub(crate) async fn handle_delete_push_subscription(
     RawBody(mut body): RawBody,
 ) -> Result<Response> {
     use hyper::body::HttpBody;
-    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
+    let address = resolve_mailbox_address(&server, &address, &headers).await?;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1557,21 +1622,6 @@ pub(crate) async fn handle_mailbox_ws(
 ) -> Result<Response> {
     use crate::evm_mailbox::{MailboxRequestBinding, MailboxResource};
 
-    let address = Address::from_hex(&address).map_err(|_| CanonicalError::Unauthorized)?;
-    let _runtime = server
-        .evm_mailbox
-        .as_enabled()
-        .ok_or(CanonicalError::Unauthorized)?;
-
-    let binding = MailboxRequestBinding {
-        resource: MailboxResource::MailboxStream,
-        recipient: address,
-        since: 0,
-        cursor: None,
-        limit: 1,
-        max_bytes: 0,
-    };
-
     if let Some(epoch) = query.epoch {
         headers.insert(
             "x-frank-mailbox-epoch",
@@ -1612,6 +1662,21 @@ pub(crate) async fn handle_mailbox_ws(
             subject.parse().map_err(|_| CanonicalError::Unauthorized)?,
         );
     }
+
+    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let _runtime = server
+        .evm_mailbox
+        .as_enabled()
+        .ok_or(CanonicalError::Unauthorized)?;
+
+    let binding = MailboxRequestBinding {
+        resource: MailboxResource::MailboxStream,
+        recipient: address,
+        since: 0,
+        cursor: None,
+        limit: 1,
+        max_bytes: 0,
+    };
 
     authenticate(&server, &headers, &binding).await?;
 

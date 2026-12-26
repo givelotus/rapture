@@ -3,7 +3,7 @@
 use crate::{
     chains::RelayChains,
     evm_mailbox::EvmMailboxRuntime,
-    evm_rpc::{Address as EvmAddress, HttpTransport},
+    evm_rpc::HttpTransport,
     http::bitcoin_proxy::{
         issue_chronik_challenge, proxy_chronik, proxy_chronik_capability, BitcoinProxyRuntime,
         BITCOIN_PROXY_CORS_HEADERS,
@@ -11,8 +11,7 @@ use crate::{
     http::curated_defaults::{handle_get_curated_default_contacts, CuratedDefaultContact},
     http::error::HttpRegistryError,
     http::evm_profile::{
-        fetch_profile_raw_or_not_found, handle_list_evm_profiles, handle_search_evm_profiles,
-        BoundedProfileBody,
+        handle_list_evm_profiles, handle_search_evm_profiles, BoundedProfileBody,
     },
     http::evm_rpc::{
         handle_issue_rpc_capability, handle_issue_rpc_capability_challenge,
@@ -1141,50 +1140,32 @@ async fn handle_put_registry(
     header_map: HeaderMap,
     BoundedProfileBody(body_bytes): BoundedProfileBody,
 ) -> Result<PutRegistrySuccess, PutRegistryError> {
-    // Monad-native dispatch (ticket #45): see `crate::http::evm_profile`'s module docs for why
-    // a Monad address reaching this historically Lotus-only route must be handled here too, not
-    // only at the dedicated `/metadata/monad/:addr` route below -- the real, already-merged TS
-    // client this route needs to unblock (`app/src/cashweb/wallet/monad-identity.ts`) calls this
-    // plain route with a Monad address, never `/metadata/monad/:addr`. No POP gating on this
-    // branch: profile registration was never POP-gated to begin with, and this ticket's non-goals
-    // explicitly exclude adding it.
-    if let Ok(monad_address) = EvmAddress::from_str(&address) {
-        let condition = crate::http::evm_profile::profile_precondition(&header_map)?;
-        let is_cbor = header_map
-            .get(header::CONTENT_TYPE)
-            .and_then(|val| val.to_str().ok())
-            .map(|ct| ct.starts_with("application/cbor"))
-            .unwrap_or(false)
-            || crate::store::evm_profiles::is_cbor_frame(&body_bytes);
-
-        if is_cbor {
-            server.registry.put_evm_profile_cbor_conditional(
-                monad_address,
-                server.chains.network().id.as_str(),
-                &body_bytes,
-                condition,
-            )?;
-        } else {
-            let signed_metadata = cashweb_payload::proto::SignedPayload::decode(
+    // Dual-address dispatch: accept both legacy `0x…` EVM addresses and Lotus v2 Type-1 keyhash
+    // addresses (`xpi1p…`/`txpi1p…`/`rxpi1p…`) via the unified profile store. No POP gating on
+    // this branch: profile registration is never POP-gated.
+    match crate::account_address::parse_account_address_for_network(
+        &address,
+        server.chains.lotus_network(),
+    ) {
+        Ok(parsed) => {
+            crate::http::evm_profile::put_dual_address_profile(
+                &server,
+                parsed,
+                &header_map,
                 body_bytes.as_ref(),
-            )
-            .map_err(|err| {
-                PutRegistryError::from(Report::from(
-                    crate::evm_profile_verify::EvmProfileVerifyError::InvalidProfilePayload(
-                        err.to_string(),
-                    ),
-                ))
-            })?;
-            server.registry.put_evm_profile_conditional(
-                monad_address,
-                signed_metadata,
-                condition,
             )?;
+            return Ok(PutRegistrySuccess {
+                body: proto::PutSignedPayloadResponse { txid: vec![] },
+                issued_token: None,
+            });
         }
-        return Ok(PutRegistrySuccess {
-            body: proto::PutSignedPayloadResponse { txid: vec![] },
-            issued_token: None,
-        });
+        Err(
+            err @ (crate::account_address::AccountAddressError::UnsupportedLotusAddressType(_)
+            | crate::account_address::AccountAddressError::WrongLotusNetwork { .. }),
+        ) => {
+            return Err(PutRegistryError::from(Report::from(err)));
+        }
+        Err(_) => {}
     }
 
     let address = address.parse::<LotusAddress>().map_err(InvalidAddress)?;
@@ -1258,23 +1239,24 @@ async fn handle_get_registry(
     Path(address): Path<String>,
     Extension(server): Extension<RegistryServer>,
 ) -> Result<Response, HttpRegistryError> {
-    // Monad-native dispatch (ticket #45) -- see `handle_put_registry`'s identical branch, and
-    // `crate::http::evm_profile`'s module docs, for why.
-    if let Ok(monad_address) = EvmAddress::from_str(&address) {
-        let raw = fetch_profile_raw_or_not_found(&server.registry, monad_address)?;
-        let content_type = if crate::store::evm_profiles::is_cbor_frame(&raw) {
-            "application/cbor"
-        } else {
-            "application/x-protobuf"
-        };
-        let mut response = Response::builder()
-            .status(StatusCode::OK)
-            .body(axum::body::boxed(axum::body::Body::from(raw)))
-            .unwrap();
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-        return Ok(response);
+    // Dual-address dispatch: accept both legacy `0x…` EVM addresses and Lotus v2 Type-1 keyhash
+    // addresses (`xpi1p…`/`txpi1p…`/`rxpi1p…`).
+    match crate::account_address::parse_account_address_for_network(
+        &address,
+        server.chains.lotus_network(),
+    ) {
+        Ok(parsed) => {
+            return Ok(crate::http::evm_profile::get_dual_address_profile_response(
+                &server, parsed,
+            )?);
+        }
+        Err(
+            err @ (crate::account_address::AccountAddressError::UnsupportedLotusAddressType(_)
+            | crate::account_address::AccountAddressError::WrongLotusNetwork { .. }),
+        ) => {
+            return Err(HttpRegistryError(Report::from(err)));
+        }
+        Err(_) => {}
     }
 
     let address = address.parse::<LotusAddress>().map_err(InvalidAddress)?;

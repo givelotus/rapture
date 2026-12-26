@@ -30,6 +30,7 @@ use crate::store::{
 pub(crate) const FIRST_ACCEPTED_POSITION_BYTES: usize = 8 + 20;
 const ROWS: &[u8] = b"s/r/";
 const ADDRESSES: &[u8] = b"s/a/";
+const KEYHASHES: &[u8] = b"s/k/";
 const FIRST_ACCEPTED: &[u8] = b"s/f/";
 const LOCAL_COUNT: &[u8] = b"s/n/local";
 const REPLICATED_COUNT: &[u8] = b"s/n/replicated";
@@ -178,6 +179,15 @@ pub(crate) fn record(
         };
         tx.set(&rows, &json(&row)?)?;
         tx.set(&key(ADDRESSES, network, &enrollment.address), subject)?;
+        if let Ok(keyhash) = crate::account_address::lotus_keyhash_from_compressed_pubkey(subject) {
+            let kh_key = key(KEYHASHES, network, &keyhash);
+            if let Some(existing) = tx.get(&kh_key)? {
+                if existing.as_slice() != subject {
+                    return Err(RecordError::Refused(AdmissionError::Unavailable));
+                }
+            }
+            tx.set(&kh_key, subject)?;
+        }
         tx.set(
             &key(
                 FIRST_ACCEPTED,
@@ -233,6 +243,65 @@ impl DbDirectorySubjects {
             .kv()
             .transact(|tx| tx.get(&address))?
             .filter(|bytes| bytes.len() == 33))
+    }
+
+    pub(crate) fn subject_for_lotus_keyhash(
+        &self,
+        network: &str,
+        keyhash: &[u8; 32],
+    ) -> Result<Option<Vec<u8>>> {
+        let kh_key = key(KEYHASHES, network, keyhash);
+        Ok(self
+            .store
+            .kv()
+            .transact(|tx| tx.get(&kh_key))?
+            .filter(|bytes| bytes.len() == 33))
+    }
+
+    /// Scan existing `s/r/*` subject rows and populate any missing `s/k/<net><keyhash> -> <33B-subject>`
+    /// secondary index entries. Idempotent and never overwrites an existing mapping.
+    pub(crate) fn backfill_lotus_keyhash_index(&self) -> Result<usize> {
+        let mut after: Option<Vec<u8>> = None;
+        let mut backfilled = 0usize;
+        loop {
+            let (batch_count, next) = self.store.kv().transact(|tx| {
+                let rows = tx.scan_prefix(ROWS, after.as_deref(), 256)?;
+                let next = (rows.len() == 256)
+                    .then(|| rows.last().map(|(row_k, _)| row_k.clone()))
+                    .flatten();
+                let mut written = 0usize;
+                for (row_k, _) in rows {
+                    let rest = &row_k[ROWS.len()..];
+                    if rest.is_empty() {
+                        continue;
+                    }
+                    let net_len = rest[0] as usize;
+                    if rest.len() != 1 + net_len + 33 {
+                        continue;
+                    }
+                    let Ok(network) = std::str::from_utf8(&rest[1..1 + net_len]) else {
+                        continue;
+                    };
+                    let subject = &rest[1 + net_len..];
+                    let Ok(keyhash) =
+                        crate::account_address::lotus_keyhash_from_compressed_pubkey(subject)
+                    else {
+                        continue;
+                    };
+                    let kh_key = key(KEYHASHES, network, &keyhash);
+                    if tx.get(&kh_key)?.is_none() {
+                        tx.set(&kh_key, subject)?;
+                        written += 1;
+                    }
+                }
+                Ok::<_, KvError>((written, next))
+            })?;
+            backfilled += batch_count;
+            match next {
+                Some(cursor) => after = Some(cursor),
+                None => return Ok(backfilled),
+            }
+        }
     }
 
     /// Number of (local, replicated) subjects across all networks.

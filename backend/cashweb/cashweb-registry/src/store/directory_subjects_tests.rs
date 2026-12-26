@@ -572,6 +572,48 @@ fn invalid_rows_keep_the_filter_stop_and_error_behaviour() {
 }
 
 #[test]
+fn lotus_keyhash_index_written_atomically_and_backfilled_on_open() {
+    let (kv, objects) = shared();
+    let rows = replica(&kv, &objects);
+
+    let mut subject_a = [0x02u8; 33];
+    subject_a[1..33].copy_from_slice(&[0x31; 32]);
+    let kh_a = crate::account_address::lotus_keyhash_from_compressed_pubkey(&subject_a).unwrap();
+    commit(
+        &rows,
+        NETWORK,
+        &subject_a,
+        Some(&enrollment([0x31; 20], 100, true, 10)),
+        true,
+        checkpoint(1, 1),
+    )
+    .unwrap();
+    assert_eq!(
+        rows.subject_for_lotus_keyhash(NETWORK, &kh_a).unwrap(),
+        Some(subject_a.to_vec())
+    );
+
+    // Plant a legacy `s/r/` row without an `s/k/` index entry and reopen via `Owner::open(true)`
+    // to verify automatic backfill populates `s/k/`.
+    let mut subject_b = [0x03u8; 33];
+    subject_b[1..33].copy_from_slice(&[0x42; 32]);
+    let kh_b = crate::account_address::lotus_keyhash_from_compressed_pubkey(&subject_b).unwrap();
+    let row_bytes = serde_json::to_vec(&subject_row(checkpoint(1, 2), true)).unwrap();
+    rows.store
+        .kv()
+        .transact(|tx| tx.set(&persisted(b"s/r/", NETWORK, &subject_b), &row_bytes))
+        .unwrap();
+    assert_eq!(rows.subject_for_lotus_keyhash(NETWORK, &kh_b).unwrap(), None);
+
+    let reopened = replica(&kv, &objects);
+    assert_eq!(
+        reopened.subject_for_lotus_keyhash(NETWORK, &kh_b).unwrap(),
+        Some(subject_b.to_vec())
+    );
+    assert_eq!(reopened.backfill_lotus_keyhash_index().unwrap(), 0);
+}
+
+#[test]
 fn a_forward_is_claimed_by_one_replica_and_taken_over_once_its_claim_expires() {
     let (kv, objects) = shared();
     let (a, b) = (replica(&kv, &objects), replica(&kv, &objects));
