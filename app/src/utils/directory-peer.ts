@@ -6,10 +6,15 @@
  * signed it hashes to that address. A relay-served display profile, when one exists, contributes
  * its name, bio and avatar and nothing else. Any address with a published entry can be added.
  */
+import axios from 'axios'
+import { computeAddress, hexlify } from 'ethers'
 import { activeChain } from '@frank/wallet/chain'
+import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
+import { decodeProfileBytes } from '@frank/wallet/evm-identity'
 import {
   identityLotusAddress,
   parseLotusKeyhashAddress,
+  type ParsedLotusKeyhashAddress,
 } from '@frank/wallet/lotus/network'
 import { fromHex } from '@frank/codec'
 
@@ -100,6 +105,102 @@ export async function fetchContactProfile(
   return result.profile
 }
 
+/**
+ * Fetches `/api/v1/metadata/:lotusAddr` directly from the relay, validates the signed profile
+ * bytes via `decodeProfileBytes` (without passing the Lotus address as an EVM `expectedAddress`),
+ * cryptographically verifies `identityLotusAddress(pubKey, network) === parsedLotus.address`, and
+ * returns a `ProfileInfo` keyed by the derived canonical `0x…` address.
+ */
+async function fetchLotusProfileViaRelayMetadata(
+  parsedLotus: ParsedLotusKeyhashAddress,
+  options?: { relayBaseUrl?: string },
+): Promise<ProfileInfo | undefined> {
+  const relayBaseUrl = (
+    options?.relayBaseUrl ?? loadMonadChainConfigFromEnv().relayBaseUrl
+  )
+    .trim()
+    .replace(/\/+$/, '')
+  if (!relayBaseUrl) return undefined
+  try {
+    const response = await axios({
+      method: 'get',
+      url: `${relayBaseUrl}/api/v1/metadata/${parsedLotus.address}`,
+      responseType: 'arraybuffer',
+    })
+    const raw = new Uint8Array(response.data)
+    const decoded = decodeProfileBytes(raw)
+    if (
+      decoded.expiresAtMs !== undefined &&
+      decoded.expiresAtMs <= Date.now()
+    ) {
+      return undefined
+    }
+    const derivedLotus = identityLotusAddress(
+      decoded.pubKey,
+      parsedLotus.network,
+    )
+    if (derivedLotus !== parsedLotus.address) {
+      throw new Error(
+        `address mismatch: expected ${parsedLotus.address}, derived ${derivedLotus}`,
+      )
+    }
+    const canonicalAddress = { raw: computeAddress(hexlify(decoded.pubKey)) }
+    const result: ProfileInfo = {
+      address: canonicalAddress,
+      pubKey: decoded.pubKey,
+    }
+    if (Number.isFinite(decoded.timestampMs) && decoded.timestampMs > 0)
+      result.publishedAtMs = decoded.timestampMs
+    if (decoded.name !== undefined) result.name = decoded.name
+    if (decoded.username !== undefined) result.username = decoded.username
+    if (decoded.bio !== undefined) result.bio = decoded.bio
+    if (decoded.location !== undefined) result.location = decoded.location
+    if (decoded.links !== undefined) result.links = decoded.links
+    if (decoded.bot !== undefined) result.bot = decoded.bot
+    if (decoded.avatar !== undefined) result.avatar = decoded.avatar
+    if (decoded.accountType !== undefined)
+      result.accountType = decoded.accountType
+    if (decoded.botRole !== undefined) result.botRole = decoded.botRole
+    if (decoded.spendKeys !== undefined) result.spendKeys = decoded.spendKeys
+    if (decoded.curveKeys !== undefined) result.curveKeys = decoded.curveKeys
+    return result
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return undefined
+    }
+    throw err
+  }
+}
+
+async function fetchLotusDisplayProfile(
+  address: ChainAddress,
+  parsedLotus: ParsedLotusKeyhashAddress,
+  options?: { relayBaseUrl?: string },
+): Promise<ProfileInfo | undefined> {
+  try {
+    const profile = await (options
+      ? activeChain.fetchProfile(address, options)
+      : activeChain.fetchProfile(address))
+    if (profile) {
+      const derivedLotus = identityLotusAddress(
+        profile.pubKey,
+        parsedLotus.network,
+      )
+      if (derivedLotus !== parsedLotus.address) {
+        return undefined
+      }
+    }
+    return profile
+  } catch (err) {
+    // `evm-identity.ts` checks `expectedAddress` against the EVM `0x…` derivation; when the
+    // relay returned a valid profile for a Lotus address, decode and verify Lotus binding here.
+    if (err instanceof Error && /address mismatch/i.test(err.message)) {
+      return fetchLotusProfileViaRelayMetadata(parsedLotus, options)
+    }
+    throw err
+  }
+}
+
 /** Profile used to create or refresh a contact. `undefined` when the address cannot be used.
  * A failed optional display read preserves authenticated identity but must not make an empty
  * display profile fresh: callers can still use the key and retry display enrichment later. */
@@ -110,22 +211,22 @@ export async function fetchContactProfileResult(
   if (lookup === 'pending') {
     await waitForDirectoryLookup(3000)
   }
+  const parsedLotus = parseLotusKeyhashAddress(address.raw)
   if (lookup === null) {
-    const profile = await (options
-      ? activeChain.fetchProfile(address, options)
-      : activeChain.fetchProfile(address))
+    const profile = parsedLotus
+      ? await fetchLotusDisplayProfile(address, parsedLotus, options)
+      : await (options
+          ? activeChain.fetchProfile(address, options)
+          : activeChain.fetchProfile(address))
     return { profile, failure: null }
   }
   if (lookup === 'pending') {
     return { profile: undefined, failure: 'messaging-off' }
   }
-  const parsedLotus = parseLotusKeyhashAddress(address.raw)
   if (parsedLotus) {
     let display: ProfileInfo | undefined
     try {
-      display = await (options
-        ? activeChain.fetchProfile(address, options)
-        : activeChain.fetchProfile(address))
+      display = await fetchLotusDisplayProfile(address, parsedLotus, options)
     } catch {
       return { profile: undefined, failure: 'unreachable' }
     }
