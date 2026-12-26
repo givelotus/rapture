@@ -115,6 +115,7 @@ describe('first-run Contacts with curated bots', () => {
     await contacts.refreshContacts()
     const wrapper = mountList(contacts.getContacts)
     expect(wrapper.text()).not.toContain('Loading...')
-    expect(wrapper.text()).toContain('0x0101…0101')
+    expect(wrapper.text()).toContain('xpi1pl…05rp')
+    expect(wrapper.text()).not.toContain(BOTS[0].address)
   })
 })
