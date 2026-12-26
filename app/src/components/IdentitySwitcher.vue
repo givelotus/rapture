@@ -366,7 +366,10 @@ import {
   formatInactiveUnreadBadge,
   getInactiveIdentityUnreadCount,
 } from 'src/accounts/identity-unread-poller'
-import { useReactiveOwnCanonicalAddress } from 'src/utils/own-address'
+import {
+  useReactiveOwnCanonicalAddress,
+  useReactiveOwnLotusIdentityAddress,
+} from 'src/utils/own-address'
 import {
   UiAvatar,
   UiBadge,
@@ -419,7 +422,10 @@ export default defineComponent({
       )?.$t
       return typeof translate === 'function' ? translate(key, params) : key
     }
-    const myAddress = useReactiveOwnCanonicalAddress()
+    const myAddress =
+      typeof useReactiveOwnLotusIdentityAddress === 'function'
+        ? useReactiveOwnLotusIdentityAddress()
+        : useReactiveOwnCanonicalAddress()
     const brandId = getActiveBrand().id
 
     const profiles = computed(() => {

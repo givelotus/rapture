@@ -46,6 +46,7 @@ import {
   normalizeMasterPublicKeyHex,
   omitSessionCuratedDefaults,
   rehydrateContacts,
+  shortAddressLabel,
   useContactStore,
   verifyContactKeyRotationStatement,
 } from './contacts'
@@ -462,7 +463,9 @@ describe('stores/contacts.ts (ticket #42)', () => {
 
       await contacts.refresh(ADDRESS)
 
-      expect(contacts.getContactProfile(ADDRESS).name).toBe('0x3e3e\u20263E3e')
+      expect(contacts.getContactProfile(ADDRESS).name).toBe(
+        shortAddressLabel(ADDRESS, PUB_KEY_BYTES),
+      )
     })
 
     it('replaces the Loading... placeholder with short address and (Unregistered) when profile lookup returns undefined', async () => {
@@ -535,7 +538,9 @@ describe('stores/contacts.ts (ticket #42)', () => {
 
       await contacts.refresh(ADDRESS)
 
-      expect(contacts.getContactProfile(ADDRESS).name).toBe('0x3e3e\u20263E3e')
+      expect(contacts.getContactProfile(ADDRESS).name).toBe(
+        shortAddressLabel(ADDRESS, PUB_KEY_BYTES),
+      )
     })
 
     it('a saved recommendation whose name only sounds like a bot still takes calls until its profile declares one', async () => {
@@ -750,7 +755,7 @@ describe('stores/contacts.ts (ticket #42)', () => {
         await contacts.refresh(ADDRESS)
 
         expect(contacts.getContactProfile(ADDRESS).name).toBe(
-          '0x3e3e\u20263E3e',
+          shortAddressLabel(ADDRESS, PUB_KEY_BYTES),
         )
       },
     )
@@ -772,7 +777,9 @@ describe('stores/contacts.ts (ticket #42)', () => {
         })
         await contacts.refresh(ADDRESS)
         expect(contacts.getContactProfile(ADDRESS).name).toBe(
-          name === 'Chosen' ? 'Chosen' : '0x3e3e…3E3e',
+          name === 'Chosen'
+            ? 'Chosen'
+            : shortAddressLabel(ADDRESS, PUB_KEY_BYTES),
         )
         expect(contacts.getContactProfile(ADDRESS).signedName).toBeNull()
       },

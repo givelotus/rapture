@@ -52,6 +52,15 @@ jest.mock('src/utils/directory-peer', () => ({
   fetchContactProfile: (...args: unknown[]) => mockFetchContactProfile(...args),
 }))
 
+const mockIsOwnAddress = jest.fn<Promise<boolean>, [string]>(async () => false)
+jest.mock('src/utils/own-address', () => {
+  const actual = jest.requireActual('src/utils/own-address')
+  return {
+    ...actual,
+    isOwnAddress: (addr: string) => mockIsOwnAddress(addr),
+  }
+})
+
 function translator(messages: unknown) {
   return (key: string, params?: Record<string, unknown>) => {
     let value: unknown = key
@@ -262,5 +271,75 @@ describe('HandleInvite (/u/:handle & /@:handle — Wave 2 C10)', () => {
       false,
     )
     w2.unmount()
+  })
+
+  it('accepts a direct Lotus identity address (txpi1p.../xpi1p...) and resolves canonical 0x for chat navigation, while refusing self-add on both', async () => {
+    const { identityLotusAddress } = await import('@frank/wallet/lotus/network')
+    const samplePubKey = new Uint8Array([
+      0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62,
+      0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28,
+      0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+    ])
+    const aliceLotus = identityLotusAddress(samplePubKey, 'lotus-testnet')
+    mockIsOwnAddress.mockResolvedValue(false)
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.account = { displayName: 'Bob' }
+    mockRoute.path = `/u/${aliceLotus}`
+    mockRoute.params = { handle: aliceLotus }
+    mockFetchContactProfile.mockResolvedValue({
+      address: { raw: ALICE_ADDRESS },
+      pubKey: samplePubKey,
+      name: 'Alice Lotus',
+      bio: 'Lotus user',
+    })
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(mockFetchContactProfile).toHaveBeenCalledWith(
+      { raw: aliceLotus },
+      undefined,
+    )
+    expect(wrapper.get('[data-test="handle-invite-address"]').text()).toBe(
+      aliceLotus,
+    )
+    await wrapper
+      .get('[data-test="handle-invite-continue-btn"]')
+      .trigger('click')
+    expect(mockReplace).toHaveBeenCalledWith(`/chat/${ALICE_ADDRESS}`)
+    wrapper.unmount()
+
+    // Self-add refusal on Lotus address
+    mockReplace.mockClear()
+    mockFetchContactProfile.mockClear()
+    mockIsOwnAddress.mockImplementation(
+      async addr =>
+        addr.trim().toLowerCase() === aliceLotus.toLowerCase() ||
+        addr.trim().toLowerCase() === ALICE_ADDRESS.toLowerCase(),
+    )
+    const selfLotusWrapper = mountPage()
+    await flushPromises()
+    expect(
+      selfLotusWrapper.get('[data-test="handle-invite-error"]').text(),
+    ).toBe(enUS.newContactDialog.lookup.refused)
+    expect(
+      selfLotusWrapper
+        .find('[data-test="handle-invite-continue-btn"]')
+        .exists(),
+    ).toBe(false)
+    selfLotusWrapper.unmount()
+
+    // Self-add refusal on 0x address
+    mockRoute.path = `/u/${ALICE_ADDRESS}`
+    mockRoute.params = { handle: ALICE_ADDRESS }
+    const selfEvmWrapper = mountPage()
+    await flushPromises()
+    expect(selfEvmWrapper.get('[data-test="handle-invite-error"]').text()).toBe(
+      enUS.newContactDialog.lookup.refused,
+    )
+    expect(
+      selfEvmWrapper.find('[data-test="handle-invite-continue-btn"]').exists(),
+    ).toBe(false)
+    selfEvmWrapper.unmount()
   })
 })

@@ -7,6 +7,10 @@
  * its name, bio and avatar and nothing else. Any address with a published entry can be added.
  */
 import { activeChain } from '@frank/wallet/chain'
+import {
+  identityLotusAddress,
+  parseLotusKeyhashAddress,
+} from '@frank/wallet/lotus/network'
 import { fromHex } from '@frank/codec'
 
 type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
@@ -114,6 +118,57 @@ export async function fetchContactProfileResult(
   }
   if (lookup === 'pending') {
     return { profile: undefined, failure: 'messaging-off' }
+  }
+  const parsedLotus = parseLotusKeyhashAddress(address.raw)
+  if (parsedLotus) {
+    let display: ProfileInfo | undefined
+    try {
+      display = await (options
+        ? activeChain.fetchProfile(address, options)
+        : activeChain.fetchProfile(address))
+    } catch {
+      return { profile: undefined, failure: 'unreachable' }
+    }
+    if (!display) {
+      return { profile: undefined, failure: 'not-published' }
+    }
+    let pubKey: Uint8Array
+    try {
+      pubKey = fromHex((await lookup(display.address.raw)).subject)
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code
+      return {
+        profile: undefined,
+        failure:
+          code === 'not-published'
+            ? 'not-published'
+            : code === 'clock'
+              ? 'clock'
+              : code === 'unreachable' ||
+                  code === 'storage' ||
+                  code === 'history-too-long'
+                ? 'unreachable'
+                : 'refused',
+      }
+    }
+    try {
+      if (
+        identityLotusAddress(pubKey, parsedLotus.network) !==
+        parsedLotus.address
+      ) {
+        return { profile: undefined, failure: 'refused' }
+      }
+    } catch {
+      return { profile: undefined, failure: 'refused' }
+    }
+    return {
+      failure: null,
+      profile: {
+        ...display,
+        address: display.address,
+        pubKey,
+      },
+    }
   }
   let pubKey: Uint8Array
   try {

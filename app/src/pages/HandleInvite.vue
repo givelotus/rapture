@@ -114,7 +114,7 @@
                 class="text-caption handle-invite-address q-mt-sm"
                 data-test="handle-invite-address"
               >
-                {{ resolvedAddress }}
+                {{ displayAddress }}
               </div>
             </UiCardSection>
 
@@ -167,6 +167,14 @@ import {
   type OpenHandleResolutionResult,
 } from '@frank/cashweb/directory'
 import { activeChain } from '@frank/wallet/chain'
+import {
+  identityLotusAddress,
+  parseLotusKeyhashAddress,
+} from '@frank/wallet/lotus/network'
+import {
+  formatContactDisplayAddress,
+  isOwnAddress,
+} from 'src/utils/own-address'
 import { accountStatus } from 'src/accounts/session'
 import { getActiveBrand, getBrandMailDomain } from 'src/config/brand'
 import { useMyDrawerOpen } from 'src/composables/useMyDrawerOpen'
@@ -241,6 +249,7 @@ export function resolveDefaultBrandHandleDomain(): string {
 function canonicalizeCandidateAddress(candidate: string): {
   resolvedAddress: string
   chainAddress?: Parameters<typeof activeChain.fetchProfile>[0]
+  isLotus?: boolean
 } | null {
   const trimmed = candidate.trim()
   if (!trimmed) return null
@@ -253,7 +262,15 @@ function canonicalizeCandidateAddress(candidate: string): {
       }
     }
   } catch {
-    // fall through to generic chain address check
+    // fall through to Lotus / generic chain address check
+  }
+  const parsedLotus = parseLotusKeyhashAddress(trimmed)
+  if (parsedLotus) {
+    return {
+      resolvedAddress: parsedLotus.address,
+      chainAddress: { raw: parsedLotus.address },
+      isLotus: true,
+    }
   }
   if (isChainAddress(trimmed)) {
     return {
@@ -303,10 +320,15 @@ export default defineComponent({
     const errorMessage = ref('')
     const canonicalHandle = ref('')
     const resolvedAddress = ref('')
+    const displayAddressOverride = ref('')
     const resolvedRelay = ref('')
     const profileName = ref('')
     const profileBio = ref('')
     const profileAvatar = ref('')
+
+    const displayAddress = computed(
+      () => displayAddressOverride.value || resolvedAddress.value,
+    )
 
     let disposed = false
     let lookupSeq = 0
@@ -334,7 +356,7 @@ export default defineComponent({
           ? canonicalHandle.value.slice(0, atIdx)
           : canonicalHandle.value
       }
-      return resolvedAddress.value
+      return displayAddress.value
     })
 
     const primaryActionLabel = computed(() =>
@@ -375,14 +397,40 @@ export default defineComponent({
       chainAddr: Parameters<typeof activeChain.fetchProfile>[0] | undefined,
       relayBaseUrl: string | undefined,
       seq: number,
-    ) {
-      if (!chainAddr) return
+    ): Promise<boolean> {
+      if (!chainAddr) return false
       try {
         const profile = await fetchContactProfile(
           chainAddr,
           relayBaseUrl ? { relayBaseUrl } : undefined,
         )
-        if (disposed || seq !== lookupSeq || !profile) return
+        if (disposed || seq !== lookupSeq || !profile) return false
+        const parsedLotus = parseLotusKeyhashAddress(chainAddr.raw)
+        if (parsedLotus && profile.pubKey) {
+          try {
+            const derivedLotus = identityLotusAddress(
+              profile.pubKey,
+              parsedLotus.network,
+            )
+            if (derivedLotus !== parsedLotus.address) {
+              return false
+            }
+          } catch {
+            return false
+          }
+          if (profile.address) {
+            const canonical = activeChain.formatAddress(profile.address)
+            if (canonical) {
+              resolvedAddress.value = canonical
+            }
+          }
+          displayAddressOverride.value = parsedLotus.address
+        } else if (profile.pubKey) {
+          displayAddressOverride.value = formatContactDisplayAddress(
+            resolvedAddress.value,
+            profile.pubKey,
+          )
+        }
         if (typeof profile.name === 'string' && profile.name.trim()) {
           profileName.value = profile.name.trim()
         }
@@ -392,8 +440,10 @@ export default defineComponent({
         if (typeof profile.avatar === 'string' && profile.avatar.trim()) {
           profileAvatar.value = profile.avatar.trim()
         }
+        return true
       } catch {
         // Optional display metadata failure never blocks an authenticated handle resolution
+        return false
       }
     }
 
@@ -403,6 +453,7 @@ export default defineComponent({
       errorMessage.value = ''
       canonicalHandle.value = ''
       resolvedAddress.value = ''
+      displayAddressOverride.value = ''
       resolvedRelay.value = ''
       profileName.value = ''
       profileBio.value = ''
@@ -421,11 +472,58 @@ export default defineComponent({
         return
       }
 
+      const isCurrent = () => !disposed && seq === lookupSeq
+      const directAddress = canonicalizeCandidateAddress(cleaned)
+      if (directAddress) {
+        const isSelfDirect =
+          typeof isOwnAddress === 'function'
+            ? await isOwnAddress(directAddress.resolvedAddress).catch(
+                () => false,
+              )
+            : false
+        if (!isCurrent()) return
+        if (isSelfDirect) {
+          errorMessage.value = t('newContactDialog.lookup.refused')
+          loading.value = false
+          return
+        }
+        resolvedAddress.value = directAddress.resolvedAddress
+        if (directAddress.isLotus) {
+          displayAddressOverride.value = directAddress.resolvedAddress
+        }
+        const enriched = await enrichDisplayProfile(
+          directAddress.chainAddress,
+          undefined,
+          seq,
+        )
+        if (!isCurrent()) return
+        if (directAddress.isLotus && !enriched) {
+          resolvedAddress.value = ''
+          displayAddressOverride.value = ''
+          errorMessage.value = t('newContactDialog.notFound')
+          loading.value = false
+          return
+        }
+        const isSelfResolved =
+          resolvedAddress.value && typeof isOwnAddress === 'function'
+            ? await isOwnAddress(resolvedAddress.value).catch(() => false)
+            : false
+        if (!isCurrent()) return
+        if (isSelfResolved) {
+          resolvedAddress.value = ''
+          displayAddressOverride.value = ''
+          errorMessage.value = t('newContactDialog.lookup.refused')
+          loading.value = false
+          return
+        }
+        loading.value = false
+        return
+      }
+
       const isBareLocal = !cleaned.includes('@') && !isBareDomainHandle(cleaned)
       const defaultDomain = resolveDefaultBrandHandleDomain()
       const qualified = isBareLocal ? `${cleaned}@${defaultDomain}` : cleaned
       const chainIdentifier = activeChain.chainIdentifier
-      const isCurrent = () => !disposed && seq === lookupSeq
 
       try {
         const normalized = normalizeOpenHandle(qualified)
@@ -618,6 +716,7 @@ export default defineComponent({
       errorMessage,
       canonicalHandle,
       resolvedAddress,
+      displayAddress,
       profileBio,
       profileAvatar,
       isSignedIn,

@@ -43,8 +43,19 @@ jest.mock('qrcode.vue', () => ({
 const mockCanonicalAddress = jest
   .fn()
   .mockResolvedValue('0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3')
+const mockLotusIdentityAddress = jest.fn<Promise<string | null>, [unknown?]>()
 jest.mock('src/utils/own-address', () => ({
   getOwnCanonicalAddress: () => mockCanonicalAddress(),
+  getOwnLotusIdentityAddress: (network?: unknown) =>
+    mockLotusIdentityAddress(network),
+  resolveActiveLotusNetwork: (chainId?: string) =>
+    chainId === 'lotus-mainnet' ||
+    chainId === 'lotus-testnet' ||
+    chainId === 'lotus-regtest'
+      ? chainId
+      : 'lotus-testnet',
+  sameCanonicalAddress: (a?: string | null, b?: string | null) =>
+    Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase()),
 }))
 
 const mockBackupCodex32 = jest.fn(async () => [
@@ -79,6 +90,7 @@ describe('IdentityQrDialog', () => {
     jest.clearAllMocks()
     resetPendingInvitesForTest()
     mockCopy.mockResolvedValue(undefined)
+    mockLotusIdentityAddress.mockResolvedValue(null)
   })
 
   const mountDialog = (props = {}, options = {}) => {
@@ -232,6 +244,64 @@ describe('IdentityQrDialog', () => {
     expect(
       wrapper.find('[data-test="identity-qr-code"]').attributes('data-value'),
     ).toBe('0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3')
+  })
+
+  it('displays own Lotus identity address (xpi1p.../txpi1p...) in QR, input, copy, and invite link', async () => {
+    const LOTUS_ADDR =
+      'txpi1p7t5h8y8l2r9q5j4k6m3n2p8v0w1x2y3z4a5b6c7d8e9f0g1h2j3k4l5m6n'
+    setOwnUsername(null)
+    mockLotusIdentityAddress.mockResolvedValue(LOTUS_ADDR)
+
+    const wrapper = mountDialog({ address: '' })
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="identity-qr-code"]').attributes('data-value'),
+    ).toBe(LOTUS_ADDR)
+    expect(
+      wrapper.find('[data-test="identity-address-input"] input').element,
+    ).toHaveProperty('value', LOTUS_ADDR)
+
+    await wrapper
+      .find('[data-test="copy-identity-address-btn"]')
+      .trigger('click')
+    expect(mockCopy).toHaveBeenCalledWith(LOTUS_ADDR)
+
+    await wrapper.find('[data-test="copy-invite-link-btn"]').trigger('click')
+    expect(mockCopy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `/#/onboard?peer=${encodeURIComponent(LOTUS_ADDR)}`,
+      ),
+    )
+    wrapper.unmount()
+  })
+
+  it('prefers own Lotus identity address even when own 0x address prop is passed, but respects explicit third-party address props', async () => {
+    const LOTUS_ADDR =
+      'xpi1p7t5h8y8l2r9q5j4k6m3n2p8v0w1x2y3z4a5b6c7d8e9f0g1h2j3k4l5m6n'
+    mockLotusIdentityAddress.mockResolvedValue(LOTUS_ADDR)
+
+    const ownWrapper = mountDialog({
+      address: '0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3',
+      chainIdentifier: 'lotus-mainnet',
+    })
+    await flushPromises()
+    expect(
+      ownWrapper
+        .find('[data-test="identity-qr-code"]')
+        .attributes('data-value'),
+    ).toBe(LOTUS_ADDR)
+    ownWrapper.unmount()
+
+    const otherAddr = '0x2222222222222222222222222222222222222222'
+    const otherWrapper = mountDialog({ address: otherAddr })
+    await flushPromises()
+    expect(
+      otherWrapper
+        .find('[data-test="identity-qr-code"]')
+        .attributes('data-value'),
+    ).toBe(otherAddr)
+    otherWrapper.unmount()
   })
 
   it('copies address to clipboard and fires notification', async () => {

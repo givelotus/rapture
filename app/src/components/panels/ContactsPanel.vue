@@ -107,7 +107,10 @@
                   >@{{ item.username }}</template
                 >
                 <template v-else>{{
-                  formatAddrCompact(item.address)
+                  formatContactAddrCompact(
+                    item.address,
+                    item.contact?.profile?.pubKey,
+                  )
                 }}</template>
               </div>
             </div>
@@ -222,7 +225,10 @@
             <div class="col" style="min-width: 0">
               <div class="name-with-badge">
                 <div class="text-weight-medium ellipsis">
-                  {{ res.name || formatAddrCompact(res.address) }}
+                  {{
+                    res.name ||
+                    formatContactAddrCompact(res.address, res.pubKey)
+                  }}
                 </div>
                 <account-badge
                   :address="res.address"
@@ -237,7 +243,7 @@
                   v-if="res.username"
                   :username="res.username"
                   class="q-mr-xs"
-                />{{ formatAddrCompact(res.address) }}
+                />{{ formatContactAddrCompact(res.address, res.pubKey) }}
               </div>
             </div>
             <template #side>
@@ -329,9 +335,11 @@ import { openChat, openContactProfile } from 'src/utils/routes'
 import { isNarrowWidth } from 'src/utils/layout'
 import DeleteContactDialog from 'src/components/dialogs/DeleteContactDialog.vue'
 import {
+  formatContactDisplayAddress,
   isOwnAddress,
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
+  type PubKeyInput,
 } from 'src/utils/own-address'
 import {
   searchMonadProfiles,
@@ -377,6 +385,7 @@ interface NetworkSearchResult {
   bot?: boolean
   accountType?: number
   botRole?: number
+  pubKey?: Uint8Array
 }
 
 export default defineComponent({
@@ -501,10 +510,18 @@ export default defineComponent({
           value => value?.toLowerCase() ?? '',
         )
         const handle = q.startsWith('@') ? q.slice(1) : q
+        const displayAddr =
+          typeof formatContactDisplayAddress === 'function'
+            ? formatContactDisplayAddress(
+                address,
+                contact?.profile?.pubKey,
+              ).toLowerCase()
+            : address.toLowerCase()
         return (
           name.includes(q) ||
           (handle !== '' && usernames.some(u => u.includes(handle))) ||
-          address.toLowerCase().includes(q)
+          address.toLowerCase().includes(q) ||
+          displayAddr.includes(q)
         )
       })
     })
@@ -530,6 +547,18 @@ export default defineComponent({
         : address
     }
 
+    function formatContactAddrCompact(
+      address: string,
+      pubKey?: PubKeyInput,
+    ): string {
+      if (!address) return ''
+      const display =
+        pubKey && typeof formatContactDisplayAddress === 'function'
+          ? formatContactDisplayAddress(address, pubKey)
+          : address
+      return formatAddrCompact(display)
+    }
+
     function contactDisplayName(item: ContactRow): string {
       const name = item.contact?.profile?.name ?? item.suggestion?.name
       if (
@@ -538,7 +567,10 @@ export default defineComponent({
         name === pendingRelayData.profile.name ||
         name.trim() === ''
       ) {
-        return formatAddrCompact(item.address)
+        return formatContactAddrCompact(
+          item.address,
+          item.contact?.profile?.pubKey,
+        )
       }
       return name
     }
@@ -636,12 +668,18 @@ export default defineComponent({
               let bot = false
               let accountType: number | undefined
               let botRole: number | undefined
+              let pubKey: Uint8Array | undefined
               if (entry.rawBytes && entry.rawBytes.length > 0) {
                 try {
                   const decoded = decodeProfileBytes(entry.rawBytes, {
                     expectedAddress: entry.address,
                   })
-                  if (decoded.name) name = decoded.name
+                  pubKey = decoded.pubKey
+                  if (decoded.name) {
+                    name = decoded.name
+                  } else if (pubKey) {
+                    name = formatContactAddrCompact(entry.address, pubKey)
+                  }
                   avatar = decoded.avatar
                   bio = decoded.bio
                   bot = Boolean(decoded.bot)
@@ -669,6 +707,7 @@ export default defineComponent({
                   bot,
                   accountType,
                   botRole,
+                  pubKey,
                 })
               }
             }
@@ -814,6 +853,7 @@ export default defineComponent({
       profileAvatar,
       formatAddr,
       formatAddrCompact,
+      formatContactAddrCompact,
       openProfile,
       startChat,
       addNetworkContact,

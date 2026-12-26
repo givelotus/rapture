@@ -94,7 +94,12 @@
                 <div class="text-weight-bold">
                   {{
                     item.contact.profile?.name ||
-                    formatShortAddress(item.address)
+                    formatShortAddress(
+                      formatDisplayAddress(
+                        item.address,
+                        item.contact.profile?.pubKey,
+                      ),
+                    )
                   }}
                   <username-handle
                     v-if="item.contact.profile?.username"
@@ -103,7 +108,14 @@
                   />
                 </div>
                 <div class="text-caption add-contact-muted font-mono">
-                  {{ formatShortAddress(item.address) }}
+                  {{
+                    formatShortAddress(
+                      formatDisplayAddress(
+                        item.address,
+                        item.contact.profile?.pubKey,
+                      ),
+                    )
+                  }}
                 </div>
                 <template #side>
                   <UiIcon name="arrow_forward" size="xs" color="primary" />
@@ -213,7 +225,7 @@
               <div class="text-weight-bold">
                 {{
                   contact?.profile?.name ||
-                  formatShortAddress(acceptedLookup?.resolvedAddress || '')
+                  formatShortAddress(selectedDisplayAddress)
                 }}
                 <username-handle
                   v-if="contact?.profile?.username"
@@ -222,11 +234,11 @@
                 />
               </div>
               <div
-                v-if="acceptedLookup?.resolvedAddress"
+                v-if="selectedDisplayAddress"
                 class="text-caption add-contact-muted font-mono add-contact-full-address"
                 data-test="selected-contact-address"
               >
-                {{ acceptedLookup.resolvedAddress }}
+                {{ selectedDisplayAddress }}
               </div>
               <template v-if="isExistingContact" #side>
                 <UiBadge
@@ -361,6 +373,16 @@ import {
 } from 'src/stores/contacts'
 import { useChatStore } from 'src/stores/chats'
 import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  identityLotusAddress,
+  parseLotusKeyhashAddress,
+} from '@frank/wallet/lotus/network'
+import {
+  formatContactDisplayAddress,
+  getOwnCanonicalAddress,
+  isOwnAddress,
+  type PubKeyInput,
+} from 'src/utils/own-address'
 import { profilePubKeyFromBytes } from 'src/utils/profile-pubkey'
 import { openChat } from 'src/utils/routes'
 import { goBack, returnTo } from 'src/utils/navigation'
@@ -566,11 +588,16 @@ export default defineComponent({
         const name = contact.profile?.name?.toLowerCase() || ''
         const signedName = contact.profile?.signedName?.toLowerCase() || ''
         const addressLower = addr.toLowerCase()
+        const displayLower = this.formatDisplayAddress(
+          addr,
+          contact.profile?.pubKey,
+        ).toLowerCase()
 
         if (
           name.includes(q) ||
           signedName.includes(q) ||
-          addressLower.includes(q)
+          addressLower.includes(q) ||
+          displayLower.includes(q)
         ) {
           matches.push({ address: addr, contact })
         }
@@ -598,6 +625,11 @@ export default defineComponent({
     },
     contact(): Partial<ContactState> | null {
       return this.acceptedLookup?.contact ?? null
+    },
+    selectedDisplayAddress(): string {
+      const addr = this.acceptedLookup?.resolvedAddress || ''
+      if (!addr) return ''
+      return this.formatDisplayAddress(addr, this.contact?.profile?.pubKey)
     },
     showNotFound(): boolean {
       return (
@@ -782,11 +814,16 @@ export default defineComponent({
         const name = contact.profile?.name?.toLowerCase()
         const signedName = contact.profile?.signedName?.toLowerCase()
         const addressLower = addr.toLowerCase()
+        const displayLower = this.formatDisplayAddress(
+          addr,
+          contact.profile?.pubKey,
+        ).toLowerCase()
 
         if (
           (name && name === q) ||
           (signedName && signedName === q) ||
-          addressLower === q
+          addressLower === q ||
+          displayLower === q
         ) {
           return { address: addr, contact }
         }
@@ -824,12 +861,34 @@ export default defineComponent({
       this.acceptedLookup = null
       this.address = ''
     },
+    formatDisplayAddress(addr: string, pubKey?: PubKeyInput): string {
+      if (!addr) return ''
+      if (typeof formatContactDisplayAddress === 'function') {
+        return formatContactDisplayAddress(addr, pubKey)
+      }
+      return addr
+    },
     formatShortAddress(addr: string): string {
       if (!addr) return ''
       if (typeof shortAddressLabel === 'function') {
         return shortAddressLabel(addr)
       }
       return addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr
+    },
+    async checkIsSelfAddress(candidate: string): Promise<boolean> {
+      const trimmed = candidate.trim()
+      if (!trimmed) return false
+      try {
+        if (typeof isOwnAddress === 'function') {
+          return await isOwnAddress(trimmed)
+        }
+        const own = await getOwnCanonicalAddress()
+        return Boolean(
+          own && own.trim().toLowerCase() === trimmed.toLowerCase(),
+        )
+      } catch {
+        return false
+      }
     },
     scannerContext(): string | undefined {
       const state = accountSession.state
@@ -840,18 +899,27 @@ export default defineComponent({
       return this.canonicalizeAddress(value) !== null
     },
     canonicalizeAddress(address: string) {
+      const trimmed = address.trim()
+      if (!trimmed) return null
       try {
-        const chainAddress = activeChain.parseAddress(address.trim())
-        if (!chainAddress) {
-          return null
-        }
-        return {
-          chainAddress,
-          resolvedAddress: activeChain.formatAddress(chainAddress),
+        const chainAddress = activeChain.parseAddress(trimmed)
+        if (chainAddress) {
+          return {
+            chainAddress,
+            resolvedAddress: activeChain.formatAddress(chainAddress),
+          }
         }
       } catch {
-        return null
+        // fall through to Lotus keyhash check
       }
+      const parsedLotus = parseLotusKeyhashAddress(trimmed)
+      if (parsedLotus) {
+        return {
+          chainAddress: { raw: parsedLotus.address },
+          resolvedAddress: parsedLotus.address,
+        }
+      }
+      return null
     },
     cancelScheduledLookup() {
       if (this.lookupSchedule.timer !== null) {
@@ -1065,6 +1133,16 @@ export default defineComponent({
         if (!current()) {
           return
         }
+        if (await this.checkIsSelfAddress(resolvedAddress)) {
+          if (current()) {
+            this.lookupPending = false
+            this.lookupFailure = 'refused'
+          }
+          return
+        }
+        if (!current()) {
+          return
+        }
         const profileInfo = await fetchContactProfile(
           chainAddress,
           relayBaseUrl ? { relayBaseUrl } : undefined,
@@ -1077,23 +1155,52 @@ export default defineComponent({
           this.lookupFailure = contactLookupFailure(chainAddress)
           return
         }
+        const parsedLotus = parseLotusKeyhashAddress(resolvedAddress)
         const returnedProfileAddress = activeChain.formatAddress(
           profileInfo.address,
         )
-        if (returnedProfileAddress !== resolvedAddress) {
+        let canonicalStoreAddress: string
+        if (parsedLotus) {
+          // Verify that the returned profile's pubKey actually derives the requested Lotus address.
+          let derivedLotus: string | null = null
+          try {
+            derivedLotus = identityLotusAddress(
+              profileInfo.pubKey,
+              parsedLotus.network,
+            )
+          } catch {
+            derivedLotus = null
+          }
+          if (!derivedLotus || derivedLotus !== parsedLotus.address) {
+            return
+          }
+          canonicalStoreAddress = returnedProfileAddress
+        } else {
+          if (returnedProfileAddress !== resolvedAddress) {
+            return
+          }
+          canonicalStoreAddress = resolvedAddress
+        }
+        if (await this.checkIsSelfAddress(canonicalStoreAddress)) {
+          if (current()) {
+            this.lookupFailure = 'refused'
+          }
+          return
+        }
+        if (!current()) {
           return
         }
         // The handle shown is the one the relay says this address holds, never the one its
         // profile declares.
         const username =
           resolvedUsername ??
-          (await relayHandleOf(resolvedAddress))?.username ??
+          (await relayHandleOf(canonicalStoreAddress))?.username ??
           null
         if (!current()) {
           return
         }
         this.acceptedLookup = {
-          resolvedAddress,
+          resolvedAddress: canonicalStoreAddress,
           contact: {
             profile: {
               ...defaultRelayData.profile,

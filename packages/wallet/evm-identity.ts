@@ -76,6 +76,7 @@
  * receives, for a "one seed backs up everything" property the independently-random Lotus precedent
  * doesn't have.
  */
+import { identityLotusAddress, parseLotusKeyhashAddress } from './lotus/network'
 import {
   HDNodeWallet,
   Mnemonic,
@@ -969,6 +970,29 @@ export interface DecodedProfile {
   }
 }
 
+function assertExpectedProfileAddress(
+  pubKey: Uint8Array,
+  derivedAddress: string,
+  expectedAddress?: string,
+): void {
+  if (!expectedAddress) return
+  const parsedLotus = parseLotusKeyhashAddress(expectedAddress)
+  if (parsedLotus) {
+    const derivedLotus = identityLotusAddress(pubKey, parsedLotus.network)
+    if (derivedLotus !== parsedLotus.address) {
+      throw new Error(
+        `address mismatch: expected ${expectedAddress}, derived ${derivedLotus}`,
+      )
+    }
+    return
+  }
+  if (derivedAddress.toLowerCase() !== expectedAddress.toLowerCase()) {
+    throw new Error(
+      `address mismatch: expected ${expectedAddress}, derived ${derivedAddress}`,
+    )
+  }
+}
+
 /** Decodes either a CBOR directory statement or a legacy protobuf SignedPayload.
  * Validates stage 10.6 signature, subject signature, and verifies address derivation and network binding. */
 export function decodeProfileBytes(
@@ -1013,14 +1037,11 @@ export function decodeProfileBytes(
     }
 
     const derivedAddress = computeAddress(hexlify(pubKey))
-    if (
-      options?.expectedAddress &&
-      derivedAddress.toLowerCase() !== options.expectedAddress.toLowerCase()
-    ) {
-      throw new Error(
-        `address mismatch: expected ${options.expectedAddress}, derived ${derivedAddress}`,
-      )
-    }
+    assertExpectedProfileAddress(
+      pubKey,
+      derivedAddress,
+      options?.expectedAddress,
+    )
 
     let name: string | undefined
     let username: string | undefined
@@ -1191,14 +1212,7 @@ export function decodeProfileBytes(
   )
   const pubKey = signedPayload.getPublicKey_asU8()
   const derivedAddress = computeAddress(hexlify(pubKey))
-  if (
-    options?.expectedAddress &&
-    derivedAddress.toLowerCase() !== options.expectedAddress.toLowerCase()
-  ) {
-    throw new Error(
-      `address mismatch: expected ${options.expectedAddress}, derived ${derivedAddress}`,
-    )
-  }
+  assertExpectedProfileAddress(pubKey, derivedAddress, options?.expectedAddress)
 
   let name: string | undefined
   let username: string | undefined
@@ -1367,8 +1381,11 @@ export async function fetchEvmProfileSnapshot(params: {
     })
     if (decoded.expiresAtMs !== undefined && decoded.expiresAtMs <= Date.now())
       return { profile: undefined, precondition }
+    const canonicalAddress = parseLotusKeyhashAddress(params.address.raw)
+      ? { raw: computeAddress(hexlify(decoded.pubKey)) }
+      : params.address
     const result: ProfileInfo = {
-      address: params.address,
+      address: canonicalAddress,
       pubKey: decoded.pubKey,
     }
     if (Number.isFinite(decoded.timestampMs) && decoded.timestampMs > 0)

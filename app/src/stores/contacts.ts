@@ -21,7 +21,12 @@ import {
   safeToChainDisplayAddress,
   toChainDisplayAddress,
 } from '../utils/chain-address'
-import { isOwnAddress, sameCanonicalAddress } from '../utils/own-address'
+import {
+  formatContactDisplayAddress,
+  isOwnAddress,
+  sameCanonicalAddress,
+  type PubKeyInput,
+} from '../utils/own-address'
 import {
   isProfilePubKey,
   profilePubKeyFromBytes,
@@ -135,12 +140,19 @@ export const pendingRelayData = {
   lastUpdateTime: 0,
 }
 
-/** `0x1234…abcd`: what a resolved-but-unnamed contact is shown as (#317), instead of leaving the
- * "Loading..." placeholder up forever once its profile is known to exist. */
-export function shortAddressLabel(address: string): string {
-  return address.length > 12
-    ? `${address.slice(0, 6)}\u2026${address.slice(-4)}`
-    : address
+/** Shortened address label for resolved-but-unnamed contacts (#317), preferring the Lotus
+ * identity address (`xpi1p…` / `txpi1p…`) when a 33-byte compressed public key is available. */
+export function shortAddressLabel(
+  address: string,
+  pubKey?: PubKeyInput,
+): string {
+  const formatted =
+    pubKey && typeof formatContactDisplayAddress === 'function'
+      ? formatContactDisplayAddress(address, pubKey)
+      : address
+  return formatted.length > 12
+    ? `${formatted.slice(0, 6)}\u2026${formatted.slice(-4)}`
+    : formatted
 }
 
 /** Zero-width, bidi-control and other invisible format characters. */
@@ -1392,7 +1404,7 @@ export const useContactStore = defineStore('contacts', {
             profile: {
               ...defaultRelayData.profile,
               name: isBlankName(profileInfo.name)
-                ? shortAddressLabel(displayAddress)
+                ? shortAddressLabel(displayAddress, profileInfo.pubKey)
                 : (profileInfo.name as string),
               signedName: profileInfo.name ?? null,
               username: handle?.username ?? null,
@@ -1590,7 +1602,7 @@ export const useContactStore = defineStore('contacts', {
                   lastUpdateTime: Date.now(),
                   profile: {
                     name: isBlankName(profile.name)
-                      ? shortAddressLabel(address)
+                      ? shortAddressLabel(address, profile.pubKey)
                       : (profile.name as string),
                     signedName: profile.name ?? null,
                     username: handle?.username ?? null,
@@ -1749,7 +1761,7 @@ export const useContactStore = defineStore('contacts', {
               !isBlankName(currentName) &&
               currentName !== pendingRelayData.profile.name
                 ? currentName
-                : `${shortAddressLabel(displayAddress)} (Unregistered)`
+                : `${shortAddressLabel(displayAddress, oldContactInfo.profile?.pubKey)} (Unregistered)`
             this.updateContact({
               address,
               ...handleConflictPatch,
@@ -1783,6 +1795,7 @@ export const useContactStore = defineStore('contacts', {
                   ? oldName
                   : shortAddressLabel(
                       safeToChainDisplayAddress(address) ?? address,
+                      profileInfo.pubKey,
                     ),
               signedName: profileInfo.name ?? null,
               ...handleFields,
@@ -1812,7 +1825,7 @@ export const useContactStore = defineStore('contacts', {
               address,
               profile: {
                 ...oldContactInfo.profile,
-                name: `${shortAddressLabel(displayAddress)} (Unregistered)`,
+                name: `${shortAddressLabel(displayAddress, oldContactInfo.profile?.pubKey)} (Unregistered)`,
               },
               inbox: oldContactInfo.inbox,
             })

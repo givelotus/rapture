@@ -419,13 +419,16 @@ import {
   syncSettingsNetworkMode,
 } from '../accounts/identity-hotswap'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
+import { fetchContactProfile } from '../utils/directory-peer'
 import { shortAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress } from '../utils/own-address'
 import { START_TAB } from '../utils/navigation'
 import {
+  activeChain,
   getChainRegistryEntry,
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
+import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
 import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
 import {
   deriveClaimBearerAccount,
@@ -1064,7 +1067,19 @@ async function completeOnboardingMigration() {
   let conversationIdForHandshake: string | undefined
 
   if (resolvedPeer && isChainAddress(resolvedPeer)) {
-    const canonicalPeer = toChainDisplayAddress(resolvedPeer)
+    let canonicalPeer = toChainDisplayAddress(resolvedPeer)
+    const parsedLotusPeer = parseLotusKeyhashAddress(resolvedPeer)
+    if (parsedLotusPeer) {
+      const profile = await fetchContactProfile({
+        raw: parsedLotusPeer.address,
+      }).catch(() => undefined)
+      if (profile?.address) {
+        const formatted = activeChain.formatAddress(profile.address)
+        if (formatted) {
+          canonicalPeer = formatted
+        }
+      }
+    }
     canonicalPeerForHandshake = canonicalPeer
     targetRoute = '/chat/' + encodeURIComponent(canonicalPeer)
     const contactsStore = useContactStore()
