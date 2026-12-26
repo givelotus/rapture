@@ -902,9 +902,10 @@ impl RegistryServer {
         if let Some(runtime) = directory {
             router = router
                 .merge(crate::http::usernames::router(Arc::clone(&runtime)))
-                .merge(crate::http::directory::router(
+                .merge(crate::http::directory::router_with_chains(
                     runtime,
                     self.quota_backend.clone(),
+                    Some(Arc::clone(&self.chains)),
                 ));
         }
         router = match oracle {
@@ -976,6 +977,7 @@ impl RegistryServer {
                         header::HeaderName::from_static("x-wakeup-token"),
                         header::HeaderName::from_static("x-cashweb-wakeup-token"),
                         header::HeaderName::from_static("x-frank-rpc-subject"),
+                        header::HeaderName::from_static(crate::enrollment::ENROLLMENT_TX_HEADER),
                         header::HeaderName::from_static(crate::http::groups::GROUP_CORS_HEADERS[0]),
                         header::HeaderName::from_static(crate::http::groups::GROUP_CORS_HEADERS[1]),
                         header::HeaderName::from_static(crate::http::groups::GROUP_CORS_HEADERS[2]),
@@ -1075,6 +1077,8 @@ enum PutRegistryError {
     /// No valid bearer token or verifying payment proof was presented; challenge the client for
     /// payment.
     PaymentRequired(PopChallenge),
+    /// Paid Lotus account enrollment burn check failed (`402` / `409` / `503`).
+    Enrollment(crate::enrollment::EnrollmentError),
 }
 
 impl From<Report> for PutRegistryError {
@@ -1106,6 +1110,7 @@ impl IntoResponse for PutRegistryError {
                 Json(PopChallengeBody::from(challenge)),
             )
                 .into_response(),
+            PutRegistryError::Enrollment(err) => err.into_response(),
         }
     }
 }
@@ -1151,7 +1156,16 @@ async fn handle_put_registry(
                 parsed,
                 &header_map,
                 body_bytes.as_ref(),
-            )?;
+            )
+            .await
+            .map_err(|err| match err {
+                crate::http::evm_profile::PutDualAddressProfileError::Registry(report) => {
+                    PutRegistryError::from(report)
+                }
+                crate::http::evm_profile::PutDualAddressProfileError::Enrollment(err) => {
+                    PutRegistryError::Enrollment(err)
+                }
+            })?;
             return Ok(PutRegistrySuccess {
                 body: proto::PutSignedPayloadResponse { txid: vec![] },
                 issued_token: None,

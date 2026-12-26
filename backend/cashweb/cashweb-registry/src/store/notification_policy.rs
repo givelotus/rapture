@@ -278,6 +278,20 @@ pub struct MailboxNotificationPolicy {
     /// Client or relay timestamp in milliseconds when the policy was last updated.
     #[serde(default)]
     pub updated_at_ms: u64,
+    /// When `true`, 0-stamp DMs are accepted only from paired/approved contacts (senders in
+    /// `allow_free_from`, self-messages, or senders presenting a valid `contact_wakeup_tokens`
+    /// preimage when `allow_contact_bypass` is enabled). Unpaired strangers sending a 0-stamp DM
+    /// are rejected with `402 Payment Required`. Defaults to `false`.
+    #[serde(default)]
+    pub require_stamp_from_strangers: bool,
+    /// Paired/approved contact addresses (`0x...` EVM or Lotus v2 Type-1 keyhash addresses)
+    /// allowed to send 0-stamp DMs even when `require_stamp_from_strangers` is `true`.
+    #[serde(default)]
+    pub allow_free_from: Vec<String>,
+    /// Optional recipient-configured minimum stranger stamp in Lotus atoms (or base units).
+    /// When `0` (default), the relay's configured `min_value_atoms` / `min_value_wei` applies.
+    #[serde(default)]
+    pub min_stranger_stamp_atoms: u64,
 }
 
 impl Default for MailboxNotificationPolicy {
@@ -290,7 +304,65 @@ impl Default for MailboxNotificationPolicy {
             push_subscriptions: Vec::new(),
             coalesce_window_seconds: default_coalesce_window_seconds(),
             updated_at_ms: 0,
+            require_stamp_from_strangers: false,
+            allow_free_from: Vec::new(),
+            min_stranger_stamp_atoms: 0,
         }
+    }
+}
+
+impl MailboxNotificationPolicy {
+    /// Whether `sender_evm` / `sender_lotus_keyhash` matches an entry in [`Self::allow_free_from`].
+    pub fn allows_free_sender(
+        &self,
+        sender_evm: Address,
+        sender_lotus_keyhash: Option<[u8; 32]>,
+    ) -> bool {
+        self.allow_free_from.iter().any(
+            |entry| match crate::account_address::parse_account_address(entry) {
+                Ok(crate::account_address::ParsedAccountAddress::Evm(addr)) => addr == sender_evm,
+                Ok(crate::account_address::ParsedAccountAddress::LotusKeyhash {
+                    keyhash, ..
+                }) => sender_lotus_keyhash == Some(keyhash),
+                Err(_) => false,
+            },
+        )
+    }
+
+    /// Whether an incoming 0-stamp DM is permitted under this recipient's stranger-stamp policy.
+    ///
+    /// Returns `true` when:
+    /// - `require_stamp_from_strangers` is `false` (default backwards-compatible behavior), OR
+    /// - the message is a self-DM (`sender_evm == Some(recipient_evm)`), OR
+    /// - the sender is listed in `allow_free_from`, OR
+    /// - `allow_contact_bypass` is `true` and `wakeup_token_preimage` matches a registered
+    ///   paired-contact token in `contact_wakeup_tokens` (supports sealed-sender contacts).
+    pub fn allows_free_dm(
+        &self,
+        recipient_evm: Address,
+        sender_evm: Option<Address>,
+        sender_lotus_keyhash: Option<[u8; 32]>,
+        wakeup_token_preimage: Option<&[u8]>,
+    ) -> bool {
+        if !self.require_stamp_from_strangers {
+            return true;
+        }
+        if sender_evm == Some(recipient_evm) {
+            return true;
+        }
+        if let Some(sender) = sender_evm {
+            if self.allows_free_sender(sender, sender_lotus_keyhash) {
+                return true;
+            }
+        }
+        if self.allow_contact_bypass {
+            if let Some(preimage) = wakeup_token_preimage {
+                if matches_contact_wakeup_token(&self.contact_wakeup_tokens, preimage) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 }
 
@@ -1332,6 +1404,41 @@ mod tests {
 
         policy.allow_contact_bypass = false;
         assert!(!should_trigger_wakeup(&policy, 0, 0, Some(preimage)));
+    }
+
+    #[test]
+    fn stranger_stamp_policy_allows_paired_contacts_and_rejects_strangers() {
+        let recipient = Address([0x01; 20]);
+        let paired_evm = Address([0x02; 20]);
+        let stranger_evm = Address([0x03; 20]);
+        let paired_keyhash = [0x44; 32];
+        let paired_lotus = lotus_core::address::Address::from_keyhash(
+            lotus_core::address::Network::Testnet,
+            paired_keyhash,
+        )
+        .encode();
+        let preimage = b"paired-contact-secret-preimage!!";
+
+        // Default policy allows 0-stamp DMs from everyone for backwards compatibility.
+        let default_policy = MailboxNotificationPolicy::default();
+        assert!(default_policy.allows_free_dm(recipient, Some(stranger_evm), None, None));
+
+        // Strict stranger-stamp policy allows self-DMs, allow_free_from (EVM + Lotus v2),
+        // and paired contact wakeup tokens, while rejecting unpaired strangers.
+        let strict = MailboxNotificationPolicy {
+            require_stamp_from_strangers: true,
+            allow_free_from: vec![paired_evm.to_hex(), paired_lotus],
+            allow_contact_bypass: true,
+            contact_wakeup_tokens: vec![blind_wakeup_token(preimage)],
+            ..Default::default()
+        };
+        assert!(strict.allows_free_dm(recipient, Some(recipient), None, None));
+        assert!(strict.allows_free_dm(recipient, Some(paired_evm), None, None));
+        assert!(strict.allows_free_dm(recipient, Some(stranger_evm), Some(paired_keyhash), None));
+        assert!(strict.allows_free_dm(recipient, None, None, Some(preimage)));
+        assert!(!strict.allows_free_dm(recipient, Some(stranger_evm), None, None));
+        assert!(!strict.allows_free_dm(recipient, None, None, None));
+        assert!(!strict.allows_free_dm(recipient, None, None, Some(b"wrong-token")));
     }
 
     #[test]

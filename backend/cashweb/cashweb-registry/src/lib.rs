@@ -15,6 +15,7 @@ pub mod directory_admission;
 pub mod directory_federation;
 pub mod directory_runtime;
 pub mod disabled_chain_adapter;
+pub mod enrollment;
 pub mod events;
 pub(crate) mod evm_dm_payment;
 pub mod evm_dm_verify;

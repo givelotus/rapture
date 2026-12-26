@@ -112,6 +112,8 @@ pub struct LotusPaymentPolicy {
     /// Minimum direct-`PUT` relay admission stamp in Lotus atoms (enforced only when
     /// `group_writes_stamp_payee_branch_root` is `Some`).
     pub group_writes_stamp_min_atoms: u64,
+    /// Minimum on-chain Lotus `IS_BURN` in atoms required for initial account enrollment (`0` = disabled).
+    pub min_enrollment_burn_atoms: u64,
 }
 
 /// The relay's network and the adapters of every chain it is configured for.
@@ -175,6 +177,7 @@ impl RelayChains {
                 group_writes_min_burn_atoms: lotus_conf.group_writes_min_burn_atoms,
                 group_writes_stamp_payee_branch_root: stamp_payee_branch_root,
                 group_writes_stamp_min_atoms: lotus_conf.group_writes_stamp_min_atoms,
+                min_enrollment_burn_atoms: lotus_conf.min_enrollment_burn_atoms,
             });
         }
         if (conf.evm_mailbox.enabled || conf.forum.is_some()) && chains.network_adapter().is_none()

@@ -893,5 +893,10 @@ pub(crate) enum CanonicalError {
     Unauthorized,
     #[error("payment network is not accepted by this relay; expected {expected}")]
     UnsupportedPaymentNetwork { expected: &'static str },
+    #[error("stamp payment required for unpaired sender on {network} (min {min_stamp_value})")]
+    PaymentRequired {
+        network: &'static str,
+        min_stamp_value: u128,
+    },
 }
 pub(crate) type Result<T> = std::result::Result<T, CanonicalError>;

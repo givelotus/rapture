@@ -157,14 +157,90 @@ fn derive_evm_address_for_lotus_put(pubkey: &[u8], expected_keyhash: [u8; 32]) -
         .map_err(|err| EvmProfileVerifyError::InvalidPubKey(err.to_string()).into())
 }
 
+/// Error returned by [`put_dual_address_profile`].
+#[derive(Debug)]
+pub(crate) enum PutDualAddressProfileError {
+    /// Standard profile validation or storage error.
+    Registry(Report),
+    /// Paid account enrollment burn check failed (`402` / `409` / `503`).
+    Enrollment(crate::enrollment::EnrollmentError),
+}
+
+impl From<Report> for PutDualAddressProfileError {
+    fn from(err: Report) -> Self {
+        Self::Registry(err)
+    }
+}
+
+/// Check paid account enrollment for a brand-new profile `PUT` when
+/// `[registry.lotus_payment].min_enrollment_burn_atoms > 0`.
+async fn maybe_enforce_profile_enrollment(
+    server: &RegistryServer,
+    address: Address,
+    subject_pubkey: Option<[u8; 33]>,
+    headers: &HeaderMap,
+) -> std::result::Result<(), PutDualAddressProfileError> {
+    if !server
+        .chains
+        .lotus_payment()
+        .is_some_and(|p| p.min_enrollment_burn_atoms > 0)
+    {
+        return Ok(());
+    }
+    // Updates to an existing profile are always free.
+    if server
+        .registry
+        .get_evm_profile_raw(address)
+        .map_err(PutDualAddressProfileError::Registry)?
+        .is_some()
+    {
+        return Ok(());
+    }
+    // Only enforce enrollment when the submitted pubkey actually corresponds to `address`
+    // (mismatched/malformed pubkeys fall through to the standard 400 validation error).
+    let Some(subject_pubkey) = subject_pubkey else {
+        return Ok(());
+    };
+    if crate::evm_stamp_stealth::recipient_address_from_public_key(&subject_pubkey).ok()
+        != Some(address)
+    {
+        return Ok(());
+    }
+    // If the account already published a local-home directory head on this relay, enrollment is
+    // already paid/complete. Remote federated replica entries cached on this relay do not count
+    // as local enrollment.
+    if let Some(dir) = server.registry.canonical_dm().directory() {
+        let subject_hex = hex::encode(subject_pubkey);
+        if let Ok(slot) = dir.reserve(&dir.info().network, &subject_hex) {
+            if let Ok(crate::directory_runtime::AdmittedSnapshot::Current(current)) = dir
+                .submit_snapshot(slot, crate::directory_runtime::SnapshotOperation::Current)
+                .wait()
+                .await
+            {
+                if dir.info().is_local(&current.relay) {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    crate::enrollment::admit_account_enrollment(
+        &server.chains,
+        &server.registry,
+        headers,
+        &subject_pubkey,
+    )
+    .await
+    .map_err(PutDualAddressProfileError::Enrollment)
+}
+
 /// Shared dual-address profile PUT handler used by both `/api/v1/metadata/:addr` and
 /// `/metadata/monad/:addr`.
-pub(crate) fn put_dual_address_profile(
+pub(crate) async fn put_dual_address_profile(
     server: &RegistryServer,
     parsed: ParsedAccountAddress,
     headers: &HeaderMap,
     body_bytes: &[u8],
-) -> Result<()> {
+) -> std::result::Result<(), PutDualAddressProfileError> {
     let condition = profile_precondition(headers)?;
     let is_cbor = headers
         .get(CONTENT_TYPE)
@@ -174,18 +250,22 @@ pub(crate) fn put_dual_address_profile(
         || crate::store::evm_profiles::is_cbor_frame(body_bytes);
 
     if is_cbor {
+        let pubkey_vec = crate::store::evm_profiles::extract_pubkey_from_raw(body_bytes);
         let address = match parsed {
             ParsedAccountAddress::Evm(addr) => addr,
             ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
-                let pubkey = crate::store::evm_profiles::extract_pubkey_from_raw(body_bytes)
-                    .ok_or_else(|| {
-                        EvmProfileVerifyError::InvalidCborFrame(
-                            "missing subject public key in directory attestation".to_string(),
-                        )
-                    })?;
-                derive_evm_address_for_lotus_put(&pubkey, keyhash)?
+                let pubkey = pubkey_vec.as_deref().ok_or_else(|| {
+                    Report::from(EvmProfileVerifyError::InvalidCborFrame(
+                        "missing subject public key in directory attestation".to_string(),
+                    ))
+                })?;
+                derive_evm_address_for_lotus_put(pubkey, keyhash)?
             }
         };
+        let subject_pubkey = pubkey_vec
+            .as_deref()
+            .and_then(|b| <[u8; 33]>::try_from(b).ok());
+        maybe_enforce_profile_enrollment(server, address, subject_pubkey, headers).await?;
         server.registry.put_evm_profile_cbor_conditional(
             address,
             server.chains.network().id.as_str(),
@@ -193,14 +273,20 @@ pub(crate) fn put_dual_address_profile(
             condition,
         )?;
     } else {
-        let signed_metadata = cashweb_payload::proto::SignedPayload::decode(body_bytes)
-            .map_err(|err| EvmProfileVerifyError::InvalidProfilePayload(err.to_string()))?;
+        let signed_metadata =
+            cashweb_payload::proto::SignedPayload::decode(body_bytes).map_err(|err| {
+                Report::from(EvmProfileVerifyError::InvalidProfilePayload(
+                    err.to_string(),
+                ))
+            })?;
         let address = match parsed {
             ParsedAccountAddress::Evm(addr) => addr,
             ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
                 derive_evm_address_for_lotus_put(&signed_metadata.pubkey, keyhash)?
             }
         };
+        let subject_pubkey = <[u8; 33]>::try_from(signed_metadata.pubkey.as_slice()).ok();
+        maybe_enforce_profile_enrollment(server, address, subject_pubkey, headers).await?;
         server
             .registry
             .put_evm_profile_conditional(address, signed_metadata, condition)?;
@@ -248,11 +334,16 @@ pub async fn handle_put_evm_profile(
     Extension(server): Extension<RegistryServer>,
     headers: HeaderMap,
     BoundedProfileBody(body_bytes): BoundedProfileBody,
-) -> std::result::Result<Protobuf<proto::PutSignedPayloadResponse>, HttpRegistryError> {
-    let parsed = parse_account_address_for_network(&address, server.chains.lotus_network())
-        .map_err(|err| HttpRegistryError(Report::from(err)))?;
-    put_dual_address_profile(&server, parsed, &headers, body_bytes.as_ref())?;
-    Ok(Protobuf(proto::PutSignedPayloadResponse { txid: vec![] }))
+) -> Response {
+    let parsed = match parse_account_address_for_network(&address, server.chains.lotus_network()) {
+        Ok(parsed) => parsed,
+        Err(err) => return HttpRegistryError(Report::from(err)).into_response(),
+    };
+    match put_dual_address_profile(&server, parsed, &headers, body_bytes.as_ref()).await {
+        Ok(()) => Protobuf(proto::PutSignedPayloadResponse { txid: vec![] }).into_response(),
+        Err(PutDualAddressProfileError::Registry(err)) => HttpRegistryError(err).into_response(),
+        Err(PutDualAddressProfileError::Enrollment(err)) => err.into_response(),
+    }
 }
 
 /// `GET /metadata/monad/:addr`: fetch a previously-registered Monad profile's exact stored bytes.
