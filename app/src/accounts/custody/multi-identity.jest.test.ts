@@ -30,6 +30,7 @@ import {
 import { toHex } from '@frank/codec'
 import {
   fromHex,
+  identityLotusAddress,
   lotusChain,
   lotusKeyhashDestination,
   lotusXOnlyKey,
@@ -986,8 +987,14 @@ describe('custody multi-identity slot derivation', () => {
 
       const checkpoint = { height: 1, hash: '11'.repeat(32) }
       const chain = lotusChain('regtest')
-      const slot0Addr = slot0Identity.toLotusAddress('lotus-regtest')
-      const slot1Addr = slot1Identity.toLotusAddress('lotus-regtest')
+      const slot0Addr = identityLotusAddress(
+        slot0Identity.compressedPubKey,
+        'lotus-regtest',
+      )
+      const slot1Addr = identityLotusAddress(
+        slot1Identity.compressedPubKey,
+        'lotus-regtest',
+      )
       const slot0RootHex = lotusKeyhashDestination(
         'regtest',
         slot0Identity.compressedPubKey.subarray(1, 33),

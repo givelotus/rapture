@@ -1,9 +1,9 @@
 /**
  * Unit & integration tests for identity Lotus Type-1 keyhash address derivation
- * (`identityLotusAddress`, `MonadIdentity.toLotusAddress`, `isLotusKeyhashAddress`,
- * `parseLotusKeyhashAddress`) and `LotusWallet` identity-key watching & spending
- * (including both even-Y and odd-Y secp256k1 identity keys, custody-backed on-demand
- * secret resolution, mempool incoming outputs, and stamp spending).
+ * (`identityLotusAddress`, `isLotusKeyhashAddress`, `parseLotusKeyhashAddress`)
+ * and `LotusWallet` identity-key watching & spending (including both even-Y and
+ * odd-Y secp256k1 identity keys, custody-backed on-demand secret resolution,
+ * mempool incoming outputs, and stamp spending).
  */
 import { createCanonicalStampProof } from '@frank/cashweb/relay/canonical-dm-stamp'
 import {
@@ -120,7 +120,7 @@ function spendableOutputFor(value: bigint, rootHex: string): LotusOutput {
   }
 }
 
-describe('identityLotusAddress & MonadIdentity.toLotusAddress', () => {
+describe('identityLotusAddress, parseLotusKeyhashAddress & isLotusKeyhashAddress', () => {
   const evenIdentity = findIdentityWithParity(0x02)
   const oddIdentity = findIdentityWithParity(0x03)
 
@@ -131,9 +131,18 @@ describe('identityLotusAddress & MonadIdentity.toLotusAddress', () => {
     for (const identity of [evenIdentity, oddIdentity]) {
       const xOnly = identity.compressedPubKey.subarray(1, 33)
 
-      const mainnet = identity.toLotusAddress('lotus-mainnet')
-      const testnet = identity.toLotusAddress('lotus-testnet')
-      const regtest = identity.toLotusAddress('lotus-regtest')
+      const mainnet = identityLotusAddress(
+        identity.compressedPubKey,
+        'lotus-mainnet',
+      )
+      const testnet = identityLotusAddress(
+        identity.compressedPubKey,
+        'lotus-testnet',
+      )
+      const regtest = identityLotusAddress(
+        identity.compressedPubKey,
+        'lotus-regtest',
+      )
 
       expect(mainnet.startsWith('xpi1p')).toBe(true)
       expect(testnet.startsWith('txpi1p')).toBe(true)
@@ -237,8 +246,14 @@ describe('LotusWallet identity-key watching & spending', () => {
     evenSecret.fill(0)
     oddSecret.fill(0)
 
-    const evenAddr = evenIdentity.toLotusAddress('lotus-regtest')
-    const oddAddr = oddIdentity.toLotusAddress('lotus-regtest')
+    const evenAddr = identityLotusAddress(
+      evenIdentity.compressedPubKey,
+      'lotus-regtest',
+    )
+    const oddAddr = identityLotusAddress(
+      oddIdentity.compressedPubKey,
+      'lotus-regtest',
+    )
     const evenRoot = lotusAddressRoot('regtest', evenAddr)
     const oddRoot = lotusAddressRoot('regtest', oddAddr)
 
@@ -360,7 +375,9 @@ describe('LotusWallet identity-key watching & spending', () => {
       compressedPubKey: oddIdentity.compressedPubKey,
       resolveSecret,
     })
-    expect(registered.address).toBe(oddIdentity.toLotusAddress('lotus-regtest'))
+    expect(registered.address).toBe(
+      identityLotusAddress(oddIdentity.compressedPubKey, 'lotus-regtest'),
+    )
 
     const oddFundingTxid = '33'.repeat(32)
     mock.utxosByRoot.set(registered.root, [

@@ -58,6 +58,7 @@ import {
   closeOpenedUtxoWallets,
   openUtxoWallet,
   peekOpenedUtxoWallets,
+  refreshLotusWatchedIdentities,
 } from './utxo-wallets'
 
 beforeEach(() => {
@@ -353,14 +354,16 @@ it('prefers accountSession.createLotusStampKeyDeriver over single-slot messaging
   ).toBe(true)
 })
 
-it('installs accountSession.createLotusWatchedIdentities on LotusWallet open', async () => {
+it('installs accountSession.createLotusWatchedIdentities on LotusWallet open and refreshes them via refreshLotusWatchedIdentities', async () => {
   const { MonadIdentity } = await import('@frank/wallet/evm-identity')
+  const { identityLotusAddress } = await import('@frank/wallet/lotus/network')
   const { LotusWallet, memoryLotusWalletStore } =
     await import('@frank/wallet/lotus/wallet')
   const checkpoint = { height: 1, hash: 'cd'.repeat(32) }
   const slot0 = MonadIdentity.fromPrivateKeyHex('0x' + '01'.repeat(32))
   const slot1 = MonadIdentity.fromPrivateKeyHex('0x' + '02'.repeat(32))
-  mockSessionCreateLotusWatchedIdentities.mockResolvedValue([
+  const slot2 = MonadIdentity.fromPrivateKeyHex('0x' + '03'.repeat(32))
+  mockSessionCreateLotusWatchedIdentities.mockResolvedValueOnce([
     {
       compressedPubKey: slot0.compressedPubKey,
       resolveSecret: () => slot0.toNakamotoPrivateKey().bytes,
@@ -397,13 +400,33 @@ it('installs accountSession.createLotusWatchedIdentities on LotusWallet open', a
 
   const opened = await openUtxoWallet('lotus-regtest')
   expect(opened.wallet).toBeInstanceOf(LotusWallet)
+  const lotusWallet = opened.wallet as InstanceType<typeof LotusWallet>
   expect(mockSessionCreateLotusWatchedIdentities).toHaveBeenCalledTimes(1)
-  expect(
-    (
-      opened.wallet as InstanceType<typeof LotusWallet>
-    ).watchedIdentityAddresses(),
-  ).toEqual([
-    slot0.toLotusAddress('lotus-regtest'),
-    slot1.toLotusAddress('lotus-regtest'),
+  expect(lotusWallet.watchedIdentityAddresses()).toEqual([
+    identityLotusAddress(slot0.compressedPubKey, 'lotus-regtest'),
+    identityLotusAddress(slot1.compressedPubKey, 'lotus-regtest'),
+  ])
+
+  // Refresh after a new identity slot is added without switching slots
+  mockSessionCreateLotusWatchedIdentities.mockResolvedValueOnce([
+    {
+      compressedPubKey: slot0.compressedPubKey,
+      resolveSecret: () => slot0.toNakamotoPrivateKey().bytes,
+    },
+    {
+      compressedPubKey: slot1.compressedPubKey,
+      resolveSecret: () => slot1.toNakamotoPrivateKey().bytes,
+    },
+    {
+      compressedPubKey: slot2.compressedPubKey,
+      resolveSecret: () => slot2.toNakamotoPrivateKey().bytes,
+    },
+  ])
+  await refreshLotusWatchedIdentities()
+  expect(mockSessionCreateLotusWatchedIdentities).toHaveBeenCalledTimes(2)
+  expect(lotusWallet.watchedIdentityAddresses()).toEqual([
+    identityLotusAddress(slot0.compressedPubKey, 'lotus-regtest'),
+    identityLotusAddress(slot1.compressedPubKey, 'lotus-regtest'),
+    identityLotusAddress(slot2.compressedPubKey, 'lotus-regtest'),
   ])
 })

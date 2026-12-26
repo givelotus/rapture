@@ -148,6 +148,34 @@ export function peekOpenedUtxoWallets(): readonly OpenUtxoWallet[] {
   )
 }
 
+/**
+ * Refreshes watched static identity Lotus branch roots on every currently opened `LotusWallet`
+ * (e.g. after a new identity profile/slot is synced or added without switching slots).
+ */
+export async function refreshLotusWatchedIdentities(): Promise<void> {
+  let scope: string
+  try {
+    scope = sessionScope()
+  } catch {
+    return
+  }
+  const lotusWallets = peekOpenedUtxoWallets()
+    .map(entry => entry.wallet)
+    .filter((wallet): wallet is LotusWallet => wallet instanceof LotusWallet)
+  if (lotusWallets.length === 0) return
+  const watchedIdentities =
+    await accountSession.createLotusWatchedIdentities?.()
+  try {
+    if (sessionScope() !== scope) return
+  } catch {
+    return
+  }
+  if (!watchedIdentities) return
+  for (const wallet of lotusWallets) {
+    wallet.setWatchedIdentities(watchedIdentities)
+  }
+}
+
 /** Cleanly closes and clears all opened UTXO wallets (e.g. on network or identity slot switch). */
 export async function closeOpenedUtxoWallets(): Promise<void> {
   const entries = [...opened.values()]

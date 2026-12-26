@@ -2872,9 +2872,8 @@ export class LotusWallet implements NativeWalletHandle {
     await this.recoverPaymentCodeOutputs(snapshot)
     coins.push(...this.recoveredPaymentCodeCoins)
     for (const root of this.watchedIdentities.keys()) {
-      if (!scannedRoots.has(root)) {
-        scannedRoots.set(root, { origin: 'identity', branchRoot: root })
-      }
+      if (scannedRoots.has(root)) continue
+      scannedRoots.set(root, { origin: 'identity', branchRoot: root })
       const found = await reader.listUnspent(root)
       for (const coin of found) {
         if (coin.coinbase && tip + 1 - coin.height < LOTUS_COINBASE_MATURITY)
