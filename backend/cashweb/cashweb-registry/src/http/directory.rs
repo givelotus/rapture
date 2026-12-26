@@ -243,25 +243,31 @@ async fn prepare_put(request: Request<Body>, next: Next<Body>) -> Response {
     // and cannot use up anyone's allowance.
     let mut prepared = super::quota_middleware::PreparedQuota::<IpAddr>::Exempt;
     if !runtime.is_published(&network, &subject).await {
-        let signed_by_subject = frank_cbor::verify_preview_directory_evidence(&bytes, &network)
-            .ok()
-            .is_some_and(|verified| {
-                matches!(
-                    verified.statement_frame().typed.as_deref(),
-                    Some(frank_cbor::TypedPayload::DirectoryStatement { subject: signer, .. })
-                        if hex::encode(&signer.key_bytes) == subject
-                )
-            });
-        if !signed_by_subject {
-            return error(RuntimeError::Invalid);
-        }
+        let verified_home_is_local =
+            match frank_cbor::verify_preview_directory_evidence(&bytes, &network) {
+                Ok(verified) => match verified.statement_frame().typed.as_deref() {
+                    Some(frank_cbor::TypedPayload::DirectoryStatement {
+                        subject: signer,
+                        relays,
+                        ..
+                    }) if hex::encode(&signer.key_bytes) == subject => {
+                        relays.iter().any(|relay| runtime.info().is_local(relay))
+                    }
+                    _ => return error(RuntimeError::Invalid),
+                },
+                Err(_) => return error(RuntimeError::Invalid),
+            };
         // Paid account enrollment gate: when `[registry.lotus_payment].min_enrollment_burn_atoms > 0`,
         // a brand-new account (not already published, no existing profile, no durable enrollment
-        // receipt, and not an authenticated inbound replica push) must supply a verified Lotus
-        // `IS_BURN` tx in `x-lotus-enrollment-tx`.
-        let is_replica = runtime.federation().is_some()
+        // receipt) must supply a verified Lotus `IS_BURN` tx in `x-lotus-enrollment-tx`.
+        //
+        // Only remote federated replica pushes (whose signed statement's home relay is NOT this
+        // local relay) may bypass local enrollment; a statement homed on this relay can never
+        // bypass enrollment via an unauthenticated `x-frank-directory-replica` header.
+        let is_remote_replica = !verified_home_is_local
+            && runtime.federation().is_some()
             && headers.contains_key(crate::directory_federation::REPLICA_HEADER);
-        if !is_replica {
+        if !is_remote_replica {
             if let Some(chains) = routes.chains.as_deref() {
                 if let Ok(subject_bytes) = hex::decode(&subject) {
                     if let Ok(subject_pubkey) = <[u8; 33]>::try_from(subject_bytes.as_slice()) {

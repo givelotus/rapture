@@ -206,13 +206,21 @@ async fn maybe_enforce_profile_enrollment(
     {
         return Ok(());
     }
-    // If the account already published its directory head, enrollment is already paid/complete.
+    // If the account already published a local-home directory head on this relay, enrollment is
+    // already paid/complete. Remote federated replica entries cached on this relay do not count
+    // as local enrollment.
     if let Some(dir) = server.registry.canonical_dm().directory() {
-        if dir
-            .is_published(&dir.info().network, &hex::encode(subject_pubkey))
-            .await
-        {
-            return Ok(());
+        let subject_hex = hex::encode(subject_pubkey);
+        if let Ok(slot) = dir.reserve(&dir.info().network, &subject_hex) {
+            if let Ok(crate::directory_runtime::AdmittedSnapshot::Current(current)) = dir
+                .submit_snapshot(slot, crate::directory_runtime::SnapshotOperation::Current)
+                .wait()
+                .await
+            {
+                if dir.info().is_local(&current.relay) {
+                    return Ok(());
+                }
+            }
         }
     }
     crate::enrollment::admit_account_enrollment(

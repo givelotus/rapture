@@ -3584,6 +3584,30 @@ async fn paid_account_enrollment_gates_new_accounts_and_allows_free_updates_and_
     assert_eq!(dir_402_json["network"], "lotus-testnet");
     assert_eq!(dir_402_json["header"], ENROLLMENT_TX_HEADER);
 
+    // 2b. Spoofing `x-frank-directory-replica: 1` for a local-home statement MUST NOT bypass
+    //     paid enrollment (still returns 402 Payment Required).
+    let replica_spoof_402 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_a}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .header(crate::directory_federation::REPLICA_HEADER, "1")
+                .body(Body::from(dir_entry_a.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replica_spoof_402.status(), StatusCode::PAYMENT_REQUIRED);
+    let replica_spoof_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(replica_spoof_402.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(replica_spoof_json["error"], "enrollment_payment_required");
+
     for addr in [&evm_a, &lotus_a] {
         let meta_402 = app
             .clone()
