@@ -29,16 +29,21 @@
  * field. The other device adopts the result on its next mailbox poll.
  */
 import { reactive } from 'vue'
+import axios from 'axios'
 import type { ProfileInfo } from '@frank/wallet/chain'
 import {
+  buildSignedDirectoryStatement,
   fetchMonadProfile,
   fetchEvmProfileSnapshot,
+  fetchRelayBinding,
   isProfilePreconditionFailed,
   registerMonadIdentityCbor,
+  type EvmProfilePrecondition,
   type EvmProfileSnapshot,
   type MonadIdentity,
   type MonadProfileFields,
 } from '@frank/wallet/evm-identity'
+import { LOTUS_ENROLLMENT_TX_HEADER } from '@frank/wallet/lotus/enrollment'
 import {
   useProfileStore,
   type State as ProfileState,
@@ -417,12 +422,65 @@ export const PROFILE_RELAY_TIMEOUT_MS = 10_000
  * a second run reads what the first one stored. Rejects only when publishing was refused or
  * failed; resolves to `undefined` where there is no profile store (a non-Vue host).
  */
+function isPaymentRequiredError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const status =
+    (error as { response?: { status?: unknown }; status?: unknown }).response
+      ?.status ?? (error as { status?: unknown }).status
+  return status === 402
+}
+
+async function registerMonadIdentityCborWithEnrollment(params: {
+  precondition?: EvmProfilePrecondition
+  relayBaseUrl: string
+  signal?: AbortSignal
+  identity: MonadIdentity
+  profile?: MonadProfileFields
+  network?: string
+  timestampMs?: number
+  enrollmentTxHex: string
+}): Promise<void> {
+  const conditionalHeaders: Record<string, string> =
+    params.precondition?.kind === 'absent'
+      ? { 'If-None-Match': '*' }
+      : params.precondition?.kind === 'matches' &&
+          /^[0-9a-f]{64}$/.test(params.precondition.digest)
+        ? { 'If-Match': `"${params.precondition.digest}"` }
+        : {}
+  const { network, binding } = await fetchRelayBinding({
+    relayBaseUrl: params.relayBaseUrl,
+    network: params.network,
+    signal: params.signal,
+  })
+  const body = buildSignedDirectoryStatement(params.identity, {
+    network,
+    relay: binding,
+    profile: params.profile,
+    timestampMs: params.timestampMs,
+  })
+  await axios({
+    method: 'put',
+    ...(params.signal ? { signal: params.signal } : {}),
+    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
+      params.identity.address.raw
+    }`,
+    data: Buffer.from(body),
+    headers: {
+      'Content-Type': 'application/cbor',
+      ...conditionalHeaders,
+      [LOTUS_ENROLLMENT_TX_HEADER]: params.enrollmentTxHex,
+    },
+  })
+}
+
 export async function syncOwnProfileWithRelay(options: {
   relayBaseUrl: string
   identity: MonadIdentity
   network?: string
   isCancelled?: () => boolean
   signal?: AbortSignal
+  enrollmentTxHex?: string
+  resolveEnrollmentTx?: () => Promise<string | undefined>
 }): Promise<OwnProfileOutcome | undefined> {
   const { relayBaseUrl, identity, network } = options
   let store: ReturnType<typeof useProfileStore>
@@ -485,7 +543,7 @@ export async function syncOwnProfileWithRelay(options: {
           )
             throw new Error('Profile publication cancelled')
           if (!observed) throw new Error('Profile snapshot missing')
-          await registerMonadIdentityCbor({
+          const publishParams = {
             timestampMs,
             precondition: observed.precondition,
             relayBaseUrl,
@@ -493,7 +551,29 @@ export async function syncOwnProfileWithRelay(options: {
             identity,
             profile: { ...profile, avatar } as MonadProfileFields,
             network,
-          })
+          }
+          if (options.enrollmentTxHex) {
+            await registerMonadIdentityCborWithEnrollment({
+              ...publishParams,
+              enrollmentTxHex: options.enrollmentTxHex,
+            })
+            return
+          }
+          try {
+            await registerMonadIdentityCbor(publishParams)
+          } catch (error) {
+            if (isPaymentRequiredError(error) && options.resolveEnrollmentTx) {
+              const txHex = (await options.resolveEnrollmentTx())?.trim()
+              if (txHex) {
+                await registerMonadIdentityCborWithEnrollment({
+                  ...publishParams,
+                  enrollmentTxHex: txHex,
+                })
+                return
+              }
+            }
+            throw error
+          }
         },
       })
       if (!options.isCancelled?.() && store.owner === owner) {

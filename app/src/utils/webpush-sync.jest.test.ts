@@ -286,6 +286,45 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
     })
   })
 
+  it('syncs paired contacts into allow_free_from and forwards require_stamp_from_strangers', async () => {
+    const contacts = useContactStore()
+    contacts.addContact({
+      address: BOB_ADDR,
+      contact: {
+        profile: { name: 'Bob', pubKey: null },
+        inbox: {},
+        notify: true,
+        updateInterval: 10,
+      },
+    })
+
+    const capturedBodies: Record<string, unknown>[] = []
+    const fetchMock = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const parsed = JSON.parse(String(init?.body ?? '{}'))
+      capturedBodies.push(parsed)
+      return new Response(JSON.stringify(parsed), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+
+    const synced = await syncRelayNotificationPolicy({
+      relayBaseUrl: 'https://relay.example',
+      authContext: mockAuthContext,
+      walletSecretHex: ALICE_SECRET,
+      requireStampFromStrangers: true,
+      pushSubscription: null,
+      subscribeIfGranted: false,
+      fetchImpl: fetchMock,
+    })
+
+    expect(synced?.require_stamp_from_strangers).toBe(true)
+    expect(synced?.allow_free_from).toContain(BOB_ADDR.toLowerCase())
+    expect(capturedBodies).toHaveLength(1)
+    expect(capturedBodies[0].require_stamp_from_strangers).toBe(true)
+    expect(capturedBodies[0].allow_free_from).toEqual([BOB_ADDR.toLowerCase()])
+  })
+
   it('roundtrips wakeupTokenHex in ContactCardItem codec and wires outbound wakeup token provider', () => {
     const cap = derivePeerWakeupCapability(ALICE_SECRET, BOB_ADDR)
     const item = {

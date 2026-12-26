@@ -722,6 +722,18 @@
                   @update:model-value="commitAllowContactNotificationBypass"
                 />
               </div>
+              <div class="q-mt-md">
+                <UiSwitch
+                  v-model="requireStampFromStrangers"
+                  :label="$t('settings.requireStampFromStrangers')"
+                  :aria-label="$t('settings.requireStampFromStrangers')"
+                  data-test="require-stamp-from-strangers-toggle"
+                  @update:model-value="commitRequireStampFromStrangers"
+                />
+                <div class="text-caption q-mt-xs settings-muted-copy">
+                  {{ $t('settings.requireStampFromStrangersHint') }}
+                </div>
+              </div>
             </template>
 
             <template v-else-if="activeSection === 'storage'">
@@ -960,10 +972,17 @@ function detectExtensionEnvironment(): boolean {
 function syncNotificationPolicy(
   avuThreshold: number,
   allowContactBypass: boolean,
+  requireStampFromStrangers?: boolean,
 ) {
   void import('src/utils/webpush-sync')
     .then(({ syncRelayNotificationPolicy }) =>
-      syncRelayNotificationPolicy({ avuThreshold, allowContactBypass }),
+      syncRelayNotificationPolicy({
+        avuThreshold,
+        allowContactBypass,
+        ...(requireStampFromStrangers !== undefined
+          ? { requireStampFromStrangers }
+          : {}),
+      }),
     )
     .catch(() => undefined)
 }
@@ -1129,6 +1148,9 @@ export default defineComponent({
     const allowContactNotificationBypass = ref<boolean>(
       settingsStore.allowContactNotificationBypass ?? true,
     )
+    const requireStampFromStrangers = ref<boolean>(
+      settingsStore.requireStampFromStrangers ?? false,
+    )
     const notificationFeeThresholdField = debouncedField(() => {
       const raw = String(notificationFeeThresholdAvu.value ?? '').trim()
       const value = Number(raw)
@@ -1163,6 +1185,16 @@ export default defineComponent({
       syncNotificationPolicy(
         settingsStore.notificationFeeThresholdAvu,
         settingsStore.allowContactNotificationBypass,
+        settingsStore.requireStampFromStrangers,
+      )
+    }
+    function commitRequireStampFromStrangers(value: boolean) {
+      settingsStore.setRequireStampFromStrangers(Boolean(value))
+      syncedThresholdAvu = settingsStore.notificationFeeThresholdAvu
+      syncNotificationPolicy(
+        settingsStore.notificationFeeThresholdAvu,
+        settingsStore.allowContactNotificationBypass,
+        settingsStore.requireStampFromStrangers,
       )
     }
     watch(
@@ -1175,6 +1207,12 @@ export default defineComponent({
       () => settingsStore.allowContactNotificationBypass,
       newVal => {
         allowContactNotificationBypass.value = newVal ?? true
+      },
+    )
+    watch(
+      () => settingsStore.requireStampFromStrangers,
+      newVal => {
+        requireStampFromStrangers.value = newVal ?? false
       },
     )
 
@@ -1497,6 +1535,8 @@ export default defineComponent({
       commitNotificationFeeThresholdAndSync,
       allowContactNotificationBypass,
       commitAllowContactNotificationBypass,
+      requireStampFromStrangers,
+      commitRequireStampFromStrangers,
       emailGatewayStatus: computed(() => settingsStore.emailGatewayStatus),
       emailGatewayDomain: computed(
         () => settingsStore.advertisedEmailGateway?.domain ?? '',

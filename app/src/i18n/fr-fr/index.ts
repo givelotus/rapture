@@ -1643,6 +1643,24 @@ export const rawFrFR = {
     profileImageLargeError:
       "L'image de votre avatar est trop volumineuse, choisissez-en une plus petite.",
     continue: 'Continuer',
+    enrollmentFundingTitle: 'Activer votre nouveau compte',
+    enrollmentFundingBody:
+      'Envoyez au moins {amount} {unit} à votre adresse ci-dessous pour couvrir les frais d’inscription uniques. Dès réception, votre compte s’activera automatiquement.',
+    enrollmentFundingAmountLabel: 'Montant requis',
+    enrollmentFundingBalanceLabel: 'Solde actuel',
+    enrollmentFundingAddressLabel: 'Votre adresse de réception',
+    enrollmentFundingCopyAddress: 'Copier l’adresse',
+    enrollmentFundingAddressCopied: 'Adresse copiée',
+    enrollmentFundingCheckBalance: 'Vérifier le solde',
+    enrollmentFundingChecking: 'Vérification du solde…',
+    enrollmentFundingActivating: 'Activation de votre compte…',
+    enrollmentFundingUseInvite: 'Vous avez plutôt un lien d’invitation ?',
+    enrollmentFundingInvitePlaceholder: 'Collez votre lien d’invitation',
+    enrollmentFundingOpenInvite: 'Ouvrir le lien d’invitation',
+    enrollmentFundingInvalidInvite:
+      'Veuillez coller un lien d’invitation valide contenant un code de réclamation.',
+    enrollmentFundingError:
+      'Impossible de finaliser l’inscription pour le moment. Réessayez dans un instant.',
     finish: 'Finir',
     generatingWallet: 'Génération de votre portefeuille...',
     gatheringBalances: 'Récupération du solde...',
@@ -2256,6 +2274,10 @@ export const rawFrFR = {
       'Valeur minimale de timbre en AVU (1 AVU = 1 kWh, ex. 0,01 AVU) requise pour déclencher une notification push (les messages inférieurs à ce seuil sont quand même livrés silencieusement dans votre boîte de réception)',
     allowContactNotificationBypass:
       'Autoriser les contacts de confiance à vous notifier sans timbre',
+    requireStampFromStrangers:
+      'Exiger un timbre des personnes qui ne sont pas dans vos contacts',
+    requireStampFromStrangersHint:
+      'Les personnes dans vos contacts peuvent toujours vous écrire gratuitement.',
     coldVaultTitle: 'Coffre de balayage automatique (Cold-Wallet)',
     coldVaultSubtitle:
       'Transférez automatiquement les timbres et paiements entrants dépassant votre plafond chaud directement (en 1 saut) vers une adresse externe MetaMask, Phantom ou Ledger.',
@@ -3350,6 +3372,8 @@ export const rawFrFR = {
       'Le montant restant est trop faible pour couvrir les frais réseau.',
     reclaimFailed:
       'Impossible de récupérer les fonds pour le moment. Veuillez réessayer.',
+    enrollmentFeeHint:
+      'Inclut {fee} {unit} pour activer leur nouveau compte + des pièces de départ pour discuter immédiatement.',
   },
   dappBridge: {
     openBridgeTitle: 'Extension navigateur et connexion dApp',

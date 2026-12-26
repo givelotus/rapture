@@ -1070,6 +1070,11 @@ export class LotusWallet implements NativeWalletHandle {
     }
   }
 
+  /** Whether unfrozen mempool outputs paying receive/change addresses are currently spendable. */
+  getAllowUnconfirmedIncoming(): boolean {
+    return this.allowUnconfirmedIncoming
+  }
+
   /** Allow or disallow spending unfrozen mempool outputs paying receive/change addresses. */
   setAllowUnconfirmedIncoming(allow: boolean): void {
     this.allowUnconfirmedIncoming = allow

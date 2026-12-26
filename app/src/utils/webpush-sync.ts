@@ -421,6 +421,9 @@ export async function syncRelayNotificationPolicy(options?: {
   relayBaseUrl?: string
   avuThreshold?: number
   allowContactBypass?: boolean
+  requireStampFromStrangers?: boolean
+  allowFreeFrom?: ReadonlyArray<string>
+  minStrangerStampAtoms?: number
   contacts?: ReadonlyArray<WakeupPolicyContactEntry>
   pushSubscription?: BlindPushSubscription | null
   subscribeIfGranted?: boolean
@@ -451,7 +454,12 @@ export async function syncRelayNotificationPolicy(options?: {
 
     let avuThreshold = options?.avuThreshold
     let allowContactBypass = options?.allowContactBypass
-    if (avuThreshold === undefined || allowContactBypass === undefined) {
+    let requireStampFromStrangers = options?.requireStampFromStrangers
+    if (
+      avuThreshold === undefined ||
+      allowContactBypass === undefined ||
+      requireStampFromStrangers === undefined
+    ) {
       try {
         const { useSettingsStore } = await import('../stores/settings')
         const settingsStore = useSettingsStore()
@@ -462,14 +470,23 @@ export async function syncRelayNotificationPolicy(options?: {
           allowContactBypass =
             settingsStore.allowContactNotificationBypass ?? true
         }
+        if (requireStampFromStrangers === undefined) {
+          requireStampFromStrangers =
+            settingsStore.requireStampFromStrangers ?? false
+        }
       } catch {
         avuThreshold = avuThreshold ?? 0
         allowContactBypass = allowContactBypass ?? true
+        requireStampFromStrangers = requireStampFromStrangers ?? false
       }
     }
 
     let contactEntries: ReadonlyArray<WakeupPolicyContactEntry> =
       options?.contacts ?? []
+    let pairedContactAddresses: string[] = []
+    if (options?.allowFreeFrom) {
+      pairedContactAddresses = [...options.allowFreeFrom]
+    }
     if (!options?.contacts) {
       try {
         const { useContactStore } = await import('../stores/contacts')
@@ -485,11 +502,18 @@ export async function syncRelayNotificationPolicy(options?: {
             inboundWakeupToken: contact.inboundWakeupToken,
             outboundWakeupToken: contact.outboundWakeupToken,
           })
+          if (!options?.allowFreeFrom) {
+            pairedContactAddresses.push(address)
+          }
         }
         contactEntries = entries
       } catch {
         contactEntries = []
       }
+    } else if (!options?.allowFreeFrom) {
+      pairedContactAddresses = options.contacts
+        .map(entry => entry.address)
+        .filter(Boolean)
     }
 
     const contactWakeupTokens = computeActiveContactWakeupTokenHashes(
@@ -512,6 +536,11 @@ export async function syncRelayNotificationPolicy(options?: {
       avuThreshold,
       allowContactBypass,
       contactWakeupTokens,
+      requireStampFromStrangers,
+      allowFreeFrom: pairedContactAddresses,
+      ...(options?.minStrangerStampAtoms !== undefined
+        ? { minStrangerStampAtoms: options.minStrangerStampAtoms }
+        : {}),
     })
 
     const updatedPolicy = await putMailboxNotificationPolicy(

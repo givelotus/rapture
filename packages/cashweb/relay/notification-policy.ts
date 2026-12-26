@@ -43,6 +43,12 @@ export interface MailboxNotificationPolicy {
   push_subscriptions?: BlindPushSubscription[]
   coalesce_window_seconds?: number
   updated_at_ms?: number
+  /** When true, strangers not in `allow_free_from` must attach a stamp to send DMs. */
+  require_stamp_from_strangers?: boolean
+  /** Paired/approved contact addresses allowed to send 0-stamp DMs. */
+  allow_free_from?: string[]
+  /** Optional minimum stranger stamp value in Lotus atoms. */
+  min_stranger_stamp_atoms?: number
 }
 
 /** Response returned by `PUT /api/v1/mailbox/:address/push-subscriptions`. */
@@ -301,6 +307,9 @@ export function buildMailboxNotificationPolicy(options?: {
   coalesceWindowSeconds?: number
   weiPerAvu?: bigint
   updatedAtMs?: number
+  requireStampFromStrangers?: boolean
+  allowFreeFrom?: ReadonlyArray<string>
+  minStrangerStampAtoms?: number
 }): MailboxNotificationPolicy {
   const avuMicros =
     options?.avuThreshold !== undefined ? avuToMicros(options.avuThreshold) : 0
@@ -310,6 +319,22 @@ export function buildMailboxNotificationPolicy(options?: {
       : options?.avuThreshold !== undefined
         ? avuThresholdToMinWei(options.avuThreshold, options.weiPerAvu)
         : '0'
+  const normalizedAllowFreeFrom =
+    options?.allowFreeFrom !== undefined
+      ? Array.from(
+          new Set(
+            options.allowFreeFrom
+              .map(addr => addr.trim().toLowerCase())
+              .filter(Boolean),
+          ),
+        )
+      : undefined
+  const normalizedMinStrangerAtoms =
+    options?.minStrangerStampAtoms !== undefined &&
+    Number.isFinite(options.minStrangerStampAtoms) &&
+    options.minStrangerStampAtoms >= 0
+      ? Math.floor(options.minStrangerStampAtoms)
+      : undefined
   return {
     min_notification_value_wei: minWei,
     min_notification_avu_micros: avuMicros,
@@ -322,6 +347,19 @@ export function buildMailboxNotificationPolicy(options?: {
       : {}),
     coalesce_window_seconds: options?.coalesceWindowSeconds ?? 15,
     updated_at_ms: options?.updatedAtMs ?? Date.now(),
+    ...(options?.requireStampFromStrangers !== undefined
+      ? {
+          require_stamp_from_strangers: Boolean(
+            options.requireStampFromStrangers,
+          ),
+        }
+      : {}),
+    ...(normalizedAllowFreeFrom !== undefined
+      ? { allow_free_from: normalizedAllowFreeFrom }
+      : {}),
+    ...(normalizedMinStrangerAtoms !== undefined
+      ? { min_stranger_stamp_atoms: normalizedMinStrangerAtoms }
+      : {}),
   }
 }
 
