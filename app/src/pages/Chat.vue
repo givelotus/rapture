@@ -708,10 +708,8 @@ import {
   type HandRole,
 } from '@frank/wallet/message-item-plugins/blackjack/hand'
 import { useMonadWallet } from '../utils/clients'
-import {
-  activeChain,
-  type DirectMessagePreparationProgress,
-} from '@frank/wallet/chain'
+import { type DirectMessagePreparationProgress } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import { getChainConfig } from '@frank/wallet/chain/chains-registry'
 import { formatDisplayNumber } from '../utils/chain-amount'
 import { nextFollowBottom } from '../utils/follow-bottom'
@@ -1757,8 +1755,9 @@ export default defineComponent({
     /** Refresh the shared AVU default and its live adapter floor for this messaging session. */
     async refreshMinimumStamp() {
       const sequence = ++this.stampQuoteSequence
-      const client = activeChain.directMessages
-      const chainIdentifier = activeChain.chainIdentifier
+      const relay = getRelayClient()
+      const client = relay.directMessages
+      const chainIdentifier = relay.chainIdentifier
       const revision = accountStatus.revision
       const initialChain = stampChainOf(this)
       const usesDirectMessagesQuote = (chain: ChainAdapter) =>
@@ -1810,8 +1809,8 @@ export default defineComponent({
         if (
           sequence !== this.stampQuoteSequence ||
           revision !== accountStatus.revision ||
-          client !== activeChain.directMessages ||
-          chainIdentifier !== activeChain.chainIdentifier ||
+          client !== getRelayClient().directMessages ||
+          chainIdentifier !== getRelayClient().chainIdentifier ||
           wallet !== useMonadWallet()
         )
           return
@@ -1842,8 +1841,8 @@ export default defineComponent({
         if (
           sequence !== this.stampQuoteSequence ||
           revision !== accountStatus.revision ||
-          client !== activeChain.directMessages ||
-          chainIdentifier !== activeChain.chainIdentifier
+          client !== getRelayClient().directMessages ||
+          chainIdentifier !== getRelayClient().chainIdentifier
         )
           return
         if (wallet && messagingState.status === 'ready') {
@@ -2808,8 +2807,9 @@ export default defineComponent({
           throw new Error(this.stampUnavailable)
         }
         const wallet = useMonadWallet()
-        const chainIdentifier = activeChain.chainIdentifier
-        const client = activeChain.directMessages
+        const relay = getRelayClient()
+        const chainIdentifier = relay.chainIdentifier
+        const client = relay.directMessages
         const revision = accountStatus.revision
         const peer = this.recipientAddress || this.address
         const conversationId = this.conversation?.id
@@ -2839,8 +2839,8 @@ export default defineComponent({
         const contextCurrent = () =>
           chain.chainId === stampChainOf(this).chainId &&
           revision === accountStatus.revision &&
-          chainIdentifier === activeChain.chainIdentifier &&
-          client === activeChain.directMessages &&
+          chainIdentifier === getRelayClient().chainIdentifier &&
+          client === getRelayClient().directMessages &&
           wallet === useMonadWallet() &&
           peer === (this.recipientAddress || this.address) &&
           conversationId === this.conversation?.id
@@ -2879,7 +2879,7 @@ export default defineComponent({
         if (
           stampNetwork &&
           stampValue > 0n &&
-          chain.chainId !== activeChain.chainIdentifier
+          chain.chainId !== getRelayClient().chainIdentifier
         ) {
           const route = await selectOutgoingDmStampRoute()
           requireCurrentContext()
@@ -2961,14 +2961,14 @@ export default defineComponent({
       const status = accountStatus.status
       const peer = this.recipientAddress || this.address
       const conversationId = this.conversation?.id
-      const chain = activeChain
+      const chain = getRelayClient()
       const currentStampChain = stampChainOf(this)
       const current = () =>
         sequence === this.blackjackPreparationSequence &&
         this.blackjackDialog &&
         revision === accountStatus.revision &&
         status === accountStatus.status &&
-        chain === activeChain &&
+        chain === getRelayClient() &&
         currentStampChain.chainId === stampChainOf(this).chainId &&
         peer === (this.recipientAddress || this.address) &&
         conversationId === this.conversation?.id
@@ -2986,7 +2986,7 @@ export default defineComponent({
           await this.refreshStampChain()
         }
         const usesActiveEvmChain =
-          currentStampChain.chainId === activeChain.chainIdentifier
+          currentStampChain.chainId === getRelayClient().chainIdentifier
         const spendableWei = usesActiveEvmChain
           ? await wallet.getSpendableBalance?.()
           : (this.stampBalanceAtomic ?? undefined)
@@ -3908,7 +3908,7 @@ export default defineComponent({
       ) {
         return this.stampBalanceAtomic
       }
-      if (stampChainOf(this).chainId === activeChain.chainIdentifier) {
+      if (stampChainOf(this).chainId === getRelayClient().chainIdentifier) {
         return this.activeWalletBalance ?? undefined
       }
       return undefined

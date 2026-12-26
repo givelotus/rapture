@@ -1,9 +1,6 @@
 import { shallowRef, readonly } from 'vue'
-import {
-  activeChain,
-  type NativeWalletHandle,
-  type WalletHandle,
-} from '@frank/wallet/chain'
+import { type NativeWalletHandle, type WalletHandle } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import { createBrowserNegotiationJournalStore } from '@frank/swap-protocol/src/storage/negotiation-browser'
 import { appNegotiationIncarnation } from '@frank/swap-protocol/src/host-identity'
 import type { NegotiationJournalInspection } from '@frank/swap-protocol/src/negotiation-journal'
@@ -66,7 +63,7 @@ export function startAppNegotiationRecovery(input: {
       console.warn(`[swap] Negotiation restore failed: ${snapshot.failure}`)
     }
   }
-  const chain = activeChain
+  const chain = getMessagingChain()
   const messages = chain.directMessages
   const scanner = messages?.scanAuthenticatedMailbox
   if (

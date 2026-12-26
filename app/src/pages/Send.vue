@@ -447,8 +447,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { sentTransactionNotify, errorNotify } from '../utils/notifications'
 import { fundsInPendingSendMessage } from '../utils/funds-in-pending-send'
 import {
-  activeChain,
-  onActiveChainChange,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
   NativeTransactionSubmissionError,
@@ -457,6 +455,10 @@ import {
   type EvmNativeOperationStatus,
   type NativeWalletHandle,
 } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  onMessagingChainChange,
+} from 'src/composables/useRelayClient'
 import {
   createNativeTransferContext,
   inspectNativeTransferOperations,
@@ -503,7 +505,7 @@ export default defineComponent({
     const $t = useTranslate()
     const showScanner = ref(false)
     onBeforeUnmount(
-      onActiveChainChange(() => {
+      onMessagingChainChange(() => {
         showScanner.value = false
       }),
     )
@@ -605,7 +607,7 @@ export default defineComponent({
     // A mounted Send page keeps its original network, including while the global UI changes.
     const requestedChain =
       route.query.chainIdentifier === undefined
-        ? activeChain.chainIdentifier
+        ? getMessagingChain().chainIdentifier
         : route.query.chainIdentifier
     void (async () => {
       try {
@@ -834,7 +836,7 @@ export default defineComponent({
           state.status !== 'ready'
         )
           return undefined
-        return `${state.revision}:${context.value.chain.chainIdentifier}:${activeChain.chainIdentifier}:${route.fullPath}`
+        return `${state.revision}:${context.value.chain.chainIdentifier}:${getMessagingChain().chainIdentifier}:${route.fullPath}`
       },
       validateScannedAddress: (value: string) =>
         !!context.value?.chain.parseAddress(value),

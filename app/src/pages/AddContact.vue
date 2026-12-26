@@ -372,7 +372,12 @@ import {
   useContactStore,
 } from 'src/stores/contacts'
 import { useChatStore } from 'src/stores/chats'
-import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import type { ChainAddress } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  getRelayClient,
+  onMessagingChainChange,
+} from 'src/composables/useRelayClient'
 import {
   identityLotusAddress,
   parseLotusKeyhashAddress,
@@ -445,8 +450,6 @@ import { relayHandleOf, resolveUsername } from 'src/utils/contact-username'
 import { extractClaimLinkRouteTarget } from 'src/utils/claim-link-target'
 import { isValidCanonicalUsername } from '@frank/codec'
 
-type ChainAddress = Parameters<typeof activeChain.fetchProfile>[0]
-
 type AddContactLookupFailure =
   ContactLookupFailure | 'key-changed' | 'handle-revoked'
 
@@ -495,7 +498,7 @@ export default defineComponent({
     const contactStore = useContactStore()
     const showScanner = ref(false)
     onBeforeUnmount(
-      onActiveChainChange(() => {
+      onMessagingChainChange(() => {
         showScanner.value = false
       }),
     )
@@ -514,7 +517,7 @@ export default defineComponent({
   },
   computed: {
     scannerNetwork(): string {
-      return activeChain.name
+      return getMessagingChain().name
     },
     isConversationMode(): boolean {
       return this.$route?.path === '/new-conversation'
@@ -893,7 +896,7 @@ export default defineComponent({
     scannerContext(): string | undefined {
       const state = accountSession.state
       if (state.status !== 'ready') return undefined
-      return `${state.revision}:${activeChain.chainIdentifier}:${this.$route.fullPath}`
+      return `${state.revision}:${getRelayClient().chainIdentifier}:${this.$route.fullPath}`
     },
     validateScannedAddress(value: string): boolean {
       return this.canonicalizeAddress(value) !== null
@@ -902,11 +905,12 @@ export default defineComponent({
       const trimmed = address.trim()
       if (!trimmed) return null
       try {
-        const chainAddress = activeChain.parseAddress(trimmed)
+        const relay = getRelayClient()
+        const chainAddress = relay.parseAddress(trimmed)
         if (chainAddress) {
           return {
             chainAddress,
-            resolvedAddress: activeChain.formatAddress(chainAddress),
+            resolvedAddress: relay.formatAddress(chainAddress),
           }
         }
       } catch {
@@ -928,10 +932,10 @@ export default defineComponent({
       }
     },
     async lookupDomainHandle(generation: number, typed: string) {
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getRelayClient().chainIdentifier
       const current = () =>
         generation === this.lookupGeneration &&
-        activeChain.chainIdentifier === chainIdentifier
+        getRelayClient().chainIdentifier === chainIdentifier
       const isEmailFormat = EMAIL_REGEX.test(typed)
       try {
         const openHandleResult = await resolveAppOpenHandle(typed)
@@ -1125,10 +1129,10 @@ export default defineComponent({
       resolvedUsername?: string,
       relayBaseUrl?: string,
     ) {
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getRelayClient().chainIdentifier
       const current = () =>
         generation === this.lookupGeneration &&
-        activeChain.chainIdentifier === chainIdentifier
+        getRelayClient().chainIdentifier === chainIdentifier
       try {
         if (!current()) {
           return
@@ -1156,7 +1160,7 @@ export default defineComponent({
           return
         }
         const parsedLotus = parseLotusKeyhashAddress(resolvedAddress)
-        const returnedProfileAddress = activeChain.formatAddress(
+        const returnedProfileAddress = getRelayClient().formatAddress(
           profileInfo.address,
         )
         let canonicalStoreAddress: string

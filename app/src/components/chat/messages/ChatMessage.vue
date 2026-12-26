@@ -552,7 +552,10 @@ import {
 } from '../../ui'
 import { isDarkTheme } from '../../../utils/theme'
 import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  getRelayClient,
+} from '../../../composables/useRelayClient'
 import {
   formatDisplayAmount,
   formatRawAmount,
@@ -857,11 +860,12 @@ export default defineComponent({
             this.message.delivery?.attemptDigest ?? this.payloadDigest
           if (!digest)
             throw new Error(this.$t('outgoing.recoveryFeeUnavailable'))
-          const review = await activeChain.directMessages.recoveryFeeReview?.({
+          const relay = getRelayClient()
+          const review = await relay.directMessages.recoveryFeeReview?.({
             wallet: useMonadWallet(),
             payloadDigest: digest,
           })
-          if (!review || review.chainIdentifier !== activeChain.chainIdentifier)
+          if (!review || review.chainIdentifier !== relay.chainIdentifier)
             throw new Error(this.$t('outgoing.recoveryFeeUnavailable'))
           await this.$router.push({
             path: '/send-contact',
@@ -1131,7 +1135,8 @@ export default defineComponent({
         ).map(tx => ({
           ...tx,
           state:
-            this.message.outbound && chain?.id === activeChain.chainIdentifier
+            this.message.outbound &&
+            chain?.id === getRelayClient().chainIdentifier
               ? contactPaymentState(
                   this.sentContactPayments,
                   item.ephemeralPubKey ?? '',
@@ -1140,7 +1145,8 @@ export default defineComponent({
               : 'unknown',
         }))
         const recorded =
-          this.message.outbound && chain?.id === activeChain.chainIdentifier
+          this.message.outbound &&
+          chain?.id === getRelayClient().chainIdentifier
             ? contactPaymentState(
                 this.sentContactPayments,
                 item.ephemeralPubKey ?? '',
@@ -1288,7 +1294,7 @@ export default defineComponent({
     stampAmountAdapter() {
       return this.messageStampNetwork
         ? registryAmountAdapter(this.messageStampNetwork)
-        : activeChain
+        : getMessagingChain()
     },
     stampAmount() {
       if (this.message.stampValueWei === 0n && !this.messageStampNetwork)

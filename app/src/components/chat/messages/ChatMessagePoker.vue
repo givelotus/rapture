@@ -264,7 +264,7 @@ import { formatCard, isRedSuit } from '@frank/wallet/message-item-plugins/poker'
 import { chatGameItems } from '../../../utils/chat-game-items'
 import { useReactiveOwnCanonicalAddress } from '../../../utils/own-address'
 import TableBuyInPanel from './TableBuyInPanel.vue'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../../composables/useRelayClient'
 import { useTableLockStore } from '../../../stores/table-locks'
 import { UiBadge, UiButton, UiIcon } from '../../ui'
 
@@ -355,7 +355,7 @@ export default defineComponent({
     const hasOwnLock = computed(
       () =>
         tableLocks.locksAt(
-          activeChain.chainIdentifier,
+          getRelayClient().chainIdentifier,
           'poker',
           props.item.tableId,
         ).length > 0,

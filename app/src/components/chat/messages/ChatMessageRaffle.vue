@@ -157,7 +157,7 @@
 <script lang="ts">
 import { defineComponent, PropType, toRaw } from 'vue'
 
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../../composables/useRelayClient'
 import { RaffleItem } from '@frank/cashweb/types/messages'
 import { useStampOffer } from '../../../composables/useStampOffer'
 import {
@@ -233,7 +233,7 @@ export default defineComponent({
       return /^\d{1,40}$/.test(text) ? BigInt(text) : null
     },
     balance(): bigint | null {
-      return this.stampChain.chainId === activeChain.chainIdentifier
+      return this.stampChain.chainId === getRelayClient().chainIdentifier
         ? (this.stampBalanceAtomic ?? this.evmBalance)
         : this.stampBalanceAtomic
     },

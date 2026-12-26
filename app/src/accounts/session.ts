@@ -18,7 +18,6 @@ import {
 import type { TempoPathUsdSigner } from '@frank/wallet/chain/tempo-pathusd-operation'
 import { toHex } from '@frank/codec'
 import {
-  activeChain,
   createEvmChain,
   type EvmChainConfig,
   type EvmChainWalletHandle,
@@ -41,6 +40,10 @@ import {
   type ChainId,
   type ChainWallet,
 } from '@frank/wallet/chain/chain-adapter'
+import {
+  getMessagingChain,
+  getRelayClient,
+} from '../composables/useRelayClient'
 import { getStampChainId } from './base-wallet'
 import { seedGeneratedHereAt } from './seed-origin'
 import type { MonadRootBundle } from '@frank/wallet/chain/active-chain'
@@ -1810,7 +1813,7 @@ export function createAccountSession(deps: {
       checkCurrent()
       const accountId = state.account?.receipt.context.accountId
       const revision = state.revision
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getRelayClient().chainIdentifier
       const publicKey = readIdentityPublicKey(owner.identity)
       if (!accountId || !publicKey) throw new CustodyError('locked')
       const assertCurrent = () => {
@@ -1820,7 +1823,7 @@ export function createAccountSession(deps: {
           wallet !== owner ||
           state.revision !== revision ||
           state.account?.receipt.context.accountId !== accountId ||
-          activeChain.chainIdentifier !== chainIdentifier ||
+          getRelayClient().chainIdentifier !== chainIdentifier ||
           owner.chainIdentifier !== chainIdentifier
         )
           throw new CustodyError('closed')
@@ -2150,10 +2153,11 @@ export function createAccountSession(deps: {
       }
     },
     getCachedChainAddress(chain: string): string | undefined {
-      const isTestnet = activeChain.isTestnet ?? false
+      const messaging = getMessagingChain()
+      const isTestnet = messaging.isTestnet ?? false
       const netId =
         chain === 'monad'
-          ? activeChain.chainIdentifier
+          ? messaging.chainIdentifier
           : resolveNetworkId(chain, isTestnet)
       const entry = getChainRegistryEntry(netId)
       if (entry?.kind === 'monad' || entry?.family !== 'evm') {
@@ -2172,10 +2176,11 @@ export function createAccountSession(deps: {
     async getChainAddress(chain: string): Promise<string> {
       const checkCurrent = captureDerivation()
       checkCurrent()
-      const fallbackTestnet = activeChain.isTestnet ?? false
+      const messaging = getMessagingChain()
+      const fallbackTestnet = messaging.isTestnet ?? false
       const netId =
         chain === 'monad'
-          ? activeChain.chainIdentifier
+          ? messaging.chainIdentifier
           : resolveNetworkId(chain, fallbackTestnet)
       const entry = getChainRegistryEntry(netId)
       if (!entry) throw new AccountAddressUnavailableError('unknown-network')
@@ -2203,13 +2208,15 @@ export function createAccountSession(deps: {
           state.revision !== walletRevision
         )
           throw new CustodyError('closed')
-        if (chain === 'monad' && activeChain.chainIdentifier !== netId)
+        if (chain === 'monad' && getMessagingChain().chainIdentifier !== netId)
           throw new AccountAddressUnavailableError('network-mismatch')
         const formatted =
           typeof address === 'string'
             ? address
-            : activeChain.addressToString(
-                address as Parameters<typeof activeChain.addressToString>[0],
+            : getRelayClient().addressToString(
+                address as Parameters<
+                  ReturnType<typeof getRelayClient>['addressToString']
+                >[0],
               )
         chainAddressCache.set(netId, formatted)
         chainAddressCache.set('monad', formatted)
@@ -2343,8 +2350,10 @@ export function createAccountSession(deps: {
               const addr = await owner.getReceiveAddress()
               return typeof addr === 'string'
                 ? addr
-                : activeChain.addressToString(
-                    addr as Parameters<typeof activeChain.addressToString>[0],
+                : getRelayClient().addressToString(
+                    addr as Parameters<
+                      ReturnType<typeof getRelayClient>['addressToString']
+                    >[0],
                   )
             })
           }
@@ -2801,7 +2810,8 @@ export const accountSession = createAccountSession({
       return Promise.reject(new CustodyError('unavailable'))
     return openLocalAccountCustody()
   },
-  createWallet: (roots, options) => activeChain.createWallet(roots, options),
+  createWallet: (roots, options) =>
+    getMessagingChain().createWallet(roots, options),
   restoreApplicationState: restoreRecoveredProfile,
   async closeSecondaryWallets() {
     await Promise.all([

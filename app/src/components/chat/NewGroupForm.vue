@@ -200,7 +200,7 @@ import {
   type PropType,
 } from 'vue'
 import { useRouter } from 'vue-router'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../composables/useRelayClient'
 import {
   discoverRelayOrigins,
   isLoopbackHttpOrigin,
@@ -290,7 +290,7 @@ export default defineComponent({
     const creationError = ref('')
     const revision = accountSession.state.revision
     const account = accountSession.state.account
-    const chainIdentifier = activeChain.chainIdentifier
+    const chainIdentifier = getRelayClient().chainIdentifier
     let installedHome = ''
     let active = true
     const discovery = new AbortController()
@@ -298,7 +298,7 @@ export default defineComponent({
       active &&
       accountSession.state.revision === revision &&
       accountSession.state.account === account &&
-      activeChain.chainIdentifier === chainIdentifier &&
+      getRelayClient().chainIdentifier === chainIdentifier &&
       messagingState.status === 'ready'
     const currentHome = () => {
       if (!sameSession()) return false
@@ -320,7 +320,7 @@ export default defineComponent({
       () => [
         accountSession.state.revision,
         accountSession.state.account,
-        activeChain.chainIdentifier,
+        getRelayClient().chainIdentifier,
         messagingState.status,
       ],
       () => {

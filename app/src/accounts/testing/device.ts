@@ -24,7 +24,7 @@ import type { VaultReceipt } from '@frank/account-vault'
 import { aad } from '../../../../packages/account-vault/src/encoding'
 import { DOMAIN_PURPOSES } from '@frank/domain-roots'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../composables/useRelayClient'
 import { createAccountCeremony } from '../ceremony'
 import { openAccountCustody } from '../custody'
 import { inspectLegacyWallet } from '../legacy'
@@ -89,7 +89,7 @@ export function openSession(
           ? MonadIdentity.fromBip39Seed(roots.seed)
           : MonadIdentity.fromDomainRoot(roots.authentication)
       return {
-        chainIdentifier: activeChain.chainIdentifier,
+        chainIdentifier: getRelayClient().chainIdentifier,
         identity,
         getReceiveAddress: async () => identity.displayAddress,
         close: async () => undefined,

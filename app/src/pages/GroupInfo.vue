@@ -692,7 +692,7 @@ import {
   UiSeparator,
   type UiPageStyleFn,
 } from '../components/ui'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { accountStatus } from '../accounts/session'
 import { goBack } from '../utils/navigation'
 import { viewportPageStyle } from '../utils/layout'
@@ -1018,14 +1018,14 @@ export default defineComponent({
       id: props.conversationId,
       revision: accountStatus.revision,
       account: accountStatus.account,
-      chainIdentifier: activeChain.chainIdentifier,
+      chainIdentifier: getRelayClient().chainIdentifier,
     })
     const isCurrent = (started: ReturnType<typeof context>) =>
       started.generation === generation &&
       started.id === props.conversationId &&
       started.revision === accountStatus.revision &&
       started.account === accountStatus.account &&
-      started.chainIdentifier === activeChain.chainIdentifier
+      started.chainIdentifier === getRelayClient().chainIdentifier
     const back = () =>
       goBack(router, `/chat/${encodeURIComponent(props.conversationId)}`)
     watch(
@@ -1035,7 +1035,7 @@ export default defineComponent({
         accountStatus.revision,
         accountStatus.account,
         accountStatus.status,
-        activeChain.chainIdentifier,
+        getRelayClient().chainIdentifier,
       ],
       () => {
         generation++

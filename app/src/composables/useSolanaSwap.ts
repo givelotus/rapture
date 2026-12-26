@@ -16,11 +16,11 @@
  * account opens (`src/utils/monad-identity-session`), not when a swap screen does.
  */
 import {
-  activeChain,
   getChainRegistryEntry,
   loadMonadChainConfigFromEnv,
   PROTOCOL_CHAINS,
 } from '@frank/wallet/chain'
+import { getMessagingChain } from './useRelayClient'
 import { getSolanaRpcUrls } from '@frank/wallet/chain/solana-balance'
 import {
   createSolanaDex,
@@ -207,7 +207,7 @@ export interface SolanaSwapSession {
 
 /** The Solana network the app is on: devnet with the testnet setting, mainnet otherwise. */
 export function activeSolanaChainIdentifier(): string {
-  return activeChain.isTestnet ? 'solana-devnet' : 'solana-mainnet'
+  return getMessagingChain().isTestnet ? 'solana-devnet' : 'solana-mainnet'
 }
 
 /**

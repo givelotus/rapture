@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { LevelDB } from 'level'
 import { readStoreJson } from 'src/boot/pinia'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import {
   applyNetworkMode,
   resolveDefaultNetworkMode,
@@ -265,7 +265,7 @@ export const useSettingsStore = defineStore('settings', {
       if (
         !state.advertisedEmailGateway ||
         state.emailGatewayStatus !== 'ready' ||
-        state.emailGatewayVerifiedNetwork !== activeChain.chainIdentifier
+        state.emailGatewayVerifiedNetwork !== getRelayClient().chainIdentifier
       )
         return ''
       return state.advertisedEmailGateway.address
@@ -388,7 +388,7 @@ export const useSettingsStore = defineStore('settings', {
         if (
           this.emailGatewayGeneration !== generation ||
           this.emailGatewayRelayOrigin !== origin ||
-          activeChain.chainIdentifier !== chainIdentifier
+          getRelayClient().chainIdentifier !== chainIdentifier
         )
           return
         this.advertisedEmailGateway = gateway

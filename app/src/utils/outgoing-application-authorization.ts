@@ -1,5 +1,6 @@
 import { toHex } from '@frank/codec'
-import { activeChain, type WalletHandle } from '@frank/wallet/chain'
+import type { WalletHandle } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import type { Message } from '@frank/cashweb/types/messages'
 import { accountSession } from '../accounts/session'
 import { store } from '../adapters/level-message-store'
@@ -28,7 +29,7 @@ export async function captureOutgoingApplicationAuthorization(
     throw new Error('Invalid application delivery authorization reference')
   const account = accountSession.state.account
   const revision = accountSession.state.revision
-  const chainIdentifier = activeChain.chainIdentifier
+  const chainIdentifier = getRelayClient().chainIdentifier
   const assertSession = () => {
     if (
       accountSession.state.status !== 'ready' ||
@@ -36,7 +37,7 @@ export async function captureOutgoingApplicationAuthorization(
       accountSession.state.revision !== revision ||
       account?.receipt.context.accountId !== reference.accountId ||
       accountSession.peekWallet() !== wallet ||
-      activeChain.chainIdentifier !== chainIdentifier ||
+      getRelayClient().chainIdentifier !== chainIdentifier ||
       accountSession.peekWallet()?.chainIdentifier !== chainIdentifier
     )
       throw new Error('Application delivery session changed')

@@ -21,8 +21,6 @@ import {
 } from '@frank/domain-roots'
 import { getPasskeyAccountRoot, type PasskeyAccountAction } from './passkey-prf'
 import {
-  activeChain,
-  onActiveChainChange,
   getDefaultRelayBaseUrl,
   getCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
@@ -34,6 +32,10 @@ import {
 } from './passkey-login-proof'
 import { toHex } from '@frank/codec'
 import { probeDirectoryRelay } from '@frank/cashweb/relay'
+import {
+  getMessagingChain,
+  onMessagingChainChange,
+} from '../composables/useRelayClient'
 import { accountSession } from './session'
 import { assertLegacyUnchanged, legacyStatus } from './legacy'
 import { CustodyError, type ExpectedActive } from './custody'
@@ -147,7 +149,7 @@ export function createAccountCeremony() {
             { subject, address },
             {
               relayBaseUrl: getCustomRelayBaseUrl() ?? getDefaultRelayBaseUrl(),
-              network: activeChain.chainIdentifier,
+              network: getMessagingChain().chainIdentifier,
             },
           )
         } catch {
@@ -211,9 +213,9 @@ export function createAccountCeremony() {
       ) => Promise<Uint8Array> = getPasskeyAccountRoot,
     ) {
       cancel()
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getMessagingChain().chainIdentifier
       let chainChanged = false
-      const unlisten = onActiveChainChange(() => {
+      const unlisten = onMessagingChainChange(() => {
         chainChanged = true
       })
       let root: Uint8Array | undefined
@@ -226,7 +228,7 @@ export function createAccountCeremony() {
         if (
           token !== epoch ||
           chainChanged ||
-          chainIdentifier !== activeChain.chainIdentifier
+          chainIdentifier !== getMessagingChain().chainIdentifier
         )
           throw new Error('Ceremony cancelled')
         const payload = createMasterPayload(root)
@@ -247,7 +249,8 @@ export function createAccountCeremony() {
           action === 'login',
           '',
           () =>
-            !chainChanged && chainIdentifier === activeChain.chainIdentifier,
+            !chainChanged &&
+            chainIdentifier === getMessagingChain().chainIdentifier,
           action === 'login',
         )
         if (token !== epoch || chainChanged)
@@ -269,9 +272,9 @@ export function createAccountCeremony() {
      */
     async createDirect(displayName = '') {
       cancel()
-      const chainIdentifier = activeChain.chainIdentifier
+      const chainIdentifier = getMessagingChain().chainIdentifier
       let chainChanged = false
-      const unlisten = onActiveChainChange(() => {
+      const unlisten = onMessagingChainChange(() => {
         chainChanged = true
       })
       const randomBuffers: Uint8Array[] = []
@@ -305,7 +308,8 @@ export function createAccountCeremony() {
           false,
           displayName,
           () =>
-            !chainChanged && chainIdentifier === activeChain.chainIdentifier,
+            !chainChanged &&
+            chainIdentifier === getMessagingChain().chainIdentifier,
         )
         if (token !== epoch || chainChanged)
           throw new Error('Ceremony cancelled')

@@ -85,7 +85,7 @@ import {
   challengeLimitWei,
   type HandRole,
 } from '@frank/wallet/message-item-plugins/blackjack/hand'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../composables/useRelayClient'
 import { useBalance } from '../../composables/useBalance'
 import { useStampChain } from '../../composables/useStampChain'
 import { blackjackFeeReserve } from '../../utils/blackjack-hand'
@@ -142,7 +142,7 @@ export default defineComponent({
     },
     limitWei(): bigint | null {
       const usesActiveEvmChain =
-        this.stampChain.chainId === activeChain.chainIdentifier
+        this.stampChain.chainId === getRelayClient().chainIdentifier
       const balance = usesActiveEvmChain
         ? this.availableSupported &&
           this.availableLoaded &&

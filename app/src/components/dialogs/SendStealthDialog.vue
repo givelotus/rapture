@@ -107,7 +107,7 @@
 </template>
 <script lang="ts">
 import { defineComponent, ref, type PropType } from 'vue'
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from '../../composables/useRelayClient'
 import { useBalance } from '../../composables/useBalance'
 import { useStampChain } from '../../composables/useStampChain'
 import { shortenDisplayAmount } from '../../utils/chain-amount'
@@ -271,7 +271,7 @@ export default defineComponent({
       return (
         !!option &&
         option.balanceAtomic === undefined &&
-        option.chainIdentifier === activeChain.chainIdentifier &&
+        option.chainIdentifier === getMessagingChain().chainIdentifier &&
         option.asset.kind === 'native'
       )
     },

@@ -8,7 +8,10 @@ import {
   type VNode,
 } from 'vue'
 import type { ChatImageAttachment } from '../../../utils/chat-binary'
-import { getActiveChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  getRelayClient,
+  onMessagingChainChange,
+} from '../../../composables/useRelayClient'
 import { fetchContactProfile } from '../../../utils/directory-peer'
 import { openContactProfile } from '../../../utils/routes'
 import { addressMentionTokens } from '../../../utils/address-mentions'
@@ -549,7 +552,7 @@ export default defineComponent({
   mounted() {
     this.showPictures()
     void this.refreshMentions()
-    this.removeChainListener = onActiveChainChange(() => {
+    this.removeChainListener = onMessagingChainChange(() => {
       void this.refreshMentions()
     })
   },
@@ -570,7 +573,7 @@ export default defineComponent({
       const { preparedText } = prepareMarkdownMentionPlaceholders(this.text)
       const addresses = addressMentionTokens(preparedText).addresses
       if (!addresses.length) return
-      const chain = getActiveChain()
+      const chain = getRelayClient()
       await Promise.all(
         addresses.map(async address => {
           try {
@@ -579,7 +582,7 @@ export default defineComponent({
             const profile = await fetchContactProfile(parsed)
             if (
               generation !== this.mentionGeneration ||
-              getActiveChain() !== chain
+              getRelayClient() !== chain
             )
               return
             const name = profile?.name?.trim()

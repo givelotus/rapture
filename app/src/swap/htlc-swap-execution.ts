@@ -20,7 +20,8 @@
 import { ChronikClient } from 'chronik-client'
 import { hmacSha256 } from '@frank/crypto-box'
 import { toHex } from '@frank/codec'
-import { activeChain, type NativeWalletHandle } from '@frank/wallet/chain'
+import type { NativeWalletHandle } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import {
   conversationIdSaltOf,
   swapSecretCapabilityOf,
@@ -115,11 +116,12 @@ export async function openAppSwapCapabilities(
   input: AppSwapExecutionInput,
 ): Promise<SwapRunnerCapabilities> {
   const { wallet } = input
-  if (!activeChain.getHtlcAddress)
+  const messagingChain = getMessagingChain()
+  if (!messagingChain.getHtlcAddress)
     throw new Error('No GenericHTLC on this network')
   const evm = evmHtlcSwapCapabilityOf({
     wallet,
-    contract: activeChain.getHtlcAddress(),
+    contract: messagingChain.getHtlcAddress(),
     finalityDepth: MONAD_HTLC_FINALITY_DEPTH,
   })
   const secrets = swapSecretCapabilityOf(wallet)
@@ -290,7 +292,7 @@ export function startAppSwapExecution(
   }
 
   if (
-    activeChain.chainIdentifier !==
+    getMessagingChain().chainIdentifier !==
       TESTNET_NEGOTIATION_POLICY.evmChainIdentifier ||
     input.wallet.chainIdentifier !==
       TESTNET_NEGOTIATION_POLICY.evmChainIdentifier

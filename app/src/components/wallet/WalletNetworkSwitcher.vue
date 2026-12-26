@@ -69,7 +69,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  onMessagingChainChange,
+} from '../../composables/useRelayClient'
 import {
   UiBadge,
   UiButton,
@@ -89,10 +92,10 @@ defineProps<{
 
 const router = useRouter()
 const { getCustomName } = useWalletNames()
-const isTestnet = shallowRef(activeChain.isTestnet ?? false)
+const isTestnet = shallowRef(getMessagingChain().isTestnet ?? false)
 
 onBeforeUnmount(
-  onActiveChainChange(chain => {
+  onMessagingChainChange(chain => {
     isTestnet.value = chain.isTestnet ?? false
   }),
 )

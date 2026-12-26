@@ -1,4 +1,8 @@
-import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import {
+  loadMonadChainConfigFromEnv,
+  type TopicBroadcastClient,
+} from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import {
   fetchDiscoveredTopics,
   fetchMonadTopicPostsSince as fetchForumPostsSince,
@@ -44,7 +48,7 @@ export async function resolveForumRoute() {
     return {
       lotus: false,
       historical: false,
-      topics: activeChain.topics,
+      topics: getRelayClient().topics,
     } as const
   }
 
@@ -54,7 +58,7 @@ export async function resolveForumRoute() {
       : { chain: lotusForumReadChain('regtest'), historical: false }
   const options = { relayBaseUrl, policy: { network, lotusChain: chain } }
   const topics: Pick<
-    typeof activeChain.topics,
+    TopicBroadcastClient,
     'discoverTopics' | 'fetchByTopic' | 'fetchOne'
   > = {
     discoverTopics: () => fetchDiscoveredTopics(options),

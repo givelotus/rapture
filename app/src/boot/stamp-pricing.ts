@@ -1,5 +1,4 @@
 import {
-  getActiveChain,
   getChainRegistryEntry,
   installDefaultStampResolver,
 } from '@frank/wallet/chain'
@@ -11,8 +10,10 @@ import {
 import { useOracleStore } from '../stores/oracle'
 
 /** Bind the already-configured chain before restoration starts any account runtime effects. */
+import { getMessagingChain } from '../composables/useRelayClient'
+
 export default function bootStampPricing(): void {
-  const chain = getActiveChain()
+  const chain = getMessagingChain()
   const entry = getChainRegistryEntry(chain.chainIdentifier)
   if (!entry)
     throw new Error('Stamp pricing requires a configured canonical chain')

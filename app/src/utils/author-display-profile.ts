@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
-import { activeChain, type ChainAddress } from '@frank/wallet/chain'
+import type { ChainAddress } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { relayHandleOf } from 'src/utils/contact-username'
 import { inferCuratedBotAttributes } from 'src/utils/curated-bots'
 
@@ -109,15 +110,16 @@ export async function fetchAuthorDisplayProfile(
     AuthorDisplayProfile | undefined
   > => {
     try {
+      const relay = getRelayClient()
       let chainAddress: ChainAddress | undefined
       try {
-        chainAddress = activeChain.parseAddress?.(trimmedAddress)
+        chainAddress = relay.parseAddress?.(trimmedAddress)
       } catch {
         chainAddress = undefined
       }
       if (
         !chainAddress &&
-        typeof (activeChain as { fetchProfile?: unknown })?.fetchProfile ===
+        typeof (relay as { fetchProfile?: unknown })?.fetchProfile ===
           'function'
       ) {
         chainAddress = { raw: normalizedKey }
@@ -126,7 +128,7 @@ export async function fetchAuthorDisplayProfile(
       const displayAddress = trimmedAddress
 
       const fetchProfileFn = (
-        activeChain as {
+        relay as {
           fetchProfile?: (addr: unknown) => Promise<
             | {
                 name?: string | null
@@ -142,9 +144,9 @@ export async function fetchAuthorDisplayProfile(
 
       const [profileInfo, handle] = await Promise.all([
         typeof fetchProfileFn === 'function' && chainAddress
-          ? Promise.resolve(
-              fetchProfileFn.call(activeChain, chainAddress),
-            ).catch(() => undefined)
+          ? Promise.resolve(fetchProfileFn.call(relay, chainAddress)).catch(
+              () => undefined,
+            )
           : Promise.resolve(undefined),
         Promise.resolve(relayHandleOf(displayAddress)).catch(() => undefined),
       ])

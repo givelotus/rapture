@@ -1,6 +1,7 @@
 import { stampPrice } from '@frank/cashweb/legacy-wallet/helpers'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
-import { activeChain, type WalletHandle } from '@frank/wallet/chain'
+import type { WalletHandle } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import type { Message } from '@frank/cashweb/types/messages'
 import {
   joinDeliveryStatus,
@@ -715,7 +716,7 @@ export function walletOwnsMessage(
   message: { senderAddress: string },
 ): boolean {
   return sameCanonicalAddress(
-    activeChain.formatAddress(wallet.identity.address),
+    getRelayClient().formatAddress(wallet.identity.address),
     message.senderAddress,
   )
 }

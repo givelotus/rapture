@@ -23,7 +23,8 @@
  * fresh payment for the same message.
  */
 import { defineStore } from 'pinia'
-import { activeChain, type WalletHandle } from '@frank/wallet/chain'
+import type { WalletHandle } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { uuidv5Bytes } from '@frank/cashweb/relay/conversation-id'
 import type { DeviceClaimItem } from '@frank/cashweb/types/messages'
 
@@ -410,7 +411,7 @@ export const useLeaderStore = defineStore('leader', {
  * same message ID. */
 export function deviceClaimSender(wallet: WalletHandle): SendDeviceClaim {
   return item =>
-    activeChain.directMessages.send({
+    getRelayClient().directMessages.send({
       wallet,
       recipient: wallet.identity.address,
       items: [item],
@@ -443,7 +444,7 @@ export function startActiveDeviceClaims({
   stop: () => void
 } {
   const leader = useLeaderStore()
-  leader.selectAccount(activeChain.formatAddress(wallet.identity.address))
+  leader.selectAccount(getRelayClient().formatAddress(wallet.identity.address))
   leader.initSyncChannel()
   const send = deviceClaimSender(wallet)
   let stopped = false

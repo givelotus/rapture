@@ -3,7 +3,8 @@ import { readStoreJson } from 'src/boot/pinia'
 import { reactive, toRaw } from 'vue'
 import { uniq } from 'ramda'
 
-import { activeChain, WalletHandle } from '@frank/wallet/chain'
+import type { TopicBroadcastClient, WalletHandle } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 
 import type { ForumMessage, ForumMessageEntry } from '@frank/wallet/forum-model'
 import { refreshAfterBurn } from 'src/utils/burn-refresh-error'
@@ -163,7 +164,7 @@ async function reconcileKeptOperations(
       resolveNetwork: async () => forum.network,
     })
   } else {
-    await activeChain.topics.reconcileOperations({ wallet })
+    await getRelayClient().topics.reconcileOperations({ wallet })
   }
 }
 
@@ -407,7 +408,7 @@ export const useForumStore = defineStore('forum', {
     async topicsToFetch(
       selected: string,
       isCurrent: () => boolean = () => true,
-      reads?: Pick<typeof activeChain.topics, 'discoverTopics'>,
+      reads?: Pick<TopicBroadcastClient, 'discoverTopics'>,
     ): Promise<string[]> {
       const discovered = await stageForumQuery(
         async () =>
@@ -438,7 +439,7 @@ export const useForumStore = defineStore('forum', {
     }) {
       const token = {
         wallet: wallet ? wallet.identity.address.raw.toLowerCase() : 'public',
-        chain: activeChain,
+        chain: getRelayClient(),
         revision: accountStatus.revision,
         status: accountStatus.status,
         selected: this.selectedTopic,
@@ -447,7 +448,7 @@ export const useForumStore = defineStore('forum', {
       refreshContexts.set(toRaw(this.$state), token)
       const current = () =>
         refreshContexts.get(toRaw(this.$state)) === token &&
-        activeChain === token.chain &&
+        getRelayClient() === token.chain &&
         accountStatus.revision === token.revision &&
         accountStatus.status === token.status &&
         this.selectedTopic === token.selected &&
@@ -565,7 +566,7 @@ export const useForumStore = defineStore('forum', {
           throw new Error('Open your Lotus wallet to post in this forum')
         payloadDigest = lotusResult.payloadDigest
       } else {
-        const result = await activeChain.topics.post({
+        const result = await getRelayClient().topics.post({
           wallet,
           topic,
           entries: [entry],
@@ -592,7 +593,7 @@ export const useForumStore = defineStore('forum', {
       const revision = accountStatus.revision
       const status = accountStatus.status
       const selected = this.selectedTopic
-      const chain = activeChain
+      const chain = getRelayClient()
       const request = {}
       const requests =
         viewRequests.get(toRaw(this.$state)) ?? new Map<string, object>()
@@ -605,7 +606,7 @@ export const useForumStore = defineStore('forum', {
         refreshContexts.get(toRaw(this.$state)) === token &&
         accountStatus.revision === revision &&
         accountStatus.status === status &&
-        activeChain === chain &&
+        getRelayClient() === chain &&
         this.selectedTopic === selected
       const message = await stageForumQuery(async () => {
         const forum = await resolveForumRoute()
@@ -624,7 +625,7 @@ export const useForumStore = defineStore('forum', {
         refreshContexts.get(toRaw(this.$state)) !== token ||
         accountStatus.revision !== revision ||
         accountStatus.status !== status ||
-        activeChain !== chain ||
+        getRelayClient() !== chain ||
         this.selectedTopic !== selected
       )
         return
@@ -690,7 +691,7 @@ export const useForumStore = defineStore('forum', {
         if (!lotusResult.handled)
           throw new Error('Open your Lotus wallet to vote in this forum')
       } else {
-        await activeChain.topics.vote({
+        await getRelayClient().topics.vote({
           wallet,
           payloadDigest,
           direction,

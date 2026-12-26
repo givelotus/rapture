@@ -437,7 +437,6 @@ import {
 } from 'src/components/ui'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  activeChain,
   ContactPaymentPendingError,
   MAX_STEALTH_ITEM_AMOUNT,
   NativeFeeExceededError,
@@ -448,6 +447,7 @@ import {
 } from '@frank/wallet/chain'
 import { useChatStore } from 'src/stores/chats'
 import { useMonadWallet } from 'src/utils/clients'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { useBalance } from 'src/composables/useBalance'
 import { useStampChain } from 'src/composables/useStampChain'
@@ -565,7 +565,8 @@ export default defineComponent({
       try {
         const wallet = await useAccountWallet()
         floorWei.value =
-          (await activeChain.directMessages?.minimumStamp?.({ wallet })) ?? 0n
+          (await getRelayClient().directMessages?.minimumStamp?.({ wallet })) ??
+          0n
       } catch {
         // Not known yet: the wallet still refuses a payment below it.
       }
@@ -716,15 +717,17 @@ export default defineComponent({
           try {
             const wallet = await useAccountWallet()
             if (
-              recoveryChain !== activeChain.chainIdentifier ||
+              recoveryChain !== getRelayClient().chainIdentifier ||
               !/^[0-9a-f]{64}$/.test(recoveryDigest) ||
               (recoveryWallet !== undefined && recoveryWallet !== wallet)
             )
               throw new Error($t('outgoing.recoveryFeeUnavailable'))
             recoveryWallet = wallet
-            const review = await activeChain.directMessages.recoveryFeeReview?.(
-              { wallet, payloadDigest: recoveryDigest },
-            )
+            const review =
+              await getRelayClient().directMessages.recoveryFeeReview?.({
+                wallet,
+                payloadDigest: recoveryDigest,
+              })
             if (!review || review.chainIdentifier !== recoveryChain)
               throw new Error($t('outgoing.recoveryFeeUnavailable'))
             if (request !== feeRequest) return
@@ -926,20 +929,21 @@ export default defineComponent({
           sending.value = true
           try {
             const wallet = await useAccountWallet()
+            const relay = getRelayClient()
             if (
               wallet !== recoveryWallet ||
-              activeChain.chainIdentifier !== recoveryChain ||
-              !activeChain.directMessages.approveRecoveryFee
+              relay.chainIdentifier !== recoveryChain ||
+              !relay.directMessages.approveRecoveryFee
             )
               throw new Error($t('outgoing.recoveryFeeUnavailable'))
-            await activeChain.directMessages.approveRecoveryFee({
+            await relay.directMessages.approveRecoveryFee({
               wallet,
               payloadDigest: recoveryDigest,
               recoveryOperationId: reviewed.recoveryOperationId,
               maximumTotalNetworkFeeAtomic:
                 reviewed.requiredTotalNetworkFeeAtomic,
             })
-            await activeChain.directMessages.reconcileAttempts({
+            await relay.directMessages.reconcileAttempts({
               wallet,
               payloadDigests: [recoveryDigest],
               maxPutAttempts: 2,

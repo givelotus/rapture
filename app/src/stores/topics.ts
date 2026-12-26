@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 import { readStoreJson } from 'src/boot/pinia'
 import { DEFAULT_TOPIC_NAMES } from 'src/stores/default-topics'
 
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import { resolveForumRoute } from 'src/accounts/forum-route'
 
 import type { DiscoveredTopic } from '@frank/wallet/forum-model'
@@ -60,7 +60,7 @@ export const useTopicStore = defineStore('topics', {
     async refreshDiscoveredTopics() {
       const revision = accountStatus.revision
       const status = accountStatus.status
-      const chain = activeChain
+      const chain = getRelayClient()
       const token = {}
       discoveryRequests.set(toRaw(this.$state), token)
       let discovered
@@ -71,7 +71,7 @@ export const useTopicStore = defineStore('topics', {
             discoveryRequests.get(toRaw(this.$state)) === token &&
             revision === accountStatus.revision &&
             status === accountStatus.status &&
-            activeChain === chain,
+            getRelayClient() === chain,
         )
         for (const row of discovered ?? []) {
           if (
@@ -88,7 +88,7 @@ export const useTopicStore = defineStore('topics', {
           discoveryRequests.get(toRaw(this.$state)) !== token ||
           revision !== accountStatus.revision ||
           status !== accountStatus.status ||
-          activeChain !== chain
+          getRelayClient() !== chain
         )
           return false
         this.$patch({
@@ -102,7 +102,7 @@ export const useTopicStore = defineStore('topics', {
         discoveryRequests.get(toRaw(this.$state)) !== token ||
         revision !== accountStatus.revision ||
         status !== accountStatus.status ||
-        activeChain !== chain
+        getRelayClient() !== chain
       )
         return
       if (!discovered) return false

@@ -311,7 +311,7 @@ import type {
   LiarsDiceItem,
   TableBuyInLockItem,
 } from '@frank/cashweb/types/messages'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../../composables/useRelayClient'
 import { useStampOffer } from '../../../composables/useStampOffer'
 import { chatGameItems } from '../../../utils/chat-game-items'
 import { useReactiveOwnCanonicalAddress } from '../../../utils/own-address'
@@ -379,7 +379,7 @@ export default defineComponent({
     const hasOwnLock = computed(
       () =>
         tableLocks.locksAt(
-          activeChain.chainIdentifier,
+          getRelayClient().chainIdentifier,
           'liars-dice',
           props.item.tableId,
         ).length > 0,

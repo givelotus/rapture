@@ -1,11 +1,19 @@
-import { activeChain, onActiveChainChange } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  getRelayClient,
+  onMessagingChainChange,
+} from '../composables/useRelayClient'
 import {
   identityLotusAddress,
   isLotusKeyhashAddress,
   parseLotusKeyhashAddress,
   type LotusNetworkName,
 } from '@frank/wallet/lotus/network'
-import { getStampChainId, onStampChainIdChange } from '../accounts/base-wallet'
+import {
+  getStampChainId,
+  onNetworkModeChange,
+  onStampChainIdChange,
+} from '../accounts/base-wallet'
 import { getActiveIdentityProfile } from '../accounts/identity-profiles'
 import {
   effectScope,
@@ -42,7 +50,7 @@ export async function resolveOwnAddress(): Promise<OwnAddressResult> {
     } catch {
       return { address: null } // wallet not initialized (no seed phrase yet)
     }
-    return { address: activeChain.formatAddress(wallet.identity.address) }
+    return { address: getRelayClient().formatAddress(wallet.identity.address) }
   } catch (error) {
     console.error('Could not determine the own address:', error)
     return { address: null, error }
@@ -86,12 +94,13 @@ export function resolveActiveLotusNetwork(
   } catch {
     // ignore
   }
-  const activeId = activeChain?.chainIdentifier
+  const messagingChain = getMessagingChain()
+  const activeId = messagingChain?.chainIdentifier
   if (isLotusNetworkName(activeId)) {
     return activeId
   }
-  if (typeof activeChain?.isTestnet === 'boolean') {
-    return activeChain.isTestnet ? 'lotus-testnet' : 'lotus-mainnet'
+  if (typeof messagingChain?.isTestnet === 'boolean') {
+    return messagingChain.isTestnet ? 'lotus-testnet' : 'lotus-mainnet'
   }
   try {
     if (typeof getActiveIdentityProfile === 'function') {
@@ -194,7 +203,7 @@ export async function getOwnLotusIdentityAddress(
       )
     }
     if (wallet?.identity?.address) {
-      return activeChain.formatAddress(wallet.identity.address)
+      return getRelayClient().formatAddress(wallet.identity.address)
     }
     return null
   } catch (error) {
@@ -221,17 +230,21 @@ export function useReactiveOwnLotusIdentityAddress(): DeepReadonly<
           networkTick.value += 1
         })
       : undefined
-  const stopChainWatch =
-    typeof onActiveChainChange === 'function'
-      ? onActiveChainChange(() => {
+  const stopNetworkWatch =
+    typeof onNetworkModeChange === 'function'
+      ? onNetworkModeChange(() => {
           networkTick.value += 1
         })
       : undefined
+  const stopChainWatch = onMessagingChainChange(() => {
+    networkTick.value += 1
+  })
   if (getCurrentScope()) {
     onScopeDispose(() => {
       disposed = true
       stopStampWatch?.()
-      stopChainWatch?.()
+      stopNetworkWatch?.()
+      stopChainWatch()
       scope.stop()
     })
   }
@@ -299,13 +312,13 @@ export function sameCanonicalAddress(
     return firstLotus.address === secondLotus.address
   }
   try {
-    const firstParsed = activeChain.parseAddress(first)
-    const secondParsed = activeChain.parseAddress(second)
+    const relay = getRelayClient()
+    const firstParsed = relay.parseAddress(first)
+    const secondParsed = relay.parseAddress(second)
     return (
       firstParsed !== undefined &&
       secondParsed !== undefined &&
-      activeChain.formatAddress(firstParsed) ===
-        activeChain.formatAddress(secondParsed)
+      relay.formatAddress(firstParsed) === relay.formatAddress(secondParsed)
     )
   } catch {
     return false
@@ -357,9 +370,10 @@ export async function resolveOwnAddresses(): Promise<string[]> {
         if (trimmed) {
           set.add(trimmed)
           try {
-            const parsed = activeChain.parseAddress(trimmed)
+            const relay = getRelayClient()
+            const parsed = relay.parseAddress(trimmed)
             if (parsed) {
-              set.add(activeChain.formatAddress(parsed))
+              set.add(relay.formatAddress(parsed))
             }
           } catch {
             // ignore
@@ -373,8 +387,9 @@ export async function resolveOwnAddresses(): Promise<string[]> {
           addAddress((addr as { raw: string }).raw)
         }
         try {
-          const formatted = activeChain.formatAddress(
-            addr as Parameters<typeof activeChain.formatAddress>[0],
+          const relay = getRelayClient()
+          const formatted = relay.formatAddress(
+            addr as Parameters<typeof relay.formatAddress>[0],
           )
           if (formatted) set.add(formatted)
         } catch {

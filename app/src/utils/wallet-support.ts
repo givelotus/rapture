@@ -1,4 +1,4 @@
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import {
   getChainRegistryEntry,
   resolveNetworkId,
@@ -21,7 +21,7 @@ export type WalletSupport =
 export function walletNetworkMetadata(
   wallet: string,
   isTestnet: boolean,
-  configuredChainIdentifier = activeChain.chainIdentifier,
+  configuredChainIdentifier = getMessagingChain().chainIdentifier,
 ): ChainRegistryEntry | undefined {
   const direct = getChainRegistryEntry(wallet)
   if (direct) return direct
@@ -38,7 +38,7 @@ export function walletNetworkMetadata(
 export function walletSupport(
   wallet: string,
   isTestnet: boolean,
-  configuredChainIdentifier = activeChain.chainIdentifier,
+  configuredChainIdentifier = getMessagingChain().chainIdentifier,
 ): WalletSupport {
   const entry = walletNetworkMetadata(
     wallet,

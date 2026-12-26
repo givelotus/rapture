@@ -1077,9 +1077,11 @@ import {
   getDefaultRelayBaseUrl,
   getCustomRelayBaseUrl,
   setCustomRelayBaseUrl,
-  activeChain,
-  onActiveChainChange,
 } from '@frank/wallet/chain'
+import {
+  getRelayClient,
+  onMessagingChainChange,
+} from '../composables/useRelayClient'
 import {
   closeExtensionView,
   isBrowserExtensionRuntime,
@@ -1435,9 +1437,9 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
   const expectedRevision = account.revision
   const expectedLegacyRevision = legacy.revision
   const expectedAccount = account.account
-  const chainIdentifier = activeChain.chainIdentifier
+  const chainIdentifier = getRelayClient().chainIdentifier
   let invalidated = false
-  const stopChain = onActiveChainChange(() => {
+  const stopChain = onMessagingChainChange(() => {
     invalidated = true
   })
   // A closed/reopened session must stay invalid even if its revision did not change.
@@ -1456,7 +1458,7 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
     account.revision === expectedRevision &&
     legacy.revision === expectedLegacyRevision &&
     account.account === expectedAccount &&
-    activeChain.chainIdentifier === chainIdentifier
+    getRelayClient().chainIdentifier === chainIdentifier
   busy.value = true
   error.value = ''
   passkeyNotFound.value = false
@@ -1645,7 +1647,7 @@ function activate() {
 async function activateStagedAccount(expectedAttemptId?: string) {
   const token = request
   let chainChanged = false
-  const stopChain = onActiveChainChange(() => {
+  const stopChain = onMessagingChainChange(() => {
     chainChanged = true
   })
   const current = () => alive && token === request && !chainChanged

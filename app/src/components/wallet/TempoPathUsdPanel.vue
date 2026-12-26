@@ -228,7 +228,7 @@ import type {
 import type { TempoReceiveItem } from '@frank/wallet/chain/tempo-pathusd-receive'
 import { accountStatus } from '../../accounts/session'
 import { translateMessage } from '../../i18n'
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from '../../composables/useRelayClient'
 import {
   openTempoPathUsdWallet,
   type OpenTempoPathUsdWallet,
@@ -337,7 +337,7 @@ async function open(current: number): Promise<void> {
   }
   try {
     const host = await openTempoPathUsdWallet(
-      activeChain.isTestnet ? 'tempo-testnet' : 'tempo-mainnet',
+      getMessagingChain().isTestnet ? 'tempo-testnet' : 'tempo-mainnet',
     )
     if (current !== generation || accountStatus.status !== 'ready') {
       await host.close()

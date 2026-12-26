@@ -1,5 +1,5 @@
 import type { StealthPaymentAsset } from '@frank/wallet/stealth-payment'
-import { activeChain } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import {
   resolveChainAdapter,
   type ChainSupportedAssetDescriptor,
@@ -42,8 +42,9 @@ export async function configuredStealthAssets(
   options: StealthAssetOption[]
   unavailable: readonly { chainIdentifier: string; error: unknown }[]
 }> {
-  const configured = activeChain.chainIdentifier
-  const isTestnet = activeChain.isTestnet ?? false
+  const messagingChain = getMessagingChain()
+  const configured = messagingChain.chainIdentifier
+  const isTestnet = messagingChain.isTestnet ?? false
   const options: StealthAssetOption[] = []
   const unavailable: { chainIdentifier: string; error: unknown }[] = []
   const seen = new Set<string>()

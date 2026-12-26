@@ -1,5 +1,6 @@
 import { recipientAssetPaymentFromPrepared } from '@frank/wallet/message-item-plugins/stealth-asset/from-prepared'
-import { activeChain, type WalletHandle } from '@frank/wallet/chain'
+import type { WalletHandle } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import type {
   PreparedStealthPayment,
@@ -43,18 +44,19 @@ export async function reviewStealthPayment({
     throw new Error('Invalid payment amount or message stamp')
   const network = getChainRegistryEntry(request.chainIdentifier)
   if (!network?.wallet) throw new Error('Unsupported payment network')
-  const messagingChain = { ...activeChain }
+  const messagingChain = { ...getMessagingChain() }
   const { account, revision } = accountSession.state
   const messagingWallet = await accountSession.getWallet()
   const assertCurrent = async () => {
     const state = accountSession.state
+    const currentMessaging = getMessagingChain()
     if (
       !isCurrent() ||
       state.status !== 'ready' ||
       state.account !== account ||
       state.revision !== revision ||
-      activeChain.chainIdentifier !== messagingChain.chainIdentifier ||
-      activeChain.directMessages !== messagingChain.directMessages
+      currentMessaging.chainIdentifier !== messagingChain.chainIdentifier ||
+      currentMessaging.directMessages !== messagingChain.directMessages
     )
       throw new Error('Payment context changed; review the payment again')
     if ((await accountSession.getWallet()) !== messagingWallet)

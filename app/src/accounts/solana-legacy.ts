@@ -13,7 +13,7 @@
  * journal and goes out when that account is open again.
  */
 import { keccak256, getBytes, toUtf8Bytes } from 'ethers'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import {
   BrowserSolanaLegacyJournal,
   type SolanaLegacyJournal,
@@ -71,7 +71,7 @@ export const sendSolanaLegacySyncNote: SolanaLegacySync = async item => {
     throw new SolanaLegacyNoteForAnotherAccountError()
   }
   try {
-    await activeChain.directMessages.send({
+    await getRelayClient().directMessages.send({
       wallet,
       recipient: { raw: wallet.identity.address.raw },
       // Only the record: Solana has no account pool for a wallet-sync item to update.

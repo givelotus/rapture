@@ -24,7 +24,7 @@ defaultHostConfig.resolveDefaultStamp = createRelayStampDefaultResolver(
       process.env.FRANK_DM_DEFAULT_STAMP_AVU,
   ),
 )
-import { ActiveChain } from './active-chain'
+import { ActiveChain, RelayProtocolClient } from './protocol-types'
 export { createChain } from './chain-factory'
 export type { ChainFactoryConfig } from './chain-factory'
 export type { EcashChainConfig } from './ecash-chain'
@@ -95,8 +95,65 @@ export type {
 let currentActiveChain: ActiveChain = MonadChain
 const activeChainListeners = new Set<(chain: ActiveChain) => void>()
 
+/**
+ * @deprecated Use `useStampChain()` / `ChainAdapter` for chain metadata, balances, and stamps,
+ * `getRelayClient()` / `relayProtocol` for profiles, DMs, and topics, or `getMessagingChain()`
+ * for EVM-specific messaging chain operations.
+ */
 export const activeChain: ActiveChain = Object.assign({}, MonadChain)
 
+/**
+ * Dedicated relay protocol client (`fetchProfile`, `directMessages`, `topics`, and canonical
+ * messaging-identity address parsing/formatting). Delegates live to the configured messaging
+ * client so tests and host overrides remain consistent.
+ */
+export const relayProtocol: RelayProtocolClient = {
+  get chainIdentifier() {
+    return activeChain.chainIdentifier
+  },
+  get capabilities() {
+    return activeChain.capabilities
+  },
+  get defaultTopicVoteValue() {
+    return activeChain.defaultTopicVoteValue
+  },
+  fetchProfile(addr, opts) {
+    return activeChain.fetchProfile(addr, opts)
+  },
+  get directMessages() {
+    return activeChain.directMessages
+  },
+  set directMessages(value) {
+    activeChain.directMessages = value
+  },
+  get topics() {
+    return activeChain.topics
+  },
+  set topics(value) {
+    activeChain.topics = value
+  },
+  addressToString(addr) {
+    return activeChain.addressToString(addr)
+  },
+  formatAddress(addr) {
+    return activeChain.formatAddress(addr)
+  },
+  parseAddress(input) {
+    return activeChain.parseAddress(input)
+  },
+}
+
+/** Returns the dedicated relay protocol client for profiles, direct messages, and topics. */
+export function getRelayClient(): RelayProtocolClient {
+  return activeChain
+}
+
+/** Returns the underlying EVM messaging/identity chain client (wallet creation, EVM native transfers, HTLC contracts). */
+export function getMessagingChain(): ActiveChain {
+  return activeChain
+}
+
+/** @deprecated Legacy mutable chain setter; retained for compatibility with `packages/mail-gateway` and tests. */
 export function setActiveChain(chain: ActiveChain): void {
   currentActiveChain = chain
   for (const key of Object.keys(activeChain)) {
@@ -183,7 +240,7 @@ export {
   DirectMessageStampBelowFeeError,
   NativeTransactionSubmissionError,
   TopicPostOutcomeUnknownError,
-} from './active-chain'
+} from './protocol-types'
 export {
   CanonicalMessagingPendingError,
   CanonicalMessageItemsNotInstalledError,
@@ -221,6 +278,7 @@ export type {
   NativeAssetChain,
   NativeWalletHandle,
   ProfileInfo,
+  RelayProtocolClient,
   TopicBroadcastClient,
   WalletHandle,
   LegacySendStage,
@@ -241,7 +299,7 @@ export type {
   ReceivedCoinSweep,
   MessagePayment,
   WalletOpenOptions,
-} from './active-chain'
+} from './protocol-types'
 export {
   ContactPaymentPendingError,
   ContactPaymentFailedError,
@@ -252,7 +310,7 @@ export {
   ContactPaymentTooLargeError,
   MAX_STEALTH_ITEM_AMOUNT,
   balanceOfParts,
-} from './active-chain'
+} from './protocol-types'
 
 export type {
   NativeTransactionAttemptStore,

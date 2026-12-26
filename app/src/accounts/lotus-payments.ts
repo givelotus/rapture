@@ -9,7 +9,8 @@
  * cleanly fall back to the existing EVM paths.
  */
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
-import { activeChain, loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { lotusStampKeyDeriverOf } from '@frank/wallet/chain/evm-chain'
 import type {
   DirectMessageClient,
@@ -74,14 +75,14 @@ export async function resolveActiveLotusStampNetwork(options?: {
     ))
   if (
     options?.requireDiscovery &&
-    !accepted.includes(activeChain.chainIdentifier) &&
+    !accepted.includes(getRelayClient().chainIdentifier) &&
     !accepted.some(isLotusPaymentNetwork)
   )
     throw new Error('The relay did not announce a payment network')
   const mainId =
     options?.mainWalletChainId ??
     MAIN_WALLET_CHAIN?.id ??
-    activeChain.chainIdentifier
+    getRelayClient().chainIdentifier
   if (accepted.includes(mainId)) {
     return isLotusPaymentNetwork(mainId) ? mainId : undefined
   }

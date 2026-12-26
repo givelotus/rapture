@@ -1,9 +1,9 @@
 import {
-  activeChain,
   getChainRegistryEntry,
   getCustomRelayBaseUrl,
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 import { messages } from '../i18n'
 import {
   listIdentityProfiles,
@@ -258,7 +258,7 @@ export function collectPortableSyncSettings(): PortableSyncSettings {
   }
 
   try {
-    const chainId = activeChain?.chainIdentifier
+    const chainId = getRelayClient()?.chainIdentifier
     if (chainId) raw.chainIdentifier = chainId
   } catch {
     // Ignore when chain module is partially mocked in unit tests

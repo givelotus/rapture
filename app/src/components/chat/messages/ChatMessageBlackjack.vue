@@ -512,7 +512,7 @@ import BlackjackCards from './BlackjackCards.vue'
 import { UiButton, UiIcon, UiInput } from '../../ui'
 import { outgoingFailureReasonText } from '../../../utils/outgoing-failure'
 import { useChatStore } from '../../../stores/chats'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from '../../../composables/useRelayClient'
 import { useBalance } from '../../../composables/useBalance'
 import { useStampChain } from '../../../composables/useStampChain'
 import { getOwnCanonicalAddress } from '../../../utils/own-address'
@@ -601,13 +601,13 @@ export default defineComponent({
     },
     balance(): bigint | null {
       if (!this.matchesStampWallet) return null
-      return this.stampChain.chainId === activeChain.chainIdentifier
+      return this.stampChain.chainId === getRelayClient().chainIdentifier
         ? this.evmBalance
         : this.stampBalanceAtomic
     },
     feeReserve(): bigint {
       return blackjackFeeReserve(
-        this.stampChain.chainId === activeChain.chainIdentifier
+        this.stampChain.chainId === getRelayClient().chainIdentifier
           ? 'evm'
           : 'lotus',
         (this.paymentFloorWei as unknown as () => bigint)(),

@@ -19,9 +19,7 @@ import {
   type Ref,
 } from 'vue'
 import {
-  activeChain,
   loadMonadChainConfigFromEnv,
-  onActiveChainChange,
   onCustomRelayChange,
 } from '@frank/wallet/chain'
 import {
@@ -35,10 +33,12 @@ import {
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import {
   getStampChainId,
+  onNetworkModeChange,
   onStampChainIdChange,
   resolveStampChainIdForRelay,
   setStampChainId,
 } from '../accounts/base-wallet'
+import { getMessagingChain, onMessagingChainChange } from './useRelayClient'
 import { relayAcceptedPaymentNetworks } from '../accounts/relay-wallet-route'
 import { accountSession, accountStatus } from '../accounts/session'
 import { openUtxoWallet, peekOpenedUtxoWallets } from '../accounts/utxo-wallets'
@@ -64,9 +64,6 @@ export interface UseStampChainResult {
 function initialStampChainId(): ChainId {
   if (typeof getStampChainId === 'function') {
     return getStampChainId()
-  }
-  if (isCanonicalChainId(activeChain.chainIdentifier)) {
-    return activeChain.chainIdentifier
   }
   return getPrimaryStampChainId()
 }
@@ -104,6 +101,7 @@ let inFlightRefresh: {
 let stopSessionWatch: (() => void) | undefined
 let stopRelayWatch: (() => void) | undefined
 let stopChainWatch: (() => void) | undefined
+let stopNetworkModeWatch: (() => void) | undefined
 let stopStampChainIdWatch: (() => void) | undefined
 
 function currentSessionRevision(): number {
@@ -187,16 +185,17 @@ async function readStampLiveState(
 
   let balance: bigint | undefined
   let receiveAddress: string | undefined
+  const messagingChain = getMessagingChain()
   if (
-    chainId === activeChain.chainIdentifier &&
-    typeof activeChain.nativeTransfers?.getBalance === 'function'
+    chainId === messagingChain?.chainIdentifier &&
+    typeof messagingChain.nativeTransfers?.getBalance === 'function'
   ) {
     const primaryWallet =
       typeof accountSession?.peekWallet === 'function'
         ? accountSession.peekWallet()
         : undefined
     if (primaryWallet) {
-      balance = await activeChain.nativeTransfers
+      balance = await messagingChain.nativeTransfers
         .getBalance({ wallet: primaryWallet })
         .catch(() => undefined)
     }
@@ -357,7 +356,10 @@ function acquire() {
       { flush: 'sync' },
     )
     stopRelayWatch = onCustomRelayChange?.(refreshScope)
-    stopChainWatch = onActiveChainChange?.(() => {
+    stopChainWatch = onMessagingChainChange(() => {
+      refreshScope()
+    })
+    stopNetworkModeWatch = onNetworkModeChange?.(() => {
       refreshScope()
     })
     stopStampChainIdWatch = onStampChainIdChange?.(nextId => {
@@ -380,6 +382,8 @@ function release() {
   stopRelayWatch = undefined
   stopChainWatch?.()
   stopChainWatch = undefined
+  stopNetworkModeWatch?.()
+  stopNetworkModeWatch = undefined
   stopStampChainIdWatch?.()
   stopStampChainIdWatch = undefined
   refreshGeneration += 1

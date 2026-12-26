@@ -1,9 +1,9 @@
 import { reactive } from 'vue'
 import {
-  activeChain,
   type DirectMessagePaymentSummary,
   type WalletHandle,
 } from '@frank/wallet/chain'
+import { getRelayClient } from '../composables/useRelayClient'
 
 /**
  * What the chain has shown of the payment of each recently sent paid message, by the message's
@@ -52,7 +52,9 @@ export function refreshOutgoingPaymentSummaries(
   const feeCandidates = new Set(outgoingRecoveryFeeReviews)
   try {
     const required = new Set(
-      activeChain.directMessages.recoveryFeeRequiredDigests?.({ wallet }) ?? [],
+      getRelayClient().directMessages.recoveryFeeRequiredDigests?.({
+        wallet,
+      }) ?? [],
     )
     for (const digest of outgoingRecoveryFeeReviews)
       if (!required.has(digest)) outgoingRecoveryFeeReviews.delete(digest)
@@ -79,7 +81,7 @@ export function refreshOutgoingPaymentSummaries(
       continue
     let summary: DirectMessagePaymentSummary | undefined
     try {
-      summary = activeChain.directMessages.paymentSummaryOf?.({
+      summary = getRelayClient().directMessages.paymentSummaryOf?.({
         wallet,
         payloadDigest: digest,
       })

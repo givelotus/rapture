@@ -5,7 +5,10 @@
  * Lotus (`xpi1…` / `txpi1…` / `rxpi1…`) addresses cleanly via `ChainAdapter.isValidAddress` /
  * `parseAddress` / `formatAddress` instead of hardcoding a `0x…`-only wall.
  */
-import { activeChain } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  getRelayClient,
+} from '../composables/useRelayClient'
 import {
   createChainAdapter,
   getPrimaryStampChainId,
@@ -41,10 +44,10 @@ function candidateAdapters(): readonly ChainAdapter[] {
     result.push(getCachedAdapter(id))
   }
   const primaryStampId = getPrimaryStampChainId()
-  // Only include the primary stamp adapter if it is not already covered by activeChain
-  // (avoids bypassing unit tests that mock `activeChain.parseAddress` for EVM).
-  const activeIsEvm =
-    activeChain?.family === 'evm' || activeChain?.name === 'monad'
+  // Only include the primary stamp adapter if it is not already covered by the messaging chain
+  // (avoids bypassing unit tests that mock `parseAddress` for EVM).
+  const messaging = getMessagingChain()
+  const activeIsEvm = messaging?.family === 'evm' || messaging?.name === 'monad'
   if (!activeIsEvm || getCachedAdapter(primaryStampId).family !== 'evm') {
     add(primaryStampId)
   }
@@ -58,15 +61,16 @@ function candidateAdapters(): readonly ChainAdapter[] {
 }
 
 function tryActiveChainFormat(trimmed: string): string | null {
+  const relay = getRelayClient()
   if (
-    typeof activeChain?.parseAddress !== 'function' ||
-    typeof activeChain?.formatAddress !== 'function'
+    typeof relay?.parseAddress !== 'function' ||
+    typeof relay?.formatAddress !== 'function'
   ) {
     return null
   }
   try {
-    const parsed = activeChain.parseAddress(trimmed)
-    return parsed ? activeChain.formatAddress(parsed) : null
+    const parsed = relay.parseAddress(trimmed)
+    return parsed ? relay.formatAddress(parsed) : null
   } catch {
     return null
   }
@@ -125,9 +129,10 @@ export function isChainAddress(address: string | null | undefined): boolean {
   if (!address || typeof address !== 'string') return false
   const trimmed = address.trim()
   if (!trimmed) return false
-  if (typeof activeChain?.parseAddress === 'function') {
+  const relay = getRelayClient()
+  if (typeof relay?.parseAddress === 'function') {
     try {
-      if (activeChain.parseAddress(trimmed)) return true
+      if (relay.parseAddress(trimmed)) return true
     } catch {
       // Fall through to ChainAdapter checks
     }
@@ -153,7 +158,7 @@ export function toChainDisplayAddress(address: string): string {
   const fromAdapter = tryAdapterFormat(address.trim())
   if (fromAdapter !== null) return fromAdapter
   throw new Error(
-    `Invalid ${activeChain.name} address, cannot derive a store key: ${address}`,
+    `Invalid ${getMessagingChain().name} address, cannot derive a store key: ${address}`,
   )
 }
 

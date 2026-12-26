@@ -29,10 +29,10 @@ import {
   watch,
 } from 'vue'
 import {
-  activeChain,
   isChainUnreachableError,
   type WalletBalanceParts,
 } from '@frank/wallet/chain'
+import { getMessagingChain, getRelayClient } from './useRelayClient'
 import { accountStatus } from '../accounts/session'
 import { messagingState } from '../utils/messaging-state'
 import { useAccountWallet } from 'src/composables/useAccountWallet'
@@ -89,10 +89,10 @@ const isEmpty = computed(() => total.value === 0n)
 // The shown balance, shortened for reading (`formatDisplayAmount`); the `exact…` twin carries
 // every digit for a title. Neither is an input to arithmetic.
 const formattedBalance = computed(() =>
-  formatDisplayAmount(activeChain, total.value ?? 0n),
+  formatDisplayAmount(getMessagingChain(), total.value ?? 0n),
 )
 const exactBalance = computed(() =>
-  formatRawAmount(activeChain, total.value ?? 0n),
+  formatRawAmount(getMessagingChain(), total.value ?? 0n),
 )
 // The narrower figure, for the screens whose payment the wallet checks against `balance` alone
 // (a payment to a contact): shown there under its own label, so the screen never offers a total
@@ -100,10 +100,12 @@ const exactBalance = computed(() =>
 const formattedSpendable = computed(() =>
   available.value === null
     ? ''
-    : formatDisplayAmount(activeChain, available.value),
+    : formatDisplayAmount(getMessagingChain(), available.value),
 )
 const exactSpendable = computed(() =>
-  available.value === null ? '' : formatRawAmount(activeChain, available.value),
+  available.value === null
+    ? ''
+    : formatRawAmount(getMessagingChain(), available.value),
 )
 
 /** The profile address's current balance for an account whose receive address differs from it
@@ -234,7 +236,9 @@ async function fetchBalance(
   try {
     const wallet = await useAccountWallet()
     if (!isCurrent()) return
-    if (typeof activeChain?.nativeTransfers?.getBalance !== 'function') return
+    const messagingChain = getMessagingChain()
+    if (typeof messagingChain?.nativeTransfers?.getBalance !== 'function')
+      return
     const walletWithObs = wallet as {
       getBalanceObservation?: () =>
         | { balance: bigint; observedAt: number; parts?: WalletBalanceParts }
@@ -248,7 +252,7 @@ async function fetchBalance(
         observedAt.value = obs.observedAt
       }
     }
-    const next = await activeChain.nativeTransfers.getBalance({ wallet })
+    const next = await messagingChain.nativeTransfers.getBalance({ wallet })
     if (!isCurrent()) return
     balance.value = next
     stale.value = false
@@ -302,7 +306,7 @@ async function fetchBalance(
     failures = 0
     let health: { reachable: boolean } | undefined
     try {
-      health = activeChain.directMessages?.chainHealth?.({ wallet })
+      health = getRelayClient().directMessages?.chainHealth?.({ wallet })
     } catch {
       health = undefined
     }

@@ -875,7 +875,7 @@ import {
   UiSwitch,
   UiToolbar,
 } from 'src/components/ui'
-import { activeChain } from '@frank/wallet/chain'
+import { getRelayClient } from 'src/composables/useRelayClient'
 import { DEFAULT_CHAIN_STATIC_STAMP_COIN } from '@frank/wallet/oracle'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { WALLET_CONFIGS, getWalletNetworkLabel } from 'src/utils/wallet-configs'
@@ -1443,7 +1443,7 @@ export default defineComponent({
     const { stampChain, stampMinimumAtomic } = useStampChain()
     const primaryNetworkName = computed(() => stampChain.value.displayName)
     const stampUsesSeparateChain = computed(
-      () => stampChain.value.chainId !== activeChain.chainIdentifier,
+      () => stampChain.value.chainId !== getRelayClient().chainIdentifier,
     )
     const emailGatewayFee = computed(() => {
       const chain = stampChain.value

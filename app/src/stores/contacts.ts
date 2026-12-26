@@ -13,7 +13,10 @@ import {
   defaultRelayUrl,
   defaultAcceptancePrice,
 } from '../utils/constants'
-import { activeChain } from '@frank/wallet/chain'
+import {
+  getMessagingChain,
+  getRelayClient,
+} from '../composables/useRelayClient'
 import moment from 'moment'
 import {
   isChainAddress,
@@ -823,7 +826,7 @@ export const useContactStore = defineStore('contacts', {
               ...(outbound ? { outboundWakeupToken: outbound } : {}),
             }
             try {
-              await activeChain.directMessages.send({
+              await getRelayClient().directMessages.send({
                 wallet,
                 recipient: wallet.identity.address,
                 items: [note],
@@ -1387,9 +1390,11 @@ export const useContactStore = defineStore('contacts', {
       }
       const displayAddress = toChainDisplayAddress(address)
       if (!contact) {
-        const chainAddress = activeChain.parseAddress(address)
+        const chainAddress = getRelayClient().parseAddress(address)
         if (!chainAddress) {
-          console.error(`Invalid ${activeChain.name} address: ${address}`)
+          console.error(
+            `Invalid ${getMessagingChain().name} address: ${address}`,
+          )
           return
         }
         const profileInfo = await fetchContactProfile(chainAddress)
@@ -1585,7 +1590,7 @@ export const useContactStore = defineStore('contacts', {
               )
                 return
               try {
-                const parsed = activeChain.parseAddress(address)
+                const parsed = getRelayClient().parseAddress(address)
                 if (!parsed) return
                 const profile = await fetchContactProfile(parsed)
                 // Missing/unreachable directory or display entries are retryable, never fresh empties.
@@ -1717,9 +1722,11 @@ export const useContactStore = defineStore('contacts', {
         }
 
         try {
-          const chainAddress = activeChain.parseAddress(address)
+          const chainAddress = getRelayClient().parseAddress(address)
           if (!chainAddress) {
-            throw new Error(`Invalid ${activeChain.name} address: ${address}`)
+            throw new Error(
+              `Invalid ${getMessagingChain().name} address: ${address}`,
+            )
           }
           // The handle is whatever the relay's name store says this address holds now. When
           // the relay cannot be asked, what was known is kept.

@@ -19,7 +19,6 @@ import {
   type Ref,
 } from 'vue'
 import {
-  activeChain,
   createChainAdapter,
   fetchSolanaBalance,
   fetchSolanaTokenAccounts,
@@ -29,6 +28,7 @@ import {
   type ChainId,
   type SolanaTokenAccount,
 } from '@frank/wallet/chain'
+import { getMessagingChain } from './useRelayClient'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
 import { accountSession, accountStatus } from '../accounts/session'
 import { openUtxoWallet } from '../accounts/utxo-wallets'
@@ -320,7 +320,7 @@ function effectivePrimaryState(
       ...(monad.stale?.value ? { stale: true } : {}),
     }
   }
-  const cached = readCachedBalanceState(activeChain.chainIdentifier)
+  const cached = readCachedBalanceState(getMessagingChain().chainIdentifier)
   if (cached) {
     return {
       ...cached,
@@ -391,12 +391,14 @@ let secondaryRequestGeneration = 0
 const requestedChains = new Set<Readonly<Ref<string>>>()
 
 function supportedEntry(chain: string) {
-  const support = walletSupport(chain, activeChain.isTestnet ?? false)
+  const support = walletSupport(chain, getMessagingChain().isTestnet ?? false)
   return support.status === 'unsupported' ? undefined : support.entry
 }
 function isPrimaryChain(chain: string): boolean {
   const entry = supportedEntry(chain)
-  return entry?.kind !== 'tempo' && entry?.id === activeChain.chainIdentifier
+  return (
+    entry?.kind !== 'tempo' && entry?.id === getMessagingChain().chainIdentifier
+  )
 }
 function isSolanaChain(chain: string): boolean {
   const entry = supportedEntry(chain)
@@ -528,7 +530,7 @@ const solanaScope = ref<{ revision: number; networkId: string } | undefined>(
 )
 
 function solanaNetworkId() {
-  return activeChain.isTestnet ? 'solana-devnet' : 'solana-mainnet'
+  return getMessagingChain().isTestnet ? 'solana-devnet' : 'solana-mainnet'
 }
 
 function effectiveSolanaState(): ChainBalanceState {
@@ -950,7 +952,7 @@ function acquireMultichain() {
           formatted
         ) {
           writeCachedBalance(
-            activeChain.chainIdentifier,
+            getMessagingChain().chainIdentifier,
             total,
             formatted,
             monad?.observedAt?.value ?? Date.now(),

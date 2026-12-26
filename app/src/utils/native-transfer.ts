@@ -1,8 +1,5 @@
-import {
-  activeChain,
-  type NativeAssetChain,
-  type ChainAddress,
-} from '@frank/wallet/chain'
+import { type NativeAssetChain, type ChainAddress } from '@frank/wallet/chain'
+import { getMessagingChain } from '../composables/useRelayClient'
 import { walletNetworkMetadata } from './wallet-support'
 
 /**
@@ -13,7 +10,7 @@ import { walletNetworkMetadata } from './wallet-support'
 export function nativeSendChainIdentifier(
   wallet: string,
   isTestnet: boolean,
-  configuredChainIdentifier = activeChain.chainIdentifier,
+  configuredChainIdentifier = getMessagingChain().chainIdentifier,
 ): string | undefined {
   const entry = walletNetworkMetadata(
     wallet,
