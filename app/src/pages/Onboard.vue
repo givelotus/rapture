@@ -399,6 +399,10 @@ import {
 } from '../stores/chats'
 import { useSettingsStore } from '../stores/settings'
 import {
+  getRelayEnrollmentPolicy,
+  resolveEnrollmentTxForAccount,
+} from '../accounts/lotus-enrollment'
+import {
   ensureConversationIdSalt,
   messagingWallet,
   nameOwnProfile,
@@ -1025,7 +1029,9 @@ async function executePostActivationClaimSweep(
   }
 }
 
-async function completeOnboardingMigration() {
+async function completeOnboardingMigration(options?: {
+  readonly skipClaimSweep?: boolean
+}) {
   const activeBearerClaim = bearerClaim.value
   if (activeBearerClaim && networkMismatch.value) {
     return
@@ -1206,14 +1212,16 @@ async function completeOnboardingMigration() {
   }
 
   if (activeBearerClaim) {
-    const canNavigate = await executePostActivationClaimSweep(
-      activeBearerClaim,
-      targetRoute,
-    )
-    if (!canNavigate) {
-      // Keep the user on Onboard with the #claim= fragment intact so they can retry or continue explicitly.
-      emit('setupCompleted')
-      return
+    if (!options?.skipClaimSweep) {
+      const canNavigate = await executePostActivationClaimSweep(
+        activeBearerClaim,
+        targetRoute,
+      )
+      if (!canNavigate) {
+        // Keep the user on Onboard with the #claim= fragment intact so they can retry or continue explicitly.
+        emit('setupCompleted')
+        return
+      }
     }
     if (canonicalPeerForHandshake) {
       void sendBestEffortClaimHandshake(
@@ -1256,6 +1264,62 @@ async function activateStagedAndMigrate(outcome?: {
   void usePersistentStorageStore().afterActivation()
   const chosenName =
     displayName.value.trim() || pending?.account.displayName || ''
+
+  const activeBearerClaim = bearerClaim.value
+  const enrollmentPolicy =
+    activeBearerClaim && !networkMismatch.value
+      ? await getRelayEnrollmentPolicy(outcome?.discoveredRelayUrl).catch(
+          () => ({ minEnrollmentBurnAtoms: 0n }),
+        )
+      : { minEnrollmentBurnAtoms: 0n }
+
+  if (
+    activeBearerClaim &&
+    !networkMismatch.value &&
+    enrollmentPolicy.minEnrollmentBurnAtoms > 0n
+  ) {
+    // Paid enrollment: sweep the #claim= bearer UTXO FIRST so the newly activated
+    // local LotusWallet holds funds to pay the registration burn before directory/profile
+    // registration runs.
+    const swept = await executePostActivationClaimSweep(
+      activeBearerClaim,
+      START_TAB,
+    )
+    if (!alive) return
+    if (!swept) {
+      emit('setupCompleted')
+      return
+    }
+    let enrollmentTxHex: string | undefined
+    try {
+      const wallet = await accountSession.getWallet()
+      const subjectPubKey33 = (
+        wallet as unknown as {
+          identity?: { compressedPubKey?: Uint8Array }
+        }
+      )?.identity?.compressedPubKey
+      if (subjectPubKey33) {
+        enrollmentTxHex = await resolveEnrollmentTxForAccount({
+          relayBaseUrl: outcome?.discoveredRelayUrl,
+          subjectPubKey33,
+          policy: enrollmentPolicy,
+          skipSync: true,
+        })
+      }
+    } catch {
+      enrollmentTxHex = undefined
+    }
+    if (chosenName) {
+      await nameOwnProfile(
+        chosenName,
+        identityAddress ?? undefined,
+        enrollmentTxHex ? { enrollmentTxHex } : undefined,
+      ).catch(() => undefined)
+    }
+    await completeOnboardingMigration({ skipClaimSweep: true })
+    return
+  }
+
   if (chosenName) {
     void nameOwnProfile(chosenName, identityAddress ?? undefined).catch(
       () => undefined,

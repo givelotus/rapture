@@ -229,6 +229,13 @@
             data-test="claim-link-note-input"
           />
           <div
+            v-if="claimEnrollmentFeeHint"
+            class="text-caption q-mb-xs"
+            data-test="claim-link-enrollment-hint"
+          >
+            {{ claimEnrollmentFeeHint }}
+          </div>
+          <div
             v-if="claimFundingBreakdownSummary"
             class="text-caption q-mb-xs"
             data-test="claim-link-funding-summary"
@@ -580,6 +587,13 @@
             data-test="claim-link-note-input"
           />
           <div
+            v-if="claimEnrollmentFeeHint"
+            class="text-caption q-mb-xs"
+            data-test="claim-link-enrollment-hint"
+          >
+            {{ claimEnrollmentFeeHint }}
+          </div>
+          <div
             v-if="claimFundingBreakdownSummary"
             class="text-caption q-mb-xs"
             data-test="claim-link-funding-summary"
@@ -755,6 +769,11 @@ import {
 import { lotusChain, lotusChainBinding } from '@frank/wallet/lotus/network'
 import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
 import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
+import type { RelayEnrollmentPolicy } from '@frank/wallet/lotus/enrollment'
+import {
+  DEFAULT_INVITE_STARTER_COINS_ATOMS,
+  getRelayEnrollmentPolicy,
+} from 'src/accounts/lotus-enrollment'
 import {
   calculateFamilyClaimFundingBreakdown,
   createClaimLink,
@@ -910,6 +929,12 @@ export default defineComponent({
       type: Function as PropType<ClaimSweepRunner | undefined>,
       default: undefined,
     },
+    enrollmentPolicyLoader: {
+      type: Function as PropType<
+        (() => Promise<RelayEnrollmentPolicy>) | undefined
+      >,
+      default: undefined,
+    },
   },
   emits: ['update:modelValue', 'go-to-wallet', 'scan'],
   setup(props, { emit }) {
@@ -951,9 +976,42 @@ export default defineComponent({
       chainId: string
       rate: LotusFeeRate
     } | null>(null)
+    const enrollmentMinBurnAtoms = ref<bigint>(0n)
+    let claimAmountUserEdited = false
+    let settingDefaultClaimAmount = false
 
     const isLotusChain = (chainId: string) =>
       getChainRegistryEntry(chainId)?.kind === 'lotus'
+
+    async function refreshEnrollmentPolicy(chainId: string): Promise<void> {
+      if (!isLotusChain(chainId)) {
+        enrollmentMinBurnAtoms.value = 0n
+        return
+      }
+      try {
+        const policy = props.enrollmentPolicyLoader
+          ? await props.enrollmentPolicyLoader()
+          : await getRelayEnrollmentPolicy()
+        if (disposed || effectiveChainIdentifier.value !== chainId) return
+        enrollmentMinBurnAtoms.value = policy.minEnrollmentBurnAtoms
+        if (policy.minEnrollmentBurnAtoms > 0n && !claimAmountUserEdited) {
+          const entry = getChainRegistryEntry(chainId)
+          const decimals = entry?.nativeDecimals ?? 6
+          const recommendedAtoms =
+            policy.minEnrollmentBurnAtoms + DEFAULT_INVITE_STARTER_COINS_ATOMS
+          settingDefaultClaimAmount = true
+          try {
+            claimLinkAmount.value = formatBaseUnit(recommendedAtoms, decimals)
+          } finally {
+            settingDefaultClaimAmount = false
+          }
+        }
+      } catch {
+        if (!disposed && effectiveChainIdentifier.value === chainId) {
+          enrollmentMinBurnAtoms.value = 0n
+        }
+      }
+    }
 
     /** Reads the fee rate from the network now. Never throws; null when there is none. */
     async function refreshLotusSweepFeeRate(
@@ -988,12 +1046,28 @@ export default defineComponent({
     }
 
     watch(effectiveChainIdentifier, nextChainId => {
-      claimLinkAmount.value = defaultStaticStampForChain(nextChainId)
+      claimAmountUserEdited = false
+      settingDefaultClaimAmount = true
+      try {
+        claimLinkAmount.value = defaultStaticStampForChain(nextChainId)
+      } finally {
+        settingDefaultClaimAmount = false
+      }
       generatedClaimLinkUrl.value = ''
       claimFundingError.value = ''
       fundingTxHash.value = ''
       lotusSweepFeeRate.value = null
-      if (showClaimLinkCreator.value) void refreshLotusSweepFeeRate(nextChainId)
+      enrollmentMinBurnAtoms.value = 0n
+      if (showClaimLinkCreator.value) {
+        void refreshLotusSweepFeeRate(nextChainId)
+        void refreshEnrollmentPolicy(nextChainId)
+      }
+    })
+
+    watch(claimLinkAmount, () => {
+      if (!settingDefaultClaimAmount) {
+        claimAmountUserEdited = true
+      }
     })
 
     watch([claimLinkAmount, claimLinkNote], () => {
@@ -1352,11 +1426,26 @@ export default defineComponent({
       }`
     })
 
+    const claimEnrollmentFeeHint = computed(() => {
+      if (enrollmentMinBurnAtoms.value <= 0n) return ''
+      const chainId = effectiveChainIdentifier.value
+      if (!isLotusChain(chainId)) return ''
+      const entry = getChainRegistryEntry(chainId)
+      const decimals = entry?.nativeDecimals ?? 6
+      const unit = entry?.unit ?? 'XPI'
+      return t('identityQr.enrollmentFeeHint', {
+        fee: formatBaseUnit(enrollmentMinBurnAtoms.value, decimals),
+        unit,
+      })
+    })
+
     const toggleClaimLinkCreator = () => {
       showClaimLinkCreator.value = !showClaimLinkCreator.value
       claimFundingError.value = ''
-      if (showClaimLinkCreator.value)
+      if (showClaimLinkCreator.value) {
         void refreshLotusSweepFeeRate(effectiveChainIdentifier.value)
+        void refreshEnrollmentPolicy(effectiveChainIdentifier.value)
+      }
     }
 
     async function buildDefaultFundingExecutor(
@@ -1586,6 +1675,7 @@ export default defineComponent({
       claimFundingError,
       fundingTxHash,
       claimFundingBreakdownSummary,
+      claimEnrollmentFeeHint,
       claimUiLabels,
       activeInviteScope,
       pendingInvites,

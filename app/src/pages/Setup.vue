@@ -983,6 +983,121 @@
                 />
               </div>
             </UiForm>
+            <div
+              v-else-if="mode === 'enrollment-funding'"
+              class="q-gutter-md"
+              data-test="enrollment-funding-panel"
+            >
+              <h2 ref="heading" tabindex="-1" class="text-h6 q-mt-none q-mb-xs">
+                {{ $t('setup.enrollmentFundingTitle') }}
+              </h2>
+              <p class="text-body2 q-ma-none">
+                {{
+                  $t('setup.enrollmentFundingBody', {
+                    amount: enrollmentNeededFormatted,
+                    unit: enrollmentUnit,
+                  })
+                }}
+              </p>
+              <UiCard
+                v-if="enrollmentReceiveAddress"
+                flat
+                bordered
+                class="pending-identity-card"
+              >
+                <UiCardSection class="column items-center q-gutter-sm">
+                  <qrcode-vue
+                    :value="enrollmentReceiveAddress"
+                    :size="184"
+                    level="M"
+                    data-test="enrollment-funding-qr"
+                  />
+                  <div class="text-caption setup-muted">
+                    {{ $t('setup.enrollmentFundingAddressLabel') }}
+                  </div>
+                  <code
+                    class="pending-address-code q-pa-sm rounded-borders recovery-text full-width text-center"
+                    data-test="enrollment-funding-address"
+                  >
+                    {{ enrollmentReceiveAddress }}
+                  </code>
+                  <UiButton
+                    outline
+                    color="primary"
+                    no-caps
+                    :label="
+                      enrollmentAddressCopied
+                        ? $t('setup.enrollmentFundingAddressCopied')
+                        : $t('setup.enrollmentFundingCopyAddress')
+                    "
+                    data-test="enrollment-copy-address-btn"
+                    @click="copyEnrollmentAddress"
+                  />
+                </UiCardSection>
+              </UiCard>
+              <div
+                class="row justify-between text-body2"
+                data-test="enrollment-funding-amounts"
+              >
+                <span>
+                  {{ $t('setup.enrollmentFundingAmountLabel') }}:
+                  <strong
+                    >{{ enrollmentNeededFormatted }}
+                    {{ enrollmentUnit }}</strong
+                  >
+                </span>
+                <span>
+                  {{ $t('setup.enrollmentFundingBalanceLabel') }}:
+                  <strong
+                    >{{ enrollmentBalanceFormatted }}
+                    {{ enrollmentUnit }}</strong
+                  >
+                </span>
+              </div>
+              <div class="row q-gutter-sm items-center">
+                <UiButton
+                  color="primary"
+                  no-caps
+                  :label="
+                    enrollmentCompleting
+                      ? $t('setup.enrollmentFundingActivating')
+                      : enrollmentChecking
+                        ? $t('setup.enrollmentFundingChecking')
+                        : $t('setup.enrollmentFundingCheckBalance')
+                  "
+                  :loading="enrollmentChecking || enrollmentCompleting"
+                  :disabled="enrollmentChecking || enrollmentCompleting"
+                  data-test="enrollment-check-balance-btn"
+                  @click="pollEnrollmentFundingOnce"
+                />
+              </div>
+              <div class="q-pt-sm">
+                <div class="text-caption setup-muted q-mb-xs">
+                  {{ $t('setup.enrollmentFundingUseInvite') }}
+                </div>
+                <div class="row q-gutter-sm items-center">
+                  <UiInput
+                    v-model="enrollmentInviteLinkInput"
+                    outlined
+                    dense
+                    class="col"
+                    :placeholder="
+                      $t('setup.enrollmentFundingInvitePlaceholder')
+                    "
+                    data-test="enrollment-invite-link-input"
+                  />
+                  <UiButton
+                    outline
+                    color="primary"
+                    no-caps
+                    :label="$t('setup.enrollmentFundingOpenInvite')"
+                    :disabled="!enrollmentInviteLinkInput.trim()"
+                    data-test="enrollment-open-invite-btn"
+                    @click="openEnrollmentInviteLink"
+                  />
+                </div>
+              </div>
+            </div>
           </template>
           <template v-else>
             <div
@@ -1017,6 +1132,8 @@ import {
   type ShareVerdict,
 } from '@frank/account-recovery'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import QrcodeVue from 'qrcode.vue'
+import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
 import {
   UiAccordion,
   UiAvatar,
@@ -1062,6 +1179,12 @@ import {
 import { usePersistentStorageStore } from '../stores/persistent-storage'
 import { useProfileStore } from '../stores/my-profile'
 import { nameOwnProfile } from '../utils/identity-session'
+import {
+  checkEnrollmentFundingStatus,
+  resolveEnrollmentTxForAccount,
+  type EnrollmentFundingStatus,
+} from '../accounts/lotus-enrollment'
+import { extractClaimLinkRouteTarget } from '../utils/claim-link-target'
 import {
   keepRestoringOwnProfile,
   ownProfileCheck,
@@ -1257,6 +1380,7 @@ type Mode =
   | 'restore'
   | 'restore-shares'
   | 'restore-choose'
+  | 'enrollment-funding'
 const mode = ref<Mode>('choice')
 const passkeyChoicesOpen = ref(false)
 const passkeyToggleBusy = ref(false)
@@ -1318,6 +1442,126 @@ const displayName = ref('')
 const legacyPhrase = ref('')
 const legacyAddress = ref('')
 const replaceAccepted = ref(false)
+const enrollmentStatus = ref<EnrollmentFundingStatus | null>(null)
+const enrollmentChecking = ref(false)
+const enrollmentCompleting = ref(false)
+const enrollmentAddressCopied = ref(false)
+const enrollmentInviteLinkInput = ref('')
+let enrollmentPollTimer: ReturnType<typeof setInterval> | null = null
+let pendingEnrollmentContext: {
+  displayName: string
+  identityAddress?: string
+  relayBaseUrl: string
+} | null = null
+
+const enrollmentReceiveAddress = computed(
+  () => enrollmentStatus.value?.receiveAddress ?? '',
+)
+const enrollmentUnit = computed(() => enrollmentStatus.value?.unit ?? 'XPI')
+const enrollmentNeededFormatted = computed(() => {
+  const s = enrollmentStatus.value
+  if (!s) return '0'
+  return formatBaseUnit(s.totalNeededAtoms, s.decimals)
+})
+const enrollmentBalanceFormatted = computed(() => {
+  const s = enrollmentStatus.value
+  if (!s) return '0'
+  return formatBaseUnit(s.balanceAtoms, s.decimals)
+})
+
+function stopEnrollmentPolling() {
+  if (enrollmentPollTimer !== null) {
+    clearInterval(enrollmentPollTimer)
+    enrollmentPollTimer = null
+  }
+}
+
+async function copyEnrollmentAddress() {
+  if (!enrollmentReceiveAddress.value) return
+  await copy(enrollmentReceiveAddress.value)
+  enrollmentAddressCopied.value = true
+  setTimeout(() => {
+    if (alive) enrollmentAddressCopied.value = false
+  }, 2_000)
+}
+
+function openEnrollmentInviteLink() {
+  const raw = enrollmentInviteLinkInput.value.trim()
+  if (!raw) return
+  const target = extractClaimLinkRouteTarget(raw)
+  if (!target) {
+    error.value = t('setup.enrollmentFundingInvalidInvite')
+    return
+  }
+  stopEnrollmentPolling()
+  error.value = ''
+  void router.push(target)
+}
+
+async function finalizePaidEnrollmentAndLeave(ctx: {
+  displayName: string
+  identityAddress?: string
+  relayBaseUrl: string
+}) {
+  if (enrollmentCompleting.value) return
+  enrollmentCompleting.value = true
+  stopEnrollmentPolling()
+  try {
+    let enrollmentTxHex: string | undefined
+    const wallet = await accountSession.getWallet()
+    const subjectPubKey33 = (
+      wallet as unknown as {
+        identity?: { compressedPubKey?: Uint8Array }
+      }
+    )?.identity?.compressedPubKey
+    if (subjectPubKey33) {
+      enrollmentTxHex = await resolveEnrollmentTxForAccount({
+        relayBaseUrl: ctx.relayBaseUrl,
+        subjectPubKey33,
+      })
+    }
+    await nameOwnProfile(
+      ctx.displayName,
+      ctx.identityAddress,
+      enrollmentTxHex ? { enrollmentTxHex } : undefined,
+    )
+    if (!alive) return
+    pendingEnrollmentContext = null
+    emit('setupCompleted')
+    await leaveSetup('/wallet', true)
+  } catch {
+    if (alive) {
+      error.value = t('setup.enrollmentFundingError')
+    }
+  } finally {
+    if (alive) enrollmentCompleting.value = false
+  }
+}
+
+async function pollEnrollmentFundingOnce() {
+  const ctx = pendingEnrollmentContext
+  if (!ctx || enrollmentChecking.value || enrollmentCompleting.value) return
+  enrollmentChecking.value = true
+  try {
+    const status = await checkEnrollmentFundingStatus({
+      relayBaseUrl: ctx.relayBaseUrl,
+    })
+    if (!alive) return
+    enrollmentStatus.value = status
+    if (!status.required || status.funded) {
+      await finalizePaidEnrollmentAndLeave(ctx)
+    }
+  } finally {
+    if (alive) enrollmentChecking.value = false
+  }
+}
+
+function startEnrollmentPolling() {
+  stopEnrollmentPolling()
+  enrollmentPollTimer = setInterval(() => {
+    void pollEnrollmentFundingOnce()
+  }, 4_000)
+}
 let alive = true
 let request = 0
 const mayBegin = computed(
@@ -1676,6 +1920,37 @@ async function activateStagedAccount(expectedAttemptId?: string) {
     }
     // The name typed at setup is a new account's name. An account restored here has the
     // profile it published, which the relay holds.
+    const activeRelayUrl = customRelayUrl.value.trim() || defaultRelayUrl
+    const fundingStatus = await checkEnrollmentFundingStatus({
+      relayBaseUrl: activeRelayUrl,
+    }).catch(() => ({
+      required: false,
+      funded: true,
+      minBurnAtoms: 0n,
+      estimatedFeeAtoms: 0n,
+      totalNeededAtoms: 0n,
+      balanceAtoms: 0n,
+      receiveAddress: '',
+      unit: 'XPI',
+      decimals: 6,
+    }))
+    if (!current()) return
+    if (fundingStatus.required) {
+      const ctx = {
+        displayName: pending.account.displayName,
+        identityAddress: identityAddress ?? undefined,
+        relayBaseUrl: activeRelayUrl,
+      }
+      enrollmentStatus.value = fundingStatus
+      pendingEnrollmentContext = ctx
+      if (fundingStatus.funded) {
+        await finalizePaidEnrollmentAndLeave(ctx)
+        return
+      }
+      changeMode('enrollment-funding')
+      startEnrollmentPolling()
+      return
+    }
     void nameOwnProfile(
       pending.account.displayName,
       identityAddress ?? undefined,
@@ -1790,6 +2065,7 @@ async function copy(text: string) {
 onBeforeUnmount(() => {
   alive = false
   request++
+  stopEnrollmentPolling()
   if (passkeyToggleTimer) {
     clearTimeout(passkeyToggleTimer)
     passkeyToggleTimer = null

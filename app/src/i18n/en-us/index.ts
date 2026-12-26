@@ -1598,6 +1598,24 @@ export const rawEnUS = {
       'Profile image is too large, select a smaller image.',
     continue: 'Continue',
     finish: 'Finish',
+    enrollmentFundingTitle: 'Activate your new account',
+    enrollmentFundingBody:
+      'Send at least {amount} {unit} to your wallet address below to cover the one-time registration fee. Once it arrives, your account will activate automatically.',
+    enrollmentFundingAmountLabel: 'Amount needed',
+    enrollmentFundingBalanceLabel: 'Current balance',
+    enrollmentFundingAddressLabel: 'Your receive address',
+    enrollmentFundingCopyAddress: 'Copy address',
+    enrollmentFundingAddressCopied: 'Address copied',
+    enrollmentFundingCheckBalance: 'Check balance',
+    enrollmentFundingChecking: 'Checking balance…',
+    enrollmentFundingActivating: 'Activating your account…',
+    enrollmentFundingUseInvite: 'Have an invite link instead?',
+    enrollmentFundingInvitePlaceholder: 'Paste your invite link',
+    enrollmentFundingOpenInvite: 'Open invite link',
+    enrollmentFundingInvalidInvite:
+      'Please paste a valid invite link containing a claim code.',
+    enrollmentFundingError:
+      'Could not complete registration yet. Please try again in a moment.',
     generatingWallet: 'Generating wallet...',
     gatheringBalances: 'Gathering balances...',
     watchingWallet: 'Watching wallet...',
@@ -2197,6 +2215,10 @@ export const rawEnUS = {
       'Minimum stamp value in AVU (1 AVU = 1 kWh, e.g. 0.01 AVU) required to trigger a push notification (messages below this threshold are still delivered silently to your inbox)',
     allowContactNotificationBypass:
       'Allow trusted contacts to notify you without a stamp',
+    requireStampFromStrangers:
+      "Require a stamp from people who aren't in your contacts",
+    requireStampFromStrangersHint:
+      'People in your contacts can always message you for free.',
     coldVaultTitle: 'Cold-Wallet Auto-Sweep Vault',
     coldVaultSubtitle:
       'Automatically sweep incoming stamps and payments above your hot-wallet ceiling directly (1-hop) to an external MetaMask, Phantom, or Ledger vault address.',
@@ -3236,6 +3258,8 @@ export const rawEnUS = {
     reclaimAlreadyClaimed: 'Already claimed — no funds remaining to reclaim.',
     reclaimBelowFee: 'Remaining amount is too small to cover the network fee.',
     reclaimFailed: 'Could not reclaim funds right now. Please try again.',
+    enrollmentFeeHint:
+      'Includes {fee} {unit} to activate their new account + starter coins to message right away.',
   },
   dappBridge: {
     openBridgeTitle: 'Browser Extension & dApp Connect',

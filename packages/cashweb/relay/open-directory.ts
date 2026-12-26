@@ -170,6 +170,12 @@ export interface OpenDirectoryDeps {
     load(key: string): MaybePromise<string | null>
     save(key: string, revisionZero: string): MaybePromise<void>
   }
+  /**
+   * Optional provider for a signed Lotus v7 `IS_BURN` enrollment transaction hex
+   * (`x-lotus-enrollment-tx`) when `PUT /api/v1/directory/:network/:subject/head`
+   * returns `402 Payment Required`.
+   */
+  getEnrollmentTxHeader?(): MaybePromise<string | undefined>
   self: {
     /** This account's compressed signing key, 66 hex characters. */
     subject: string
@@ -339,7 +345,12 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
   async function request(
     url: string,
     method: 'GET' | 'PUT',
-    options: { accept: string; limit: number; body?: Uint8Array },
+    options: {
+      accept: string
+      limit: number
+      body?: Uint8Array
+      extraHeaders?: Record<string, string>
+    },
   ): Promise<{
     status: number
     headers: DirectoryResponse['headers']
@@ -363,8 +374,13 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
                 'Content-Type': MEDIA,
                 'Accept': options.accept,
                 'ngrok-skip-browser-warning': '1',
+                ...(options.extraHeaders ?? {}),
               }
-            : { 'Accept': options.accept, 'ngrok-skip-browser-warning': '1' },
+            : {
+                'Accept': options.accept,
+                'ngrok-skip-browser-warning': '1',
+                ...(options.extraHeaders ?? {}),
+              },
           body: options.body ? Uint8Array.from(options.body) : undefined,
           redirect: 'error',
           credentials: 'omit',
@@ -864,6 +880,23 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
       limit: FRAME_LIMIT,
       body: attestation,
     })
+    if (response.status === 402 && deps.getEnrollmentTxHeader) {
+      let enrollmentTx: string | undefined
+      try {
+        enrollmentTx = (await deps.getEnrollmentTxHeader())?.trim() || undefined
+      } catch {
+        enrollmentTx = undefined
+      }
+      if (enrollmentTx) {
+        const paid = await request(`${base}/${selfSubject}/head`, 'PUT', {
+          accept: MEDIA,
+          limit: FRAME_LIMIT,
+          body: attestation,
+          extraHeaders: { 'x-lotus-enrollment-tx': enrollmentTx },
+        })
+        return { status: paid.status, body: paid.body }
+      }
+    }
     return { status: response.status, body: response.body }
   }
   const selfExpected = { subject: selfSubject, address: selfAddress }

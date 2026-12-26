@@ -102,6 +102,8 @@ export interface SettingsState {
   notificationFeeThresholdAvu: number
   /** Whether contacts with pre-shared wakeup tokens bypass the notification fee threshold (#1574). */
   allowContactNotificationBypass: boolean
+  /** Whether strangers not in the user's contacts must attach a stamp to send direct messages. */
+  requireStampFromStrangers: boolean
   /** Cold-Wallet Auto-Sweep Vault configuration (Issue #1572). */
   coldVaultSweep: ColdVaultSweepSettings
 }
@@ -161,6 +163,7 @@ export function saveSettings(
 ): Promise<void> {
   const threshold = normalizeThresholdAvu(state.notificationFeeThresholdAvu)
   const allowBypass = state.allowContactNotificationBypass !== false
+  const requireStrangerStamp = state.requireStampFromStrangers === true
   const hasCustomColdVaultSweep =
     state.coldVaultSweep &&
     (state.coldVaultSweep.enabled !==
@@ -181,6 +184,7 @@ export function saveSettings(
         : {}),
       ...(threshold > 0 ? { notificationFeeThresholdAvu: threshold } : {}),
       ...(!allowBypass ? { allowContactNotificationBypass: false } : {}),
+      ...(requireStrangerStamp ? { requireStampFromStrangers: true } : {}),
       ...(hasCustomColdVaultSweep
         ? { coldVaultSweep: state.coldVaultSweep }
         : {}),
@@ -227,6 +231,11 @@ export async function restoreSettings(
           allowContactNotificationBypass: false,
         }
       : {}),
+    ...(stored.requireStampFromStrangers === true
+      ? {
+          requireStampFromStrangers: true,
+        }
+      : {}),
     ...(validColdVaultSweep(stored.coldVaultSweep)
       ? {
           coldVaultSweep: {
@@ -255,6 +264,7 @@ export const useSettingsStore = defineStore('settings', {
     networkModeUserSet: false,
     notificationFeeThresholdAvu: 0,
     allowContactNotificationBypass: true,
+    requireStampFromStrangers: false,
     coldVaultSweep: {
       ...DEFAULT_COLD_VAULT_SWEEP_SETTINGS,
     },
@@ -287,6 +297,9 @@ export const useSettingsStore = defineStore('settings', {
     },
     setAllowContactNotificationBypass(allow: boolean) {
       this.allowContactNotificationBypass = Boolean(allow)
+    },
+    setRequireStampFromStrangers(require: boolean) {
+      this.requireStampFromStrangers = Boolean(require)
     },
     setColdVaultSweep(input: Partial<ColdVaultSweepSettings>) {
       const enabled = input.enabled ?? this.coldVaultSweep.enabled

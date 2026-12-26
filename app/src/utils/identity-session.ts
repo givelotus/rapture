@@ -65,6 +65,10 @@ import {
 import { useProfileStore } from '../stores/my-profile'
 import type { MonadIdentity } from '@frank/wallet/evm-identity'
 import {
+  clearCachedEnrollmentTx,
+  resolveEnrollmentTxForAccount,
+} from '../accounts/lotus-enrollment'
+import {
   claimProfileStore,
   ownProfileCheck,
   syncOwnProfileWithRelay,
@@ -143,7 +147,13 @@ export interface MessagingDeps {
     relayBaseUrl: string
     wallet: NativeWalletHandle
     isCancelled?: () => boolean
+    enrollmentTxHex?: string
   }) => Promise<void>
+  /** Optional provider for a signed Lotus enrollment burn tx hex when the relay returns 402. */
+  getEnrollmentTxHeader?: (options: {
+    relayBaseUrl: string
+    subjectPubKey33: Uint8Array
+  }) => Promise<string | undefined>
   /** Claims the saved username again once this account's entry is published. */
   claimUsername?: (options: {
     relayBaseUrl: string
@@ -360,7 +370,12 @@ function productionDeps(): MessagingDeps {
     retryDelayMs: attempt => Math.min(5_000 * 2 ** (attempt - 1), 300_000),
     // The account's profile is the relay's to hold: adopt what it has, and publish only what
     // this device's user typed (`./own-profile.ts`).
-    registerProfile: async ({ relayBaseUrl, wallet, isCancelled }) => {
+    registerProfile: async ({
+      relayBaseUrl,
+      wallet,
+      isCancelled,
+      enrollmentTxHex,
+    }) => {
       const identity = (wallet as unknown as { identity?: MonadIdentity })
         .identity
       if (!identity) return
@@ -370,11 +385,20 @@ function productionDeps(): MessagingDeps {
           identity,
           isCancelled,
           network: loadMonadChainConfigFromEnv().rpcChain,
+          enrollmentTxHex,
+          resolveEnrollmentTx: () =>
+            resolveEnrollmentTxForAccount({
+              relayBaseUrl,
+              subjectPubKey33: identity.compressedPubKey,
+            }),
         })
+        clearCachedEnrollmentTx(relayBaseUrl, identity.compressedPubKey)
       } catch (err) {
         console.warn('[startMessaging] publishing the profile failed:', err)
       }
     },
+    getEnrollmentTxHeader: ({ relayBaseUrl, subjectPubKey33 }) =>
+      resolveEnrollmentTxForAccount({ relayBaseUrl, subjectPubKey33 }),
     // Bring the account's own username in line with the relay: a saved name is claimed again
     // (a no-op when held; what restores it on a relay with a fresh database), and the user is
     // told when the relay will not give it, instead of the app going on showing it.
@@ -490,6 +514,7 @@ export async function ensureConversationIdSalt(): Promise<void> {
 export async function nameOwnProfile(
   name: string,
   address?: string,
+  options?: { readonly enrollmentTxHex?: string },
 ): Promise<void> {
   const store = useProfileStore()
   const give = (owner: string) => {
@@ -510,7 +535,13 @@ export async function nameOwnProfile(
   ).identity?.address?.raw
   if (!own) return
   give(own)
-  await d.registerProfile?.({ relayBaseUrl: d.relayBaseUrl, wallet })
+  await d.registerProfile?.({
+    relayBaseUrl: d.relayBaseUrl,
+    wallet,
+    ...(options?.enrollmentTxHex
+      ? { enrollmentTxHex: options.enrollmentTxHex }
+      : {}),
+  })
 }
 
 export async function stopMessaging(): Promise<void> {
@@ -730,19 +761,27 @@ async function startMessagingInternal(): Promise<void> {
       network: networkOf(d.networkTag),
       chainId: d.chainId,
     }
+    const subjectPubKey33 = (
+      owner as unknown as {
+        identity: { compressedPubKey: Uint8Array }
+      }
+    ).identity.compressedPubKey
     const createDirectory = () =>
       openDirectory({
         network: descriptor.network,
         relayBaseUrl: d.relayBaseUrl,
         ...d.directory,
+        ...(d.getEnrollmentTxHeader
+          ? {
+              getEnrollmentTxHeader: () =>
+                d.getEnrollmentTxHeader!({
+                  relayBaseUrl: d.relayBaseUrl,
+                  subjectPubKey33,
+                }),
+            }
+          : {}),
         self: {
-          subject: toHex(
-            (
-              owner as unknown as {
-                identity: { compressedPubKey: Uint8Array }
-              }
-            ).identity.compressedPubKey,
-          ),
+          subject: toHex(subjectPubKey33),
           signRevisionZero: input =>
             prepareMonadRevisionZeroExport(owner, { ...descriptor, ...input })
               .attestation,
