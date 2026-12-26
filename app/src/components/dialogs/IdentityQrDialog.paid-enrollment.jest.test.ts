@@ -92,4 +92,53 @@ describe('IdentityQrDialog — paid enrollment invite defaults', () => {
 
     wrapper.unmount()
   })
+
+  test('P2-1: programmatic default assignment does not mark amount as user-edited', async () => {
+    let feeAtoms = 10_000_000n
+    const wrapper = mount(IdentityQrDialog, {
+      props: {
+        modelValue: true,
+        inline: true,
+        address: '0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3',
+        chainIdentifier: 'lotus-testnet',
+        enrollmentPolicyLoader: async () => ({
+          minEnrollmentBurnAtoms: feeAtoms,
+          lotusPaymentNetwork: 'lotus-testnet',
+        }),
+      },
+      global: {
+        mocks: { $t: translate },
+      },
+    })
+    await flushPromises()
+
+    await wrapper
+      .find('[data-test="toggle-claim-link-creator-btn"]')
+      .trigger('click')
+    await flushPromises()
+    expect(
+      (
+        wrapper.find('[data-test="claim-link-amount-input"] input')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('15')
+
+    // Close and reopen after policy updates (without user editing amount)
+    feeAtoms = 20_000_000n
+    await wrapper
+      .find('[data-test="toggle-claim-link-creator-btn"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="toggle-claim-link-creator-btn"]')
+      .trigger('click')
+    await flushPromises()
+    expect(
+      (
+        wrapper.find('[data-test="claim-link-amount-input"] input')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('25')
+
+    wrapper.unmount()
+  })
 })

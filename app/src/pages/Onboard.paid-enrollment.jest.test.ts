@@ -212,9 +212,15 @@ describe('Onboard.vue — paid enrollment #claim= sweep ordering', () => {
     expect(mockResolveEnrollmentTxForAccount).toHaveBeenCalledWith(
       expect.objectContaining({
         subjectPubKey33: TEST_PUBKEY_33,
-        skipSync: true,
+        syncRetryAttempts: 4,
       }),
     )
+    expect(
+      (
+        mockResolveEnrollmentTxForAccount.mock.calls[0]?.[0] as
+          { skipSync?: boolean } | undefined
+      )?.skipSync,
+    ).toBeUndefined()
 
     wrapper.unmount()
   })

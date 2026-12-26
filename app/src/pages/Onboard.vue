@@ -1303,7 +1303,8 @@ async function activateStagedAndMigrate(outcome?: {
           relayBaseUrl: outcome?.discoveredRelayUrl,
           subjectPubKey33,
           policy: enrollmentPolicy,
-          skipSync: true,
+          syncRetryAttempts: 4,
+          syncRetryDelayMs: 600,
         })
       }
     } catch {

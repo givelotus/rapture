@@ -176,6 +176,11 @@ export interface OpenDirectoryDeps {
    * returns `402 Payment Required`.
    */
   getEnrollmentTxHeader?(): MaybePromise<string | undefined>
+  /**
+   * Optional callback invoked with the HTTP status returned after retrying `PUT`
+   * with `x-lotus-enrollment-tx` (so callers can clear cached txs on `200`, `400`, or `409`).
+   */
+  onEnrollmentTxResult?(status: number): void
   self: {
     /** This account's compressed signing key, 66 hex characters. */
     subject: string
@@ -894,6 +899,7 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
           body: attestation,
           extraHeaders: { 'x-lotus-enrollment-tx': enrollmentTx },
         })
+        deps.onEnrollmentTxResult?.(paid.status)
         return { status: paid.status, body: paid.body }
       }
     }

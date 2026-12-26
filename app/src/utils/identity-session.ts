@@ -148,6 +148,7 @@ export interface MessagingDeps {
     wallet: NativeWalletHandle
     isCancelled?: () => boolean
     enrollmentTxHex?: string
+    throwOnError?: boolean
   }) => Promise<void>
   /** Optional provider for a signed Lotus enrollment burn tx hex when the relay returns 402. */
   getEnrollmentTxHeader?: (options: {
@@ -375,6 +376,7 @@ function productionDeps(): MessagingDeps {
       wallet,
       isCancelled,
       enrollmentTxHex,
+      throwOnError,
     }) => {
       const identity = (wallet as unknown as { identity?: MonadIdentity })
         .identity
@@ -394,7 +396,16 @@ function productionDeps(): MessagingDeps {
         })
         clearCachedEnrollmentTx(relayBaseUrl, identity.compressedPubKey)
       } catch (err) {
+        const status =
+          err && typeof err === 'object'
+            ? ((err as { response?: { status?: unknown }; status?: unknown })
+                .response?.status ?? (err as { status?: unknown }).status)
+            : undefined
+        if (status === 400 || status === 409) {
+          clearCachedEnrollmentTx(relayBaseUrl, identity.compressedPubKey)
+        }
         console.warn('[startMessaging] publishing the profile failed:', err)
+        if (throwOnError) throw err
       }
     },
     getEnrollmentTxHeader: ({ relayBaseUrl, subjectPubKey33 }) =>
@@ -514,7 +525,10 @@ export async function ensureConversationIdSalt(): Promise<void> {
 export async function nameOwnProfile(
   name: string,
   address?: string,
-  options?: { readonly enrollmentTxHex?: string },
+  options?: {
+    readonly enrollmentTxHex?: string
+    readonly throwOnError?: boolean
+  },
 ): Promise<void> {
   const store = useProfileStore()
   const give = (owner: string) => {
@@ -541,6 +555,7 @@ export async function nameOwnProfile(
     ...(options?.enrollmentTxHex
       ? { enrollmentTxHex: options.enrollmentTxHex }
       : {}),
+    ...(options?.throwOnError ? { throwOnError: true } : {}),
   })
 }
 
@@ -778,6 +793,11 @@ async function startMessagingInternal(): Promise<void> {
                   relayBaseUrl: d.relayBaseUrl,
                   subjectPubKey33,
                 }),
+              onEnrollmentTxResult: status => {
+                if (status === 200 || status === 400 || status === 409) {
+                  clearCachedEnrollmentTx(d.relayBaseUrl, subjectPubKey33)
+                }
+              },
             }
           : {}),
         self: {

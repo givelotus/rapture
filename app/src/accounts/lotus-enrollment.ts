@@ -108,7 +108,39 @@ export interface ResolveEnrollmentTxOptions {
   readonly wallet?: LotusWallet
   readonly policy?: RelayEnrollmentPolicy
   readonly skipSync?: boolean
+  /**
+   * Optional retry count when building right after an external broadcast (such as a
+   * `#claim=` sweep) whose mempool UTXO may lag slightly behind Chronik indexing.
+   */
+  readonly syncRetryAttempts?: number
+  readonly syncRetryDelayMs?: number
   readonly fetchImpl?: typeof fetch
+}
+
+/**
+ * Temporarily enables `allowUnconfirmedIncoming` on `wallet` so freshly swept `#claim=`
+ * outputs or freshly received self-funding deposits in mempool are visible to `getBalance()`
+ * and spendable by `signCustomTransaction()`, restoring the prior setting in `finally`.
+ */
+async function withUnconfirmedIncoming<T>(
+  wallet: LotusWallet,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const hasSetter = typeof wallet.setAllowUnconfirmedIncoming === 'function'
+  const prior =
+    typeof wallet.getAllowUnconfirmedIncoming === 'function'
+      ? wallet.getAllowUnconfirmedIncoming()
+      : false
+  if (hasSetter && !prior) {
+    wallet.setAllowUnconfirmedIncoming(true)
+  }
+  try {
+    return await fn()
+  } finally {
+    if (hasSetter && !prior) {
+      wallet.setAllowUnconfirmedIncoming(prior)
+    }
+  }
 }
 
 /**
@@ -148,12 +180,30 @@ export async function resolveEnrollmentTxForAccount(
     }
     if (!wallet) return undefined
 
-    const built = await buildLotusEnrollmentBurn({
-      wallet,
-      subjectPubKey33: options.subjectPubKey33,
-      burnAtoms: policy.minEnrollmentBurnAtoms,
-      broadcast: false,
-      ...(options.skipSync ? { skipSync: true } : {}),
+    const maxRetries = Math.max(0, options.syncRetryAttempts ?? 0)
+    const retryDelayMs = Math.max(0, options.syncRetryDelayMs ?? 600)
+
+    const built = await withUnconfirmedIncoming(wallet, async () => {
+      let lastError: unknown
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          return await buildLotusEnrollmentBurn({
+            wallet,
+            subjectPubKey33: options.subjectPubKey33,
+            burnAtoms: policy.minEnrollmentBurnAtoms,
+            broadcast: false,
+            ...(options.skipSync ? { skipSync: true } : {}),
+          })
+        } catch (err) {
+          lastError = err
+          if (attempt < maxRetries) {
+            await new Promise(resolve =>
+              setTimeout(resolve, retryDelayMs * (attempt + 1)),
+            )
+          }
+        }
+      }
+      throw lastError
     })
     cachedEnrollmentTx.set(key, built.raw)
     return built.raw
@@ -251,7 +301,9 @@ export async function checkEnrollmentFundingStatus(options?: {
       estimatedFeeAtoms = DEFAULT_ENROLLMENT_FEE_MARGIN_ATOMS
     }
     try {
-      const bal = await wallet.getBalance()
+      const bal = await withUnconfirmedIncoming(wallet, () =>
+        wallet.getBalance(),
+      )
       balanceAtoms = typeof bal === 'bigint' ? bal : 0n
     } catch {
       balanceAtoms = 0n

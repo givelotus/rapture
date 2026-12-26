@@ -231,7 +231,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     expect(mockNameOwnProfile).toHaveBeenCalledWith(
       'Alice',
       '0x1111111111111111111111111111111111111111',
-      { enrollmentTxHex: '0700burnhex' },
+      { enrollmentTxHex: '0700burnhex', throwOnError: true },
     )
     expect(wrapper.emitted('setupCompleted')).toBeTruthy()
     expect(mockReplace).toHaveBeenCalledWith('/wallet')
@@ -271,6 +271,47 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     )
     expect(wrapper.emitted('setupCompleted')).toBeTruthy()
     expect(mockReplace).toHaveBeenCalledWith('/wallet')
+
+    wrapper.unmount()
+  })
+
+  test('P1-3: stays on Setup and shows error when enrollment tx is missing or relay refuses registration', async () => {
+    mockCheckEnrollmentFundingStatus.mockResolvedValueOnce({
+      required: true,
+      funded: true,
+      minBurnAtoms: 10_000_000n,
+      estimatedFeeAtoms: 10_000n,
+      totalNeededAtoms: 10_010_000n,
+      balanceAtoms: 15_000_000n,
+      network: 'lotus-testnet',
+      receiveAddress:
+        'txpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtest',
+      unit: 'tXPI',
+      decimals: 6,
+    })
+    mockResolveEnrollmentTxForAccount.mockResolvedValueOnce('0700burnhex')
+    mockNameOwnProfile.mockRejectedValueOnce(
+      Object.assign(new Error('HTTP 409'), { status: 409 }),
+    )
+
+    const wrapper = mount(Setup, {
+      global: {
+        mocks: { $t: translate },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('[data-test="activate-account"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNameOwnProfile).toHaveBeenCalledWith(
+      'Alice',
+      '0x1111111111111111111111111111111111111111',
+      { enrollmentTxHex: '0700burnhex', throwOnError: true },
+    )
+    expect(wrapper.emitted('setupCompleted')).toBeFalsy()
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain(en.setup.enrollmentFundingError)
 
     wrapper.unmount()
   })

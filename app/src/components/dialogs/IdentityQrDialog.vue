@@ -1064,11 +1064,15 @@ export default defineComponent({
       }
     })
 
-    watch(claimLinkAmount, () => {
-      if (!settingDefaultClaimAmount) {
-        claimAmountUserEdited = true
-      }
-    })
+    watch(
+      claimLinkAmount,
+      () => {
+        if (!settingDefaultClaimAmount) {
+          claimAmountUserEdited = true
+        }
+      },
+      { flush: 'sync' },
+    )
 
     watch([claimLinkAmount, claimLinkNote], () => {
       generatedClaimLinkUrl.value = ''

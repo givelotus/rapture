@@ -1520,11 +1520,13 @@ async function finalizePaidEnrollmentAndLeave(ctx: {
         subjectPubKey33,
       })
     }
-    await nameOwnProfile(
-      ctx.displayName,
-      ctx.identityAddress,
-      enrollmentTxHex ? { enrollmentTxHex } : undefined,
-    )
+    if (!enrollmentTxHex) {
+      throw new Error('Enrollment burn transaction unavailable')
+    }
+    await nameOwnProfile(ctx.displayName, ctx.identityAddress, {
+      enrollmentTxHex,
+      throwOnError: true,
+    })
     if (!alive) return
     pendingEnrollmentContext = null
     emit('setupCompleted')
