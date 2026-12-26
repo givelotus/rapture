@@ -421,14 +421,18 @@ import {
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { fetchContactProfile } from '../utils/directory-peer'
 import { shortAddress } from '../utils/short-address'
-import { getOwnCanonicalAddress } from '../utils/own-address'
+import { getOwnCanonicalAddress, isOwnAddress } from '../utils/own-address'
 import { START_TAB } from '../utils/navigation'
 import {
   activeChain,
   getChainRegistryEntry,
   setCustomRelayBaseUrl,
 } from '@frank/wallet/chain'
-import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
+import {
+  identityLotusAddress,
+  isLotusKeyhashAddress,
+  parseLotusKeyhashAddress,
+} from '@frank/wallet/lotus/network'
 import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
 import {
   deriveClaimBearerAccount,
@@ -1067,109 +1071,135 @@ async function completeOnboardingMigration() {
   let conversationIdForHandshake: string | undefined
 
   if (resolvedPeer && isChainAddress(resolvedPeer)) {
-    let canonicalPeer = toChainDisplayAddress(resolvedPeer)
-    const parsedLotusPeer = parseLotusKeyhashAddress(resolvedPeer)
-    if (parsedLotusPeer) {
-      const profile = await fetchContactProfile({
-        raw: parsedLotusPeer.address,
-      }).catch(() => undefined)
-      if (profile?.address) {
-        const formatted = activeChain.formatAddress(profile.address)
-        if (formatted) {
-          canonicalPeer = formatted
+    const isSelfPeer =
+      typeof isOwnAddress === 'function'
+        ? await isOwnAddress(resolvedPeer).catch(() => false)
+        : false
+    let canonicalPeer: string | null = null
+    if (!isSelfPeer) {
+      const parsedLotusPeer = parseLotusKeyhashAddress(resolvedPeer)
+      if (parsedLotusPeer) {
+        const profile = await fetchContactProfile({
+          raw: parsedLotusPeer.address,
+        }).catch(() => undefined)
+        if (profile?.address && profile.pubKey) {
+          try {
+            const derivedLotus = identityLotusAddress(
+              profile.pubKey,
+              parsedLotusPeer.network,
+            )
+            const formatted = activeChain.formatAddress(profile.address)
+            if (
+              derivedLotus === parsedLotusPeer.address &&
+              formatted &&
+              !isLotusKeyhashAddress(formatted)
+            ) {
+              canonicalPeer = formatted
+            }
+          } catch {
+            canonicalPeer = null
+          }
+        }
+      } else {
+        canonicalPeer = toChainDisplayAddress(resolvedPeer)
+      }
+    }
+    const isSelfCanonical =
+      canonicalPeer && typeof isOwnAddress === 'function'
+        ? await isOwnAddress(canonicalPeer).catch(() => false)
+        : false
+    if (canonicalPeer && !isSelfCanonical) {
+      canonicalPeerForHandshake = canonicalPeer
+      targetRoute = '/chat/' + encodeURIComponent(canonicalPeer)
+      const contactsStore = useContactStore()
+      // Never accept or import unbound wakeup capabilities from URL parameters or gateway JSON;
+      // bilateral wakeup tokens are derived post-greeting inside encrypted contact-card sidecars.
+      await contactsStore
+        .fetchAndAddContact({
+          address: canonicalPeer,
+          contact: resolvedPeerName
+            ? {
+                ...pendingRelayData,
+                profile: {
+                  ...pendingRelayData.profile,
+                  name: resolvedPeerName,
+                  pubKey: null,
+                },
+              }
+            : {},
+        })
+        .catch(() => undefined)
+
+      if (!hasConversationIdSalt()) {
+        await ensureConversationIdSalt().catch(() => undefined)
+        if (!hasConversationIdSalt()) {
+          setConversationIdSalt(new Uint8Array(16).fill(1))
         }
       }
-    }
-    canonicalPeerForHandshake = canonicalPeer
-    targetRoute = '/chat/' + encodeURIComponent(canonicalPeer)
-    const contactsStore = useContactStore()
-    // Never accept or import unbound wakeup capabilities from URL parameters or gateway JSON;
-    // bilateral wakeup tokens are derived post-greeting inside encrypted contact-card sidecars.
-    await contactsStore
-      .fetchAndAddContact({
-        address: canonicalPeer,
-        contact: resolvedPeerName
-          ? {
-              ...pendingRelayData,
-              profile: {
-                ...pendingRelayData.profile,
-                name: resolvedPeerName,
-                pubKey: null,
-              },
+
+      const chatStore = useChatStore()
+      chatStore.setActiveChat(canonicalPeer)
+      const conv =
+        chatStore.conversations[canonicalPeer] ??
+        chatStore.chats?.[canonicalPeer] ??
+        chatStore.activeConversation ??
+        chatStore.openDirectConversation?.(canonicalPeer)
+      conversationIdForHandshake = conv?.id
+
+      if (conv && !activeBearerClaim) {
+        if (resolvedSubject && !conv.name) {
+          conv.name = resolvedSubject
+        }
+        const bodyText = resolvedBridgedBody || resolvedSubject
+        if (bodyText) {
+          const digest = (
+            claimData?.payloadDigest ||
+            claimData?.messageId ||
+            (claimParam.value
+              ? `onboard-claim-${claimParam.value}`
+              : `onboard-import-${resolvedConvId || canonicalPeer.toLowerCase()}`)
+          ).trim()
+
+          const alreadyExists =
+            conv.messages.some(m => m.payloadDigest === digest) ||
+            Boolean(chatStore.messages && digest in chatStore.messages)
+
+          if (!alreadyExists) {
+            const now =
+              typeof claimData?.timestamp === 'number' &&
+              Number.isFinite(claimData.timestamp)
+                ? claimData.timestamp
+                : Date.now()
+            const ownAddress = await getOwnCanonicalAddress().catch(() => null)
+            const isOutbound = claimData?.direction === 'inbound'
+            const importedMessage: ChatMessage = {
+              outbound: isOutbound,
+              status: 'confirmed',
+              receivedTime: now,
+              serverTime: now,
+              items: [
+                {
+                  type: 'text',
+                  text: bodyText,
+                },
+              ],
+              outpoints: [],
+              senderAddress: isOutbound
+                ? ownAddress || canonicalPeer
+                : canonicalPeer,
+              destinationAddress: isOutbound
+                ? canonicalPeer
+                : ownAddress || undefined,
+              payloadDigest: digest,
+              conversationId: resolvedConvId || conv.id,
+              localTime: true,
             }
-          : {},
-      })
-      .catch(() => undefined)
-
-    if (!hasConversationIdSalt()) {
-      await ensureConversationIdSalt().catch(() => undefined)
-      if (!hasConversationIdSalt()) {
-        setConversationIdSalt(new Uint8Array(16).fill(1))
-      }
-    }
-
-    const chatStore = useChatStore()
-    chatStore.setActiveChat(canonicalPeer)
-    const conv =
-      chatStore.conversations[canonicalPeer] ??
-      chatStore.chats?.[canonicalPeer] ??
-      chatStore.activeConversation ??
-      chatStore.openDirectConversation?.(canonicalPeer)
-    conversationIdForHandshake = conv?.id
-
-    if (conv && !activeBearerClaim) {
-      if (resolvedSubject && !conv.name) {
-        conv.name = resolvedSubject
-      }
-      const bodyText = resolvedBridgedBody || resolvedSubject
-      if (bodyText) {
-        const digest = (
-          claimData?.payloadDigest ||
-          claimData?.messageId ||
-          (claimParam.value
-            ? `onboard-claim-${claimParam.value}`
-            : `onboard-import-${resolvedConvId || canonicalPeer.toLowerCase()}`)
-        ).trim()
-
-        const alreadyExists =
-          conv.messages.some(m => m.payloadDigest === digest) ||
-          Boolean(chatStore.messages && digest in chatStore.messages)
-
-        if (!alreadyExists) {
-          const now =
-            typeof claimData?.timestamp === 'number' &&
-            Number.isFinite(claimData.timestamp)
-              ? claimData.timestamp
-              : Date.now()
-          const ownAddress = await getOwnCanonicalAddress().catch(() => null)
-          const isOutbound = claimData?.direction === 'inbound'
-          const importedMessage: ChatMessage = {
-            outbound: isOutbound,
-            status: 'confirmed',
-            receivedTime: now,
-            serverTime: now,
-            items: [
-              {
-                type: 'text',
-                text: bodyText,
-              },
-            ],
-            outpoints: [],
-            senderAddress: isOutbound
-              ? ownAddress || canonicalPeer
-              : canonicalPeer,
-            destinationAddress: isOutbound
-              ? canonicalPeer
-              : ownAddress || undefined,
-            payloadDigest: digest,
-            conversationId: resolvedConvId || conv.id,
-            localTime: true,
+            conv.messages.push(importedMessage)
+            if (chatStore.messages && typeof chatStore.messages === 'object') {
+              chatStore.messages[digest] = importedMessage
+            }
+            conv.lastReceived = Math.max(conv.lastReceived || 0, now)
           }
-          conv.messages.push(importedMessage)
-          if (chatStore.messages && typeof chatStore.messages === 'object') {
-            chatStore.messages[digest] = importedMessage
-          }
-          conv.lastReceived = Math.max(conv.lastReceived || 0, now)
         }
       }
     }

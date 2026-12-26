@@ -169,6 +169,7 @@ import {
 import { activeChain } from '@frank/wallet/chain'
 import {
   identityLotusAddress,
+  isLotusKeyhashAddress,
   parseLotusKeyhashAddress,
 } from '@frank/wallet/lotus/network'
 import {
@@ -406,7 +407,10 @@ export default defineComponent({
         )
         if (disposed || seq !== lookupSeq || !profile) return false
         const parsedLotus = parseLotusKeyhashAddress(chainAddr.raw)
-        if (parsedLotus && profile.pubKey) {
+        if (parsedLotus) {
+          if (!profile.pubKey || !profile.address) {
+            return false
+          }
           try {
             const derivedLotus = identityLotusAddress(
               profile.pubKey,
@@ -418,12 +422,11 @@ export default defineComponent({
           } catch {
             return false
           }
-          if (profile.address) {
-            const canonical = activeChain.formatAddress(profile.address)
-            if (canonical) {
-              resolvedAddress.value = canonical
-            }
+          const canonical = activeChain.formatAddress(profile.address)
+          if (!canonical || isLotusKeyhashAddress(canonical)) {
+            return false
           }
+          resolvedAddress.value = canonical
           displayAddressOverride.value = parsedLotus.address
         } else if (profile.pubKey) {
           displayAddressOverride.value = formatContactDisplayAddress(
@@ -568,11 +571,19 @@ export default defineComponent({
               : openHandleResult.handle.handle
             resolvedAddress.value = parsed.resolvedAddress
             resolvedRelay.value = relayEndpoint
-            await enrichDisplayProfile(
+            const enriched = await enrichDisplayProfile(
               parsed.chainAddress,
               relayEndpoint || undefined,
               seq,
             )
+            if (!isCurrent()) return
+            if (parsed.isLotus && !enriched) {
+              resolvedAddress.value = ''
+              displayAddressOverride.value = ''
+              canonicalHandle.value = ''
+              resolvedRelay.value = ''
+              continue
+            }
             if (isCurrent()) loading.value = false
             return
           }

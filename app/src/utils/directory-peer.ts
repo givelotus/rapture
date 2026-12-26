@@ -13,6 +13,7 @@ import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { decodeProfileBytes } from '@frank/wallet/evm-identity'
 import {
   identityLotusAddress,
+  isLotusKeyhashAddress,
   parseLotusKeyhashAddress,
   type ParsedLotusKeyhashAddress,
 } from '@frank/wallet/lotus/network'
@@ -188,6 +189,13 @@ async function fetchLotusDisplayProfile(
       )
       if (derivedLotus !== parsedLotus.address) {
         return undefined
+      }
+      const rawAddr = profile.address?.raw
+      if (!rawAddr || isLotusKeyhashAddress(rawAddr)) {
+        return {
+          ...profile,
+          address: { raw: computeAddress(hexlify(profile.pubKey)) },
+        }
       }
     }
     return profile

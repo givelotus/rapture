@@ -342,4 +342,53 @@ describe('HandleInvite (/u/:handle & /@:handle — Wave 2 C10)', () => {
     ).toBe(false)
     selfEvmWrapper.unmount()
   })
+
+  it('fails closed on a Lotus candidate when profile lacks canonical 0x address and falls through to the next candidate', async () => {
+    const { identityLotusAddress } = await import('@frank/wallet/lotus/network')
+    const samplePubKey = new Uint8Array([
+      0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62,
+      0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28,
+      0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+    ])
+    const aliceLotus = identityLotusAddress(samplePubKey, 'lotus-testnet')
+    mockIsOwnAddress.mockResolvedValue(false)
+    mockAccountStatus.status = 'ready'
+    mockRoute.path = '/u/alice@rapture.im'
+    mockRoute.params = { handle: 'alice@rapture.im' }
+
+    // First candidate is a Lotus address whose profile returns a non-canonical Lotus address;
+    // second candidate is the canonical 0x address.
+    mockFetchContactProfile
+      .mockResolvedValueOnce({
+        address: { raw: aliceLotus },
+        pubKey: samplePubKey,
+      })
+      .mockResolvedValueOnce({
+        address: { raw: ALICE_ADDRESS },
+        pubKey: samplePubKey,
+        name: 'Alice Fallback',
+      })
+
+    const resolver: HandleInviteResolver = async input => {
+      const base = buildOpenHandleResolution(input)
+      return {
+        ...base,
+        record: {
+          ...base.record,
+          payments: {
+            'lotus-testnet': { address: aliceLotus },
+            'monad-testnet': { address: ALICE_ADDRESS },
+          },
+        },
+      }
+    }
+
+    const wrapper = mountPage(resolver)
+    await flushPromises()
+    await wrapper
+      .get('[data-test="handle-invite-continue-btn"]')
+      .trigger('click')
+    expect(mockReplace).toHaveBeenCalledWith(`/chat/${ALICE_ADDRESS}`)
+    wrapper.unmount()
+  })
 })

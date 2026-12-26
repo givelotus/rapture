@@ -244,7 +244,7 @@ export function useReactiveOwnLotusIdentityAddress(): DeepReadonly<
           const currentRequest = ++request
           address.value = null
           const resolved = await getOwnLotusIdentityAddress()
-          if (currentRequest === request) address.value = resolved
+          if (!disposed && currentRequest === request) address.value = resolved
         },
         { immediate: true, flush: 'sync' },
       ),

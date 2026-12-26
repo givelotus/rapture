@@ -85,13 +85,14 @@ jest.mock('../utils/identity-session', () => ({
   messagingWallet: () => mockMessagingWallet(),
 }))
 
+const mockIsOwnAddress = jest.fn<Promise<boolean>, [string]>(async () => false)
 jest.mock('../utils/own-address', () => ({
   getOwnCanonicalAddress: jest.fn(
     async () => '0x9999999999999999999999999999999999999999',
   ),
   sameCanonicalAddress: (a?: string | null, b?: string | null) =>
     Boolean(a && b && a.toLowerCase() === b.toLowerCase()),
-  isOwnAddress: () => false,
+  isOwnAddress: (addr: string) => mockIsOwnAddress(addr),
 }))
 
 const mockPush = jest.fn(async () => undefined)
@@ -1410,6 +1411,73 @@ describe('Onboard.vue & /onboard route', () => {
       expect(mockReplace).toHaveBeenCalledWith(`/chat/${PEER_ADDRESS}`)
     } finally {
       view.unmount()
+    }
+  })
+
+  test('fails closed on unresolved or self-targeted Lotus ?peer= links without creating a Lotus-keyed contact or chat', async () => {
+    const { identityLotusAddress } = await import('@frank/wallet/lotus/network')
+    const { START_TAB } = await import('../utils/navigation')
+    const directoryPeer = await import('../utils/directory-peer')
+    const samplePubKey = new Uint8Array([
+      0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62,
+      0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28,
+      0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+    ])
+    const lotusPeer = identityLotusAddress(samplePubKey, 'lotus-testnet')
+
+    Object.assign(mockAccount, {
+      status: 'ready',
+      revision: 1,
+      account: {
+        accountId: 'acc-lotus-guard',
+        displayName: 'Bob',
+        descriptor: 'DESC-LOTUS-GUARD',
+        receipt: { operationId: 'op-lotus-guard' },
+      },
+    })
+    mockRoute.query = { peer: lotusPeer, peerName: 'Alice' }
+
+    const contactStore = useContactStore()
+    const chatStore = useChatStore()
+    const addContactSpy = jest
+      .spyOn(contactStore, 'fetchAndAddContact')
+      .mockResolvedValue(undefined as never)
+    const setActiveChatSpy = jest.spyOn(chatStore, 'setActiveChat')
+    const fetchProfileSpy = jest
+      .spyOn(directoryPeer, 'fetchContactProfile')
+      .mockResolvedValue(undefined)
+
+    // Case 1: relay profile lookup fails / returns undefined -> no Lotus-keyed contact/chat
+    mockIsOwnAddress.mockResolvedValue(false)
+    const view1 = renderOnboard()
+    try {
+      await view1.get('[data-test="onboard-import-existing"]').trigger('click')
+      await flushPromises()
+      expect(addContactSpy).not.toHaveBeenCalled()
+      expect(setActiveChatSpy).not.toHaveBeenCalled()
+      expect(mockReplace).toHaveBeenCalledWith(START_TAB)
+    } finally {
+      view1.unmount()
+    }
+
+    // Case 2: Lotus peer resolves to user's own address -> skipped, no contact/chat
+    mockReplace.mockClear()
+    fetchProfileSpy.mockResolvedValue({
+      address: { raw: PEER_ADDRESS },
+      pubKey: samplePubKey,
+    })
+    mockIsOwnAddress.mockResolvedValue(true)
+    const view2 = renderOnboard()
+    try {
+      await view2.get('[data-test="onboard-import-existing"]').trigger('click')
+      await flushPromises()
+      expect(addContactSpy).not.toHaveBeenCalled()
+      expect(setActiveChatSpy).not.toHaveBeenCalled()
+      expect(mockReplace).toHaveBeenCalledWith(START_TAB)
+    } finally {
+      view2.unmount()
+      fetchProfileSpy.mockRestore()
+      mockIsOwnAddress.mockResolvedValue(false)
     }
   })
 })
