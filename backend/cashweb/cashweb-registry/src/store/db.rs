@@ -19,6 +19,7 @@
 //! | `p/` address | profile bytes (protobuf or Frank-CBOR) | `evm_profiles.rs` |
 //! | `pt/` timestamp_be ++ address | address; derived by-time index | `evm_profiles.rs` |
 //! | `pn/` normalized name ++ address | address; derived by-name index | `evm_profiles.rs` |
+//! | `pk/` lotus_keyhash (32B) | address (20B); derived Lotus keyhash index | `evm_profiles.rs` |
 //! | `pc` | profile count (little-endian u64, atomic add); derived | `evm_profiles.rs` |
 //! | `u/n` name | username record (JSON) | `directory_usernames.rs` |
 //! | `u/a` address | name; derived reverse index | `directory_usernames.rs` |
@@ -65,6 +66,7 @@ const OWNED_PREFIXES: &[&[u8]] = &[
     b"p/",
     b"pt/",
     b"pn/",
+    b"pk/",
     b"pc",
     b"u/",
     b"h/",
@@ -185,6 +187,7 @@ impl Db {
             OldSharedFormat { found, .. } => Self::old_format(path, found),
             other => other,
         })?;
+        db.evm_profiles().backfill_lotus_keyhash_index()?;
         Ok(db)
     }
 

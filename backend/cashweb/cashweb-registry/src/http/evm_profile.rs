@@ -3,8 +3,6 @@
 //! The registry owns validation and transactional indexes. Existing public URL paths and
 //! response encodings remain unchanged; this is source naming, not a protocol migration.
 
-use std::str::FromStr;
-
 use axum::body::Body;
 use axum::{
     extract::{Path, Query},
@@ -23,6 +21,11 @@ use thiserror::Error;
 use tracing::Level;
 
 use crate::{
+    account_address::{
+        lotus_keyhash_from_compressed_pubkey, parse_account_address_for_network,
+        ParsedAccountAddress,
+    },
+    evm_profile_verify::EvmProfileVerifyError,
     evm_rpc::{Address, HexTypeError},
     http::{error::HttpRegistryError, server::RegistryServer},
     proto,
@@ -84,15 +87,14 @@ pub enum EvmProfileRouteError {
     #[not_found()]
     #[error("Not found: no Monad profile registered for {0}")]
     ProfileNotFound(Address),
+
+    /// No profile is registered under the given Lotus v2 address.
+    #[not_found()]
+    #[error("Not found: no profile registered for {0}")]
+    LotusProfileNotFound(String),
 }
 
 use self::EvmProfileRouteError::*;
-
-/// Parse `:addr` as a Monad [`Address`], mapping a failure to
-/// [`EvmProfileRouteError::InvalidAddress`].
-fn parse_addr(addr: &str) -> Result<Address> {
-    Ok(Address::from_str(addr).map_err(InvalidAddress)?)
-}
 
 /// Parse only the strong exact-byte tokens emitted by the profile snapshot reader.
 pub(crate) fn profile_precondition(
@@ -131,57 +133,94 @@ pub(crate) fn profile_precondition(
     }
 }
 
-/// `PUT /metadata/monad/:addr`: verify and store a Monad-native profile registration (see this
-/// module's docs, and `crate::evm_profile_verify`, for the full verification scheme). Reuses
-/// [`proto::PutSignedPayloadResponse`] for its response shape (with an always-empty `txid` list,
-/// since profile registration is never burn-gated) purely to match `PUT /metadata/:addr`'s
-/// existing response shape -- not because a burn tx could ever appear here.
-/// Accepts either canonical Frank-CBOR type-2 registration attestation or legacy protobuf SignedPayload.
-pub async fn handle_put_evm_profile(
-    Path(address): Path<String>,
-    Extension(server): Extension<RegistryServer>,
-    headers: HeaderMap,
-    BoundedProfileBody(body_bytes): BoundedProfileBody,
-) -> std::result::Result<Protobuf<proto::PutSignedPayloadResponse>, HttpRegistryError> {
-    let address = parse_addr(&address)?;
-    let condition = profile_precondition(&headers)?;
+/// Resolve the canonical 20-byte EVM address for a profile PUT targeting a Lotus v2 keyhash by
+/// extracting the 33-byte compressed pubkey from the submitted payload, verifying its keyhash
+/// matches `expected_keyhash`, and deriving its EVM address.
+fn derive_evm_address_for_lotus_put(pubkey: &[u8], expected_keyhash: [u8; 32]) -> Result<Address> {
+    let actual_keyhash = lotus_keyhash_from_compressed_pubkey(pubkey).map_err(|_| {
+        if pubkey.len() != bitcoinsuite_core::ecc::PUBKEY_LENGTH {
+            Report::from(EvmProfileVerifyError::InvalidPubKeyLen(pubkey.len()))
+        } else {
+            Report::from(EvmProfileVerifyError::InvalidPubKey(
+                "invalid compressed secp256k1 pubkey prefix".to_string(),
+            ))
+        }
+    })?;
+    if actual_keyhash != expected_keyhash {
+        return Err(EvmProfileVerifyError::LotusKeyhashMismatch {
+            expected: hex::encode(expected_keyhash),
+            actual: hex::encode(actual_keyhash),
+        }
+        .into());
+    }
+    crate::evm_stamp_stealth::recipient_address_from_public_key(pubkey)
+        .map_err(|err| EvmProfileVerifyError::InvalidPubKey(err.to_string()).into())
+}
+
+/// Shared dual-address profile PUT handler used by both `/api/v1/metadata/:addr` and
+/// `/metadata/monad/:addr`.
+pub(crate) fn put_dual_address_profile(
+    server: &RegistryServer,
+    parsed: ParsedAccountAddress,
+    headers: &HeaderMap,
+    body_bytes: &[u8],
+) -> Result<()> {
+    let condition = profile_precondition(headers)?;
     let is_cbor = headers
         .get(CONTENT_TYPE)
         .and_then(|val| val.to_str().ok())
         .map(|ct| ct.starts_with("application/cbor"))
         .unwrap_or(false)
-        || crate::store::evm_profiles::is_cbor_frame(&body_bytes);
+        || crate::store::evm_profiles::is_cbor_frame(body_bytes);
 
     if is_cbor {
+        let address = match parsed {
+            ParsedAccountAddress::Evm(addr) => addr,
+            ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
+                let pubkey = crate::store::evm_profiles::extract_pubkey_from_raw(body_bytes)
+                    .ok_or_else(|| {
+                        EvmProfileVerifyError::InvalidCborFrame(
+                            "missing subject public key in directory attestation".to_string(),
+                        )
+                    })?;
+                derive_evm_address_for_lotus_put(&pubkey, keyhash)?
+            }
+        };
         server.registry.put_evm_profile_cbor_conditional(
             address,
             server.chains.network().id.as_str(),
-            &body_bytes,
+            body_bytes,
             condition,
         )?;
     } else {
-        let signed_metadata = cashweb_payload::proto::SignedPayload::decode(body_bytes.as_ref())
-            .map_err(|err| {
-                HttpRegistryError(Report::from(
-                    crate::evm_profile_verify::EvmProfileVerifyError::InvalidProfilePayload(
-                        err.to_string(),
-                    ),
-                ))
-            })?;
+        let signed_metadata = cashweb_payload::proto::SignedPayload::decode(body_bytes)
+            .map_err(|err| EvmProfileVerifyError::InvalidProfilePayload(err.to_string()))?;
+        let address = match parsed {
+            ParsedAccountAddress::Evm(addr) => addr,
+            ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
+                derive_evm_address_for_lotus_put(&signed_metadata.pubkey, keyhash)?
+            }
+        };
         server
             .registry
             .put_evm_profile_conditional(address, signed_metadata, condition)?;
     }
-    Ok(Protobuf(proto::PutSignedPayloadResponse { txid: vec![] }))
+    Ok(())
 }
 
-/// `GET /metadata/monad/:addr`: fetch a previously-registered Monad profile's exact stored bytes.
-/// Returns Content-Type application/cbor for CBOR registrations, or application/x-protobuf for legacy.
-pub async fn handle_get_evm_profile(
-    Path(address): Path<String>,
-    Extension(server): Extension<RegistryServer>,
-) -> std::result::Result<Response, HttpRegistryError> {
-    let address = parse_addr(&address)?;
+/// Shared dual-address profile GET helper used by both `/api/v1/metadata/:addr` and
+/// `/metadata/monad/:addr`.
+pub(crate) fn get_dual_address_profile_response(
+    server: &RegistryServer,
+    parsed: ParsedAccountAddress,
+) -> Result<Response> {
+    let address = match parsed {
+        ParsedAccountAddress::Evm(addr) => addr,
+        ParsedAccountAddress::LotusKeyhash { keyhash, raw, .. } => server
+            .registry
+            .get_evm_address_by_lotus_keyhash(&keyhash)?
+            .ok_or(LotusProfileNotFound(raw))?,
+    };
     let raw = fetch_profile_raw_or_not_found(&server.registry, address)?;
     let content_type = if crate::store::evm_profiles::is_cbor_frame(&raw) {
         "application/cbor"
@@ -196,6 +235,35 @@ pub async fn handle_get_evm_profile(
         .headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
     Ok(response)
+}
+
+/// `PUT /metadata/monad/:addr`: verify and store a Monad-native profile registration (see this
+/// module's docs, and `crate::evm_profile_verify`, for the full verification scheme). Reuses
+/// [`proto::PutSignedPayloadResponse`] for its response shape (with an always-empty `txid` list,
+/// since profile registration is never burn-gated) purely to match `PUT /metadata/:addr`'s
+/// existing response shape -- not because a burn tx could ever appear here.
+/// Accepts either canonical Frank-CBOR type-2 registration attestation or legacy protobuf SignedPayload.
+pub async fn handle_put_evm_profile(
+    Path(address): Path<String>,
+    Extension(server): Extension<RegistryServer>,
+    headers: HeaderMap,
+    BoundedProfileBody(body_bytes): BoundedProfileBody,
+) -> std::result::Result<Protobuf<proto::PutSignedPayloadResponse>, HttpRegistryError> {
+    let parsed = parse_account_address_for_network(&address, server.chains.lotus_network())
+        .map_err(|err| HttpRegistryError(Report::from(err)))?;
+    put_dual_address_profile(&server, parsed, &headers, body_bytes.as_ref())?;
+    Ok(Protobuf(proto::PutSignedPayloadResponse { txid: vec![] }))
+}
+
+/// `GET /metadata/monad/:addr`: fetch a previously-registered Monad profile's exact stored bytes.
+/// Returns Content-Type application/cbor for CBOR registrations, or application/x-protobuf for legacy.
+pub async fn handle_get_evm_profile(
+    Path(address): Path<String>,
+    Extension(server): Extension<RegistryServer>,
+) -> std::result::Result<Response, HttpRegistryError> {
+    let parsed = parse_account_address_for_network(&address, server.chains.lotus_network())
+        .map_err(|err| HttpRegistryError(Report::from(err)))?;
+    Ok(get_dual_address_profile_response(&server, parsed)?)
 }
 
 /// Fetch raw registered profile bytes, or fail with [`EvmProfileRouteError::ProfileNotFound`].
@@ -634,5 +702,115 @@ mod tests {
                     .len(),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn dual_address_put_and_get_resolve_to_same_profile() {
+        use crate::account_address::lotus_address_from_compressed_pubkey;
+        use lotus_core::address::{Address as LotusV2Address, Network};
+
+        let (_tempdir, registry) = test_registry("dual-address-profile-routes");
+        let (alice_signed, alice_evm) = sign_evm_profile(11, &named_profile(100, "Alice"));
+        let alice_txpi =
+            lotus_address_from_compressed_pubkey(&alice_signed.pubkey, Network::Testnet).unwrap();
+        let alice_xpi =
+            lotus_address_from_compressed_pubkey(&alice_signed.pubkey, Network::Mainnet).unwrap();
+
+        let (bob_signed, bob_evm) = sign_evm_profile(12, &named_profile(101, "Bob"));
+        let bob_txpi =
+            lotus_address_from_compressed_pubkey(&bob_signed.pubkey, Network::Testnet).unwrap();
+
+        let server = test_server(registry);
+        let router = server.into_router();
+
+        // 1. PUT via 0x..., GET via txpi1p... and xpi1p... returns identical bytes.
+        let put_alice = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/metadata/{}", alice_evm.to_hex()))
+                    .header("content-type", "application/x-protobuf")
+                    .body(Body::from(alice_signed.encode_to_vec()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_alice.status(), StatusCode::OK);
+
+        for uri in [
+            format!("/api/v1/metadata/{}", alice_evm.to_hex()),
+            format!("/api/v1/metadata/{alice_txpi}"),
+            format!("/api/v1/metadata/{alice_xpi}"),
+        ] {
+            let get_resp = router
+                .clone()
+                .oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(get_resp.status(), StatusCode::OK, "GET {uri}");
+            let bytes = hyper::body::to_bytes(get_resp.into_body()).await.unwrap();
+            assert_eq!(bytes.as_ref(), alice_signed.encode_to_vec().as_slice());
+        }
+
+        // 2. PUT via txpi1p..., GET via 0x... returns identical bytes.
+        let put_bob = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/metadata/{bob_txpi}"))
+                    .header("content-type", "application/x-protobuf")
+                    .body(Body::from(bob_signed.encode_to_vec()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_bob.status(), StatusCode::OK);
+
+        let get_bob_evm = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/metadata/{}", bob_evm.to_hex()))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_bob_evm.status(), StatusCode::OK);
+        let bob_bytes = hyper::body::to_bytes(get_bob_evm.into_body())
+            .await
+            .unwrap();
+        assert_eq!(bob_bytes.as_ref(), bob_signed.encode_to_vec().as_slice());
+
+        // 3. PUT via txpi1p... with mismatched pubkey is rejected with 400 Bad Request.
+        let put_mismatch = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/metadata/{bob_txpi}"))
+                    .header("content-type", "application/x-protobuf")
+                    .body(Body::from(alice_signed.encode_to_vec()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_mismatch.status(), StatusCode::BAD_REQUEST);
+
+        // 4. Non-keyhash Lotus Type-0 branch-root address is rejected with 400 Bad Request.
+        let branch_addr = LotusV2Address::from_branch_root(Network::Testnet, [0x99; 32]).encode();
+        let get_branch = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/metadata/{branch_addr}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_branch.status(), StatusCode::BAD_REQUEST);
     }
 }

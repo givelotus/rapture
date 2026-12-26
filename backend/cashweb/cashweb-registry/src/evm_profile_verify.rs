@@ -110,6 +110,20 @@ pub enum EvmProfileVerifyError {
     #[invalid_client_input()]
     #[error("Missing signature from subject account in attestation")]
     MissingSubjectSignature,
+
+    /// The Lotus v2 keyhash derived from the profile's signing public key does not match the
+    /// keyhash decoded from the requested Lotus address.
+    #[invalid_client_input()]
+    #[error(
+        "Lotus keyhash derived from pubkey ({actual}) doesn't match the claimed address keyhash \
+         ({expected})"
+    )]
+    LotusKeyhashMismatch {
+        /// Keyhash decoded from the `:addr` path segment.
+        expected: String,
+        /// Keyhash derived from the submitted public key.
+        actual: String,
+    },
 }
 
 use self::EvmProfileVerifyError::*;

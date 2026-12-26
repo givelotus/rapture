@@ -6,6 +6,7 @@ use bitcoinsuite_error::{report_to_details, ErrorMeta, Report};
 use cashweb_http_utils::error::details_to_status_proto;
 
 use crate::{
+    account_address::AccountAddressError,
     evm_profile_verify::EvmProfileVerifyError,
     http::{evm_profile::EvmProfileRouteError, server::RegistryServerError},
     p2p::relay_info::RelayInfoError,
@@ -51,6 +52,8 @@ pub fn report_to_error_meta(report: &Report) -> Option<&dyn ErrorMeta> {
     } else if let Some(err) = report.downcast_ref::<PkhError>() {
         Some(err)
     } else if let Some(err) = report.downcast_ref::<RelayInfoError>() {
+        Some(err)
+    } else if let Some(err) = report.downcast_ref::<AccountAddressError>() {
         Some(err)
     } else if let Some(err) = report.downcast_ref::<EvmProfileRouteError>() {
         Some(err)

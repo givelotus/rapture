@@ -62,6 +62,15 @@ fn storage_failed(error: impl std::fmt::Display) -> Response {
 /// the app's contact search and the mail gateway read; `claim` lets anyone re-verify the record.
 fn user(runtime: &DirectoryRuntime, record: &UsernameRecord) -> serde_json::Value {
     let address = format!("0x{}", hex::encode(record.address));
+    let lotus_network = crate::account_address::lotus_network_for_encoding(
+        &runtime.info().network,
+        runtime.registry().net(),
+    );
+    let lotus_address = crate::account_address::lotus_address_from_compressed_pubkey(
+        &record.subject,
+        lotus_network,
+    )
+    .ok();
     // The account's old-style profile (display name, avatar), when it has published one.
     let entry = runtime
         .registry()
@@ -82,6 +91,7 @@ fn user(runtime: &DirectoryRuntime, record: &UsernameRecord) -> serde_json::Valu
         "username": record.username,
         "address": address,
         "account_address": address,
+        "lotus_address": lotus_address,
         "subject": hex::encode(record.subject),
         "status": "active",
         "issued_ms": record.issued_ms,
@@ -229,11 +239,64 @@ async fn search(
             names.search(&prefix, limit)
         }
         (None, Some(addresses)) if query.limit.is_none() => {
+            let expected_lotus_net =
+                crate::account_address::lotus_network_from_chain_id(&runtime.info().network);
             let mut parsed = Vec::new();
+            let mut seen_count = 0usize;
             for text in addresses.split(',').filter(|text| !text.is_empty()) {
-                match Address::from_hex(&text.to_ascii_lowercase()) {
-                    Ok(address) if parsed.len() < MAX_SEARCH_RESULTS => parsed.push(address),
-                    _ => return bad("addresses must be at most 100 comma-separated 0x addresses"),
+                seen_count += 1;
+                if seen_count > MAX_SEARCH_RESULTS {
+                    return bad(
+                        "addresses must be at most 100 comma-separated 0x or Lotus addresses",
+                    );
+                }
+                let normalized = if text.starts_with("0x") || text.starts_with("0X") {
+                    text.to_ascii_lowercase()
+                } else {
+                    text.to_string()
+                };
+                match crate::account_address::parse_account_address_for_network(
+                    &normalized,
+                    expected_lotus_net,
+                ) {
+                    Ok(crate::account_address::ParsedAccountAddress::Evm(address)) => {
+                        parsed.push(address);
+                    }
+                    Ok(crate::account_address::ParsedAccountAddress::LotusKeyhash {
+                        keyhash,
+                        ..
+                    }) => {
+                        let resolved = match runtime
+                            .registry()
+                            .get_evm_address_by_lotus_keyhash(&keyhash)
+                        {
+                            Ok(Some(addr)) => Some(addr),
+                            Ok(None) => {
+                                if let Some(subject_hex) = runtime
+                                    .subject_for_lotus_keyhash(&runtime.info().network, &keyhash)
+                                    .await
+                                {
+                                    hex::decode(&subject_hex).ok().and_then(|bytes| {
+                                        crate::evm_stamp_stealth::recipient_address_from_public_key(
+                                            &bytes,
+                                        )
+                                        .ok()
+                                    })
+                                } else {
+                                    None
+                                }
+                            }
+                            Err(error) => return storage_failed(error),
+                        };
+                        if let Some(addr) = resolved {
+                            parsed.push(addr);
+                        }
+                    }
+                    Err(_) => {
+                        return bad(
+                            "addresses must be at most 100 comma-separated 0x or Lotus addresses",
+                        );
+                    }
                 }
             }
             parsed

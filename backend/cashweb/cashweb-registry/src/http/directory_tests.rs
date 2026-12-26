@@ -247,6 +247,21 @@ async fn unseen_account_publishes_itself_and_is_found_by_key_and_by_address() {
     );
     assert_eq!(found.1["x-frank-directory-evidence"], "fresh-current");
     assert_eq!(found.1[header::CONTENT_TYPE], MEDIA);
+
+    // The same account is also found via its Lotus v2 Type-1 keyhash address.
+    let subject_bytes = hex::decode(&account.subject).unwrap();
+    let lotus_addr = crate::account_address::lotus_address_from_compressed_pubkey(
+        &subject_bytes,
+        lotus_core::address::Network::Testnet,
+    )
+    .unwrap();
+    let found_lotus = get(&routes, &by_address(&lotus_addr)).await;
+    assert_eq!(found_lotus.0, StatusCode::OK);
+    assert_eq!(found_lotus.2, account.attestation);
+    assert_eq!(
+        found_lotus.1["x-frank-directory-subject"],
+        account.subject.as_str()
+    );
     // A second, unrelated account on the same relay.
     let other = entry(43, |_| ());
     assert_eq!(

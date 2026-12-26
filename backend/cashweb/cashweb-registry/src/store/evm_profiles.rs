@@ -24,6 +24,7 @@ use crate::{
 const PROFILES_PREFIX: &[u8] = b"p/";
 const BY_TIME_PREFIX: &[u8] = b"pt/";
 const BY_NAME_PREFIX: &[u8] = b"pn/";
+const BY_KEYHASH_PREFIX: &[u8] = b"pk/";
 const COUNT_KEY: &[u8] = b"pc";
 
 fn profile_key(address: &[u8]) -> Vec<u8> {
@@ -48,6 +49,11 @@ fn by_time_key(timestamp: i64, address: &[u8]) -> Vec<u8> {
 /// disagree on the encoding -- mirrors [`by_time_key`] exactly.
 fn by_name_key(normalized_name: &str, address: &[u8]) -> Vec<u8> {
     [BY_NAME_PREFIX, normalized_name.as_bytes(), address].concat()
+}
+
+/// Build the by-Lotus-keyhash index (`pk/`) key for a 32-byte Lotus v2 keyhash.
+fn by_keyhash_key(keyhash: &[u8; 32]) -> Vec<u8> {
+    [BY_KEYHASH_PREFIX, keyhash.as_slice()].concat()
 }
 
 /// Lowercase-normalize a raw display-name string -- the same normalization applied both when
@@ -163,6 +169,22 @@ pub enum DbEvmProfilesError {
     #[critical()]
     #[error("Inconsistent db: by-time index value isn't a 20-byte address: {0}")]
     InvalidIndexedAddress(String),
+
+    /// Another EVM address already owns this Lotus v2 keyhash (opposite-parity secp256k1 key
+    /// collision). Refused rather than silently overwriting the existing mapping.
+    #[invalid_client_input()]
+    #[error(
+        "Lotus keyhash {keyhash} is already bound to address {existing}; refusing conflicting \
+         profile write for {attempted}"
+    )]
+    LotusKeyhashConflict {
+        /// Hex-encoded 32-byte Lotus v2 keyhash.
+        keyhash: String,
+        /// Existing 20-byte EVM address owning this keyhash.
+        existing: Address,
+        /// Attempted 20-byte EVM address trying to claim this keyhash.
+        attempted: Address,
+    },
 }
 
 use self::DbEvmProfilesError::*;
@@ -235,6 +257,27 @@ fn extract_cbor_directory_statement(
         }
     }
     None
+}
+
+/// Extract the 33-byte compressed secp256k1 public key from raw profile bytes (protobuf
+/// `SignedPayload` or Frank-CBOR `DirectoryAttestation`), if present.
+pub(crate) fn extract_pubkey_from_raw(raw_bytes: &[u8]) -> Option<Vec<u8>> {
+    if is_cbor_frame(raw_bytes) {
+        let (statement, _) = extract_cbor_directory_statement(raw_bytes)?;
+        if let Some(frank_cbor::TypedPayload::DirectoryStatement { subject, .. }) =
+            statement.typed.as_deref()
+        {
+            return Some(subject.key_bytes.clone());
+        }
+        return None;
+    }
+    let signed = cashweb_payload::proto::SignedPayload::decode(raw_bytes).ok()?;
+    Some(signed.pubkey)
+}
+
+fn extract_lotus_keyhash_from_raw(raw_bytes: &[u8]) -> Option<[u8; 32]> {
+    let pubkey = extract_pubkey_from_raw(raw_bytes)?;
+    crate::account_address::lotus_keyhash_from_compressed_pubkey(&pubkey).ok()
 }
 
 fn parse_index_info(raw_bytes: &[u8]) -> Option<StoredProfileIndexInfo> {
@@ -346,6 +389,22 @@ impl<'a> DbEvmProfiles<'a> {
         self.db.transact(|tx| {
             let existing = get_value(tx, &key)?;
             let row = decide(existing.as_deref())?;
+            let new_keyhash = extract_lotus_keyhash_from_raw(&row.raw);
+            if let Some(keyhash) = new_keyhash {
+                let kh_key = by_keyhash_key(&keyhash);
+                if let Some(existing_addr_bytes) = tx.get(&kh_key)? {
+                    if existing_addr_bytes.as_slice() != address.0.as_slice() {
+                        let existing_addr = indexed_address(&existing_addr_bytes)?;
+                        return Err(LotusKeyhashConflict {
+                            keyhash: hex::encode(keyhash),
+                            existing: existing_addr,
+                            attempted: *address,
+                        }
+                        .into());
+                    }
+                }
+            }
+            let old_keyhash = existing.as_deref().and_then(extract_lotus_keyhash_from_raw);
             match existing.as_deref().and_then(parse_index_info) {
                 Some(info) => {
                     tx.clear(&by_time_key(info.timestamp_ms, &address.0))?;
@@ -356,11 +415,22 @@ impl<'a> DbEvmProfiles<'a> {
                 None if existing.is_none() => tx.atomic_add(COUNT_KEY, 1)?,
                 None => {}
             }
+            if let Some(old_kh) = old_keyhash {
+                if Some(old_kh) != new_keyhash {
+                    let old_kh_key = by_keyhash_key(&old_kh);
+                    if tx.get(&old_kh_key)?.as_deref() == Some(address.0.as_slice()) {
+                        tx.clear(&old_kh_key)?;
+                    }
+                }
+            }
             mark_format(tx)?;
             put_value(tx, &key, &row.raw)?;
             tx.set(&by_time_key(row.timestamp_ms, &address.0), &address.0)?;
             if let Some(name) = &row.normalized_name {
                 tx.set(&by_name_key(name, &address.0), &address.0)?;
+            }
+            if let Some(keyhash) = new_keyhash {
+                tx.set(&by_keyhash_key(&keyhash), &address.0)?;
             }
             Ok(())
         })
@@ -410,6 +480,58 @@ impl<'a> DbEvmProfiles<'a> {
     pub fn get_raw(&self, address: &Address) -> Result<Option<Vec<u8>>> {
         let key = profile_key(&address.0);
         self.db.transact(|tx| get_value(tx, &key))
+    }
+
+    /// Resolve a 32-byte Lotus v2 keyhash to the 20-byte EVM address owning that profile.
+    pub fn get_evm_address_by_lotus_keyhash(&self, keyhash: &[u8; 32]) -> Result<Option<[u8; 20]>> {
+        let key = by_keyhash_key(keyhash);
+        self.db.transact(|tx| {
+            let Some(bytes) = tx.get(&key)? else {
+                return Ok(None);
+            };
+            let address = indexed_address(&bytes)?;
+            Ok(Some(address.0))
+        })
+    }
+
+    /// Scan existing `p/*` profile rows and populate any missing `pk/<keyhash> -> <20B-evm-addr>`
+    /// secondary index entries. Idempotent; writes nothing when the store is empty or already
+    /// indexed, and never overwrites an existing `pk/` mapping.
+    pub fn backfill_lotus_keyhash_index(&self) -> Result<usize> {
+        let mut after: Option<Vec<u8>> = None;
+        let mut backfilled = 0usize;
+        loop {
+            let (batch_count, next) = self.db.transact(|tx| {
+                let rows = tx.scan_prefix(PROFILES_PREFIX, after.as_deref(), SCAN_BATCH)?;
+                let next = (rows.len() == SCAN_BATCH)
+                    .then(|| rows.last().map(|(key, _)| key.clone()))
+                    .flatten();
+                let mut written = 0usize;
+                for (key, _) in rows {
+                    let addr_bytes = &key[PROFILES_PREFIX.len()..];
+                    if addr_bytes.len() != 20 {
+                        continue;
+                    }
+                    let Some(raw) = get_value(tx, &key)? else {
+                        continue;
+                    };
+                    let Some(keyhash) = extract_lotus_keyhash_from_raw(&raw) else {
+                        continue;
+                    };
+                    let kh_key = by_keyhash_key(&keyhash);
+                    if tx.get(&kh_key)?.is_none() {
+                        tx.set(&kh_key, addr_bytes)?;
+                        written += 1;
+                    }
+                }
+                Ok((written, next))
+            })?;
+            backfilled += batch_count;
+            match next {
+                Some(cursor) => after = Some(cursor),
+                None => return Ok(backfilled),
+            }
+        }
     }
 
     /// Count current profile rows without decoding payloads or returning addresses.
@@ -586,13 +708,23 @@ mod tests {
         timestamp: i64,
         entries: Vec<proto::AddressEntry>,
     ) -> cashweb_payload::proto::SignedPayload {
+        let mut pubkey = vec![2u8; 33];
+        pubkey[25..33].copy_from_slice(&timestamp.to_be_bytes());
+        sample_signed_payload_with_pubkey(timestamp, pubkey, entries)
+    }
+
+    fn sample_signed_payload_with_pubkey(
+        timestamp: i64,
+        pubkey: Vec<u8>,
+        entries: Vec<proto::AddressEntry>,
+    ) -> cashweb_payload::proto::SignedPayload {
         let profile = proto::MonadProfile {
             timestamp,
             ttl: 0,
             entries,
         };
         cashweb_payload::proto::SignedPayload {
-            pubkey: vec![2; 33],
+            pubkey,
             sig: vec![1; 5],
             sig_scheme: 1,
             payload: profile.encode_to_vec(),
@@ -886,6 +1018,79 @@ mod tests {
         // MAX_SEARCH_RESULTS.
         let results = store.search_by_name("shared", total * 2)?;
         assert_eq!(results.len(), MAX_SEARCH_RESULTS);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_lotus_keyhash_index_conflict_rejection_and_backfill_on_open() -> Result<()> {
+        let _ = bitcoinsuite_error::install();
+        let tempdir = tempdir::TempDir::new("cashweb-registry-store--lotus-keyhash-index")?;
+        let db_path = tempdir.path().join("db.rocksdb");
+        let db = Db::open(&db_path)?;
+        let store = db.evm_profiles();
+
+        let mut even_pubkey = [0x02u8; 33];
+        even_pubkey[1..33].copy_from_slice(&[0x55; 32]);
+        let mut odd_pubkey = [0x03u8; 33];
+        odd_pubkey[1..33].copy_from_slice(&[0x55; 32]);
+        let expected_kh =
+            crate::account_address::lotus_keyhash_from_compressed_pubkey(&even_pubkey)?;
+        assert_eq!(
+            expected_kh,
+            crate::account_address::lotus_keyhash_from_compressed_pubkey(&odd_pubkey)?
+        );
+
+        let addr_a = Address([0x11; 20]);
+        let addr_b = Address([0x22; 20]);
+
+        let payload_a = sample_signed_payload_with_pubkey(100, even_pubkey.to_vec(), vec![]);
+        store.put(&addr_a, &payload_a)?;
+        assert_eq!(
+            store.get_evm_address_by_lotus_keyhash(&expected_kh)?,
+            Some(addr_a.0)
+        );
+
+        // Opposite-parity pubkey with a different EVM address shares the same x-only Lotus
+        // keyhash and must be rejected instead of silently overwriting `pk/<keyhash>`.
+        let payload_b = sample_signed_payload_with_pubkey(101, odd_pubkey.to_vec(), vec![]);
+        let err = store.put(&addr_b, &payload_b).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<super::DbEvmProfilesError>(),
+            Some(super::DbEvmProfilesError::LotusKeyhashConflict { existing, attempted, .. })
+                if *existing == addr_a && *attempted == addr_b
+        ));
+        assert_eq!(
+            store.get_evm_address_by_lotus_keyhash(&expected_kh)?,
+            Some(addr_a.0)
+        );
+        assert_eq!(store.get(&addr_b)?, None);
+
+        // Simulate a legacy database that has a `p/<addr>` row without its `pk/<keyhash>` index
+        // entry, then reopen `Db::open` to verify one-time backfill populates it.
+        let mut backfilled_pubkey = [0x02u8; 33];
+        backfilled_pubkey[1..33].copy_from_slice(&[0x77; 32]);
+        let backfilled_kh =
+            crate::account_address::lotus_keyhash_from_compressed_pubkey(&backfilled_pubkey)?;
+        let addr_c = Address([0x33; 20]);
+        let payload_c = sample_signed_payload_with_pubkey(200, backfilled_pubkey.to_vec(), vec![]);
+        let raw_c = payload_c.encode_to_vec();
+        db.raw_set(&super::profile_key(&addr_c.0), &raw_c)?;
+        assert_eq!(
+            store.get_evm_address_by_lotus_keyhash(&backfilled_kh)?,
+            None
+        );
+
+        drop(db);
+        let reopened = Db::open(&db_path)?;
+        assert_eq!(
+            reopened
+                .evm_profiles()
+                .get_evm_address_by_lotus_keyhash(&backfilled_kh)?,
+            Some(addr_c.0)
+        );
+        // Second backfill is a no-op.
+        assert_eq!(reopened.evm_profiles().backfill_lotus_keyhash_index()?, 0);
 
         Ok(())
     }

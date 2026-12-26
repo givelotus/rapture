@@ -887,6 +887,15 @@ impl Registry {
         self.db.evm_profiles().get_pubkey(&address)
     }
 
+    /// Resolve a 32-byte Lotus v2 keyhash to its indexed EVM [`Address`] in the profile store.
+    pub fn get_evm_address_by_lotus_keyhash(&self, keyhash: &[u8; 32]) -> Result<Option<Address>> {
+        Ok(self
+            .db
+            .evm_profiles()
+            .get_evm_address_by_lotus_keyhash(keyhash)?
+            .map(Address))
+    }
+
     /// Verify a mailbox request digest with the recipient's already-registered profile key.
     /// Missing/malformed profiles and bad signatures intentionally collapse to `false`.
     pub(crate) fn verify_evm_recipient_signature(
