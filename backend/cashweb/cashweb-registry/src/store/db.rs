@@ -25,6 +25,8 @@
 //! | `u/a` address | name; derived reverse index | `directory_usernames.rs` |
 //! | `h/` local | `open-handle/1` signed handle record (JSON) | `open_handles.rs` |
 //! | `pkb/` backup_id | optional encrypted passkey-envelope backup (JSON) | `passkey_backup.rs` |
+//! | `eb/` txid (32B) | subject_pubkey (33B); spent enrollment burn txids | `db.rs` |
+//! | `en/` subject_pubkey (33B) | txid (32B); enrolled accounts | `db.rs` |
 //! | `x/` key ++ part_be32 | parts of a value longer than the store's value limit | this module |
 //!
 //! Every derived row is written in the same transaction as the record it is derived from, and
@@ -70,6 +72,8 @@ const OWNED_PREFIXES: &[&[u8]] = &[
     b"pc",
     b"u/",
     b"h/",
+    b"eb/",
+    b"en/",
     PART_PREFIX,
 ];
 /// Rows read per transaction by scans that may cover the whole registry.
@@ -462,6 +466,60 @@ impl Db {
     /// Returns `DbPasskeyBackups`, the store of optional PRF-keyed passkey-envelope backups.
     pub fn passkey_backups(&self) -> DbPasskeyBackups<'_> {
         DbPasskeyBackups::new(self)
+    }
+
+    /// Whether `subject_pubkey` already has a recorded paid enrollment receipt.
+    pub fn has_enrollment_record(&self, subject_pubkey: &[u8; 33]) -> Result<bool> {
+        let mut key = Vec::with_capacity(3 + 33);
+        key.extend_from_slice(b"en/");
+        key.extend_from_slice(subject_pubkey);
+        self.transact(|tx| Ok(tx.get(&key)?.is_some()))
+    }
+
+    /// Check whether an enrollment burn `txid` has already been consumed by this or another account.
+    pub fn check_enrollment_burn_txid(
+        &self,
+        txid: &[u8; 32],
+        subject_pubkey: &[u8; 33],
+    ) -> Result<crate::enrollment::EnrollmentTxReplayStatus> {
+        let mut key = Vec::with_capacity(3 + 32);
+        key.extend_from_slice(b"eb/");
+        key.extend_from_slice(txid);
+        self.transact(|tx| match tx.get(&key)? {
+            None => Ok(crate::enrollment::EnrollmentTxReplayStatus::Unused),
+            Some(owner) if owner.as_slice() == subject_pubkey => {
+                Ok(crate::enrollment::EnrollmentTxReplayStatus::SameSubject)
+            }
+            Some(_) => Ok(crate::enrollment::EnrollmentTxReplayStatus::UsedByOther),
+        })
+    }
+
+    /// Atomically claim `txid` for `subject_pubkey` and mark `subject_pubkey` enrolled.
+    ///
+    /// Returns `Ok(true)` if `txid` was unused (or already owned by `subject_pubkey`), and
+    /// `Ok(false)` if `txid` was already consumed by a different account.
+    pub fn record_enrollment_burn(
+        &self,
+        txid: &[u8; 32],
+        subject_pubkey: &[u8; 33],
+    ) -> Result<bool> {
+        let mut burn_key = Vec::with_capacity(3 + 32);
+        burn_key.extend_from_slice(b"eb/");
+        burn_key.extend_from_slice(txid);
+        let mut acct_key = Vec::with_capacity(3 + 33);
+        acct_key.extend_from_slice(b"en/");
+        acct_key.extend_from_slice(subject_pubkey);
+        self.transact(|tx| {
+            if let Some(existing_owner) = tx.get(&burn_key)? {
+                if existing_owner.as_slice() != subject_pubkey {
+                    return Ok(false);
+                }
+            }
+            mark_format(tx)?;
+            tx.set(&burn_key, subject_pubkey)?;
+            tx.set(&acct_key, txid)?;
+            Ok(true)
+        })
     }
 
     /// The RocksDB driver's database, for tests that copy or inspect it directly.

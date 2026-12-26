@@ -142,6 +142,60 @@ pub(crate) async fn handle_put(
         };
         // Everything that can refuse the message is decided from its bytes, here and in the
         // store's own checks, before anything is stored or broadcast.
+        let mut effective_min = effective_min;
+        if let Ok(recipient_addr) =
+            crate::evm_stamp_stealth::recipient_address_from_public_key(&principals.recipient)
+        {
+            let recipient_policy = on_store(&server, move |owner| {
+                owner.get_notification_policy(recipient_addr)
+            })
+            .await
+            .unwrap_or_default();
+            if recipient_policy.require_stamp_from_strangers {
+                let sender_evm = principals.sender.as_deref().and_then(|pk| {
+                    crate::evm_stamp_stealth::recipient_address_from_public_key(pk).ok()
+                });
+                let sender_lotus_keyhash = principals.sender.as_deref().and_then(|pk| {
+                    crate::account_address::lotus_keyhash_from_compressed_pubkey(pk).ok()
+                });
+                let wakeup_token_preimage = headers
+                    .get("x-wakeup-token")
+                    .or_else(|| headers.get("x-cashweb-wakeup-token"))
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::as_bytes);
+                let paired = recipient_policy.allows_free_dm(
+                    recipient_addr,
+                    sender_evm,
+                    sender_lotus_keyhash,
+                    wakeup_token_preimage,
+                );
+                if !paired {
+                    let stranger_floor = u128::from(recipient_policy.min_stranger_stamp_atoms);
+                    if request.transaction_count() == 0 {
+                        let (req_network, req_min) = if let Some((lp, _)) = lotus_target {
+                            (
+                                lp.network,
+                                u128::from(lp.min_value_atoms).max(stranger_floor),
+                            )
+                        } else if let Some(lp) =
+                            server.chains.lotus_payment().filter(|p| p.exclusive)
+                        {
+                            (
+                                lp.network,
+                                u128::from(lp.min_value_atoms).max(stranger_floor),
+                            )
+                        } else {
+                            (effective_network, effective_min.max(stranger_floor))
+                        };
+                        return Err(CanonicalError::PaymentRequired {
+                            network: req_network,
+                            min_stamp_value: req_min,
+                        });
+                    }
+                    effective_min = effective_min.max(stranger_floor);
+                }
+            }
+        }
         match admit_and_claim_canonical_dm(
             &server,
             request,
@@ -453,6 +507,7 @@ async fn history(
 }
 /// What a submission says about itself, read from its own bytes before any directory lookup.
 pub(crate) struct Principals {
+    pub(crate) sender: Option<Vec<u8>>,
     pub(crate) recipient: Vec<u8>,
     pub(crate) sender_t1: Option<[u8; 32]>,
     pub(crate) recipient_t1: Option<[u8; 32]>,
@@ -579,6 +634,7 @@ fn request_principals(request: &ExactRequest, network: &str) -> Result<Principal
         (None, None)
     };
     Ok(Principals {
+        sender: sender.as_ref().map(|s| s.key_bytes.clone()),
         recipient: recipient.key_bytes.clone(),
         sender_t1,
         recipient_t1,
@@ -639,6 +695,22 @@ impl IntoResponse for CanonicalError {
             )
                 .into_response();
         }
+        if let Self::PaymentRequired {
+            network,
+            min_stamp_value,
+        } = self
+        {
+            return (
+                StatusCode::PAYMENT_REQUIRED,
+                Json(serde_json::json!({
+                    "version": 1,
+                    "error": "stamp_payment_required",
+                    "network": network,
+                    "min_stamp_value": min_stamp_value.to_string(),
+                })),
+            )
+                .into_response();
+        }
         let (status, error) = match self {
             Self::Invalid => (StatusCode::BAD_REQUEST, "invalid_canonical_submission"),
             Self::TooLarge => (
@@ -654,7 +726,9 @@ impl IntoResponse for CanonicalError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 "canonical_mailbox_unavailable",
             ),
-            Self::Capacity | Self::UnsupportedPaymentNetwork { .. } => unreachable!(),
+            Self::Capacity
+            | Self::UnsupportedPaymentNetwork { .. }
+            | Self::PaymentRequired { .. } => unreachable!(),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "mailbox_auth_failed"),
         };
         (status, Json(serde_json::json!({"version":1,"error":error}))).into_response()
@@ -1443,6 +1517,22 @@ pub(crate) async fn handle_put_notification_policy(
     {
         return Err(CanonicalError::Invalid);
     }
+    let mut normalized_allow_free = Vec::with_capacity(policy.allow_free_from.len());
+    for entry in &policy.allow_free_from {
+        match crate::account_address::parse_account_address_for_network(
+            entry,
+            server.chains.lotus_network(),
+        ) {
+            Ok(crate::account_address::ParsedAccountAddress::Evm(addr)) => {
+                normalized_allow_free.push(addr.to_hex());
+            }
+            Ok(crate::account_address::ParsedAccountAddress::LotusKeyhash { raw, .. }) => {
+                normalized_allow_free.push(raw.trim().to_ascii_lowercase());
+            }
+            Err(_) => return Err(CanonicalError::Invalid),
+        }
+    }
+    policy.allow_free_from = normalized_allow_free;
     if policy.updated_at_ms == 0 {
         policy.updated_at_ms = now_ms().max(0) as u64;
     }

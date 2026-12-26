@@ -684,6 +684,13 @@ pub struct LotusPaymentConf {
     /// when `group_writes_stamp_payee_branch_root` is configured.
     #[serde(default = "default_lotus_group_write_stamp_min_atoms")]
     pub group_writes_stamp_min_atoms: u64,
+    /// Minimum on-chain Lotus `IS_BURN` in atoms required to enroll a brand-new account
+    /// (default: `0`, disabled). When `> 0` (e.g. `10_000_000` = `10 XPI`), initial account
+    /// enrollment (`PUT /api/v1/directory/:network/:subject/head` or `PUT /api/v1/metadata/:addr`)
+    /// requires a verified Lotus `IS_BURN` transaction burning at least this many atoms.
+    /// Subsequent updates and username claims are free once enrolled.
+    #[serde(default)]
+    pub min_enrollment_burn_atoms: u64,
 }
 
 impl LotusPaymentConf {
@@ -741,6 +748,11 @@ impl LotusPaymentConf {
         {
             return Err(RegistryConfigError::InvalidLotusPayment(
                 "group_writes_stamp_min_atoms must be between 1 and 2^62".into(),
+            ));
+        }
+        if self.min_enrollment_burn_atoms > LOTUS_MAX_MONEY {
+            return Err(RegistryConfigError::InvalidLotusPayment(
+                "min_enrollment_burn_atoms must be at most 2^62".into(),
             ));
         }
         let has_chronik = bitcoin_proxy.enabled
@@ -4677,10 +4689,31 @@ min_value_wei = "0"
         )
         .unwrap();
         assert!(!conf.exclusive, "exclusive must default to false");
+        assert_eq!(
+            conf.min_enrollment_burn_atoms, 0,
+            "min_enrollment_burn_atoms must default to 0 (disabled)"
+        );
         assert_eq!(conf.validate(&bitcoin_proxy), Ok(()));
         assert_eq!(conf.group_writes_min_burn_atoms, 2000);
         assert_eq!(conf.stamp_payee_branch_root().unwrap(), Some([0x11; 32]));
         assert_eq!(conf.group_writes_stamp_min_atoms, 600);
+
+        // Explicit min_enrollment_burn_atoms (e.g. 10 XPI = 10_000_000 atoms) parses and validates.
+        let enrolled_conf: super::LotusPaymentConf = toml::from_str(
+            r#"
+            network = "lotus-testnet"
+            min_enrollment_burn_atoms = 10000000
+            "#,
+        )
+        .unwrap();
+        assert_eq!(enrolled_conf.min_enrollment_burn_atoms, 10_000_000);
+        assert_eq!(enrolled_conf.validate(&bitcoin_proxy), Ok(()));
+        let mut oversized_enroll = enrolled_conf.clone();
+        oversized_enroll.min_enrollment_burn_atoms = (1u64 << 62) + 1;
+        assert!(matches!(
+            oversized_enroll.validate(&bitcoin_proxy),
+            Err(super::RegistryConfigError::InvalidLotusPayment(_))
+        ));
 
         // Exclusive mode parses and requires valid Lotus network + Chronik upstream;
         // relay stamp is optional and off by default.

@@ -745,6 +745,29 @@ impl Registry {
         self.net
     }
 
+    /// Whether `subject_pubkey` already has a recorded paid enrollment receipt.
+    pub fn has_enrollment_record(&self, subject_pubkey: &[u8; 33]) -> Result<bool> {
+        self.db.has_enrollment_record(subject_pubkey)
+    }
+
+    /// Check whether an enrollment burn `txid` has already been consumed by this or another account.
+    pub fn check_enrollment_burn_txid(
+        &self,
+        txid: &[u8; 32],
+        subject_pubkey: &[u8; 33],
+    ) -> Result<crate::enrollment::EnrollmentTxReplayStatus> {
+        self.db.check_enrollment_burn_txid(txid, subject_pubkey)
+    }
+
+    /// Atomically claim `txid` for `subject_pubkey` and mark `subject_pubkey` enrolled.
+    pub fn record_enrollment_burn(
+        &self,
+        txid: &[u8; 32],
+        subject_pubkey: &[u8; 33],
+    ) -> Result<bool> {
+        self.db.record_enrollment_burn(txid, subject_pubkey)
+    }
+
     /// Fully verify and write a Monad-native profile registration (ticket #45) -- the Monad
     /// equivalent of [`Registry::put_metadata`]. See `crate::evm_profile_verify`'s module docs
     /// for why this uses an explicit pubkey+signature check (mirroring Lotus's own solution to

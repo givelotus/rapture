@@ -1736,6 +1736,7 @@ async fn notification_policy_endpoints_and_blind_wakeup_evaluation_preserve_zero
             push_subscriptions: vec![],
             coalesce_window_seconds: 0,
             updated_at_ms: 1700000000000,
+            ..Default::default()
         };
         let new_body = serde_json::to_vec(&new_policy).unwrap();
         // A signature over one body does not carry a different body.

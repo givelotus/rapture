@@ -78,6 +78,7 @@ fn evidence(result: std::result::Result<Evidence, RuntimeError>) -> Response {
 #[derive(Debug)]
 pub(crate) struct Routes {
     pub(crate) runtime: Arc<DirectoryRuntime>,
+    pub(crate) chains: Option<Arc<crate::chains::RelayChains>>,
 }
 /// Largest directory entry accepted over HTTP. An ordinary entry is under 600 bytes.
 pub(crate) const MAX_ENTRY_BYTES: usize = 8 * 1024;
@@ -254,6 +255,40 @@ async fn prepare_put(request: Request<Body>, next: Next<Body>) -> Response {
         if !signed_by_subject {
             return error(RuntimeError::Invalid);
         }
+        // Paid account enrollment gate: when `[registry.lotus_payment].min_enrollment_burn_atoms > 0`,
+        // a brand-new account (not already published, no existing profile, no durable enrollment
+        // receipt, and not an authenticated inbound replica push) must supply a verified Lotus
+        // `IS_BURN` tx in `x-lotus-enrollment-tx`.
+        let is_replica = runtime.federation().is_some()
+            && headers.contains_key(crate::directory_federation::REPLICA_HEADER);
+        if !is_replica {
+            if let Some(chains) = routes.chains.as_deref() {
+                if let Ok(subject_bytes) = hex::decode(&subject) {
+                    if let Ok(subject_pubkey) = <[u8; 33]>::try_from(subject_bytes.as_slice()) {
+                        let has_profile =
+                            crate::evm_stamp_stealth::recipient_address_from_public_key(
+                                &subject_pubkey,
+                            )
+                            .ok()
+                            .and_then(|addr| runtime.registry().get_evm_profile_raw(addr).ok())
+                            .flatten()
+                            .is_some();
+                        if !has_profile {
+                            if let Err(err) = crate::enrollment::admit_account_enrollment(
+                                chains,
+                                runtime.registry(),
+                                &headers,
+                                &subject_pubkey,
+                            )
+                            .await
+                            {
+                                return err.into_response();
+                            }
+                        }
+                    }
+                }
+            }
+        }
         prepared = super::quota_middleware::PreparedQuota::Charge {
             payer: routes.source(peer, &headers),
             units: 1,
@@ -304,6 +339,12 @@ async fn info(Extension(routes): Extension<Arc<Routes>>) -> Response {
             "address": gateway.address,
             "domain": gateway.domain,
         });
+    }
+    if let Some(lotus) = routes.chains.as_deref().and_then(|c| c.lotus_payment()) {
+        if lotus.min_enrollment_burn_atoms > 0 {
+            val["minEnrollmentBurnAtoms"] = serde_json::json!(lotus.min_enrollment_burn_atoms);
+            val["lotusPaymentNetwork"] = serde_json::json!(lotus.network);
+        }
     }
     if let Some(fed) = routes.runtime.federation() {
         if let Some(coord) = fed.cluster_coordinator() {
@@ -383,6 +424,16 @@ async fn new_accounts(
 }
 /// Mount the open directory. Present whenever the relay has a `[registry.directory]` tuple.
 pub fn router(runtime: Arc<DirectoryRuntime>, quota_backend: QuotaBackend) -> Router {
+    router_with_chains(runtime, quota_backend, None)
+}
+
+/// Mount the open directory with access to [`crate::chains::RelayChains`] for paid account
+/// enrollment verification (`[registry.lotus_payment].min_enrollment_burn_atoms`).
+pub fn router_with_chains(
+    runtime: Arc<DirectoryRuntime>,
+    quota_backend: QuotaBackend,
+    chains: Option<Arc<crate::chains::RelayChains>>,
+) -> Router {
     let policy = Arc::new(super::quota_middleware::QuotaPolicy::new(
         FixedHourQuota::<IpAddr>::with_backend(
             runtime.enrollments_per_source_per_hour(),
@@ -391,7 +442,7 @@ pub fn router(runtime: Arc<DirectoryRuntime>, quota_backend: QuotaBackend) -> Ro
         ),
         |_| error(RuntimeError::Resource),
     ));
-    let routes = Arc::new(Routes { runtime });
+    let routes = Arc::new(Routes { runtime, chains });
     let publish = routing::put(put)
         .route_layer(from_fn(super::quota_middleware::admit::<IpAddr>))
         .route_layer(Extension(policy))

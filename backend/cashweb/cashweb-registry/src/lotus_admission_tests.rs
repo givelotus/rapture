@@ -826,6 +826,7 @@ async fn lotus_forum_post_and_vote_burns_verify_and_broadcast_via_chronik() {
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: None,
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let server = RegistryServer {
@@ -1418,6 +1419,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: None,
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let dm_server = RegistryServer {
@@ -1441,6 +1443,7 @@ async fn lotus_dm_stamp_verifies_t3a_branch_root_and_broadcasts_via_chronik() {
     };
     let gated_req = build_dm_request(valid_tx.clone(), decoded.txid, expected_root, 1_000);
     let gated_principals = crate::http::evm_direct_messages::Principals {
+        sender: None,
         recipient: recip_pk.to_vec(),
         sender_t1: None,
         recipient_t1: None,
@@ -1612,6 +1615,7 @@ async fn get_chains_advertises_lotus_payment_network_when_configured() {
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: Some([0x11; 32]),
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let conf = cashweb_config::GroupWritesConf {
@@ -1761,6 +1765,7 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: Some([0x11; 32]),
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let exclusive_server = RegistryServer {
@@ -1814,6 +1819,7 @@ async fn get_chains_exclusive_mode_advertises_only_lotus_network() {
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: Some([0x11; 32]),
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let dual_server = RegistryServer {
@@ -1898,6 +1904,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: None,
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let server = RegistryServer {
@@ -2287,6 +2294,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
 
     // 2. Direct admit_and_claim_canonical_dm also rejects EVM in exclusive mode.
     let evm_principals = crate::http::evm_direct_messages::Principals {
+        sender: None,
         recipient: recip_pk.to_vec(),
         sender_t1: None,
         recipient_t1: None,
@@ -2441,6 +2449,7 @@ async fn exclusive_mode_dm_routes_unpaid_identity_messages_and_requires_lotus_pa
     // A valid statement from a foreign identity scope cannot authorize a payment.
     let (lotus_req, _, _) = lotus_delivery(&recip_pk, &recipient_current);
     let lotus_principals = crate::http::evm_direct_messages::Principals {
+        sender: None,
         recipient: recip_pk.to_vec(),
         sender_t1: None,
         recipient_t1: None,
@@ -2516,6 +2525,7 @@ async fn exclusive_mode_forum_rejects_evm_accepts_lotus_and_defaults_topics_to_l
                 group_writes_min_burn_atoms: 1_000,
                 group_writes_stamp_payee_branch_root: None,
                 group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
             }),
     );
     let server = RegistryServer {
@@ -3305,4 +3315,926 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
     assert_eq!(accepted.status(), StatusCode::OK);
     assert_eq!(accepted.headers()[HEADER_GROUP_APPEND], "appended");
     assert_eq!(store_b.list_messages(&group_id, 0, 10).unwrap().len(), 1);
+}
+
+fn sign_test_profile_payload(sk: &SecretKey, timestamp: i64, name: &str) -> Vec<u8> {
+    use bitcoinsuite_core::{
+        ecc::{Ecc, SecKey},
+        Hashed, Sha256,
+    };
+    use bitcoinsuite_ecc_secp256k1::EccSecp256k1;
+    use cashweb_payload::payload::SignatureScheme;
+
+    let ecc = EccSecp256k1::default();
+    let seckey = SecKey::new_unchecked(*sk.as_ref());
+    let pubkey = ecc.derive_pubkey(&seckey);
+    let metadata = crate::proto::AddressMetadata {
+        timestamp,
+        ttl: 3600,
+        entries: vec![crate::proto::AddressEntry {
+            kind: "name".to_string(),
+            headers: std::collections::HashMap::new(),
+            body: name.as_bytes().to_vec(),
+        }],
+    };
+    let payload_bytes = metadata.encode_to_vec();
+    let payload_hash = Sha256::digest(payload_bytes.clone().into());
+    let sig = ecc.sign(&seckey, payload_hash.byte_array().clone());
+    cashweb_payload::proto::SignedPayload {
+        pubkey: pubkey.as_slice().to_vec(),
+        sig: sig.to_vec(),
+        sig_scheme: SignatureScheme::Ecdsa as i32,
+        payload: payload_bytes,
+        payload_hash: payload_hash.as_slice().to_vec(),
+        burn_amount: 0,
+        burn_txs: vec![],
+    }
+    .encode_to_vec()
+}
+
+fn make_signed_directory_entry(
+    network: &str,
+    subject_sk: &SecretKey,
+    msg_pk: &[u8; 33],
+    stamp_pk: &[u8; 33],
+    relay: &RelayBinding,
+    revision: u64,
+    seconds: i64,
+) -> Vec<u8> {
+    let secp = Secp256k1::new();
+    let subject_pk = PublicKey::from_secret_key(&secp, subject_sk).serialize();
+    let acct = |bytes: &[u8]| {
+        cbor_map(vec![
+            (mf::account_ref::KEY_TYPE, CborValue::Int(1)),
+            (mf::account_ref::KEY_BYTES, CborValue::Bytes(bytes.to_vec())),
+        ])
+    };
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../docs/protocol/cbor/vectors/dm-runtime.json"
+    ))
+    .unwrap();
+    let template_stmt = hex::decode(corpus["runtime_case"]["statement"].as_str().unwrap()).unwrap();
+    let ValidationResult::Parsed(parsed_stmt) =
+        validate_frame(&template_stmt, &frank_cbor::preview_directory_context()).unwrap()
+    else {
+        panic!("expected parsed template statement");
+    };
+    let mut stmt_payload = parsed_stmt.payload;
+    let set_field = |val: &mut CborValue, key: u64, new_v: CborValue| {
+        let CborValue::Map(entries) = val else {
+            panic!("map")
+        };
+        if let Some((_, slot)) = entries.iter_mut().find(|(k, _)| *k == key) {
+            *slot = new_v;
+        } else {
+            entries.push((key, new_v));
+            entries.sort_by_key(|(k, _)| *k);
+        }
+    };
+    let relay_val = cbor_map(vec![
+        (0, CborValue::Bytes(relay.relay_id.clone())),
+        (1, CborValue::Text(relay.endpoint.clone())),
+        (2, acct(&relay.identity.key_bytes)),
+        (
+            3,
+            CborValue::Map(vec![
+                (0, CborValue::Int(relay.expiry.seconds as i128)),
+                (1, CborValue::Int(relay.expiry.nanoseconds as i128)),
+            ]),
+        ),
+    ]);
+    set_field(&mut stmt_payload, 0, CborValue::Text(network.to_owned()));
+    set_field(&mut stmt_payload, 1, acct(&subject_pk));
+    set_field(&mut stmt_payload, 2, CborValue::Int(revision as i128));
+    set_field(
+        &mut stmt_payload,
+        3,
+        CborValue::Map(vec![
+            (0, CborValue::Int(seconds as i128)),
+            (1, CborValue::Int(0)),
+        ]),
+    );
+    let expiry_seconds = (seconds + 3_000).min(relay.expiry.seconds);
+    set_field(
+        &mut stmt_payload,
+        6,
+        CborValue::Map(vec![
+            (0, CborValue::Int(expiry_seconds as i128)),
+            (1, CborValue::Int(0)),
+        ]),
+    );
+    set_field(&mut stmt_payload, 4, CborValue::Array(vec![relay_val]));
+    set_field(&mut stmt_payload, 8, acct(stamp_pk));
+    set_field(&mut stmt_payload, 10, acct(msg_pk));
+    set_field(&mut stmt_payload, 11, CborValue::Int(0));
+    set_field(&mut stmt_payload, 12, CborValue::Int(0));
+    set_field(&mut stmt_payload, 13, CborValue::Null);
+    let statement_frame = make_frame(mt::TYPE_DIRECTORY_STATEMENT, 4, &stmt_payload);
+    let digest = directory_signature_digest(network, &statement_frame).unwrap();
+    let sig = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(&digest).unwrap(),
+            subject_sk,
+        )
+        .serialize_der()
+        .to_vec();
+    let attestation = cbor_map(vec![
+        (0, CborValue::Bytes(statement_frame)),
+        (
+            1,
+            CborValue::Array(vec![cbor_map(vec![
+                (0, CborValue::Int(1)),
+                (1, acct(&subject_pk)),
+                (2, CborValue::Bytes(sig)),
+            ])]),
+        ),
+    ]);
+    let out = make_frame(mt::TYPE_DIRECTORY_ATTESTATION, 1, &attestation);
+    frank_cbor::verify_preview_directory_evidence(&out, network)
+        .expect("make_signed_directory_entry must produce valid preview directory evidence");
+    out
+}
+
+#[tokio::test]
+async fn paid_account_enrollment_gates_new_accounts_and_allows_free_updates_and_replay_protection()
+{
+    use crate::{
+        account_address::lotus_address_from_compressed_pubkey, enrollment::ENROLLMENT_TX_HEADER,
+        evm_stamp_stealth::recipient_address_from_public_key,
+        http::evm_direct_messages::tests::NativeDirectoryFixture,
+        lotus::account_enrollment_burn_commitment,
+    };
+
+    const ENROLLMENT_MIN_ATOMS: u64 = 10_000_000; // 10 XPI
+
+    let state = MockChronikState::default();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
+    let chronik_url = spawn_mock_chronik(state.clone()).await;
+
+    let fixture = NativeDirectoryFixture::publishing(|_| false).await;
+    let registry = Arc::clone(&fixture.registry);
+    let event_bus = registry.event_bus().clone();
+    let chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-testnet",
+                vec![],
+                vec![chronik_url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-testnet",
+                exclusive: true,
+                min_value_atoms: 546,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: None,
+                group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: ENROLLMENT_MIN_ATOMS,
+            }),
+    );
+    let server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry: Arc::clone(&registry),
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: crate::evm_mailbox::EvmMailboxRuntime::Disabled,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains,
+        forum: None,
+        group_writes: None,
+        spa_dir: None,
+        event_bus,
+    };
+    let relay_binding = fixture.directory.info().binding.clone();
+    // Attach directory so `/api/v1/metadata/:addr` can also check `is_published`.
+    registry
+        .canonical_dm()
+        .attach_directory(Arc::clone(&fixture.directory))
+        .unwrap();
+    let app = server.into_router_with_directory(Some(Arc::clone(&fixture.directory)));
+
+    // 1. `/api/v1/relay/info` advertises minEnrollmentBurnAtoms and lotusPaymentNetwork.
+    let info_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/relay/info")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(info_resp.status(), StatusCode::OK);
+    let info_json: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(info_resp.into_body()).await.unwrap())
+            .unwrap();
+    assert_eq!(info_json["minEnrollmentBurnAtoms"], ENROLLMENT_MIN_ATOMS);
+    assert_eq!(info_json["lotusPaymentNetwork"], "lotus-testnet");
+
+    let secp = Secp256k1::new();
+    let sk_a = SecretKey::from_slice(&[0x71; 32]).unwrap();
+    let pk_a = PublicKey::from_secret_key(&secp, &sk_a).serialize();
+    let msg_pk_a =
+        PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&[0x61; 32]).unwrap()).serialize();
+    let stamp_pk_a =
+        PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&[0x51; 32]).unwrap()).serialize();
+    let evm_a = recipient_address_from_public_key(&pk_a).unwrap().to_hex();
+    let lotus_a =
+        lotus_address_from_compressed_pubkey(&pk_a, lotus_core::address::Network::Testnet).unwrap();
+    let subject_a = hex::encode(pk_a);
+    let clock_s = 1_700_000_100i64;
+    let dir_entry_a = make_signed_directory_entry(
+        "monad-testnet",
+        &sk_a,
+        &msg_pk_a,
+        &stamp_pk_a,
+        &relay_binding,
+        0,
+        clock_s,
+    );
+    let profile_a_1 = sign_test_profile_payload(&sk_a, 1_700_000_001, "Alice");
+    let profile_a_2 = sign_test_profile_payload(&sk_a, 1_700_000_002, "Alice Updated");
+
+    // 2. Brand-new Account A without burn tx -> 402 Payment Required on BOTH `/directory/.../head`
+    //    and `/metadata/:addr` (both 0x and txpi1p).
+    let dir_402 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_a}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .body(Body::from(dir_entry_a.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dir_402.status(), StatusCode::PAYMENT_REQUIRED);
+    let dir_402_json: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(dir_402.into_body()).await.unwrap()).unwrap();
+    assert_eq!(dir_402_json["error"], "enrollment_payment_required");
+    assert_eq!(
+        dir_402_json["min_enrollment_burn_atoms"],
+        ENROLLMENT_MIN_ATOMS
+    );
+    assert_eq!(dir_402_json["network"], "lotus-testnet");
+    assert_eq!(dir_402_json["header"], ENROLLMENT_TX_HEADER);
+
+    for addr in [&evm_a, &lotus_a] {
+        let meta_402 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/metadata/{addr}"))
+                    .header(header::CONTENT_TYPE, "application/x-protobuf")
+                    .body(Body::from(profile_a_1.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(meta_402.status(), StatusCode::PAYMENT_REQUIRED);
+        let meta_402_json: serde_json::Value =
+            serde_json::from_slice(&hyper::body::to_bytes(meta_402.into_body()).await.unwrap())
+                .unwrap();
+        assert_eq!(meta_402_json["error"], "enrollment_payment_required");
+        assert_eq!(
+            meta_402_json["min_enrollment_burn_atoms"],
+            ENROLLMENT_MIN_ATOMS
+        );
+        assert_eq!(meta_402_json["network"], "lotus-testnet");
+    }
+
+    // 3. Underpaid burn tx (< 10_000_000 atoms) -> 402 enrollment_burn_underpaid.
+    let commit_a = account_enrollment_burn_commitment("lotus-testnet", &pk_a);
+    let underpaid_tx = build_v7_tx(
+        [0x81; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: ENROLLMENT_MIN_ATOMS - 1,
+            branches: vec![commit_a],
+        }],
+    );
+    let underpaid_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_a}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .header(ENROLLMENT_TX_HEADER, hex::encode(&underpaid_tx))
+                .body(Body::from(dir_entry_a.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(underpaid_resp.status(), StatusCode::PAYMENT_REQUIRED);
+    let underpaid_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(underpaid_resp.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(underpaid_json["error"], "enrollment_burn_underpaid");
+    assert_eq!(
+        underpaid_json["actual_burn_atoms"],
+        ENROLLMENT_MIN_ATOMS - 1
+    );
+
+    // 4. Valid 10_000_000 atom burn tx -> directory enrollment succeeds, broadcasts to Chronik.
+    let valid_tx_a = build_v7_tx(
+        [0x82; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: ENROLLMENT_MIN_ATOMS,
+            branches: vec![commit_a],
+        }],
+    );
+    let enrolled_dir = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_a}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .header(ENROLLMENT_TX_HEADER, hex::encode(&valid_tx_a))
+                .body(Body::from(dir_entry_a))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enrolled_dir.status(), StatusCode::OK);
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
+
+    // 5. Once enrolled via directory, Account A's `/metadata/:addr` AND subsequent profile update
+    //    succeed for FREE without another burn!
+    let free_meta_1 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/metadata/{lotus_a}"))
+                .header(header::CONTENT_TYPE, "application/x-protobuf")
+                .body(Body::from(profile_a_1))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(free_meta_1.status(), StatusCode::OK);
+    let free_meta_2 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/metadata/{evm_a}"))
+                .header(header::CONTENT_TYPE, "application/x-protobuf")
+                .body(Body::from(profile_a_2))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(free_meta_2.status(), StatusCode::OK);
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 1);
+
+    // 6. Reverse order: Account B enrolls via `/metadata/:addr` first, then `/directory/.../head`
+    //    is FREE!
+    let sk_b = SecretKey::from_slice(&[0x72; 32]).unwrap();
+    let pk_b = PublicKey::from_secret_key(&secp, &sk_b).serialize();
+    let msg_pk_b =
+        PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&[0x62; 32]).unwrap()).serialize();
+    let stamp_pk_b =
+        PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&[0x52; 32]).unwrap()).serialize();
+    let evm_b = recipient_address_from_public_key(&pk_b).unwrap().to_hex();
+    let subject_b = hex::encode(pk_b);
+    let commit_b = account_enrollment_burn_commitment("lotus-testnet", &pk_b);
+    let valid_tx_b = build_v7_tx(
+        [0x83; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: ENROLLMENT_MIN_ATOMS,
+            branches: vec![commit_b],
+        }],
+    );
+    let profile_b = sign_test_profile_payload(&sk_b, 1_700_000_001, "Bob");
+    let meta_b_ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/metadata/{evm_b}"))
+                .header(header::CONTENT_TYPE, "application/x-protobuf")
+                .header(ENROLLMENT_TX_HEADER, hex::encode(&valid_tx_b))
+                .body(Body::from(profile_b))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(meta_b_ok.status(), StatusCode::OK);
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 2);
+
+    let dir_entry_b = make_signed_directory_entry(
+        "monad-testnet",
+        &sk_b,
+        &msg_pk_b,
+        &stamp_pk_b,
+        &relay_binding,
+        0,
+        clock_s,
+    );
+    let free_dir_b = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/directory/monad-testnet/{subject_b}/head"))
+                .header(header::CONTENT_TYPE, "application/vnd.frank.cbor")
+                .body(Body::from(dir_entry_b))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(free_dir_b.status(), StatusCode::OK);
+    assert_eq!(state.broadcast_calls.load(Ordering::SeqCst), 2);
+
+    // 7. Replay protection: a single burn tx committing to BOTH Account C and Account D enrolls
+    //    Account C, and reusing that exact txid for Account D is rejected with 409 Conflict!
+    let sk_c = SecretKey::from_slice(&[0x73; 32]).unwrap();
+    let pk_c = PublicKey::from_secret_key(&secp, &sk_c).serialize();
+    let evm_c = recipient_address_from_public_key(&pk_c).unwrap().to_hex();
+    let commit_c = account_enrollment_burn_commitment("lotus-testnet", &pk_c);
+
+    let sk_d = SecretKey::from_slice(&[0x74; 32]).unwrap();
+    let pk_d = PublicKey::from_secret_key(&secp, &sk_d).serialize();
+    let evm_d = recipient_address_from_public_key(&pk_d).unwrap().to_hex();
+    let commit_d = account_enrollment_burn_commitment("lotus-testnet", &pk_d);
+
+    let shared_burn_tx = build_v7_tx(
+        [0x84; 32],
+        0,
+        &[
+            TestOutput::NativeBurn {
+                value: ENROLLMENT_MIN_ATOMS,
+                branches: vec![commit_c],
+            },
+            TestOutput::NativeBurn {
+                value: ENROLLMENT_MIN_ATOMS,
+                branches: vec![commit_d],
+            },
+        ],
+    );
+    let enroll_c = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/metadata/{evm_c}"))
+                .header(header::CONTENT_TYPE, "application/x-protobuf")
+                .header(ENROLLMENT_TX_HEADER, hex::encode(&shared_burn_tx))
+                .body(Body::from(sign_test_profile_payload(
+                    &sk_c,
+                    1_700_000_001,
+                    "Carol",
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enroll_c.status(), StatusCode::OK);
+
+    let replay_d = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/api/v1/metadata/{evm_d}"))
+                .header(header::CONTENT_TYPE, "application/x-protobuf")
+                .header(ENROLLMENT_TX_HEADER, hex::encode(&shared_burn_tx))
+                .body(Body::from(sign_test_profile_payload(
+                    &sk_d,
+                    1_700_000_001,
+                    "Dave",
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replay_d.status(), StatusCode::CONFLICT);
+    let replay_json: serde_json::Value =
+        serde_json::from_slice(&hyper::body::to_bytes(replay_d.into_body()).await.unwrap())
+            .unwrap();
+    assert_eq!(replay_json["error"], "enrollment_burn_already_used");
+
+    fixture.stop().await;
+}
+
+#[tokio::test]
+async fn paired_contact_zero_stamp_dm_succeeds_while_stranger_zero_stamp_rejected_with_402() {
+    use crate::{
+        account_address::lotus_address_from_compressed_pubkey,
+        evm_stamp_stealth::recipient_address_from_public_key,
+        http::evm_direct_messages::tests::NativeDirectoryFixture,
+        store::notification_policy::{blind_wakeup_token, MailboxNotificationPolicy},
+    };
+
+    let state = MockChronikState::default();
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::AcceptSubmitted;
+    let chronik_url = spawn_mock_chronik(state.clone()).await;
+
+    let monad_adapter = Arc::new(crate::chains::EvmChainAdapter::assume_verified(
+        "monad-testnet",
+        vec![chronik_url.clone()],
+    ));
+    let session = crate::evm_mailbox::SessionSecret::random();
+    let vapid = crate::store::notification_policy::VapidKeyPair::generate();
+    let mailbox = crate::evm_mailbox::EvmMailboxRuntime::enabled(
+        Arc::clone(&monad_adapter),
+        crate::evm_mailbox::MailboxConfig::default(),
+        1_000_000_000_000_000,
+        &session,
+        vapid,
+    );
+
+    let fixture = NativeDirectoryFixture::publishing(|_| false).await;
+    let registry = Arc::clone(&fixture.registry);
+    let event_bus = registry.event_bus().clone();
+    let chains = Arc::new(
+        RelayChains::for_test("monad-testnet")
+            .with_evm(crate::chains::EvmChainAdapter::assume_verified(
+                "monad-testnet",
+                vec![chronik_url.clone()],
+            ))
+            .with_bitcoin(BitcoinChainAdapter::assume_verified(
+                "lotus-testnet",
+                vec![],
+                vec![chronik_url],
+            ))
+            .with_lotus_payment(LotusPaymentPolicy {
+                network: "lotus-testnet",
+                exclusive: true,
+                min_value_atoms: 546,
+                group_writes_min_burn_atoms: 1_000,
+                group_writes_stamp_payee_branch_root: None,
+                group_writes_stamp_min_atoms: 546,
+                min_enrollment_burn_atoms: 0,
+            }),
+    );
+    let server = RegistryServer {
+        quota_backend: crate::http::hourly_quota::QuotaBackend::local(),
+        registry: Arc::clone(&registry),
+        peers: Arc::new(crate::p2p::peers::Peers::new(
+            "https://relay.example".into(),
+            vec![],
+        )),
+        pop_gate: Arc::new(None),
+        curated_defaults: Arc::new(vec![]),
+        evm_mailbox: mailbox,
+        evm_rpc: None,
+        bitcoin_proxy: None,
+        solana_proxy: None,
+        chains,
+        forum: None,
+        group_writes: None,
+        spa_dir: None,
+        event_bus,
+    };
+    let app = server.into_router_with_directory(Some(Arc::clone(&fixture.directory)));
+
+    let secp = Secp256k1::new();
+    let recip_sk = SecretKey::from_slice(&[0x91; 32]).unwrap();
+    let recip_pk = PublicKey::from_secret_key(&secp, &recip_sk).serialize();
+    let recip_addr = recipient_address_from_public_key(&recip_pk).unwrap();
+    let msg_sk = SecretKey::from_slice(&[0x92; 32]).unwrap();
+    let msg_pk = PublicKey::from_secret_key(&secp, &msg_sk).serialize();
+    let stamp_sk = SecretKey::from_slice(&[0x93; 32]).unwrap();
+    let stamp_pk = PublicKey::from_secret_key(&secp, &stamp_sk).serialize();
+    let eph_sk = SecretKey::from_slice(&[0x94; 32]).unwrap();
+    let eph_pk = PublicKey::from_secret_key(&secp, &eph_sk).serialize();
+    let mut shared = PublicKey::from_slice(&stamp_pk).unwrap();
+    shared.mul_assign(&secp, &eph_sk[..]).unwrap();
+    let shared_pk = shared.serialize();
+
+    // Paired contact and unpaired stranger keys.
+    let paired_sk = SecretKey::from_slice(&[0x95; 32]).unwrap();
+    let paired_pk = PublicKey::from_secret_key(&secp, &paired_sk).serialize();
+    let paired_lotus_addr =
+        lotus_address_from_compressed_pubkey(&paired_pk, lotus_core::address::Network::Testnet)
+            .unwrap();
+    let stranger_sk = SecretKey::from_slice(&[0x96; 32]).unwrap();
+    let stranger_pk = PublicKey::from_secret_key(&secp, &stranger_sk).serialize();
+
+    // Publish recipient in directory.
+    let relay_binding = fixture.directory.info().binding.clone();
+    let recip_entry = make_signed_directory_entry(
+        "monad-testnet",
+        &recip_sk,
+        &msg_pk,
+        &stamp_pk,
+        &relay_binding,
+        0,
+        1_700_000_100,
+    );
+    let slot = fixture
+        .directory
+        .reserve("monad-testnet", &hex::encode(recip_pk))
+        .unwrap();
+    fixture
+        .directory
+        .submit(slot, crate::directory_runtime::Operation::Put(recip_entry))
+        .wait()
+        .await
+        .unwrap();
+    let snap_slot = fixture
+        .directory
+        .reserve("monad-testnet", &hex::encode(recip_pk))
+        .unwrap();
+    let crate::directory_runtime::AdmittedSnapshot::Current(recipient_current) = fixture
+        .directory
+        .submit_snapshot(
+            snap_slot,
+            crate::directory_runtime::SnapshotOperation::Current,
+        )
+        .wait()
+        .await
+        .unwrap()
+    else {
+        panic!("expected current snapshot");
+    };
+
+    let make_proof = |target_network: &str| {
+        let nonce_sk = SecretKey::from_slice(&[0x97; 32]).unwrap();
+        let r1 = PublicKey::from_secret_key(&secp, &nonce_sk);
+        let mut r2 = PublicKey::from_slice(&stamp_pk).unwrap();
+        r2.mul_assign(&secp, &nonce_sk[..]).unwrap();
+        let mut one = [0u8; 32];
+        one[31] = 1;
+        let gen = PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&one).unwrap());
+        let mut transcript = Vec::new();
+        let domain = b"frank/stamp-dleq/v1";
+        transcript.extend_from_slice(&(domain.len() as u16).to_be_bytes());
+        transcript.extend_from_slice(domain);
+        transcript.extend_from_slice(&(target_network.len() as u16).to_be_bytes());
+        transcript.extend_from_slice(target_network.as_bytes());
+        for q in [
+            gen.serialize(),
+            stamp_pk,
+            eph_pk,
+            shared_pk,
+            r1.serialize(),
+            r2.serialize(),
+        ] {
+            transcript.extend_from_slice(&q);
+        }
+        let c: [u8; 32] = Sha256::digest(&transcript).into();
+        let mut s = SecretKey::from_slice(&eph_sk[..]).unwrap();
+        s.mul_assign(&c).unwrap();
+        s.add_assign(&nonce_sk[..]).unwrap();
+        let mut proof = Vec::with_capacity(64);
+        proof.extend_from_slice(&c);
+        proof.extend_from_slice(&s[..]);
+        proof
+    };
+
+    let build_unpaid_dm = |sender_pk_opt: Option<[u8; 33]>, tag: u8| {
+        let account = |bytes: &[u8]| {
+            cbor_map(vec![
+                (mf::account_ref::KEY_TYPE, CborValue::Int(1)),
+                (mf::account_ref::KEY_BYTES, CborValue::Bytes(bytes.to_vec())),
+            ])
+        };
+        let dleq = make_proof("monad-testnet");
+        let mut rp_entries = vec![
+            (
+                mf::recipient_encrypted_payload_v2::NETWORK,
+                CborValue::Text("monad-testnet".into()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::RECIPIENT,
+                account(&recip_pk),
+            ),
+            (mf::recipient_encrypted_payload_v2::SUITE, CborValue::Int(1)),
+            (
+                mf::recipient_encrypted_payload_v2::EPHEMERAL_POINT,
+                CborValue::Bytes(eph_pk.to_vec()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::SHARED_POINT,
+                CborValue::Bytes(shared_pk.to_vec()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::DLEQ_PROOF,
+                CborValue::Bytes(dleq.clone()),
+            ),
+            (
+                mf::recipient_encrypted_payload_v2::CRYPTO_BOX_ENVELOPE,
+                CborValue::Bytes(vec![tag; 40]),
+            ),
+        ];
+        if let Some(spk) = sender_pk_opt {
+            rp_entries.push((mf::recipient_encrypted_payload_v2::SENDER, account(&spk)));
+        }
+        let rp_frame = make_frame(
+            mt::TYPE_RECIPIENT_ENCRYPTED_PAYLOAD,
+            2,
+            &cbor_map(rp_entries),
+        );
+        let payload_hash = recipient_payload_digest("monad-testnet", &rp_frame).unwrap();
+        let dm_map = cbor_map(vec![
+            (
+                mf::direct_message_delivery::NETWORK,
+                CborValue::Text("monad-testnet".into()),
+            ),
+            (mf::direct_message_delivery::DESTINATION, account(&stamp_pk)),
+            (
+                mf::direct_message_delivery::PAYLOAD_FRAME,
+                CborValue::Bytes(rp_frame),
+            ),
+            (
+                mf::direct_message_delivery::PAYLOAD_DIGEST,
+                CborValue::Bytes(payload_hash.to_vec()),
+            ),
+            (
+                mf::direct_message_delivery::PAYMENTS,
+                CborValue::Array(vec![]),
+            ),
+            (mf::direct_message_delivery::RECIPIENT, account(&recip_pk)),
+            (
+                mf::direct_message_delivery::DLEQ_PROOF,
+                CborValue::Bytes(dleq.clone()),
+            ),
+        ]);
+        let dm_frame = encode_frame(
+            EnvelopeFields {
+                type_id: mt::TYPE_DIRECT_MESSAGE_DELIVERY,
+                schema_version: 2,
+                min_reader_version: 1,
+            },
+            FramePayload::Value(&dm_map),
+        )
+        .unwrap();
+        let sender_ref = sender_pk_opt.map(|spk| AccountRef {
+            key_type: 1,
+            key_bytes: spk.to_vec(),
+        });
+        let sender_t1 = sender_pk_opt.map(|_| [0x22; 32]);
+        let ctx = encode_direct_message_crypto_context(&DirectMessageCryptoContext {
+            network: "monad-testnet",
+            sender: sender_ref.as_ref(),
+            recipient: &AccountRef {
+                key_type: 1,
+                key_bytes: recip_pk.to_vec(),
+            },
+            sender_directory_hash: sender_t1.as_ref().map(|h| h.as_slice()),
+            recipient_directory_hash: &recipient_current.evidence.hash,
+            sender_message_key: sender_ref.as_ref(),
+            recipient_message_key: &AccountRef {
+                key_type: 1,
+                key_bytes: msg_pk.to_vec(),
+            },
+            stamp_key: &AccountRef {
+                key_type: 1,
+                key_bytes: stamp_pk.to_vec(),
+            },
+            ephemeral_point: &eph_pk,
+            shared_point: &shared_pk,
+            dleq_proof: &dleq,
+        })
+        .unwrap();
+        let txs_cbor = frank_cbor::encode_canonical(&CborValue::Array(vec![])).unwrap();
+        let boundary = "----dm-policy-test";
+        let mut body = Vec::new();
+        for (name, ct, data) in [
+            (
+                "delivery",
+                "application/vnd.frank.cbor",
+                dm_frame.as_slice(),
+            ),
+            ("context", "application/cbor", ctx.as_slice()),
+            ("transactions", "application/cbor", txs_cbor.as_slice()),
+        ] {
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\nContent-Type: {ct}\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(data);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        (format!("multipart/form-data; boundary={boundary}"), body)
+    };
+
+    // 1. Default policy (`require_stamp_from_strangers = false`): stranger 0-stamp DM succeeds.
+    let (ct, body) = build_unpaid_dm(Some(stranger_pk), 0x11);
+    let default_ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/message")
+                .header(header::CONTENT_TYPE, ct)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(default_ok.status(), StatusCode::OK);
+
+    // 2. Enable strict stranger-stamp policy with paired contact in `allow_free_from` (Lotus v2
+    //    address) + a blinded paired wakeup token for sealed-sender contacts.
+    let token_preimage = b"paired-contact-wakeup-secret-32b";
+    let policy = MailboxNotificationPolicy {
+        require_stamp_from_strangers: true,
+        allow_free_from: vec![paired_lotus_addr],
+        allow_contact_bypass: true,
+        contact_wakeup_tokens: vec![blind_wakeup_token(token_preimage)],
+        ..Default::default()
+    };
+    registry
+        .canonical_dm()
+        .put_notification_policy(recip_addr, &policy)
+        .unwrap();
+
+    // 3. Unpaired stranger 0-stamp DM -> rejected with 402 Payment Required!
+    let (ct, body) = build_unpaid_dm(Some(stranger_pk), 0x22);
+    let stranger_402 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/message")
+                .header(header::CONTENT_TYPE, ct)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stranger_402.status(), StatusCode::PAYMENT_REQUIRED);
+    let stranger_json: serde_json::Value = serde_json::from_slice(
+        &hyper::body::to_bytes(stranger_402.into_body())
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stranger_json["error"], "stamp_payment_required");
+    assert_eq!(stranger_json["network"], "lotus-testnet");
+    assert_eq!(stranger_json["min_stamp_value"], "546");
+
+    // 4. Paired contact (in `allow_free_from`) 0-stamp DM -> 200 OK!
+    let (ct, body) = build_unpaid_dm(Some(paired_pk), 0x33);
+    let paired_ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/message")
+                .header(header::CONTENT_TYPE, ct)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(paired_ok.status(), StatusCode::OK);
+
+    // 5. Sealed-sender paired contact presenting `x-wakeup-token` -> 200 OK!
+    let (ct, body) = build_unpaid_dm(None, 0x44);
+    let sealed_paired_ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/message")
+                .header(header::CONTENT_TYPE, ct)
+                .header(
+                    "x-wakeup-token",
+                    std::str::from_utf8(token_preimage).unwrap(),
+                )
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sealed_paired_ok.status(), StatusCode::OK);
+
+    // 6. Sealed-sender stranger WITHOUT valid wakeup token -> 402 Payment Required!
+    let (ct, body) = build_unpaid_dm(None, 0x55);
+    let sealed_stranger_402 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/message")
+                .header(header::CONTENT_TYPE, ct)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sealed_stranger_402.status(), StatusCode::PAYMENT_REQUIRED);
+
+    fixture.stop().await;
 }

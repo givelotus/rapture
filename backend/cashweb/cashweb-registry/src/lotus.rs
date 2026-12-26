@@ -122,6 +122,20 @@ pub fn lotus_topic_vote_down_tag() -> [u8; 32] {
     *blake3::hash(b"frank/lotus-topic-vote/v1\0down").as_bytes()
 }
 
+/// Domain-tagged 32-byte enrollment burn commitment (`v1`) binding `(network, subject_pubkey)`:
+/// `BLAKE3("frank/lotus-account-enrollment/v1\0" || network || "\0" || subject_pubkey_33b)`.
+///
+/// Placed as the sole branch (`branches == [commitment]`) of a native `IS_BURN` output
+/// (`flags == 0x02`, `paths == []`) with `value >= min_enrollment_burn_atoms`.
+pub fn account_enrollment_burn_commitment(network: &str, subject_pubkey: &[u8; 33]) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"frank/lotus-account-enrollment/v1\0");
+    hasher.update(network.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(subject_pubkey);
+    *hasher.finalize().as_bytes()
+}
+
 /// Return the 32-byte P01 `ChainID` for a supported canonical Lotus network identifier, or
 /// `None` for any other network.
 pub fn chain_id_for_network(network: &str) -> Option<[u8; 32]> {
