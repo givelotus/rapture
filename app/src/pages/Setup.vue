@@ -1157,6 +1157,7 @@ import {
   returnTo,
 } from 'src/utils/navigation'
 import { useTranslate } from '../composables/useTranslate'
+import { copySensitiveToClipboard } from '../utils/clipboard'
 import {
   accountSession,
   accountStatus as account,
@@ -2059,7 +2060,7 @@ function resetStorage() {
 }
 async function copy(text: string) {
   try {
-    await navigator.clipboard.writeText(text)
+    await copySensitiveToClipboard(text)
   } catch {
     error.value = 'Copy unavailable. Save the displayed text manually.'
   }

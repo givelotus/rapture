@@ -29,10 +29,28 @@ export interface OpenUtxoWallet {
   readonly wallet: NativeWalletHandle
 }
 
+function closeWalletHandle(wallet: NativeWalletHandle | undefined): void {
+  if (!wallet) return
+  const candidate = wallet as {
+    close?: () => unknown
+    dispose?: () => unknown
+  }
+  try {
+    if (typeof candidate.close === 'function') {
+      void candidate.close()
+    } else if (typeof candidate.dispose === 'function') {
+      void candidate.dispose()
+    }
+  } catch {
+    // Best-effort secret zeroing during teardown.
+  }
+}
+
 interface Opened {
   readonly scope: string
   readonly opening: Promise<OpenUtxoWallet>
   readonly close: () => Promise<void>
+  readonly closeSync: () => void
   /** Set once the wallet is open. */
   value?: OpenUtxoWallet
 }
@@ -57,6 +75,8 @@ export function openUtxoWallet(
 
   const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl
   let relayChain: RelayUtxoChain | undefined
+  let openedWallet: NativeWalletHandle | undefined
+  let closed = false
   const opening = (async () => {
     const chain = getChainRegistryEntry(chainIdentifier)
     if (chain?.kind === 'lotus' && chain.network === 'testnet') {
@@ -66,7 +86,7 @@ export function openUtxoWallet(
       chain?.kind === 'lotus' && chain.network === 'regtest'
         ? await requireRelayOperatorCheckpoint(relayBaseUrl, chainIdentifier)
         : undefined
-    if (sessionScope() !== scope) throw new Error('Account changed')
+    if (closed || sessionScope() !== scope) throw new Error('Account changed')
     relayChain = openRelayUtxoChain({
       chainIdentifier,
       relayBaseUrl,
@@ -76,7 +96,11 @@ export function openUtxoWallet(
       },
     })
     const wallet = await accountSession.createUtxoWallet(relayChain)
-    if (sessionScope() !== scope) throw new Error('Account changed')
+    openedWallet = wallet
+    if (closed || sessionScope() !== scope) {
+      closeWalletHandle(wallet)
+      throw new Error('Account changed')
+    }
     if (wallet instanceof LotusWallet) {
       // Install the on-demand multi-slot custody stamp key deriver at wallet open so
       // previously-claimed Lotus DM stamps (from any identity slot) are immediately spendable
@@ -87,7 +111,10 @@ export function openUtxoWallet(
         const messagingWallet = await accountSession
           .getWallet?.()
           .catch(() => undefined)
-        if (sessionScope() !== scope) throw new Error('Account changed')
+        if (closed || sessionScope() !== scope) {
+          closeWalletHandle(wallet)
+          throw new Error('Account changed')
+        }
         deriver = messagingWallet
           ? lotusStampKeyDeriverOf(messagingWallet)
           : undefined
@@ -97,20 +124,29 @@ export function openUtxoWallet(
       // so XPI sent directly to an identity QR code appears in balance and is spendable.
       const watchedIdentities =
         await accountSession.createLotusWatchedIdentities?.()
-      if (sessionScope() !== scope) throw new Error('Account changed')
+      if (closed || sessionScope() !== scope) {
+        closeWalletHandle(wallet)
+        throw new Error('Account changed')
+      }
       if (watchedIdentities && watchedIdentities.length > 0) {
         wallet.setWatchedIdentities(watchedIdentities)
       }
     }
     return { chain: relayChain.chain, wallet }
   })()
-  let closed = false
-  const close = async () => {
-    if (closed) return
+  const closeSync = () => {
     closed = true
+    closeWalletHandle(openedWallet)
+    openedWallet = undefined
+  }
+  let relayClosed = false
+  const close = async () => {
+    closeSync()
+    if (relayClosed) return
+    relayClosed = true
     await relayChain?.close()
   }
-  const entry: Opened = { scope, opening, close }
+  const entry: Opened = { scope, opening, close, closeSync }
   opened.set(chainIdentifier, entry)
   opening.then(
     value => {
@@ -180,6 +216,9 @@ export async function refreshLotusWatchedIdentities(): Promise<void> {
 export async function closeOpenedUtxoWallets(): Promise<void> {
   const entries = [...opened.values()]
   opened.clear()
+  for (const entry of entries) {
+    entry.closeSync()
+  }
   await Promise.all(
     entries.map(async entry => {
       await entry.opening.catch(() => undefined)

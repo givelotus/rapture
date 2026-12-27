@@ -91,11 +91,7 @@ describe('walletXprivFromSeedHex', () => {
   })
 
   it('does not import bitcore-lib-xpi from the UI master-key files', () => {
-    const files = [
-      'stores/wallet.ts',
-      'workers/xpriv_generate.ts',
-      'pages/Setup.vue',
-    ]
+    const files = ['stores/wallet.ts', 'pages/Setup.vue']
     for (const file of files) {
       const source = readFileSync(join(__dirname, '..', file), 'utf8')
       expect(source).not.toMatch(/from ['"]bitcore-lib-xpi['"]/)

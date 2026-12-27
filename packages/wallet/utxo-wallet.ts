@@ -709,6 +709,7 @@ export class UtxoWallet implements NativeWalletHandle {
   /** Address discovery finished in this process. A failed attempt is retried, not remembered. */
   private discovered = false
   private discovery: Promise<void> | undefined
+  private closed = false
 
   private constructor(
     readonly network: UtxoNetwork,
@@ -720,6 +721,24 @@ export class UtxoWallet implements NativeWalletHandle {
   ) {
     this.chainIdentifier = network.chainIdentifier
     this.networkId = network.chainIdentifier
+  }
+
+  /**
+   * Zero all in-memory private key material (HD account private key, chain code, and cached
+   * coin signing keys). Idempotent.
+   */
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    this.account.privateKey.bytes.fill(0)
+    this.account.chainCode.fill(0)
+    for (const coin of this.coinList) coin.privKey?.fill(0)
+    this.coinList = []
+  }
+
+  /** Alias for {@link close}. */
+  dispose(): void {
+    this.close()
   }
 
   /** Financial operations are available only with an explicitly scoped custody lifetime. */

@@ -16,6 +16,7 @@ export const SETTINGS_SECTIONS = [
     labelKey: 'notificationPermission.title',
   },
   { id: 'storage', icon: 'save', labelKey: 'persistentStorage.tab' },
+  { id: 'security', icon: 'lock', labelKey: 'settings.security' },
   { id: 'gateways', icon: 'alt_route', labelKey: 'settings.gateways' },
 ] as const
 

@@ -52,6 +52,23 @@ export interface RelayUtxoChain {
   close(): Promise<void>
 }
 
+function closeWalletHandle(wallet: NativeWalletHandle | undefined): void {
+  if (!wallet) return
+  const candidate = wallet as {
+    close?: () => unknown
+    dispose?: () => unknown
+  }
+  try {
+    if (typeof candidate.close === 'function') {
+      void candidate.close()
+    } else if (typeof candidate.dispose === 'function') {
+      void candidate.dispose()
+    }
+  } catch {
+    // Best-effort secret zeroing during teardown.
+  }
+}
+
 async function withMaterial<T>(
   material: Uint8Array | HistoricalBip39Seed,
   open: (material: Uint8Array | HistoricalBip39Seed) => Promise<T>,
@@ -110,6 +127,7 @@ export function openRelayUtxoChain(params: {
         `${chainIdentifier} needs the operator checkpoint of its node`,
       )
     let closed = false
+    const openedWallets = new Set<NativeWalletHandle>()
     const requireOpen = () => {
       if (closed) throw new Error('UTXO wallet is closed')
     }
@@ -145,12 +163,18 @@ export function openRelayUtxoChain(params: {
           const wallet = await chain.createWallet(
             material instanceof Uint8Array ? material : material.seed,
           )
-          requireOpen()
+          if (closed) {
+            closeWalletHandle(wallet)
+            throw new Error('UTXO wallet is closed')
+          }
+          openedWallets.add(wallet)
           return wallet
         })
       },
       close: async () => {
         closed = true
+        for (const wallet of openedWallets) closeWalletHandle(wallet)
+        openedWallets.clear()
       },
     }
   }
@@ -167,6 +191,7 @@ export function openRelayUtxoChain(params: {
     }
     const ecashNetworkId = chainIdentifier as EcashNetworkId
     let closed = false
+    const openedWallets = new Set<NativeWalletHandle>()
     const requireOpen = () => {
       if (closed) throw new Error('UTXO wallet is closed')
     }
@@ -206,12 +231,18 @@ export function openRelayUtxoChain(params: {
                 }
               : material,
           )
-          requireOpen()
+          if (closed) {
+            closeWalletHandle(wallet)
+            throw new Error('UTXO wallet is closed')
+          }
+          openedWallets.add(wallet)
           return wallet
         })
       },
       close: async () => {
         closed = true
+        for (const wallet of openedWallets) closeWalletHandle(wallet)
+        openedWallets.clear()
       },
     }
   }
@@ -221,6 +252,7 @@ export function openRelayUtxoChain(params: {
       requestTimeoutMs: 30_000,
     })
     let closed = false
+    const openedWallets = new Set<NativeWalletHandle>()
     const requireOpen = () => {
       if (closed) throw new Error('UTXO wallet is closed')
     }
@@ -272,11 +304,17 @@ export function openRelayUtxoChain(params: {
             material instanceof Uint8Array ? material : material.seed,
           ),
         )
-        requireOpen()
+        if (closed) {
+          closeWalletHandle(wallet)
+          throw new Error('UTXO wallet is closed')
+        }
+        openedWallets.add(wallet)
         return wallet
       },
       close: async () => {
         closed = true
+        for (const wallet of openedWallets) closeWalletHandle(wallet)
+        openedWallets.clear()
         await client.close()
       },
     }

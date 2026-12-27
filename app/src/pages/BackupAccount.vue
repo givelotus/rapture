@@ -312,6 +312,7 @@ import {
   UiToolbar,
 } from 'src/components/ui'
 import { useCodex32Backup } from '../composables/useCodex32Backup'
+import { copySensitiveToClipboard } from '../utils/clipboard'
 import { goBack } from '../utils/navigation'
 import {
   isAccountBackedUp,
@@ -404,8 +405,8 @@ function applyCustom() {
 
 async function copyShare(share: string, index: number) {
   try {
-    await navigator.clipboard.writeText(share)
-    copyStatus.value = `Share ${index + 1} copied.`
+    await copySensitiveToClipboard(share)
+    copyStatus.value = `Share ${index + 1} copied. Clears in 30s.`
   } catch {
     copyStatus.value = 'Failed to copy share.'
   }

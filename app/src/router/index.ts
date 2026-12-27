@@ -141,6 +141,7 @@ export default () => {
     // unavailable) is not a signed-out session either. The landing and signup pages would hide
     // the failure behind "Create Account"; Setup says what failed and offers Retry.
     if (
+      !accountStatus.locked &&
       (accountStatus.status === 'unavailable' ||
         accountStatus.status === 'locked') &&
       (to.path === '/' ||
@@ -182,7 +183,10 @@ export default () => {
       }
       return
     }
-    if (accountStatus.status !== 'ready') return setupRedirectLocation(to)
+    if (accountStatus.status !== 'ready') {
+      if (accountStatus.locked) return
+      return setupRedirectLocation(to)
+    }
   }
 
   const routes = createRoutes()

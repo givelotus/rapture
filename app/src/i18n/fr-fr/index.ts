@@ -2197,6 +2197,17 @@ export const rawFrFR = {
     back: 'Retour',
     openMenu: 'Ouvrir le menu',
     appearance: 'Apparence',
+    security: 'Sécurité',
+    autoLockTitle: 'Verrouillage automatique après inactivité',
+    autoLockHint:
+      'Efface automatiquement vos clés de la mémoire et verrouille votre portefeuille en cas d’inactivité.',
+    autoLock5Min: '5 minutes',
+    autoLock15Min: '15 minutes',
+    autoLock30Min: '30 minutes',
+    autoLockNever: 'Jamais',
+    lockNow: 'Verrouiller maintenant',
+    lockNowHint:
+      'Effacer immédiatement vos clés actives de la mémoire et verrouiller cette session.',
     networking: 'Réseau',
     contactRefreshInterval:
       'Fréquence de rafraîchissement des contacts (minutes)',
@@ -3443,6 +3454,15 @@ export const rawFrFR = {
     ready: 'Une nouvelle version de {brand} est prête.',
     updateNow: 'Mettre à jour',
     later: 'Plus tard',
+  },
+  sessionLock: {
+    title: 'Portefeuille verrouillé',
+    body: 'Votre portefeuille a été verrouillé après une période d’inactivité. Vos clés ont été effacées de la mémoire.',
+    unlock: 'Déverrouiller',
+    unlockWithPasskey: 'Déverrouiller avec une clé d’accès',
+    unlockCancelled: 'Déverrouillage annulé. Réessayez lorsque vous êtes prêt.',
+    unlockFailed:
+      'Impossible de déverrouiller pour le moment. Veuillez réessayer.',
   },
   close: 'Fermer',
   remove: 'Retirer',
