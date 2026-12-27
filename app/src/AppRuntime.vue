@@ -37,6 +37,9 @@
     />
   </UiDialog>
 
+  <!-- Session Lock Overlay -->
+  <session-lock-overlay />
+
   <!-- Yielded Standby Overlay -->
   <UiDialog :open="tabCoordinator.isYielded" persistent hide-header>
     <UiCard style="min-width: 320px; max-width: 480px" class="q-pa-md">
@@ -104,6 +107,7 @@ import { hasOpenOverlay, navigationPending } from 'src/utils/navigation'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
 
 import ContactBookDialog from 'src/components/dialogs/ContactBookDialog.vue'
+import SessionLockOverlay from 'src/components/dialogs/SessionLockOverlay.vue'
 import {
   UiAvatar,
   UiBanner,
@@ -119,6 +123,10 @@ import {
   onMessagingChainChange,
 } from './composables/useRelayClient'
 import { accountSession, accountStatus } from './accounts/session'
+import {
+  createIdleAutoLockController,
+  onAutoLockMinutesChange,
+} from './accounts/auto-lock'
 import { totalInactiveIdentityUnread } from './accounts/identity-unread-poller'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
 import { onCustomRelayChange } from '@frank/wallet/chain'
@@ -278,6 +286,7 @@ async function provideSitePersonasToExtension() {
 export default defineComponent({
   components: {
     ContactBookDialog,
+    SessionLockOverlay,
     UiAvatar,
     UiBanner,
     UiButton,
@@ -806,7 +815,35 @@ export default defineComponent({
     }
     const offGatewayChainChange = onMessagingChainChange(bumpGatewayRefresh)
     const offGatewayRelayChange = onCustomRelayChange?.(bumpGatewayRefresh)
+    const autoLock = createIdleAutoLockController({
+      onLock: () => accountSession.lock(),
+      isBusy: () => {
+        const path = router.currentRoute.value.path
+        return (
+          path === '/setup' ||
+          path.startsWith('/backup') ||
+          path.startsWith('/pair-device') ||
+          path.startsWith('/account-sync')
+        )
+      },
+    })
+    const offAutoLockMinutes = onAutoLockMinutesChange(minutes => {
+      autoLock.setMinutes(minutes)
+    })
+    watch(
+      () => accountStatus.status,
+      status => {
+        if (status === 'ready') {
+          autoLock.start()
+        } else {
+          autoLock.stop()
+        }
+      },
+      { immediate: true },
+    )
     onBeforeUnmount(() => {
+      autoLock.stop()
+      offAutoLockMinutes()
       offGatewayChainChange?.()
       offGatewayRelayChange?.()
     })

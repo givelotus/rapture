@@ -182,7 +182,10 @@ export default () => {
       }
       return
     }
-    if (accountStatus.status !== 'ready') return setupRedirectLocation(to)
+    if (accountStatus.status !== 'ready') {
+      if (accountStatus.locked) return
+      return setupRedirectLocation(to)
+    }
   }
 
   const routes = createRoutes()

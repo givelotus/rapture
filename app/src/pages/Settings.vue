@@ -740,6 +740,47 @@
               <persistent-storage-panel />
             </template>
 
+            <template v-else-if="activeSection === 'security'">
+              <div class="q-mb-lg" data-test="settings-auto-lock-section">
+                <div class="text-subtitle2 q-mb-xs">
+                  {{ $t('settings.autoLockTitle') }}
+                </div>
+                <div class="text-caption settings-muted q-mb-sm">
+                  {{ $t('settings.autoLockHint') }}
+                </div>
+                <div class="row q-gutter-sm">
+                  <UiChip
+                    v-for="opt in autoLockOptions"
+                    :key="opt.value"
+                    clickable
+                    outline
+                    :selected="autoLockMinutes === opt.value"
+                    :color="autoLockMinutes === opt.value ? 'primary' : ''"
+                    class="cursor-pointer"
+                    :data-test="`auto-lock-chip-${opt.value}`"
+                    @click="selectAutoLockMinutes(opt.value)"
+                  >
+                    <span>{{ $t(opt.labelKey) }}</span>
+                  </UiChip>
+                </div>
+              </div>
+              <UiSeparator class="settings-section-divider q-my-md" />
+              <div class="q-mb-md">
+                <div class="text-caption settings-muted q-mb-sm">
+                  {{ $t('settings.lockNowHint') }}
+                </div>
+                <UiButton
+                  outline
+                  no-caps
+                  icon="lock"
+                  color="primary"
+                  :label="$t('settings.lockNow')"
+                  data-test="settings-lock-now-btn"
+                  @click="lockNow"
+                />
+              </div>
+            </template>
+
             <template v-else-if="activeSection === 'gateways'">
               <div class="text-subtitle2 q-mb-sm">
                 {{ $t('settings.networkSettings') }}
@@ -923,7 +964,23 @@ import {
 } from '../../src-bex/runtime-adapter'
 import { FRANK_DAPP_BRIDGE_CHANNEL } from '../../src-bex/inpage'
 import { goBack } from '../utils/navigation'
+import { accountSession } from 'src/accounts/session'
+import {
+  autoLockMinutesRef,
+  setAutoLockMinutes,
+  type AutoLockMinutes,
+} from 'src/accounts/auto-lock'
 const msToMinutes = 60000
+
+const AUTO_LOCK_OPTION_ITEMS: readonly {
+  value: AutoLockMinutes
+  labelKey: string
+}[] = [
+  { value: 5, labelKey: 'settings.autoLock5Min' },
+  { value: 15, labelKey: 'settings.autoLock15Min' },
+  { value: 30, labelKey: 'settings.autoLock30Min' },
+  { value: 0, labelKey: 'settings.autoLockNever' },
+]
 
 const UI_SCALE_OPTIONS: readonly {
   value: UiScaleSetting
@@ -1590,6 +1647,14 @@ export default defineComponent({
       rowGroups: SETTINGS_ROW_GROUPS,
       screenWidth: breakpoints.width,
       myDrawerOpen,
+      autoLockOptions: AUTO_LOCK_OPTION_ITEMS,
+      autoLockMinutes: autoLockMinutesRef,
+      selectAutoLockMinutes(minutes: AutoLockMinutes) {
+        setAutoLockMinutes(minutes)
+      },
+      lockNow() {
+        void accountSession.lock()
+      },
     }
   },
   computed: {

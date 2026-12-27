@@ -922,6 +922,7 @@ export class LotusWallet implements NativeWalletHandle {
   private paymentCode: LotusPaymentCode
   private paymentCodeScanSecret: Uint8Array
   private paymentCodeSpendSecret: Uint8Array
+  private closed = false
 
   private constructor(
     readonly network: LotusNetwork,
@@ -958,6 +959,32 @@ export class LotusWallet implements NativeWalletHandle {
   /** Install or replace the in-memory custody callback for spending claimed stealth stamps. */
   setStampKeyDeriver(deriver: LotusStampKeyDeriver | undefined): void {
     this.stampKeyDeriver = deriver
+  }
+
+  /**
+   * Zero all in-memory private key material (HD account key, chain code, payment code secrets,
+   * watched identity direct secrets, and cached coin secrets). Idempotent.
+   */
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    this.account.privateKey.bytes.fill(0)
+    this.account.chainCode.fill(0)
+    this.paymentCodeScanSecret.fill(0)
+    this.paymentCodeSpendSecret.fill(0)
+    this.setWatchedIdentities([])
+    this.stampKeyDeriver = undefined
+    for (const coin of this.confirmedCoins) coin.secret?.fill(0)
+    for (const coin of this.coinList) coin.secret?.fill(0)
+    for (const coin of this.recoveredPaymentCodeCoins) coin.secret?.fill(0)
+    this.confirmedCoins = []
+    this.coinList = []
+    this.recoveredPaymentCodeCoins = []
+  }
+
+  /** Alias for {@link close}. */
+  dispose(): void {
+    this.close()
   }
 
   /** Whether an in-memory custody callback is installed for spending claimed stealth stamps. */

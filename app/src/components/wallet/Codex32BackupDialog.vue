@@ -173,6 +173,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { copySensitiveToClipboard } from 'src/utils/clipboard'
 import {
   UiButton,
   UiCard,
@@ -252,8 +253,8 @@ function applyCustom() {
 
 async function copyShare(share: string, index: number) {
   try {
-    await navigator.clipboard.writeText(share)
-    copyStatus.value = `Share ${index + 1} copied.`
+    await copySensitiveToClipboard(share)
+    copyStatus.value = `Share ${index + 1} copied (clears in 30s).`
   } catch {
     copyStatus.value = 'Failed to copy share.'
   }

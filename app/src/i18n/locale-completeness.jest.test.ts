@@ -134,6 +134,9 @@ const SAME_IN_FRENCH = new Set([
   'identities.active',
   'identities.mainnet',
   'identities.testnet',
+  'settings.autoLock5Min',
+  'settings.autoLock15Min',
+  'settings.autoLock30Min',
 ])
 
 const placeholders = (text: string) =>

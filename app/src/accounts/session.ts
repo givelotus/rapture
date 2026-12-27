@@ -194,6 +194,8 @@ function startupFailureCategory(error: unknown): AccountStartupFailureCategory {
 
 export interface AccountSessionState {
   status: SessionStatus
+  /** True when the user or idle auto-lock has locked the session without clearing stored custody. */
+  locked: boolean
   revision: number
   /** Authoritative custody snapshot revision (unaffected by local identity slot switches). */
   custodyRevision: number
@@ -316,13 +318,20 @@ export function createAccountSession(deps: {
     account: PublicAccount
     isCancelled: () => boolean
   }) => Promise<void>
-  listen?: (invalidate: () => void, foreground: () => void) => () => void
+  listen?: (
+    invalidate: () => void,
+    foreground: () => void,
+    teardown?: () => void,
+  ) => () => void
   notify?: () => void
   reset?: () => Promise<void>
   closeSecondaryWallets?: () => Promise<void>
+  /** Optional Passkey verification hook used by `unlock()` when a Passkey vault is enrolled. */
+  verifyPasskeyUnlock?: () => Promise<void>
 }) {
   const state = reactive<AccountSessionState>({
     status: 'loading',
+    locked: false,
     revision: 0,
     custodyRevision: 0,
     slotIndex: 0,
@@ -428,11 +437,61 @@ export function createAccountSession(deps: {
   const secondaryEvmWallets = new Set<EvmChainWalletHandle>()
   const solanaPaymentCustody = new Set<ExperimentalCustody>()
   const revokeUtxoCustody = new Set<() => void>()
-  const release = async () => {
-    for (const child of solanaPaymentCustody) child.close()
+  const revokeSolanaSigners = new Set<() => void>()
+  const wipeInMemorySecretsSync = (): Promise<unknown>[] => {
+    for (const child of solanaPaymentCustody) {
+      try {
+        child.close()
+      } catch {
+        // Best-effort teardown.
+      }
+    }
     solanaPaymentCustody.clear()
-    for (const revoke of revokeUtxoCustody) revoke()
+    for (const revoke of revokeUtxoCustody) {
+      try {
+        revoke()
+      } catch {
+        // Best-effort teardown.
+      }
+    }
     revokeUtxoCustody.clear()
+    for (const revoke of revokeSolanaSigners) {
+      try {
+        revoke()
+      } catch {
+        // Best-effort teardown.
+      }
+    }
+    revokeSolanaSigners.clear()
+    const stampClosing: Promise<unknown>[] = []
+    for (const cached of stampWalletCache.values()) {
+      const handle = cached as {
+        close?: () => unknown
+        dispose?: () => unknown
+      }
+      try {
+        const result =
+          typeof handle.close === 'function'
+            ? handle.close()
+            : typeof handle.dispose === 'function'
+              ? handle.dispose()
+              : undefined
+        if (
+          result &&
+          typeof (result as PromiseLike<unknown>).then === 'function'
+        ) {
+          stampClosing.push(Promise.resolve(result).catch(() => undefined))
+        }
+      } catch {
+        // Best-effort teardown.
+      }
+    }
+    stampWalletCache.clear()
+    stampWalletInFlight.clear()
+    return stampClosing
+  }
+  const release = async () => {
+    const stampClosing = wipeInMemorySecretsSync()
     const secondaryClosing = [...secondaryEvmWallets].map(secondary =>
       secondary.close(),
     )
@@ -441,14 +500,17 @@ export function createAccountSession(deps: {
     if (wallet) ++walletGeneration
     chainAddressCache.clear()
     chainAddressInFlight.clear()
-    stampWalletCache.clear()
-    stampWalletInFlight.clear()
     curveKeyCache.clear()
     curveKeyInFlight.clear()
     const previous = wallet
     wallet = undefined
     if (previous) await previous.close()
-    await Promise.all(secondaryClosing)
+    await Promise.all([
+      ...secondaryClosing,
+      ...stampClosing,
+      deps.closeSecondaryWallets?.().catch(() => undefined) ??
+        Promise.resolve(),
+    ])
   }
   const check = (token: number) => {
     if (closed || token !== generation) throw new CustodyError('closed')
@@ -650,7 +712,7 @@ export function createAccountSession(deps: {
     }
   }
   function revalidate() {
-    if (state.status === 'standby') return Promise.resolve()
+    if (state.status === 'standby' || state.locked) return Promise.resolve()
     if (initialized) return initialized
     initialized = exclusive(runRefresh).finally(() => {
       initialized = undefined
@@ -658,7 +720,7 @@ export function createAccountSession(deps: {
     return initialized
   }
   function invalidate() {
-    if (closed || state.status === 'standby') return
+    if (closed || state.status === 'standby' || state.locked) return
     ++generation
     // close() revokes the native handle synchronously, before its teardown awaits.
     const releasing = release()
@@ -926,10 +988,16 @@ export function createAccountSession(deps: {
       // Deprecated: Wallets are now always instantiated with typed domain roots from custody.
     },
     initialize() {
-      if (closed) return Promise.resolve()
-      unlisten ??= deps.listen?.(invalidate, () => {
-        void revalidate().catch(() => undefined)
-      })
+      if (closed || state.locked) return Promise.resolve()
+      unlisten ??= deps.listen?.(
+        invalidate,
+        () => {
+          void revalidate().catch(() => undefined)
+        },
+        () => {
+          void session.close().catch(() => undefined)
+        },
+      )
       return revalidate()
     },
     setStandby() {
@@ -1538,6 +1606,7 @@ export function createAccountSession(deps: {
         live = false
         for (const secret of slotIdentitySecrets.values()) secret.fill(0)
         slotIdentitySecrets.clear()
+        void relay.close().catch(() => undefined)
       }
       const requireLive = () => {
         checkCurrent()
@@ -1980,28 +2049,50 @@ export function createAccountSession(deps: {
     /** Solana dApps use the account's real Solana key, never an EVM persona. */
     async createDappSolanaSigner(): Promise<DappSolanaSigner> {
       const checkCurrent = captureDerivation()
-      const signer = await session.getSolanaSigner()
-      checkCurrent()
-      const publicKey = signer.publicKey.toBase58()
+      let activeSigner:
+        Awaited<ReturnType<typeof session.getSolanaSigner>> | undefined =
+        await session.getSolanaSigner()
+      try {
+        checkCurrent()
+      } catch (error) {
+        activeSigner.secretKey.fill(0)
+        activeSigner = undefined
+        throw error
+      }
+      const revokeSigner = () => {
+        activeSigner?.secretKey.fill(0)
+        activeSigner = undefined
+      }
+      revokeSolanaSigners.add(revokeSigner)
+      const publicKey = activeSigner.publicKey.toBase58()
       const requireCurrent = () => {
         checkCurrent()
-        if (state.status !== 'ready') throw new CustodyError('closed')
+        if (state.status !== 'ready' || !activeSigner)
+          throw new CustodyError('closed')
+        return activeSigner
       }
       return Object.freeze({
         publicKey,
         async signMessage(message: Uint8Array) {
           if (!(message instanceof Uint8Array))
             throw new Error('Invalid Solana message')
-          requireCurrent()
+          const current = requireCurrent()
           const { ed25519 } = await import('@noble/curves/ed25519')
-          const signature = ed25519.sign(message, signer.secretKey.slice(0, 32))
-          requireCurrent()
-          return new Uint8Array(signature)
+          const fullSecret = current.secretKey
+          const secret = fullSecret.slice(0, 32)
+          try {
+            const signature = ed25519.sign(message, secret)
+            requireCurrent()
+            return new Uint8Array(signature)
+          } finally {
+            secret.fill(0)
+            fullSecret.fill(0)
+          }
         },
         async signTransaction(serialized: Uint8Array) {
           if (!(serialized instanceof Uint8Array) || serialized.length === 0)
             throw new Error('Invalid Solana transaction')
-          requireCurrent()
+          const current = requireCurrent()
           const { Transaction, VersionedTransaction } =
             await import('@solana/web3.js')
           let versioned: InstanceType<typeof VersionedTransaction> | undefined
@@ -2011,12 +2102,12 @@ export function createAccountSession(deps: {
             // Try the legacy transaction format below.
           }
           if (versioned) {
-            await versioned.sign([signer])
+            await versioned.sign([current])
             requireCurrent()
             return versioned.serialize()
           }
           const tx = Transaction.from(serialized)
-          await tx.partialSign(signer)
+          await tx.partialSign(current)
           requireCurrent()
           return tx.serialize({
             requireAllSignatures: false,
@@ -2227,8 +2318,14 @@ export function createAccountSession(deps: {
       const inFlight = chainAddressInFlight.get(netId)
       if (inFlight) return inFlight
       const promise = (async () => {
-        if (entry?.family === 'solana')
-          return (await session.getSolanaSigner()).publicKey.toBase58()
+        if (entry?.family === 'solana') {
+          const signer = await session.getSolanaSigner()
+          try {
+            return signer.publicKey.toBase58()
+          } finally {
+            signer.secretKey.fill(0)
+          }
+        }
         const purpose =
           entry?.family === 'bitcoin' ? 'ecash-bch-wallet' : 'evm-wallet'
         const material = await session.getActiveFamilyMaterial(purpose)
@@ -2437,7 +2534,11 @@ export function createAccountSession(deps: {
       const promise = (async () => {
         if (curve === 'ed25519') {
           const kp = await session.getSolanaSigner()
-          return new Uint8Array(kp.publicKey.toBytes())
+          try {
+            return new Uint8Array(kp.publicKey.toBytes())
+          } finally {
+            kp.secretKey.fill(0)
+          }
         }
         throw new Error(`Unsupported curve: ${curve}`)
       })()
@@ -2582,12 +2683,67 @@ export function createAccountSession(deps: {
         }
       })
     },
+    /**
+     * Locks the active session without deleting encrypted custody storage.
+     * Immediately zeroes all in-memory wallets, identity secrets, Solana signers,
+     * and opened UTXO/stamp wallets.
+     */
+    async lock() {
+      if (state.locked) return
+      if (!state.account && state.status !== 'ready') return
+      state.locked = true
+      state.status = 'locked'
+      state.error = null
+      state.failureStage = null
+      state.failureCategory = null
+      ++generation
+      wipeInMemorySecretsSync()
+      await exclusive(async () => {
+        try {
+          await release()
+        } finally {
+          custody?.close()
+          custody = undefined
+        }
+      })
+    },
+    /**
+     * Unlocks a locked session. If a Passkey vault is enrolled on this device,
+     * verifies the user via Passkey before reopening custody; otherwise reopens directly.
+     */
+    async unlock() {
+      if (!state.locked) return
+      if (deps.verifyPasskeyUnlock) {
+        await deps.verifyPasskeyUnlock()
+      } else {
+        const {
+          createLocalStoragePasskeyVaultStore,
+          getPasskeyAccountRoot,
+          supportsPasskeyPrf,
+        } = await import('./passkey-prf')
+        if (
+          supportsPasskeyPrf() &&
+          createLocalStoragePasskeyVaultStore().listVaults().length > 0
+        ) {
+          const seed = await getPasskeyAccountRoot('login')
+          seed.fill(0)
+        }
+      }
+      state.locked = false
+      closed = false
+      state.error = null
+      state.failureStage = null
+      state.failureCategory = null
+      state.status = 'loading'
+      await exclusive(runRefresh)
+    },
     async close() {
       closed = true
       unlisten?.()
       unlisten = undefined
       ++generation
       state.status = 'locked'
+      wipeInMemorySecretsSync()
       await exclusive(async () => {
         try {
           await release()
@@ -2600,6 +2756,7 @@ export function createAccountSession(deps: {
     async reset() {
       return exclusive(async () => {
         closed = false
+        state.locked = false
         ++generation
         state.status = 'loading'
         state.error = null
@@ -2643,6 +2800,42 @@ import {
 export async function resetAccountStorage(
   namespace = 'local-account-v1',
 ): Promise<void> {
+  if (typeof localStorage !== 'undefined') {
+    const exactKeys = [
+      'frank.passkey-prf.vaults.v2',
+      'rapture.desktop-keyring.vaults.v1',
+      'rapture.identity-profiles.v1',
+      'identity-profiles',
+      'frank:backed-up-accounts',
+      'backup-status',
+      'rapture.autoLockMinutes.v1',
+    ]
+    for (const key of exactKeys) {
+      try {
+        localStorage.removeItem(key)
+      } catch {
+        // Ignore storage access errors in restricted environments.
+      }
+    }
+    try {
+      const toRemove: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (
+          key &&
+          (key.startsWith('frank:lotus-wallet:v2:') ||
+            key.startsWith('frank:utxo-wallet:v1:'))
+        ) {
+          toRemove.push(key)
+        }
+      }
+      for (const key of toRemove) {
+        localStorage.removeItem(key)
+      }
+    } catch {
+      // Ignore storage iteration errors in restricted environments.
+    }
+  }
   const allocatedWalletDbs = await listAllocatedWalletDatabases().catch(
     () => [],
   )
@@ -2780,7 +2973,7 @@ export async function restoreRecoveredProfile({
 }
 
 export const accountSession = createAccountSession({
-  listen(invalidate, foreground) {
+  listen(invalidate, foreground, teardown) {
     const channel =
       typeof window.BroadcastChannel === 'function'
         ? new window.BroadcastChannel(ACCOUNT_CHANGED_CHANNEL)
@@ -2790,13 +2983,20 @@ export const accountSession = createAccountSession({
     const visible = () => {
       if (!document.hidden) foreground()
     }
+    const handleUnload = () => {
+      teardown?.()
+    }
     window.addEventListener('focus', foreground)
     document.addEventListener('visibilitychange', visible)
+    window.addEventListener('pagehide', handleUnload)
+    window.addEventListener('beforeunload', handleUnload)
     return () => {
       channel?.close()
       if (accountChannel === channel) accountChannel = undefined
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', visible)
+      window.removeEventListener('pagehide', handleUnload)
+      window.removeEventListener('beforeunload', handleUnload)
     }
   },
   notify() {

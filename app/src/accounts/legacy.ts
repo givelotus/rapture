@@ -1,9 +1,21 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
 import { reactive, readonly } from 'vue'
 
 const status = reactive({ present: false, unavailable: false, revision: 0 })
 export const legacyStatus = readonly(status)
 let storage: { get(key: string): Promise<string> } | undefined
-let observed: string | undefined
+let observedDigest: string | undefined
+
+function digestLegacyRaw(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined
+  const bytes = utf8ToBytes(raw)
+  try {
+    return bytesToHex(sha256(bytes))
+  } finally {
+    bytes.fill(0)
+  }
+}
 
 /** Read-only quarantine: the original blob never enters a store or normal wallet. */
 export async function inspectLegacyWallet(source: {
@@ -17,8 +29,9 @@ export async function inspectLegacyWallet(source: {
     } catch (error) {
       if (!(error as { notFound?: boolean })?.notFound) throw error
     }
-    if (raw !== observed) status.revision++
-    observed = raw
+    const digest = digestLegacyRaw(raw)
+    if (digest !== observedDigest) status.revision++
+    observedDigest = digest
     const value = raw === undefined ? null : JSON.parse(raw)
     status.present = !!(value?.seedPhrase || value?.xPrivKey)
     status.unavailable = false
