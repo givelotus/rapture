@@ -212,16 +212,6 @@ export async function refreshLotusWatchedIdentities(): Promise<void> {
   }
 }
 
-/** Synchronously zeroes all currently opened UTXO wallets (used on `pagehide` / `lock`). */
-export function closeOpenedUtxoWalletsSync(): void {
-  const entries = [...opened.values()]
-  opened.clear()
-  for (const entry of entries) {
-    entry.closeSync()
-    void entry.close().catch(() => undefined)
-  }
-}
-
 /** Cleanly closes and clears all opened UTXO wallets (e.g. on network or identity slot switch). */
 export async function closeOpenedUtxoWallets(): Promise<void> {
   const entries = [...opened.values()]

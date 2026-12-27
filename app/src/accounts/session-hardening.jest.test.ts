@@ -1,9 +1,11 @@
+import { ed25519 } from '@noble/curves/ed25519'
 import {
   DOMAIN_PURPOSES,
   DERIVATION_REGISTRY_ID,
   type DomainRoot,
 } from '@frank/domain-roots'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
+import * as chainAdapterModule from '@frank/wallet/chain/chain-adapter'
 import type { ChainWallet } from '@frank/wallet/chain/chain-adapter'
 import type { AccountCustody, CustodySnapshot, PublicAccount } from './custody'
 import {
@@ -305,16 +307,67 @@ describe('accountSession custody hardening (lock, unlock, pagehide, zeroing)', (
     expect(localStorage.getItem('unrelated-app-key')).toBe('keep-me')
   })
 
-  it('release() closes cached stampWalletCache handles if they expose close()/dispose()', async () => {
+  it('createDappSolanaSigner().signMessage() preserves live signer across consecutive calls and zeroes only on lock()', async () => {
+    const f = makeFixture()
+    await f.session.initialize()
+
+    const origGetSolanaSigner = f.session.getSolanaSigner.bind(f.session)
+    let capturedSecretKey: Uint8Array | undefined
+    let capturedPubKeyBytes: Uint8Array | undefined
+    jest.spyOn(f.session, 'getSolanaSigner').mockImplementation(async () => {
+      const kp = await origGetSolanaSigner()
+      const secretBuf = new Uint8Array(kp.secretKey)
+      capturedSecretKey = secretBuf
+      capturedPubKeyBytes = new Uint8Array(kp.publicKey.toBytes())
+      Object.defineProperty(kp, 'secretKey', {
+        configurable: true,
+        value: secretBuf,
+      })
+      return kp
+    })
+
+    const dappSigner = await f.session.createDappSolanaSigner()
+    const msg1 = new Uint8Array([1, 2, 3, 4])
+    const msg2 = new Uint8Array([5, 6, 7, 8])
+
+    const sig1 = await dappSigner.signMessage(msg1)
+    expect(capturedSecretKey!.some(b => b !== 0)).toBe(true)
+    expect(ed25519.verify(sig1, msg1, capturedPubKeyBytes!)).toBe(true)
+
+    const sig2 = await dappSigner.signMessage(msg2)
+    expect(capturedSecretKey!.some(b => b !== 0)).toBe(true)
+    expect(ed25519.verify(sig2, msg2, capturedPubKeyBytes!)).toBe(true)
+
+    await f.session.lock()
+    expect(capturedSecretKey!.every(b => b === 0)).toBe(true)
+  })
+
+  it('release() closes cached stampWalletCache handles on lock()', async () => {
     const f = makeFixture()
     await f.session.initialize()
     const stampClose = jest.fn()
     const fakeStampWallet = {
+      chainId: 'monad-testnet',
+      address: '0x0000000000000000000000000000000000000001',
+      setReceiveAddressProvider: jest.fn(),
       close: stampClose,
     } as unknown as ChainWallet
-    // Exercise lock/release path via getStampWallet mock if available, or verify closeSecondaryWallets
-    expect(fakeStampWallet).toBeDefined()
-    await f.session.lock()
-    expect(f.closeSecondaryWallets).toHaveBeenCalled()
+    const spy = jest
+      .spyOn(chainAdapterModule, 'createChainAdapter')
+      .mockReturnValue({
+        createWallet: jest.fn(async () => fakeStampWallet),
+      } as unknown as ReturnType<typeof chainAdapterModule.createChainAdapter>)
+
+    try {
+      const cached = await f.session.getStampWallet('monad-testnet')
+      expect(cached).toBe(fakeStampWallet)
+      expect(f.session.peekStampWallet('monad-testnet')).toBe(fakeStampWallet)
+
+      await f.session.lock()
+      expect(stampClose).toHaveBeenCalledTimes(1)
+      expect(f.session.peekStampWallet('monad-testnet')).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

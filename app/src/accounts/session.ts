@@ -2078,15 +2078,13 @@ export function createAccountSession(deps: {
             throw new Error('Invalid Solana message')
           const current = requireCurrent()
           const { ed25519 } = await import('@noble/curves/ed25519')
-          const fullSecret = current.secretKey
-          const secret = fullSecret.slice(0, 32)
+          const secret = current.secretKey.slice(0, 32)
           try {
             const signature = ed25519.sign(message, secret)
             requireCurrent()
             return new Uint8Array(signature)
           } finally {
             secret.fill(0)
-            fullSecret.fill(0)
           }
         },
         async signTransaction(serialized: Uint8Array) {
