@@ -19,6 +19,14 @@ const mimeTypes = {
   '.wasm': 'application/wasm',
 }
 
+const APP_CSP =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https: wss:; worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+const CONNECT_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+const PERMISSIONS_POLICY =
+  'camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), hid=()'
+const STRICT_TRANSPORT_SECURITY = 'max-age=31536000; includeSubDomains'
+
 // Local preview only. Production hosting must supply HTTPS and equivalent headers.
 export function createPwaPreviewServer(directory = () => defaultDirectory) {
   return createServer(async (request, response) => {
@@ -78,6 +86,10 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
         'Content-Type':
           mimeTypes[extname(resolvedFilename)] || 'application/octet-stream',
         'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'X-Frame-Options': 'DENY',
+        'Permissions-Policy': PERMISSIONS_POLICY,
+        'Strict-Transport-Security': STRICT_TRANSPORT_SECURITY,
         'Cache-Control':
           isConnectEntry || isConnectAsset
             ? 'no-store'
@@ -86,9 +98,9 @@ export function createPwaPreviewServer(directory = () => defaultDirectory) {
               : 'no-cache',
       }
       if (isConnectEntry) {
-        headers['Referrer-Policy'] = 'no-referrer'
-        headers['Content-Security-Policy'] =
-          "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        headers['Content-Security-Policy'] = CONNECT_CSP
+      } else if (!isConnectAsset) {
+        headers['Content-Security-Policy'] = APP_CSP
       }
       response.writeHead(200, headers)
       response.end(request.method === 'HEAD' ? undefined : body)
