@@ -490,7 +490,14 @@ export function createAccountSession(deps: {
     stampWalletInFlight.clear()
     return stampClosing
   }
-  const release = async () => {
+  const release = async (options?: { closeSecondary?: boolean }) => {
+    const hadActiveState =
+      wallet !== undefined ||
+      secondaryEvmWallets.size > 0 ||
+      solanaPaymentCustody.size > 0 ||
+      revokeUtxoCustody.size > 0 ||
+      revokeSolanaSigners.size > 0 ||
+      stampWalletCache.size > 0
     const stampClosing = wipeInMemorySecretsSync()
     const secondaryClosing = [...secondaryEvmWallets].map(secondary =>
       secondary.close(),
@@ -505,11 +512,15 @@ export function createAccountSession(deps: {
     const previous = wallet
     wallet = undefined
     if (previous) await previous.close()
+    const shouldCloseSecondary =
+      options?.closeSecondary !== false && hadActiveState
     await Promise.all([
       ...secondaryClosing,
       ...stampClosing,
-      deps.closeSecondaryWallets?.().catch(() => undefined) ??
-        Promise.resolve(),
+      shouldCloseSecondary
+        ? (deps.closeSecondaryWallets?.().catch(() => undefined) ??
+          Promise.resolve())
+        : Promise.resolve(),
     ])
   }
   const check = (token: number) => {
@@ -791,7 +802,7 @@ export function createAccountSession(deps: {
         state.failureCategory = null
         try {
           await deps.closeSecondaryWallets?.()
-          await release()
+          await release({ closeSecondary: false })
           check(token)
           activeSlotIndex = slotIndex
           if (slotIndex !== previousSlotIndex || force) {
@@ -2648,7 +2659,7 @@ export function createAccountSession(deps: {
         state.status = 'loading'
         try {
           await deps.closeSecondaryWallets?.()
-          await release()
+          await release({ closeSecondary: false })
           check(token)
           activeSlotIndex = 0
           walletSlotIndex = -1
@@ -2774,7 +2785,7 @@ export function createAccountSession(deps: {
         state.custodyRevision = 0
         state.slotIndex = 0
         await deps.closeSecondaryWallets?.()
-        await release()
+        await release({ closeSecondary: false })
         custody?.close()
         custody = undefined
         if (deps.reset) {

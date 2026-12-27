@@ -254,7 +254,7 @@ function applyCustom() {
 async function copyShare(share: string, index: number) {
   try {
     await copySensitiveToClipboard(share)
-    copyStatus.value = `Share ${index + 1} copied (clears in 30s).`
+    copyStatus.value = `Share ${index + 1} copied. Clears in 30s.`
   } catch {
     copyStatus.value = 'Failed to copy share.'
   }
