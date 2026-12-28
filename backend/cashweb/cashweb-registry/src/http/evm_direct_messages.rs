@@ -1703,11 +1703,118 @@ pub(crate) struct MailboxWsPush {
     pub(crate) context: String,
 }
 
+const MAX_DEVICE_PRESENCE_PAYLOAD_BYTES: usize = 8 * 1024;
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+enum MailboxWsInbound {
+    Ping,
+    DevicePresence {
+        #[serde(rename = "deviceId")]
+        device_id: String,
+        #[serde(rename = "activeAt", default)]
+        active_at: Option<u64>,
+        #[serde(default)]
+        payload: Option<serde_json::Value>,
+    },
+    LeaseAcquire {
+        #[serde(rename = "reqId", default)]
+        req_id: Option<String>,
+        scope: String,
+        #[serde(rename = "deviceId")]
+        device_id: String,
+        #[serde(rename = "ttlMs", default)]
+        ttl_ms: Option<u64>,
+    },
+    LeaseRenew {
+        #[serde(rename = "reqId", default)]
+        req_id: Option<String>,
+        scope: String,
+        #[serde(rename = "deviceId")]
+        device_id: String,
+        #[serde(rename = "ttlMs", default)]
+        ttl_ms: Option<u64>,
+    },
+    LeaseRelease {
+        #[serde(rename = "reqId", default)]
+        req_id: Option<String>,
+        scope: String,
+        #[serde(rename = "deviceId")]
+        device_id: String,
+    },
+}
+
+#[derive(Debug, serde::Serialize)]
+struct DevicePresenceEvent {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    #[serde(rename = "deviceId")]
+    device_id: String,
+    #[serde(rename = "activeAt")]
+    active_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payload: Option<serde_json::Value>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct LeaseResultFrame {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    #[serde(rename = "reqId", skip_serializing_if = "Option::is_none")]
+    req_id: Option<String>,
+    scope: String,
+    granted: bool,
+    holder: Option<String>,
+    #[serde(rename = "expiresAtMs")]
+    expires_at_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<&'static str>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct LeaseStateEvent {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    scope: String,
+    holder: Option<String>,
+    #[serde(rename = "expiresAtMs")]
+    expires_at_ms: u64,
+}
+
+fn ws_now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+async fn publish_lease_state(
+    server: &super::server::RegistryServer,
+    address_hex: &str,
+    scope: String,
+    holder: Option<String>,
+    expires_at_ms: u64,
+) {
+    let event = LeaseStateEvent {
+        kind: "lease-state",
+        scope,
+        holder,
+        expires_at_ms,
+    };
+    if let Ok(json) = serde_json::to_string(&event) {
+        let _ = server
+            .event_bus
+            .publish_device_event(address_hex, json)
+            .await;
+    }
+}
+
 pub(crate) async fn handle_mailbox_ws(
     axum::extract::Path(address): axum::extract::Path<String>,
     axum::extract::Query(query): axum::extract::Query<PrivateWsQuery>,
     mut headers: HeaderMap,
     Extension(server): Extension<super::server::RegistryServer>,
+    Extension(device_leases): Extension<crate::device_leases::DeviceLeaseStore>,
     ws: axum::extract::ws::WebSocketUpgrade,
 ) -> Result<Response> {
     use crate::evm_mailbox::{MailboxRequestBinding, MailboxResource};
@@ -1770,17 +1877,28 @@ pub(crate) async fn handle_mailbox_ws(
 
     authenticate(&server, &headers, &binding).await?;
 
+    let address_hex = address.to_hex();
+
     // The bus is the only source of pushes: a message stored by any replica is announced on it
     // after its commit, and the row is then read from the shared store. Nothing is pushed that
     // the store cannot show.
     let mut event_rx = server
         .event_bus
-        .subscribe(&address.to_hex())
+        .subscribe(&address_hex)
+        .await
+        .map_err(|_| CanonicalError::Unavailable)?;
+
+    // Ephemeral cross-device pub/sub on a dedicated namespace separate from DM arrival hints.
+    let mut device_rx = server
+        .event_bus
+        .subscribe_device_events(&address_hex)
         .await
         .map_err(|_| CanonicalError::Unavailable)?;
 
     Ok(ws.on_upgrade(move |mut socket| async move {
         let mut seen_payloads = std::collections::HashSet::new();
+        let mut held_leases: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
         let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(15));
         heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         heartbeat.tick().await;
@@ -1801,11 +1919,250 @@ pub(crate) async fn handle_mailbox_ws(
                         }
                         Some(Ok(axum::extract::ws::Message::Pong(_))) => {}
                         Some(Ok(axum::extract::ws::Message::Text(ref text))) => {
-                            if let Ok(val) = serde_json::from_str::<serde_json::Value>(text) {
-                                if val.get("type").and_then(|v| v.as_str()) == Some("ping")
-                                    && socket.send(axum::extract::ws::Message::Text("{\"type\":\"pong\"}".into())).await.is_err() {
+                            let Ok(inbound) = serde_json::from_str::<MailboxWsInbound>(text) else {
+                                continue;
+                            };
+                            match inbound {
+                                MailboxWsInbound::Ping => {
+                                    if socket
+                                        .send(axum::extract::ws::Message::Text("{\"type\":\"pong\"}".into()))
+                                        .await
+                                        .is_err()
+                                    {
                                         break;
                                     }
+                                }
+                                MailboxWsInbound::DevicePresence {
+                                    device_id,
+                                    active_at,
+                                    payload,
+                                } => {
+                                    if !crate::device_leases::is_valid_lease_identifier(&device_id) {
+                                        continue;
+                                    }
+                                    if let Some(ref p) = payload {
+                                        let too_large = serde_json::to_vec(p)
+                                            .map(|bytes| bytes.len() > MAX_DEVICE_PRESENCE_PAYLOAD_BYTES)
+                                            .unwrap_or(true);
+                                        if too_large {
+                                            continue;
+                                        }
+                                    }
+                                    let event = DevicePresenceEvent {
+                                        kind: "device-presence",
+                                        device_id,
+                                        active_at: active_at.unwrap_or_else(ws_now_unix_ms),
+                                        payload,
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&event) {
+                                        let _ = server
+                                            .event_bus
+                                            .publish_device_event(&address_hex, json)
+                                            .await;
+                                    }
+                                }
+                                MailboxWsInbound::LeaseAcquire {
+                                    req_id,
+                                    scope,
+                                    device_id,
+                                    ttl_ms,
+                                } => {
+                                    let (frame, broadcast_state) = match device_leases
+                                        .acquire(&address_hex, &scope, &device_id, ttl_ms)
+                                        .await
+                                    {
+                                        Ok(outcome) => {
+                                            if outcome.granted {
+                                                held_leases.insert(scope.clone(), device_id);
+                                            }
+                                            let broadcast = if outcome.granted {
+                                                Some((
+                                                    scope.clone(),
+                                                    outcome.holder.clone(),
+                                                    outcome.expires_at_ms,
+                                                ))
+                                            } else {
+                                                None
+                                            };
+                                            (
+                                                LeaseResultFrame {
+                                                    kind: "lease-result",
+                                                    req_id,
+                                                    scope,
+                                                    granted: outcome.granted,
+                                                    holder: outcome.holder,
+                                                    expires_at_ms: outcome.expires_at_ms,
+                                                    error: None,
+                                                },
+                                                broadcast,
+                                            )
+                                        }
+                                        Err(err) => (
+                                            LeaseResultFrame {
+                                                kind: "lease-result",
+                                                req_id,
+                                                scope,
+                                                granted: false,
+                                                holder: None,
+                                                expires_at_ms: 0,
+                                                error: Some(err.code()),
+                                            },
+                                            None,
+                                        ),
+                                    };
+                                    // Broadcast state change before unicast reply so an immediate
+                                    // client close (e.g. beforeunload) never suppresses fan-out.
+                                    if let Some((scope, holder, expires_at_ms)) = broadcast_state {
+                                        publish_lease_state(
+                                            &server,
+                                            &address_hex,
+                                            scope,
+                                            holder,
+                                            expires_at_ms,
+                                        )
+                                        .await;
+                                    }
+                                    if let Ok(json) = serde_json::to_string(&frame) {
+                                        if socket
+                                            .send(axum::extract::ws::Message::Text(json))
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                }
+                                MailboxWsInbound::LeaseRenew {
+                                    req_id,
+                                    scope,
+                                    device_id,
+                                    ttl_ms,
+                                } => {
+                                    let (frame, broadcast_state) = match device_leases
+                                        .renew(&address_hex, &scope, &device_id, ttl_ms)
+                                        .await
+                                    {
+                                        Ok(outcome) => {
+                                            if outcome.granted {
+                                                held_leases.insert(scope.clone(), device_id);
+                                            }
+                                            let broadcast = if outcome.granted {
+                                                Some((
+                                                    scope.clone(),
+                                                    outcome.holder.clone(),
+                                                    outcome.expires_at_ms,
+                                                ))
+                                            } else {
+                                                None
+                                            };
+                                            (
+                                                LeaseResultFrame {
+                                                    kind: "lease-result",
+                                                    req_id,
+                                                    scope,
+                                                    granted: outcome.granted,
+                                                    holder: outcome.holder,
+                                                    expires_at_ms: outcome.expires_at_ms,
+                                                    error: None,
+                                                },
+                                                broadcast,
+                                            )
+                                        }
+                                        Err(err) => (
+                                            LeaseResultFrame {
+                                                kind: "lease-result",
+                                                req_id,
+                                                scope,
+                                                granted: false,
+                                                holder: None,
+                                                expires_at_ms: 0,
+                                                error: Some(err.code()),
+                                            },
+                                            None,
+                                        ),
+                                    };
+                                    if let Some((scope, holder, expires_at_ms)) = broadcast_state {
+                                        publish_lease_state(
+                                            &server,
+                                            &address_hex,
+                                            scope,
+                                            holder,
+                                            expires_at_ms,
+                                        )
+                                        .await;
+                                    }
+                                    if let Ok(json) = serde_json::to_string(&frame) {
+                                        if socket
+                                            .send(axum::extract::ws::Message::Text(json))
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                }
+                                MailboxWsInbound::LeaseRelease {
+                                    req_id,
+                                    scope,
+                                    device_id,
+                                } => {
+                                    let (frame, released_scope) = match device_leases
+                                        .release(&address_hex, &scope, &device_id)
+                                        .await
+                                    {
+                                        Ok(outcome) => {
+                                            if outcome.released
+                                                && held_leases
+                                                    .get(&scope)
+                                                    .is_some_and(|held| held == &device_id)
+                                            {
+                                                held_leases.remove(&scope);
+                                            }
+                                            let released = if outcome.released {
+                                                Some(scope.clone())
+                                            } else {
+                                                None
+                                            };
+                                            (
+                                                LeaseResultFrame {
+                                                    kind: "lease-result",
+                                                    req_id,
+                                                    scope,
+                                                    granted: outcome.released,
+                                                    holder: outcome.holder,
+                                                    expires_at_ms: outcome.expires_at_ms,
+                                                    error: None,
+                                                },
+                                                released,
+                                            )
+                                        }
+                                        Err(err) => (
+                                            LeaseResultFrame {
+                                                kind: "lease-result",
+                                                req_id,
+                                                scope,
+                                                granted: false,
+                                                holder: None,
+                                                expires_at_ms: 0,
+                                                error: Some(err.code()),
+                                            },
+                                            None,
+                                        ),
+                                    };
+                                    if let Some(scope) = released_scope {
+                                        publish_lease_state(&server, &address_hex, scope, None, 0)
+                                            .await;
+                                    }
+                                    if let Ok(json) = serde_json::to_string(&frame) {
+                                        if socket
+                                            .send(axum::extract::ws::Message::Text(json))
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                }
                             }
                         }
                         Some(Err(_)) => break,
@@ -1830,6 +2187,22 @@ pub(crate) async fn handle_mailbox_ws(
                     if socket.send(axum::extract::ws::Message::Text(json)).await.is_err() {
                         break;
                     }
+                }
+                device_event = device_rx.recv() => {
+                    let Some(payload) = device_event else { break };
+                    if socket.send(axum::extract::ws::Message::Text(payload)).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Disconnect cleanup: atomically release all leases still held by this socket and notify
+        // standby devices immediately so they can take over without waiting for TTL expiry.
+        for (scope, device_id) in held_leases {
+            if let Ok(outcome) = device_leases.release(&address_hex, &scope, &device_id).await {
+                if outcome.released {
+                    publish_lease_state(&server, &address_hex, scope, None, 0).await;
                 }
             }
         }

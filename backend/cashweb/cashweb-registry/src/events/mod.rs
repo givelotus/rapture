@@ -180,6 +180,17 @@ pub fn nats_subject_for_group(cluster: &str, group_id: &str) -> Result<String, E
     Ok(format!("{NATS_SUBJECT_ROOT}.{cluster}.grp.{group_id}"))
 }
 
+/// The Core NATS subject for ephemeral cross-device events:
+/// `frank.<cluster>.dev.<account_address_hex>`.
+///
+/// Kept strictly separate from `frank.<cluster>.dm.<address_hex>` so direct-message arrival
+/// notifications remain content-oblivious.
+pub fn nats_subject_for_device(cluster: &str, address_hex: &str) -> Result<String, EventBusError> {
+    validate_cluster_name(cluster)?;
+    let normalized = normalize_address_hex(address_hex)?;
+    Ok(format!("{NATS_SUBJECT_ROOT}.{cluster}.dev.{normalized}"))
+}
+
 fn validate_group_subject(group_id: &str) -> Result<String, EventBusError> {
     crate::store::groups::parse_group_id_hex(group_id)
         .map_err(|_| EventBusError::InvalidSubject("invalid group identifier".into()))?;
@@ -270,6 +281,64 @@ impl EventReceiver {
     }
 }
 
+/// Abstract receiver for ephemeral cross-device JSON events (`frank.<cluster>.dev.<address_hex>`).
+#[derive(Debug)]
+pub struct DeviceEventReceiver {
+    inner: DeviceEventReceiverInner,
+}
+
+enum DeviceEventReceiverInner {
+    Broadcast(tokio::sync::broadcast::Receiver<String>),
+    Nats(async_nats::Subscriber),
+}
+
+impl std::fmt::Debug for DeviceEventReceiverInner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Broadcast(_) => f.debug_struct("Broadcast").finish_non_exhaustive(),
+            Self::Nats(_) => f.debug_struct("Nats").finish_non_exhaustive(),
+        }
+    }
+}
+
+impl DeviceEventReceiver {
+    /// Create a [`DeviceEventReceiver`] wrapping a `tokio::sync::broadcast::Receiver`.
+    pub fn from_broadcast(rx: tokio::sync::broadcast::Receiver<String>) -> Self {
+        Self {
+            inner: DeviceEventReceiverInner::Broadcast(rx),
+        }
+    }
+
+    /// Create a [`DeviceEventReceiver`] wrapping an `async_nats::Subscriber`.
+    pub fn from_nats(subscriber: async_nats::Subscriber) -> Self {
+        Self {
+            inner: DeviceEventReceiverInner::Nats(subscriber),
+        }
+    }
+
+    /// Asynchronously receive the next ephemeral device event payload for this subscription.
+    /// Returns `None` if the subscription has been closed.
+    pub async fn recv(&mut self) -> Option<String> {
+        match &mut self.inner {
+            DeviceEventReceiverInner::Broadcast(rx) => loop {
+                match rx.recv().await {
+                    Ok(payload) => return Some(payload),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                }
+            },
+            DeviceEventReceiverInner::Nats(subscriber) => {
+                while let Some(msg) = subscriber.next().await {
+                    if let Ok(text) = String::from_utf8(msg.payload.to_vec()) {
+                        return Some(text);
+                    }
+                }
+                None
+            }
+        }
+    }
+}
+
 /// Shared trait defining notification event bus capabilities.
 #[async_trait]
 pub trait RelayEventBus: Send + Sync + Debug {
@@ -298,6 +367,32 @@ pub trait RelayEventBus: Send + Sync + Debug {
         ))
     }
 
+    /// Publish an ephemeral cross-device JSON event targeting `address_hex`.
+    ///
+    /// Uses a dedicated namespace (`frank.<cluster>.dev.<address_hex>`) separate from DM arrival
+    /// notifications.
+    async fn publish_device_event(
+        &self,
+        address_hex: &str,
+        payload: String,
+    ) -> Result<(), EventBusError> {
+        let _ = (address_hex, payload);
+        Err(EventBusError::PublishFailed(
+            "device events unavailable".into(),
+        ))
+    }
+
+    /// Subscribe to ephemeral cross-device JSON events targeting `address_hex`.
+    async fn subscribe_device_events(
+        &self,
+        address_hex: &str,
+    ) -> Result<DeviceEventReceiver, EventBusError> {
+        let _ = address_hex;
+        Err(EventBusError::SubscribeFailed(
+            "device events unavailable".into(),
+        ))
+    }
+
     /// Subscribe to message arrival notifications targeting `recipient_hex`.
     async fn subscribe(&self, recipient_hex: &str) -> Result<EventReceiver, EventBusError>;
 }
@@ -309,6 +404,10 @@ pub trait RelayEventBus: Send + Sync + Debug {
 pub struct StandaloneEventBus {
     sender: tokio::sync::broadcast::Sender<MessageArrivalNotification>,
     groups: tokio::sync::broadcast::Sender<MessageArrivalNotification>,
+    device_channels: std::sync::Arc<
+        std::sync::Mutex<std::collections::HashMap<String, tokio::sync::broadcast::Sender<String>>>,
+    >,
+    capacity: usize,
 }
 
 impl StandaloneEventBus {
@@ -321,7 +420,14 @@ impl StandaloneEventBus {
     pub fn with_capacity(capacity: usize) -> Self {
         let (sender, _) = tokio::sync::broadcast::channel(capacity);
         let (groups, _) = tokio::sync::broadcast::channel(capacity);
-        Self { sender, groups }
+        Self {
+            sender,
+            groups,
+            device_channels: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
+            capacity,
+        }
     }
 }
 
@@ -367,6 +473,44 @@ impl RelayEventBus for StandaloneEventBus {
         let normalized = normalize_address_hex(recipient_hex)?;
         let rx = self.sender.subscribe();
         Ok(EventReceiver::from_broadcast(rx, normalized))
+    }
+
+    async fn publish_device_event(
+        &self,
+        address_hex: &str,
+        payload: String,
+    ) -> Result<(), EventBusError> {
+        let normalized = normalize_address_hex(address_hex)?;
+        let mut channels = self
+            .device_channels
+            .lock()
+            .map_err(|_| EventBusError::PublishFailed("device channel lock poisoned".into()))?;
+        if let Some(tx) = channels.get(&normalized) {
+            if tx.receiver_count() == 0 {
+                channels.remove(&normalized);
+            } else {
+                let _ = tx.send(payload);
+            }
+        }
+        Ok(())
+    }
+
+    async fn subscribe_device_events(
+        &self,
+        address_hex: &str,
+    ) -> Result<DeviceEventReceiver, EventBusError> {
+        let normalized = normalize_address_hex(address_hex)?;
+        let mut channels = self
+            .device_channels
+            .lock()
+            .map_err(|_| EventBusError::SubscribeFailed("device channel lock poisoned".into()))?;
+        if !channels.contains_key(&normalized) {
+            channels.retain(|_, tx| tx.receiver_count() > 0);
+        }
+        let tx = channels
+            .entry(normalized)
+            .or_insert_with(|| tokio::sync::broadcast::channel(self.capacity).0);
+        Ok(DeviceEventReceiver::from_broadcast(tx.subscribe()))
     }
 }
 
@@ -455,6 +599,31 @@ impl RelayEventBus for CoreNatsEventBus {
             .await
             .map_err(|err| EventBusError::SubscribeFailed(err.to_string()))?;
         Ok(EventReceiver::from_nats(subscriber))
+    }
+
+    async fn publish_device_event(
+        &self,
+        address_hex: &str,
+        payload: String,
+    ) -> Result<(), EventBusError> {
+        let subject = nats_subject_for_device(&self.cluster, address_hex)?;
+        self.client
+            .publish(subject, payload.into_bytes().into())
+            .await
+            .map_err(|err| EventBusError::PublishFailed(err.to_string()))
+    }
+
+    async fn subscribe_device_events(
+        &self,
+        address_hex: &str,
+    ) -> Result<DeviceEventReceiver, EventBusError> {
+        let subject = nats_subject_for_device(&self.cluster, address_hex)?;
+        let subscriber = self
+            .client
+            .subscribe(subject)
+            .await
+            .map_err(|err| EventBusError::SubscribeFailed(err.to_string()))?;
+        Ok(DeviceEventReceiver::from_nats(subscriber))
     }
 }
 
@@ -594,7 +763,61 @@ mod tests {
                 nats_subject_for_group(cluster, &group).is_err(),
                 "{cluster:?}"
             );
+            assert!(
+                nats_subject_for_device(cluster, valid_hex).is_err(),
+                "{cluster:?}"
+            );
         }
+
+        // Device subject formatting
+        assert_eq!(
+            nats_subject_for_device("lab", mixed_case).unwrap(),
+            format!("frank.lab.dev.{valid_hex}")
+        );
+        assert!(nats_subject_for_device("lab", "").is_err());
+        assert!(nats_subject_for_device("lab", "not_hex!").is_err());
+    }
+
+    #[tokio::test]
+    async fn device_events_are_isolated_per_account_and_separate_from_dm_notifications() {
+        let bus = StandaloneEventBus::new();
+        let alice = "0x71c0000000000000000000000000000000000b29";
+        let bob = "0x82d0000000000000000000000000000000000c30";
+
+        let mut alice_dev_1 = bus.subscribe_device_events(alice).await.unwrap();
+        let mut alice_dev_2 = bus.subscribe_device_events(alice).await.unwrap();
+        let mut bob_dev = bus.subscribe_device_events(bob).await.unwrap();
+        let mut alice_dm = bus.subscribe(alice).await.unwrap();
+
+        let payload = r#"{"type":"device-presence","deviceId":"dev-1","activeAt":123}"#.to_owned();
+        bus.publish_device_event(alice, payload.clone())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), alice_dev_1.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            payload
+        );
+        assert_eq!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), alice_dev_2.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            payload
+        );
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(30), bob_dev.recv())
+                .await
+                .is_err()
+        );
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(30), alice_dm.recv())
+                .await
+                .is_err()
+        );
     }
 
     #[test]

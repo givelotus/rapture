@@ -11,6 +11,7 @@
 pub mod account_address;
 pub(crate) mod canonical_dm_request;
 pub mod chains;
+pub mod device_leases;
 pub mod directory_admission;
 pub mod directory_federation;
 pub mod directory_runtime;
