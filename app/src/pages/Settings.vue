@@ -779,6 +779,89 @@
                   @click="lockNow"
                 />
               </div>
+              <template v-if="passwordVaultActive">
+                <UiSeparator class="settings-section-divider q-my-md" />
+                <div
+                  class="q-mb-md"
+                  data-test="settings-change-password-section"
+                >
+                  <div class="text-subtitle2 q-mb-xs">
+                    {{ $t('settings.changePasswordTitle') }}
+                  </div>
+                  <div class="text-caption settings-muted q-mb-sm">
+                    {{ $t('settings.changePasswordHint') }}
+                  </div>
+                  <form
+                    class="column q-gutter-sm"
+                    style="max-width: 380px"
+                    @submit.prevent="submitChangePassword"
+                  >
+                    <UiInput
+                      v-model="currentPassword"
+                      type="password"
+                      outlined
+                      dense
+                      autocomplete="current-password"
+                      :label="$t('settings.currentPasswordLabel')"
+                      :disabled="changingPassword"
+                      data-test="settings-current-password"
+                    />
+                    <UiInput
+                      v-model="newPassword"
+                      type="password"
+                      outlined
+                      dense
+                      autocomplete="new-password"
+                      :label="$t('settings.newPasswordLabel')"
+                      :disabled="changingPassword"
+                      data-test="settings-new-password"
+                    />
+                    <UiInput
+                      v-model="confirmNewPassword"
+                      type="password"
+                      outlined
+                      dense
+                      autocomplete="new-password"
+                      :label="$t('settings.confirmNewPasswordLabel')"
+                      :disabled="changingPassword"
+                      data-test="settings-confirm-password"
+                    />
+                    <p
+                      v-if="changePasswordError"
+                      role="alert"
+                      class="text-caption text-negative q-my-none"
+                      data-test="settings-change-password-error"
+                    >
+                      {{ changePasswordError }}
+                    </p>
+                    <p
+                      v-if="changePasswordSuccess"
+                      role="status"
+                      class="text-caption text-positive q-my-none"
+                      data-test="settings-change-password-success"
+                    >
+                      {{ changePasswordSuccess }}
+                    </p>
+                    <div>
+                      <UiButton
+                        type="submit"
+                        outline
+                        no-caps
+                        color="primary"
+                        :loading="changingPassword"
+                        :disabled="
+                          changingPassword ||
+                          !currentPassword.length ||
+                          !newPassword.length ||
+                          !confirmNewPassword.length
+                        "
+                        :label="$t('settings.changePasswordAction')"
+                        data-test="settings-change-password-btn"
+                      />
+                    </div>
+                  </form>
+                </div>
+              </template>
             </template>
 
             <template v-else-if="activeSection === 'gateways'">
@@ -964,7 +1047,15 @@ import {
 } from '../../src-bex/runtime-adapter'
 import { FRANK_DAPP_BRIDGE_CHANNEL } from '../../src-bex/inpage'
 import { goBack } from '../utils/navigation'
-import { accountSession } from 'src/accounts/session'
+import { accountSession, accountStatus } from 'src/accounts/session'
+import { useTranslate } from 'src/composables/useTranslate'
+import {
+  PASSWORD_MIN_LENGTH,
+  PasswordVaultError,
+  changeVaultPassword,
+  hasPasswordVault,
+  hasPasswordVaultForAccount,
+} from 'src/accounts/password-vault'
 import {
   autoLockMinutesRef,
   setAutoLockMinutes,
@@ -1554,6 +1645,55 @@ export default defineComponent({
       return amount && chain.unit ? { amount, unit: chain.unit } : undefined
     })
 
+    const t = useTranslate()
+    const activeAccountId = computed(
+      () => accountStatus.account?.receipt?.context?.accountId,
+    )
+    const currentPassword = ref('')
+    const newPassword = ref('')
+    const confirmNewPassword = ref('')
+    const changingPassword = ref(false)
+    const changePasswordError = ref('')
+    const changePasswordSuccess = ref('')
+
+    async function submitChangePassword() {
+      if (changingPassword.value) return
+      changePasswordError.value = ''
+      changePasswordSuccess.value = ''
+      if (newPassword.value.length < PASSWORD_MIN_LENGTH) {
+        changePasswordError.value = t('settings.changePasswordTooShort')
+        return
+      }
+      if (newPassword.value !== confirmNewPassword.value) {
+        changePasswordError.value = t('settings.changePasswordMismatch')
+        return
+      }
+      changingPassword.value = true
+      try {
+        await changeVaultPassword(currentPassword.value, newPassword.value, {
+          accountId: activeAccountId.value,
+        })
+        currentPassword.value = ''
+        newPassword.value = ''
+        confirmNewPassword.value = ''
+        changePasswordSuccess.value = t('settings.changePasswordSuccess')
+      } catch (err) {
+        if (err instanceof PasswordVaultError) {
+          if (err.code === 'wrong-password') {
+            changePasswordError.value = t('settings.changePasswordWrongCurrent')
+          } else if (err.code === 'password-too-short') {
+            changePasswordError.value = t('settings.changePasswordTooShort')
+          } else {
+            changePasswordError.value = t('settings.changePasswordFailed')
+          }
+        } else {
+          changePasswordError.value = t('settings.changePasswordFailed')
+        }
+      } finally {
+        changingPassword.value = false
+      }
+    }
+
     return {
       stampChain,
       stampUsesSeparateChain,
@@ -1655,6 +1795,23 @@ export default defineComponent({
       lockNow() {
         void accountSession.lock()
       },
+      passwordVaultActive: computed(() => {
+        try {
+          const accountId = activeAccountId.value
+          return accountId
+            ? hasPasswordVaultForAccount(accountId)
+            : hasPasswordVault()
+        } catch {
+          return false
+        }
+      }),
+      currentPassword,
+      newPassword,
+      confirmNewPassword,
+      changingPassword,
+      changePasswordError,
+      changePasswordSuccess,
+      submitChangePassword,
     }
   },
   computed: {

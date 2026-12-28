@@ -1,4 +1,11 @@
 import {
+  BIP39_RECOVERY_FORMAT,
+  VaultError,
+  type PreviewVault,
+  type VaultReceipt,
+  type VaultWriteIntent,
+} from '@frank/account-vault'
+import {
   createWalletEnvelope,
   unlockWalletEnvelope,
   validateWalletEnvelope,
@@ -6,6 +13,11 @@ import {
 } from '@givelotus/passkey-envelope'
 import { base64UrlToBytes } from './passkey-prf'
 import { invokeTauriCommand, isTauriRuntime } from '../utils/tauri-bridge'
+import {
+  createInMemoryPreviewVault,
+  getLocalMemoryVaultStore,
+  type InMemoryVaultStore,
+} from './custody/memory-vault'
 
 export const DESKTOP_KEYRING_AAD_DOMAIN = 'lotus.wallet.desktop.keyring:v1'
 export const DESKTOP_KEYRING_VAULT_STORAGE_KEY =
@@ -399,4 +411,118 @@ export async function deleteDesktopKeyringVault(
     await bridge.deleteKek(existing.slotKey)
   }
   vaultStore.removeVault(vaultId)
+}
+
+/**
+ * Tauri Desktop `PreviewVault` backed by the native OS Keychain via
+ * `desktop-keyring.ts`, caching the unlocked secret only in RAM while open.
+ */
+export function createDesktopKeyringPreviewVault(
+  options: {
+    readonly store?: InMemoryVaultStore
+    readonly bridge?: DesktopKeyringBridge
+    readonly vaultStore?: DesktopKeyringVaultStore
+  } = {},
+): PreviewVault {
+  const store = options.store ?? getLocalMemoryVaultStore()
+  const vaultStore =
+    options.vaultStore ?? createLocalStorageDesktopKeyringVaultStore()
+  const base = createInMemoryPreviewVault(store)
+  let closed = false
+  const active = () => {
+    if (closed) throw new VaultError('closed')
+  }
+
+  const ensureHydratedFromKeyring = async (
+    receipt: VaultReceipt,
+  ): Promise<void> => {
+    active()
+    if (store.hasReceipt(receipt)) return
+    if (receipt.context.recoveryFormat === BIP39_RECOVERY_FORMAT) {
+      throw new VaultError('locked')
+    }
+    const existing = vaultStore
+      .listVaults()
+      .find(v => v.vaultId === receipt.context.accountId)
+    if (!existing) {
+      throw new VaultError('locked')
+    }
+    let unsealed: Uint8Array | undefined
+    try {
+      unsealed = await unlockStoredDesktopKeyringVault({
+        vaultId: receipt.context.accountId,
+        bridge: options.bridge,
+        vaultStore,
+      })
+      active()
+      store.set(receipt, unsealed)
+    } catch {
+      throw new VaultError('locked')
+    } finally {
+      unsealed?.fill(0)
+    }
+  }
+
+  return Object.freeze({
+    async stage(intent: VaultWriteIntent, accountRoot: Uint8Array) {
+      active()
+      if (intent.receipt.context.recoveryFormat !== BIP39_RECOVERY_FORMAT) {
+        try {
+          await createDesktopKeyringVault({
+            seed: accountRoot,
+            vaultId: intent.receipt.context.accountId,
+            bridge: options.bridge,
+            vaultStore,
+          })
+        } catch {
+          throw new VaultError('storage-failed')
+        }
+      }
+      return await base.stage(intent, accountRoot)
+    },
+    async open(receipt: VaultReceipt) {
+      await ensureHydratedFromKeyring(receipt)
+      return await base.open(receipt)
+    },
+    async openAccountRoot(receipt: VaultReceipt) {
+      await ensureHydratedFromKeyring(receipt)
+      return await base.openAccountRoot(receipt)
+    },
+    async openBip39Seed(receipt: VaultReceipt) {
+      active()
+      return await base.openBip39Seed(receipt)
+    },
+    async reconcile(receipt: VaultReceipt) {
+      active()
+      const memStatus = await base.reconcile(receipt)
+      if (memStatus !== 'absent') return memStatus
+      if (receipt.context.recoveryFormat !== BIP39_RECOVERY_FORMAT) {
+        const stored = vaultStore
+          .listVaults()
+          .find(v => v.vaultId === receipt.context.accountId)
+        if (stored) return 'committed'
+      }
+      return 'absent'
+    },
+    async remove(receipt: VaultReceipt) {
+      active()
+      await base.remove(receipt)
+      await deleteDesktopKeyringVault(receipt.context.accountId, {
+        bridge: options.bridge,
+        vaultStore,
+      }).catch(() => undefined)
+    },
+    async discardIntent(intent: VaultWriteIntent) {
+      active()
+      await base.discardIntent(intent)
+      await deleteDesktopKeyringVault(intent.receipt.context.accountId, {
+        bridge: options.bridge,
+        vaultStore,
+      }).catch(() => undefined)
+    },
+    close() {
+      closed = true
+      base.close()
+    },
+  } satisfies PreviewVault)
 }

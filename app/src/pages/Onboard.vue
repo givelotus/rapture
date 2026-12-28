@@ -289,6 +289,33 @@
                 data-test="onboard-display-name"
                 :disable="busy"
               />
+              <div
+                v-if="!tauriDesktop"
+                class="q-mt-md"
+                data-test="onboard-vault-protection"
+              >
+                <UiInput
+                  v-model="vaultPassword"
+                  type="password"
+                  outlined
+                  dense
+                  class="q-mb-sm"
+                  autocomplete="new-password"
+                  :label="$t('vaultProtection.passwordLabel')"
+                  :disable="busy"
+                  data-test="onboard-password-input"
+                />
+                <UiInput
+                  v-model="vaultPasswordConfirm"
+                  type="password"
+                  outlined
+                  dense
+                  autocomplete="new-password"
+                  :label="$t('vaultProtection.confirmPasswordLabel')"
+                  :disable="busy"
+                  data-test="onboard-password-confirm-input"
+                />
+              </div>
             </UiCardSection>
 
             <UiCardActions vertical class="q-px-md q-pb-md q-gutter-y-sm">
@@ -300,7 +327,11 @@
                 :label="$t('onboard.createAccountAndOpenChat')"
                 data-test="onboard-create-direct"
                 :loading="busy"
-                :disable="busy || !displayName.trim()"
+                :disable="
+                  busy ||
+                  !displayName.trim() ||
+                  (!tauriDesktop && !vaultPasswordValid)
+                "
                 @click="createDirectAndOpenChat"
               />
               <UiButton
@@ -385,6 +416,8 @@ import {
   PasskeyAccountError,
   supportsPasskeyPrf,
 } from '../accounts/passkey-prf'
+import { PASSWORD_MIN_LENGTH } from '../accounts/password-vault'
+import { isTauriRuntime } from '../utils/tauri-bridge'
 import {
   runDefaultOnChainClaimSweep,
   type ClaimSweepRunner,
@@ -930,6 +963,14 @@ const gatewayBaseUrl = computed(() => {
 const busy = ref(false)
 const error = ref('')
 const passkeyNotFound = ref(false)
+const tauriDesktop = isTauriRuntime()
+const vaultPassword = ref('')
+const vaultPasswordConfirm = ref('')
+const vaultPasswordValid = computed(
+  () =>
+    vaultPassword.value.length >= PASSWORD_MIN_LENGTH &&
+    vaultPassword.value === vaultPasswordConfirm.value,
+)
 let alive = true
 
 interface OnboardClaimPayload {
@@ -1353,10 +1394,27 @@ async function runOnboardAction(action: () => Promise<void>) {
 }
 
 function createDirectAndOpenChat() {
+  if (!tauriDesktop) {
+    if (vaultPassword.value.length < PASSWORD_MIN_LENGTH) {
+      error.value = t('vaultProtection.passwordTooShort')
+      return Promise.resolve()
+    }
+    if (vaultPassword.value !== vaultPasswordConfirm.value) {
+      error.value = t('vaultProtection.passwordMismatch')
+      return Promise.resolve()
+    }
+  }
   return runOnboardAction(async () => {
     const name = displayName.value.trim() || defaultDisplayName
     const outcome = await ceremony.createDirect(name)
     if (!alive) return
+    if (!tauriDesktop) {
+      const chosenPassword = vaultPassword.value
+      await accountSession.sealPendingWithPassword?.(chosenPassword)
+      vaultPassword.value = ''
+      vaultPasswordConfirm.value = ''
+      if (!alive) return
+    }
     await activateStagedAndMigrate(outcome)
   })
 }
@@ -1424,6 +1482,8 @@ async function continueAfterSweepError() {
 
 onBeforeUnmount(() => {
   alive = false
+  vaultPassword.value = ''
+  vaultPasswordConfirm.value = ''
   if (typeof window !== 'undefined') {
     window.removeEventListener('hashchange', onWindowHashChange)
   }

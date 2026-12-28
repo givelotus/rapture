@@ -194,6 +194,13 @@ describe('Onboard.vue — paid enrollment #claim= sweep ordering', () => {
     await wrapper
       .find('[data-test="onboard-display-name"] input')
       .setValue('Bob')
+    await wrapper
+      .find('[data-test="onboard-password-input"] input')
+      .setValue('strong-test-password-1234')
+    await wrapper
+      .find('[data-test="onboard-password-confirm-input"] input')
+      .setValue('strong-test-password-1234')
+    await flushPromises()
     await wrapper.find('[data-test="onboard-create-direct"]').trigger('click')
     await flushPromises()
 
