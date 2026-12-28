@@ -34,6 +34,22 @@ export {
   type ProbeTarget,
 } from './restore-relay-discovery'
 export {
+  DEFAULT_LEASE_TTL_MS,
+  DEFAULT_LEASE_TIMEOUT_MS,
+  DEFAULT_LEASE_RENEW_INTERVAL_MS,
+  generateMailboxDeviceId,
+  connectCanonicalMailboxStream,
+  type CanonicalMailboxStreamParams,
+  type CanonicalMailboxStreamHandle,
+  type LeaseResult,
+  type LeaseAcquireOptions,
+  type LeaseReleaseOptions,
+  type HoldLeaseOptions,
+  type LeaseHandle,
+  type LeaseStateEvent,
+  type DevicePresenceEvent,
+} from './mailbox-client'
+export {
   AVU_MICROS_PER_UNIT,
   DEFAULT_WEI_PER_AVU,
   WAKEUP_TOKEN_DOMAIN,

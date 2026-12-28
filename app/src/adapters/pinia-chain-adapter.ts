@@ -76,6 +76,11 @@ import { profilePubKeyFromBytes } from '../utils/profile-pubkey'
 import { useChatStore, walletOwnsMessage } from '../stores/chats'
 import { useMailboxStatusStore } from '../stores/mailbox-status'
 import { useLeaderStore } from '../stores/leader'
+import {
+  getActiveMailboxLeaseClient,
+  setActiveMailboxLeaseClient,
+  type MailboxLeaseClient,
+} from '../utils/automatic-game-steps'
 import { useContactStore } from '../stores/contacts'
 import { useProfileStore } from '../stores/my-profile'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
@@ -639,11 +644,43 @@ export function startDirectMessagePolling({
     document.addEventListener('visibilitychange', onVisibilityChange)
   }
 
+  let leaderDeviceId: string | undefined
+  try {
+    leaderDeviceId = useLeaderStore().myInstanceId
+  } catch {
+    // Pinia may not be active in isolated unit tests
+  }
+  let streamLeaseClient: MailboxLeaseClient | null = null
   let unsubscribeStream: (() => void) | undefined
   try {
     unsubscribeStream =
       getRelayClient().directMessages.subscribeMailboxStream?.({
         wallet,
+        deviceId: leaderDeviceId,
+        onStreamHandle: handle => {
+          if (stopped) {
+            if (
+              streamLeaseClient &&
+              getActiveMailboxLeaseClient() === streamLeaseClient
+            ) {
+              setActiveMailboxLeaseClient(null)
+            }
+            streamLeaseClient = null
+            return
+          }
+          if (handle) {
+            streamLeaseClient = handle
+            setActiveMailboxLeaseClient(handle)
+          } else {
+            if (
+              streamLeaseClient &&
+              getActiveMailboxLeaseClient() === streamLeaseClient
+            ) {
+              setActiveMailboxLeaseClient(null)
+            }
+            streamLeaseClient = null
+          }
+        },
         onRecord: async record => {
           if (stopped) return
           void claimIncomingLotusDmStampsForWallet({
@@ -689,6 +726,13 @@ export function startDirectMessagePolling({
     firstRead,
     stop: () => {
       stopped = true
+      if (
+        streamLeaseClient &&
+        getActiveMailboxLeaseClient() === streamLeaseClient
+      ) {
+        setActiveMailboxLeaseClient(null)
+      }
+      streamLeaseClient = null
       profileAbort.abort()
       unsubscribeStream?.()
       // A stopped poller (e.g. the wallet was switched) must not leave its last problem on screen.

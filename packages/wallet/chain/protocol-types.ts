@@ -1,4 +1,5 @@
 import type { DefaultStampQuote } from '../oracle/stamp-policy'
+import type { CanonicalMailboxStreamHandle } from '@frank/cashweb/relay/mailbox-client'
 /**
  * The compile-time chain-selection seam (ticket #41 -- see `PLAN.md`'s M9 section, "Design: a
  * compile-time `ActiveChain` seam"). One interface, `ActiveChain`, is satisfied by exactly one real
@@ -743,6 +744,11 @@ export interface DirectMessageClient {
     wallet: WalletHandle
     onRecord: (record: DirectMessageReceived) => void
     onError?: (error: Error) => void
+    /** Optional per-tab/per-instance ASCII device identifier (`[A-Za-z0-9:_./-]`, <= 128 bytes)
+     * for cross-device lease and presence frames on the mailbox WebSocket. */
+    deviceId?: string
+    /** Called when the underlying mailbox WebSocket stream handle becomes active or closes. */
+    onStreamHandle?: (handle: CanonicalMailboxStreamHandle | null) => void
     /** A streamed record that can never be opened (as `fetchSince` reports it): it is dropped,
      * not reported through `onError`. The stream moves no read position. */
     onQuarantinedTimestamp?: (

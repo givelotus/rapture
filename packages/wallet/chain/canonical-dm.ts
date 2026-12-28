@@ -106,6 +106,7 @@ import {
   MonadMailboxChallengeCapacityError,
   type CanonicalMailboxAuthParams,
   type CanonicalMailboxRecord,
+  type CanonicalMailboxStreamHandle,
 } from '@frank/cashweb/relay/mailbox-client'
 import type {
   MessageItem,
@@ -5732,6 +5733,8 @@ export function canonicalDirectMessages(
       wallet: WalletHandle
       onRecord: (record: DirectMessageReceived) => void
       onError?: (error: Error) => void
+      deviceId?: string
+      onStreamHandle?: (handle: CanonicalMailboxStreamHandle | null) => void
       onQuarantinedTimestamp?: (
         timestampMs: number,
         payloadDigest: string,
@@ -5740,6 +5743,8 @@ export function canonicalDirectMessages(
       const directory = requireDirectory(owner)
       const registry = requireMessageItems(owner)
       return keepMailboxStream(owner, directory, {
+        deviceId: params.deviceId,
+        onStreamHandle: params.onStreamHandle,
         onError: params.onError,
         onRecord: async (record, self, active) => {
           if (!active()) return
@@ -5976,11 +5981,13 @@ function keepMailboxStream(
     ) => void | Promise<void>
     onReady?: () => void
     onError?: (error: Error) => void
+    deviceId?: string
+    onStreamHandle?: (handle: CanonicalMailboxStreamHandle | null) => void
   },
 ): () => void {
   const auth = mailboxAuth(owner, directory)
   let active = true
-  let streamHandle: { close: () => void } | undefined
+  let streamHandle: CanonicalMailboxStreamHandle | undefined
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let reconnectAttempts = 0
 
@@ -5999,15 +6006,23 @@ function keepMailboxStream(
     try {
       const self = await directory.selfCurrent()
       if (!active) return
-      streamHandle?.close()
-      streamHandle = undefined
+      if (streamHandle) {
+        streamHandle.close()
+        streamHandle = undefined
+        handlers.onStreamHandle?.(null)
+      }
       const handle = await connectCanonicalMailboxStream({
         ...auth,
+        deviceId: handlers.deviceId,
         onReady: () => {
           reconnectAttempts = 0
           if (active) handlers.onReady?.()
         },
         onClose: () => {
+          if (streamHandle === handle) {
+            streamHandle = undefined
+            handlers.onStreamHandle?.(null)
+          }
           if (active) scheduleReconnect()
         },
         onRecord: async record => {
@@ -6026,6 +6041,7 @@ function keepMailboxStream(
         return
       }
       streamHandle = handle
+      handlers.onStreamHandle?.(handle)
     } catch (err) {
       if (active) {
         handlers.onError?.(err instanceof Error ? err : new Error(String(err)))
@@ -6042,7 +6058,10 @@ function keepMailboxStream(
       clearTimeout(reconnectTimer)
       reconnectTimer = undefined
     }
-    streamHandle?.close()
-    streamHandle = undefined
+    if (streamHandle) {
+      streamHandle.close()
+      streamHandle = undefined
+      handlers.onStreamHandle?.(null)
+    }
   }
 }

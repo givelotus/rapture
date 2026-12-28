@@ -14,6 +14,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import ChatPage from './Chat.vue'
 import { saveDiceSecret } from '../utils/p2p-games'
+import { setActiveMailboxLeaseClient } from '../utils/automatic-game-steps'
 
 const OWN = '0x1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a'
 
@@ -222,6 +223,7 @@ describe('a chat on a device that is not the active one', () => {
       .mockResolvedValue(true)
   })
   afterEach(() => {
+    setActiveMailboxLeaseClient(null)
     sendFollowUp.mockRestore()
     document.body.innerHTML = ''
   })
@@ -254,6 +256,43 @@ describe('a chat on a device that is not the active one', () => {
     mockLeader.isActiveMaster = true
     await settle()
     expect(sendFollowUp).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('skips sending an automatic game step when another device holds the relay lease, then sends once the lease is granted', async () => {
+    const release = jest.fn(async () => undefined)
+    let allowLease = false
+    const holdLease = jest.fn(async (scope: string) => ({
+      granted: allowLease,
+      fallback: false,
+      scope,
+      holder: allowLease ? 'this-device' : 'other-device',
+      expiresAtMs: Date.now() + 30_000,
+      release,
+    }))
+    setActiveMailboxLeaseClient({ holdLease })
+    const debugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {})
+
+    mockLeader.isActiveMaster = true
+    const wrapper = mountChat()
+    await settle()
+
+    // Another device holds the lease: step is skipped cleanly without calling sendFollowUpItems
+    expect(holdLease).toHaveBeenCalledWith(`game:${PEER}`, expect.any(Object))
+    expect(sendFollowUp).not.toHaveBeenCalled()
+    expect(release).not.toHaveBeenCalled()
+
+    // Once the lease becomes available, the next trigger acquires it, sends once, and releases it
+    allowLease = true
+    mockLeader.isActiveMaster = false
+    await settle()
+    mockLeader.isActiveMaster = true
+    await settle()
+
+    expect(sendFollowUp).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledTimes(1)
+
+    debugSpy.mockRestore()
     wrapper.unmount()
   })
 })
