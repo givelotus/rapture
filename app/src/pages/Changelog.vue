@@ -26,6 +26,37 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.3 — 2026-12-28</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Lotus Identity Addresses</strong>: Show and share Lotus
+                identity addresses in your QR code and invites, add contacts
+                directly by Lotus address, and keep older contact addresses
+                working seamlessly.
+              </li>
+              <li>
+                <strong
+                  >Account Registration &amp; Paired-Contact Messaging</strong
+                >: Introduce a 10 XPI registration fee with instant invite-link
+                activation and paired-contact free messaging, plus faster claim
+                sweeps for newly funded invites.
+              </li>
+              <li>
+                <strong>Setup Network Switcher</strong>: Use the Mainnet and
+                Testnet switcher during setup to pick live Mainnet or Testnet
+                before creating or restoring an identity.
+              </li>
+              <li>
+                <strong>Wallet Protection &amp; Privacy Hardening</strong>: Add
+                Password or Passkey wallet protection with 15-minute auto-lock,
+                30-second clipboard auto-clear for backup codes, and OS Keychain
+                support on desktop, along with stronger browser security
+                protections.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.4.2 — 2026-12-25</div>
           <div class="text-body1">
             <ul>
