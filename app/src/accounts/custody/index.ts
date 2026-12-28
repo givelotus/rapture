@@ -53,7 +53,25 @@ import {
   type SignedNostrEvent,
   type UnsignedNostrEvent,
 } from './nostr'
+import {
+  clearLocalMemoryVault,
+  createInMemoryPreviewVault,
+  createInMemoryVaultStore,
+  getLocalMemoryVaultStore,
+  hasLocalMemoryVaultSecret,
+  hydrateLocalMemoryVault,
+  type InMemoryVaultStore,
+} from './memory-vault'
 
+export {
+  clearLocalMemoryVault,
+  createInMemoryPreviewVault,
+  createInMemoryVaultStore,
+  getLocalMemoryVaultStore,
+  hasLocalMemoryVaultSecret,
+  hydrateLocalMemoryVault,
+  type InMemoryVaultStore,
+}
 export { CustodyError } from './types'
 export {
   canonicalNostrOrigin,
@@ -132,9 +150,16 @@ function normalized(error: unknown): CustodyError {
   return new CustodyError('locked')
 }
 
-/** Browser preview only. Opening this facade never activates a staged account. */
+/**
+ * Opens account custody for the given namespace.
+ * When `options.vault` is supplied (production browser in-memory vault or Tauri
+ * OS Keychain vault), secrets are NEVER staged to unauthenticated IndexedDB.
+ * Omitting `options.vault` falls back to `openPreviewVault` only for isolated
+ * headless unit tests that exercise low-level IndexedDB vault semantics directly.
+ */
 export async function openAccountCustody(options: {
   namespace: string
+  vault?: PreviewVault
 }): Promise<AccountCustody> {
   let namespace: string
   try {
@@ -152,7 +177,7 @@ export async function openAccountCustody(options: {
     // Inspect existing public state before any vault capability writes.
     db = await database(namespace)
     await stateTransaction(db)
-    vault = await openPreviewVault({ namespace })
+    vault = options.vault ?? (await openPreviewVault({ namespace }))
     return facade(db, vault)
   } catch (error) {
     db?.close()
@@ -163,8 +188,13 @@ export async function openAccountCustody(options: {
 
 export const ACCOUNT_CHANGED_CHANNEL = 'frank-account-changed-v1'
 
-export function openLocalAccountCustody(): Promise<AccountCustody> {
-  return openAccountCustody({ namespace: 'local-account-v1' })
+export async function openLocalAccountCustody(
+  options: { readonly vault?: PreviewVault } = {},
+): Promise<AccountCustody> {
+  return openAccountCustody({
+    namespace: 'local-account-v1',
+    vault: options.vault ?? createInMemoryPreviewVault(),
+  })
 }
 
 function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
@@ -689,6 +719,23 @@ function facade(db: IDBDatabase, vault: PreviewVault): AccountCustody {
         return seed
       } catch (error) {
         seed?.fill(0)
+        throw normalized(error)
+      }
+    },
+    async exportPendingAccountRoot(attemptId) {
+      let accountRoot: Uint8Array | null = null
+      try {
+        check()
+        const pending = pendingFor(await read(), id(attemptId))
+        if (pending.status !== 'staging' || historical(pending.account))
+          return null
+        accountRoot = await vault.openAccountRoot(pending.account.receipt)
+        if (!same((await read()).pending, pending))
+          throw new CustodyError('conflict')
+        check()
+        return accountRoot
+      } catch (error) {
+        accountRoot?.fill(0)
         throw normalized(error)
       }
     },

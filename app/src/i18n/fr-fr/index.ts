@@ -2211,6 +2211,20 @@ export const rawFrFR = {
     lockNow: 'Verrouiller maintenant',
     lockNowHint:
       'Effacer immédiatement vos clés actives de la mémoire et verrouiller cette session.',
+    changePasswordTitle: 'Mot de passe du portefeuille',
+    changePasswordHint:
+      'Modifiez le mot de passe utilisé pour déverrouiller votre portefeuille dans ce navigateur.',
+    currentPasswordLabel: 'Mot de passe actuel',
+    newPasswordLabel: 'Nouveau mot de passe (au moins 12 caractères)',
+    confirmNewPasswordLabel: 'Confirmer le nouveau mot de passe',
+    changePasswordAction: 'Changer le mot de passe',
+    changePasswordSuccess: 'Mot de passe du portefeuille mis à jour.',
+    changePasswordWrongCurrent: 'Le mot de passe actuel est incorrect.',
+    changePasswordTooShort:
+      'Le nouveau mot de passe doit contenir au moins 12 caractères.',
+    changePasswordMismatch: 'Les nouveaux mots de passe ne correspondent pas.',
+    changePasswordFailed:
+      'Impossible de mettre à jour le mot de passe. Veuillez réessayer.',
     networking: 'Réseau',
     contactRefreshInterval:
       'Fréquence de rafraîchissement des contacts (minutes)',
@@ -3459,13 +3473,30 @@ export const rawFrFR = {
     later: 'Plus tard',
   },
   sessionLock: {
-    title: 'Portefeuille verrouillé',
-    body: 'Votre portefeuille a été verrouillé après une période d’inactivité. Vos clés ont été effacées de la mémoire.',
+    title: 'Déverrouiller votre portefeuille',
+    body: 'Votre portefeuille est verrouillé. Saisissez votre mot de passe ou utilisez votre clé d’accès pour le déverrouiller.',
     unlock: 'Déverrouiller',
     unlockWithPasskey: 'Déverrouiller avec une clé d’accès',
+    passwordLabel: 'Mot de passe',
+    passwordPlaceholder: 'Saisissez votre mot de passe',
+    wrongPassword: 'Mot de passe incorrect. Veuillez réessayer.',
     unlockCancelled: 'Déverrouillage annulé. Réessayez lorsque vous êtes prêt.',
     unlockFailed:
       'Impossible de déverrouiller pour le moment. Veuillez réessayer.',
+  },
+  vaultProtection: {
+    title: 'Protéger votre portefeuille',
+    hint: 'Choisissez comment déverrouiller votre portefeuille dans ce navigateur.',
+    usePassword: 'Mot de passe',
+    usePasskey: 'Clé d’accès',
+    passwordLabel: 'Mot de passe (au moins 12 caractères)',
+    confirmPasswordLabel: 'Confirmer le mot de passe',
+    passwordTooShort: 'Le mot de passe doit contenir au moins 12 caractères.',
+    passwordMismatch: 'Les mots de passe ne correspondent pas.',
+    passkeyHint:
+      'Vous serez invité à créer une clé d’accès pour verrouiller et déverrouiller votre portefeuille.',
+    passwordSaveFailed:
+      'Impossible d’enregistrer le mot de passe du portefeuille. Veuillez réessayer.',
   },
   close: 'Fermer',
   remove: 'Retirer',

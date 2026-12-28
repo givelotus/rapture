@@ -97,12 +97,17 @@ import {
   decodeRecoveryDescriptor,
   exportCodex32Backup,
   exportHistoricalCodex32Backup,
+  isAccountRootOf,
 } from '@frank/account-recovery'
 import {
   ACCOUNT_CHANGED_CHANNEL,
+  clearLocalMemoryVault,
+  createInMemoryPreviewVault,
+  hydrateLocalMemoryVault,
   openLocalAccountCustody,
   CustodyError,
   type AccountCustody,
+  type ActiveCustody,
   type CustodySnapshot,
   type NostrKeyScope,
   type PublicAccount,
@@ -112,6 +117,36 @@ import {
   type StageBip39Account,
   type ExpectedActive,
 } from './custody'
+import { bip39Descriptor } from './custody/bip39'
+import {
+  clearPasswordVaults,
+  hasPasswordVault,
+  PASSWORD_VAULT_STORAGE_KEY,
+  PasswordVaultError,
+  sealPasswordVault,
+  unsealPasswordVault,
+} from './password-vault'
+import {
+  createLocalStoragePasskeyVaultStore,
+  getPasskeyAccountRoot,
+  sealSeedWithPasskey,
+  supportsPasskeyPrf,
+} from './passkey-prf'
+import {
+  createDesktopKeyringPreviewVault,
+  createLocalStorageDesktopKeyringVaultStore,
+  deleteDesktopKeyringVault,
+  isDesktopKeyringAvailable,
+  unlockStoredDesktopKeyringVault,
+  type DesktopKeyringBridge,
+  type DesktopKeyringVaultStore,
+} from './desktop-keyring'
+import { isTauriRuntime } from '../utils/tauri-bridge'
+
+export interface SessionUnlockOptions {
+  readonly password?: string
+  readonly method?: 'password' | 'passkey' | 'desktop-keyring'
+}
 
 /** Public receive-address failures contain no provider or key material. */
 export class AccountAddressUnavailableError extends Error {
@@ -328,7 +363,56 @@ export function createAccountSession(deps: {
   closeSecondaryWallets?: () => Promise<void>
   /** Optional Passkey verification hook used by `unlock()` when a Passkey vault is enrolled. */
   verifyPasskeyUnlock?: () => Promise<void>
+  /** Optional DI hook to hydrate an unsealed secret into the RAM custody vault. */
+  hydrateMemorySecret?: (
+    receipt: PublicAccount['receipt'],
+    secret: Uint8Array,
+  ) => void
+  /** Optional DI hook to zero and clear all RAM custody secrets on lock/teardown/reset. */
+  clearMemorySecrets?: () => void
+  /** Optional DI bridge for Tauri OS Keychain tests. */
+  desktopKeyringBridge?: DesktopKeyringBridge
+  /** Optional DI vault store for Tauri OS Keychain tests. */
+  desktopKeyringVaultStore?: DesktopKeyringVaultStore
 }) {
+  const hydrateMemorySecret =
+    deps.hydrateMemorySecret ?? hydrateLocalMemoryVault
+  const clearMemorySecrets = deps.clearMemorySecrets ?? clearLocalMemoryVault
+  const hasStoredUnlockVault = (accountId?: string): boolean => {
+    try {
+      if (hasPasswordVault()) return true
+    } catch {
+      // Ignore storage access errors
+    }
+    try {
+      if (
+        supportsPasskeyPrf() &&
+        createLocalStoragePasskeyVaultStore().listVaults().length > 0
+      ) {
+        return true
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    try {
+      if (isTauriRuntime()) {
+        const store =
+          deps.desktopKeyringVaultStore ??
+          createLocalStorageDesktopKeyringVaultStore()
+        const vaults = store.listVaults()
+        if (
+          accountId
+            ? vaults.some(v => v.vaultId === accountId)
+            : vaults.length > 0
+        ) {
+          return true
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return false
+  }
   const state = reactive<AccountSessionState>({
     status: 'loading',
     locked: false,
@@ -629,7 +713,24 @@ export function createAccountSession(deps: {
     await release()
     check(token)
     atStage('account-unlock')
-    const capability = await openActiveSlot(custody)
+    let capability: ActiveCustody
+    try {
+      capability = await openActiveSlot(custody)
+    } catch (openErr) {
+      if (
+        openErr instanceof CustodyError &&
+        openErr.code === 'locked' &&
+        hasStoredUnlockVault(snapshot.active.receipt.context.accountId)
+      ) {
+        state.locked = true
+        state.status = 'locked'
+        state.error = null
+        state.failureStage = null
+        state.failureCategory = null
+        return
+      }
+      throw openErr
+    }
     let roots: readonly DomainRoot[] = []
     let bip39Seed: Uint8Array | undefined
     let candidate: RuntimeWallet | undefined
@@ -2707,6 +2808,7 @@ export function createAccountSession(deps: {
       state.failureCategory = null
       ++generation
       wipeInMemorySecretsSync()
+      clearMemorySecrets()
       await exclusive(async () => {
         try {
           await release()
@@ -2717,25 +2819,151 @@ export function createAccountSession(deps: {
       })
     },
     /**
-     * Unlocks a locked session. If a Passkey vault is enrolled on this device,
-     * verifies the user via Passkey before reopening custody; otherwise reopens directly.
+     * Seals the currently staged pending account secret into the browser
+     * PBKDF2-SHA-256 + AES-GCM-256 Password Vault without exposing raw key bytes
+     * to UI components.
      */
-    async unlock() {
+    async sealPendingWithPassword(password: string): Promise<void> {
+      return exclusive(async () => {
+        if (closed) throw new CustodyError('closed')
+        custody ??= await deps.open()
+        const snapshot = await custody.snapshot()
+        const pending = snapshot.pending
+        if (!pending || pending.status !== 'staging') {
+          throw new CustodyError('conflict')
+        }
+        const attemptId = pending.account.receipt.operationId
+        const accountId = pending.account.receipt.context.accountId
+        const isBip39 =
+          pending.account.receipt.context.recoveryFormat ===
+          BIP39_RECOVERY_FORMAT
+        let secret: Uint8Array | null = null
+        try {
+          secret = isBip39
+            ? await custody.openPendingBip39Seed(attemptId)
+            : ((await custody.exportPendingAccountRoot?.(attemptId)) ?? null)
+          if (!secret) throw new CustodyError('locked')
+          await sealPasswordVault(accountId, secret, password, {
+            secretFormat: isBip39 ? 'bip39' : 'root32',
+          })
+        } finally {
+          secret?.fill(0)
+        }
+      })
+    },
+    /**
+     * Seals the currently staged pending account root into a WebAuthn Passkey
+     * PRF vault without exposing raw key bytes to UI components.
+     */
+    async sealPendingWithPasskey(): Promise<void> {
+      return exclusive(async () => {
+        if (closed) throw new CustodyError('closed')
+        custody ??= await deps.open()
+        const snapshot = await custody.snapshot()
+        const pending = snapshot.pending
+        if (!pending || pending.status !== 'staging') {
+          throw new CustodyError('conflict')
+        }
+        if (
+          pending.account.receipt.context.recoveryFormat ===
+          BIP39_RECOVERY_FORMAT
+        ) {
+          throw new CustodyError('unavailable')
+        }
+        const attemptId = pending.account.receipt.operationId
+        const accountId = pending.account.receipt.context.accountId
+        let secret: Uint8Array | null = null
+        try {
+          secret = (await custody.exportPendingAccountRoot?.(attemptId)) ?? null
+          if (!secret) throw new CustodyError('locked')
+          await sealSeedWithPasskey(secret, { vaultId: accountId })
+        } finally {
+          secret?.fill(0)
+        }
+      })
+    },
+    /**
+     * Unlocks a locked session using Password, Passkey, or Tauri OS Keychain,
+     * hydrates the verified secret into RAM custody only, and reopens the wallet.
+     */
+    async unlock(options?: SessionUnlockOptions) {
       if (!state.locked) return
-      if (deps.verifyPasskeyUnlock) {
+      if (deps.verifyPasskeyUnlock && options?.password === undefined) {
         await deps.verifyPasskeyUnlock()
       } else {
-        const {
-          createLocalStoragePasskeyVaultStore,
-          getPasskeyAccountRoot,
-          supportsPasskeyPrf,
-        } = await import('./passkey-prf')
-        if (
+        custody ??= await deps.open()
+        const snap = await custody.snapshot()
+        const activeAccount = snap.active
+        const accountId = activeAccount?.receipt.context.accountId
+        const hasPasskey =
           supportsPasskeyPrf() &&
           createLocalStoragePasskeyVaultStore().listVaults().length > 0
-        ) {
-          const seed = await getPasskeyAccountRoot('login')
-          seed.fill(0)
+        const hasPassword = hasPasswordVault()
+        const desktopStore =
+          deps.desktopKeyringVaultStore ??
+          createLocalStorageDesktopKeyringVaultStore()
+        const hasDesktopKeyring =
+          isTauriRuntime() &&
+          (accountId
+            ? desktopStore.listVaults().some(v => v.vaultId === accountId)
+            : desktopStore.listVaults().length > 0)
+
+        let unsealedSecret: Uint8Array | undefined
+        try {
+          if (
+            options?.password !== undefined ||
+            options?.method === 'password'
+          ) {
+            const unsealed = await unsealPasswordVault(
+              options?.password ?? '',
+              { accountId },
+            )
+            unsealedSecret = unsealed.secretBytes
+          } else if (
+            options?.method === 'passkey' ||
+            (!options?.method && hasPasskey)
+          ) {
+            unsealedSecret = await getPasskeyAccountRoot('login')
+          } else if (
+            options?.method === 'desktop-keyring' ||
+            (!options?.method && hasDesktopKeyring)
+          ) {
+            unsealedSecret = await unlockStoredDesktopKeyringVault({
+              vaultId: accountId,
+              bridge: deps.desktopKeyringBridge,
+              vaultStore: desktopStore,
+            })
+          } else if (hasPassword) {
+            throw new PasswordVaultError('wrong-password')
+          }
+
+          if (unsealedSecret && activeAccount) {
+            const isBip39 =
+              activeAccount.receipt.context.recoveryFormat ===
+              BIP39_RECOVERY_FORMAT
+            if (isBip39) {
+              if (
+                unsealedSecret.byteLength !== 64 ||
+                bip39Descriptor(unsealedSecret).descriptor !==
+                  activeAccount.descriptor
+              ) {
+                throw new CustodyError('locked')
+              }
+            } else {
+              if (
+                unsealedSecret.byteLength !== 32 ||
+                !isAccountRootOf(
+                  unsealedSecret,
+                  decodeRecoveryDescriptor(activeAccount.descriptor),
+                )
+              ) {
+                throw new CustodyError('locked')
+              }
+            }
+            hydrateMemorySecret(activeAccount.receipt, unsealedSecret)
+          }
+        } finally {
+          unsealedSecret?.fill(0)
         }
       }
       state.locked = false
@@ -2753,6 +2981,7 @@ export function createAccountSession(deps: {
       ++generation
       state.status = 'locked'
       wipeInMemorySecretsSync()
+      clearMemorySecrets()
       await exclusive(async () => {
         try {
           await release()
@@ -2786,6 +3015,7 @@ export function createAccountSession(deps: {
         state.slotIndex = 0
         await deps.closeSecondaryWallets?.()
         await release({ closeSecondary: false })
+        clearMemorySecrets()
         custody?.close()
         custody = undefined
         if (deps.reset) {
@@ -2809,10 +3039,25 @@ import {
 export async function resetAccountStorage(
   namespace = 'local-account-v1',
 ): Promise<void> {
+  clearLocalMemoryVault()
+  if (isTauriRuntime()) {
+    try {
+      const desktopStore = createLocalStorageDesktopKeyringVaultStore()
+      for (const vault of desktopStore.listVaults()) {
+        await deleteDesktopKeyringVault(vault.vaultId, {
+          vaultStore: desktopStore,
+        }).catch(() => undefined)
+      }
+    } catch {
+      // Ignore desktop keyring cleanup errors in restricted environments.
+    }
+  }
+  clearPasswordVaults()
   if (typeof localStorage !== 'undefined') {
     const exactKeys = [
       'frank.passkey-prf.vaults.v2',
       'rapture.desktop-keyring.vaults.v1',
+      PASSWORD_VAULT_STORAGE_KEY,
       'rapture.identity-profiles.v1',
       'identity-profiles',
       'frank:backed-up-accounts',
@@ -3011,13 +3256,15 @@ export const accountSession = createAccountSession({
   notify() {
     accountChannel?.postMessage('changed')
   },
-  open: () => {
-    // Electron uses the same isolated-renderer IndexedDB/WebCrypto custody,
-    // verified with packaged process-crash and reopen tests. Mobile webviews
-    // have not passed these capability checks.
+  open: async () => {
+    // Mobile webviews have not passed capability checks.
     if (isCapacitorRuntime() || isCordovaRuntime())
       return Promise.reject(new CustodyError('unavailable'))
-    return openLocalAccountCustody()
+    const vault =
+      isTauriRuntime() && (await isDesktopKeyringAvailable())
+        ? createDesktopKeyringPreviewVault()
+        : createInMemoryPreviewVault()
+    return openLocalAccountCustody({ vault })
   },
   createWallet: (roots, options) =>
     getMessagingChain().createWallet(roots, options),

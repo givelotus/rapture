@@ -99,6 +99,9 @@ beforeEach(async () => {
   jest.spyOn(mockSession, 'reset').mockResolvedValue(undefined)
   jest.spyOn(mockSession, 'stage').mockResolvedValue(undefined)
   jest
+    .spyOn(mockSession, 'sealPendingWithPassword')
+    .mockResolvedValue(undefined)
+  jest
     .spyOn(mockSession, 'snapshot')
     .mockResolvedValue({ schema: 1, revision: 0, active: null, pending: null })
   jest
@@ -180,6 +183,13 @@ test.each(['denied', 'hanging'])(
       pendingIdentityAddress: '0x00000000000000000000000000000000000000Aa',
     })
     const view = render()
+    await view
+      .get('[data-test="setup-password-input"]')
+      .setValue('strong-test-password-1234')
+    await view
+      .get('[data-test="setup-password-confirm-input"]')
+      .setValue('strong-test-password-1234')
+    await flushPromises()
     await view.get('[data-test="activate-account"]').trigger('click')
     await flushPromises()
     expect(mockAccount.status).toBe('ready')
@@ -390,6 +400,13 @@ test('renders loading indicator when account status is loading and hides choice 
     pendingIdentityAddress: '0x00000000000000000000000000000000000000Aa',
   })
   const view = render()
+  await view
+    .get('[data-test="setup-password-input"]')
+    .setValue('strong-test-password-1234')
+  await view
+    .get('[data-test="setup-password-confirm-input"]')
+    .setValue('strong-test-password-1234')
+  await flushPromises()
   await view.get('[data-test="activate-account"]').trigger('click')
   await flushPromises()
   expect(view.find('[data-test="account-loading"]').exists()).toBe(true)

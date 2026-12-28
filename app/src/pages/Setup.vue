@@ -417,6 +417,80 @@
               </UiCard>
             </UiAccordion>
             <div
+              v-if="
+                account.pendingReady &&
+                account.pendingIdentityAddress &&
+                needsVaultProtection
+              "
+              class="q-mt-md"
+              data-test="setup-pending-vault-protection"
+            >
+              <div class="text-subtitle2 q-mb-xs">
+                {{ $t('vaultProtection.title') }}
+              </div>
+              <p class="text-caption setup-muted q-mt-none q-mb-sm">
+                {{ $t('vaultProtection.hint') }}
+              </p>
+              <div
+                v-if="passkeysSupported"
+                class="row q-gutter-sm q-mb-sm"
+                role="group"
+                :aria-label="$t('vaultProtection.title')"
+              >
+                <UiButton
+                  :color="
+                    vaultProtectionMethod === 'password' ? 'primary' : undefined
+                  "
+                  :unelevated="vaultProtectionMethod === 'password'"
+                  :outline="vaultProtectionMethod !== 'password'"
+                  dense
+                  no-caps
+                  :label="$t('vaultProtection.usePassword')"
+                  data-test="setup-protect-password-tab"
+                  @click="vaultProtectionMethod = 'password'"
+                />
+                <UiButton
+                  :color="
+                    vaultProtectionMethod === 'passkey' ? 'primary' : undefined
+                  "
+                  :unelevated="vaultProtectionMethod === 'passkey'"
+                  :outline="vaultProtectionMethod !== 'passkey'"
+                  dense
+                  no-caps
+                  :label="$t('vaultProtection.usePasskey')"
+                  data-test="setup-protect-passkey-tab"
+                  @click="vaultProtectionMethod = 'passkey'"
+                />
+              </div>
+              <template v-if="vaultProtectionMethod === 'password'">
+                <UiInput
+                  v-model="vaultPassword"
+                  type="password"
+                  outlined
+                  dense
+                  class="q-mb-sm"
+                  autocomplete="new-password"
+                  :label="$t('vaultProtection.passwordLabel')"
+                  :disabled="busy"
+                  data-test="setup-password-input"
+                />
+                <UiInput
+                  v-model="vaultPasswordConfirm"
+                  type="password"
+                  outlined
+                  dense
+                  class="q-mb-sm"
+                  autocomplete="new-password"
+                  :label="$t('vaultProtection.confirmPasswordLabel')"
+                  :disabled="busy"
+                  data-test="setup-password-confirm-input"
+                />
+              </template>
+              <p v-else class="text-caption setup-muted q-my-xs">
+                {{ $t('vaultProtection.passkeyHint') }}
+              </p>
+            </div>
+            <div
               v-if="account.pendingReady && account.pendingIdentityAddress"
               class="row q-gutter-sm q-mt-md items-center"
             >
@@ -425,7 +499,9 @@
                 no-caps
                 :label="$t('accountRecovery.activate_account')"
                 data-test="activate-account"
-                :disabled="busy"
+                :disabled="
+                  busy || (needsVaultProtection && !vaultPasswordValid)
+                "
                 :loading="busy"
                 @click="activate"
               />
@@ -739,6 +815,79 @@
                 autocomplete="off"
                 data-test="display-name"
               />
+              <div
+                v-if="!tauriDesktop"
+                class="q-mb-md"
+                data-test="setup-policy-vault-protection"
+              >
+                <div class="text-subtitle2 q-mb-xs">
+                  {{ $t('vaultProtection.title') }}
+                </div>
+                <p class="text-caption setup-muted q-mt-none q-mb-sm">
+                  {{ $t('vaultProtection.hint') }}
+                </p>
+                <div
+                  v-if="passkeysSupported"
+                  class="row q-gutter-sm q-mb-sm"
+                  role="group"
+                  :aria-label="$t('vaultProtection.title')"
+                >
+                  <UiButton
+                    :color="
+                      vaultProtectionMethod === 'password'
+                        ? 'primary'
+                        : undefined
+                    "
+                    :unelevated="vaultProtectionMethod === 'password'"
+                    :outline="vaultProtectionMethod !== 'password'"
+                    dense
+                    no-caps
+                    :label="$t('vaultProtection.usePassword')"
+                    data-test="setup-protect-password-tab"
+                    @click="vaultProtectionMethod = 'password'"
+                  />
+                  <UiButton
+                    :color="
+                      vaultProtectionMethod === 'passkey'
+                        ? 'primary'
+                        : undefined
+                    "
+                    :unelevated="vaultProtectionMethod === 'passkey'"
+                    :outline="vaultProtectionMethod !== 'passkey'"
+                    dense
+                    no-caps
+                    :label="$t('vaultProtection.usePasskey')"
+                    data-test="setup-protect-passkey-tab"
+                    @click="vaultProtectionMethod = 'passkey'"
+                  />
+                </div>
+                <template v-if="vaultProtectionMethod === 'password'">
+                  <UiInput
+                    v-model="vaultPassword"
+                    type="password"
+                    outlined
+                    dense
+                    class="q-mb-sm"
+                    autocomplete="new-password"
+                    :label="$t('vaultProtection.passwordLabel')"
+                    :disabled="busy"
+                    data-test="setup-password-input"
+                  />
+                  <UiInput
+                    v-model="vaultPasswordConfirm"
+                    type="password"
+                    outlined
+                    dense
+                    autocomplete="new-password"
+                    :label="$t('vaultProtection.confirmPasswordLabel')"
+                    :disabled="busy"
+                    data-test="setup-password-confirm-input"
+                  />
+                </template>
+                <p v-else class="text-caption setup-muted q-my-xs">
+                  {{ $t('vaultProtection.passkeyHint') }}
+                </p>
+              </div>
               <UiAccordion
                 class="setup-advanced-accordion"
                 :label="$t('accountRecovery.advanced_options')"
@@ -784,7 +933,11 @@
                   no-caps
                   :label="$t('welcome.createAccount')"
                   data-test="generate-backups"
-                  :disabled="busy || !displayName.trim()"
+                  :disabled="
+                    busy ||
+                    !displayName.trim() ||
+                    (!tauriDesktop && !vaultPasswordValid)
+                  "
                   :loading="busy"
                 />
                 <UiButton
@@ -1260,6 +1413,10 @@ import {
   type PasskeyAccountAction,
 } from '../accounts/passkey-prf'
 import {
+  PASSWORD_MIN_LENGTH,
+  hasPasswordVaultForAccount,
+} from '../accounts/password-vault'
+import {
   legacyStatus as legacy,
   retryLegacyInspection,
 } from '../accounts/legacy'
@@ -1340,6 +1497,28 @@ const t = useTranslate()
 const ceremony = createAccountCeremony()
 const passkeysSupported = supportsPasskeyPrf()
 const tauriDesktop = isTauriRuntime()
+const vaultProtectionMethod = ref<'password' | 'passkey'>('password')
+const vaultPassword = ref('')
+const vaultPasswordConfirm = ref('')
+const sealedPendingOperationId = ref<string | null>(null)
+const vaultPasswordValid = computed(
+  () =>
+    vaultProtectionMethod.value === 'passkey' ||
+    (vaultPassword.value.length >= PASSWORD_MIN_LENGTH &&
+      vaultPassword.value === vaultPasswordConfirm.value),
+)
+const needsVaultProtection = computed(() => {
+  if (tauriDesktop) return false
+  const pending = account.pending
+  if (!pending) return false
+  const opId = pending.account.receipt?.operationId
+  if (opId && sealedPendingOperationId.value === opId) return false
+  const pendingAccountId = pending.account.receipt?.context?.accountId
+  if (pendingAccountId && hasPasswordVaultForAccount(pendingAccountId)) {
+    return false
+  }
+  return true
+})
 const showPasskeyOptions = computed(() => {
   if (!tauriDesktop) return true
   const protocol = typeof window !== 'undefined' ? window.location.protocol : ''
@@ -1866,6 +2045,8 @@ const statusText = computed(() =>
 function clearSecrets(preserveLegacyPhrase = false) {
   shownShare.value = ''
   shareInput.value = ''
+  vaultPassword.value = ''
+  vaultPasswordConfirm.value = ''
   if (!preserveLegacyPhrase) {
     legacyPhrase.value = ''
   }
@@ -2020,6 +2201,7 @@ function beginPasskey(action: PasskeyAccountAction) {
     const mayAutoActivate = !account.account && !legacy.present
     const outcome = await ceremony.beginPasskey(action)
     if (!isCurrent()) return
+    sealedPendingOperationId.value = outcome.attemptId
     applyDiscoveredRelay(outcome, isCurrent)
     changeMode('choice')
     if (action === 'login' && outcome.loginVerification === 'unreachable')
@@ -2050,6 +2232,16 @@ function beginNew() {
     error.value = t('accountRecovery.display_name_required')
     return Promise.resolve()
   }
+  if (!tauriDesktop && vaultProtectionMethod.value === 'password') {
+    if (vaultPassword.value.length < PASSWORD_MIN_LENGTH) {
+      error.value = t('vaultProtection.passwordTooShort')
+      return Promise.resolve()
+    }
+    if (vaultPassword.value !== vaultPasswordConfirm.value) {
+      error.value = t('vaultProtection.passwordMismatch')
+      return Promise.resolve()
+    }
+  }
   return run(async isCurrent => {
     shareReport.value = []
     insufficientSets.value = []
@@ -2057,6 +2249,18 @@ function beginNew() {
     applyCustomRelaySelection()
     const outcome = await ceremony.createDirect(displayName.value)
     if (!isCurrent()) return
+    if (!tauriDesktop) {
+      if (vaultProtectionMethod.value === 'passkey') {
+        await accountSession.sealPendingWithPasskey?.()
+      } else {
+        const chosenPassword = vaultPassword.value
+        await accountSession.sealPendingWithPassword?.(chosenPassword)
+        vaultPassword.value = ''
+        vaultPasswordConfirm.value = ''
+      }
+      sealedPendingOperationId.value = outcome.attemptId
+      if (!isCurrent()) return
+    }
     applyDiscoveredRelay(outcome, isCurrent)
     if (
       alive &&
@@ -2175,6 +2379,26 @@ async function activateStagedAccount(expectedAttemptId?: string) {
   try {
     const pending = account.pending
     if (!pending) return
+    if (needsVaultProtection.value) {
+      if (vaultProtectionMethod.value === 'passkey') {
+        await accountSession.sealPendingWithPasskey?.()
+      } else {
+        if (vaultPassword.value.length < PASSWORD_MIN_LENGTH) {
+          error.value = t('vaultProtection.passwordTooShort')
+          return
+        }
+        if (vaultPassword.value !== vaultPasswordConfirm.value) {
+          error.value = t('vaultProtection.passwordMismatch')
+          return
+        }
+        const chosenPassword = vaultPassword.value
+        await accountSession.sealPendingWithPassword?.(chosenPassword)
+        vaultPassword.value = ''
+        vaultPasswordConfirm.value = ''
+      }
+      sealedPendingOperationId.value = pending.account.receipt.operationId
+      if (!current()) return
+    }
     activating.value = true
     applyCustomRelaySelection()
     const identityAddress = account.pendingIdentityAddress

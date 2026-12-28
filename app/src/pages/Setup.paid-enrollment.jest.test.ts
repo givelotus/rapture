@@ -163,6 +163,16 @@ function translate(key: string, params?: Record<string, unknown>): string {
   return typeof value === 'string' ? value : key
 }
 
+async function fillSetupPassword(wrapper: ReturnType<typeof mount>) {
+  await wrapper
+    .find('[data-test="setup-password-input"] input')
+    .setValue('strong-test-password-1234')
+  await wrapper
+    .find('[data-test="setup-password-confirm-input"] input')
+    .setValue('strong-test-password-1234')
+  await flushPromises()
+}
+
 describe('Setup.vue — self-funded paid enrollment flow', () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -207,6 +217,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     })
     await flushPromises()
 
+    await fillSetupPassword(wrapper)
     await wrapper.find('[data-test="activate-account"]').trigger('click')
     await flushPromises()
 
@@ -282,6 +293,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     })
     await flushPromises()
 
+    await fillSetupPassword(wrapper)
     await wrapper.find('[data-test="activate-account"]').trigger('click')
     await flushPromises()
 
@@ -324,6 +336,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     })
     await flushPromises()
 
+    await fillSetupPassword(wrapper)
     await wrapper.find('[data-test="activate-account"]').trigger('click')
     await flushPromises()
 
@@ -426,6 +439,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     })
     await flushPromises()
 
+    await fillSetupPassword(wrapper)
     await wrapper.find('[data-test="activate-account"]').trigger('click')
     await flushPromises()
 
@@ -522,6 +536,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     })
     await flushPromises()
 
+    await fillSetupPassword(wrapper)
     await wrapper.find('[data-test="activate-account"]').trigger('click')
     await flushPromises()
 
@@ -617,6 +632,7 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     })
     await flushPromises()
 
+    await fillSetupPassword(wrapper)
     await wrapper.find('[data-test="activate-account"]').trigger('click')
     await flushPromises()
 

@@ -234,6 +234,9 @@ beforeEach(() => {
   jest.spyOn(contactStore, 'refresh').mockResolvedValue(undefined)
 
   jest.spyOn(mockSession, 'initialize').mockResolvedValue(undefined)
+  jest
+    .spyOn(mockSession, 'sealPendingWithPassword')
+    .mockResolvedValue(undefined)
   jest.spyOn(mockSession, 'activatePending').mockImplementation(async () => {
     mockAccount.account = mockAccount.pending?.account ?? {
       accountId: 'acc-1',
@@ -362,6 +365,13 @@ describe('Onboard.vue & /onboard route', () => {
 
     const view = renderOnboard()
     try {
+      await view
+        .get('[data-test="onboard-password-input"]')
+        .setValue('strong-test-password-1234')
+      await view
+        .get('[data-test="onboard-password-confirm-input"]')
+        .setValue('strong-test-password-1234')
+      await flushPromises()
       await view.get('[data-test="onboard-create-direct"]').trigger('click')
       await flushPromises()
 
@@ -424,6 +434,13 @@ describe('Onboard.vue & /onboard route', () => {
 
     const view = renderOnboard()
     try {
+      await view
+        .get('[data-test="onboard-password-input"]')
+        .setValue('strong-test-password-1234')
+      await view
+        .get('[data-test="onboard-password-confirm-input"]')
+        .setValue('strong-test-password-1234')
+      await flushPromises()
       await view.get('[data-test="onboard-create-direct"]').trigger('click')
       await flushPromises()
       expect(mockSession.activatePending).toHaveBeenCalledWith(
@@ -680,6 +697,13 @@ describe('Onboard.vue & /onboard route', () => {
       expect(banner.text()).toContain(created.bearerDestination.address)
       expect(created.bearerDestination.address).toMatch(/^txpi1/)
 
+      await view
+        .get('[data-test="onboard-password-input"]')
+        .setValue('strong-test-password-1234')
+      await view
+        .get('[data-test="onboard-password-confirm-input"]')
+        .setValue('strong-test-password-1234')
+      await flushPromises()
       await view.get('[data-test="onboard-create-direct"]').trigger('click')
       await flushPromises()
 
@@ -1135,6 +1159,13 @@ describe('Onboard.vue & /onboard route', () => {
 
     const view = renderOnboard({ claimSweepRunner: sweepRunner })
     try {
+      await view
+        .get('[data-test="onboard-password-input"]')
+        .setValue('strong-test-password-1234')
+      await view
+        .get('[data-test="onboard-password-confirm-input"]')
+        .setValue('strong-test-password-1234')
+      await flushPromises()
       await view.get('[data-test="onboard-create-direct"]').trigger('click')
       await flushPromises()
 

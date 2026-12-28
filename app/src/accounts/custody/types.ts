@@ -129,6 +129,11 @@ export interface AccountCustody {
   openPending(attemptId: string): Promise<readonly DomainRoot[]>
   openPendingBip39Seed(attemptId: string): Promise<Uint8Array>
   /**
+   * Caller-owned copy of a staged, not yet active Codex32 account root, used to
+   * seal it into an encrypted Password or Passkey vault before activation.
+   */
+  exportPendingAccountRoot?(attemptId: string): Promise<Uint8Array | null>
+  /**
    * The active account and a caller-owned copy of its account root, for issuing backup
    * shares. `accountRoot` is null for an account stored before roots were kept: no backup
    * can be issued for it, and callers must say so rather than split something else.

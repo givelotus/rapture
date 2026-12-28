@@ -160,6 +160,16 @@ function render() {
   })
 }
 
+async function fillSetupPassword(view: ReturnType<typeof render>) {
+  await view
+    .get('[data-test="setup-password-input"] input')
+    .setValue('strong-test-password-1234')
+  await view
+    .get('[data-test="setup-password-confirm-input"] input')
+    .setValue('strong-test-password-1234')
+  await flushPromises()
+}
+
 describe('pending identity profile preview', () => {
   const address = '0x00000000000000000000000000000000000000Aa'
   const pending = {
@@ -331,7 +341,7 @@ describe('Setup page advanced relay configuration', () => {
       view.get('[data-test="generate-backups"]').attributes('disabled'),
     ).toBeDefined()
     await displayNameInput.setValue('Alice')
-    await flushPromises()
+    await fillSetupPassword(view)
     expect(
       view.get('[data-test="generate-backups"]').attributes('disabled'),
     ).toBeUndefined()
@@ -354,6 +364,7 @@ describe('Setup page advanced relay configuration', () => {
 
     // Enter display name and custom relay URL
     await view.get('[data-test="display-name"] input').setValue('Alice')
+    await fillSetupPassword(view)
     const customUrl = 'https://custom-relay.example.com'
     const input = view.get('[data-test="custom-relay-input-inner"]')
     await input.setValue(customUrl)
@@ -380,6 +391,7 @@ describe('Setup page advanced relay configuration', () => {
     expect(view.find('[data-test="backup-policy"]').exists()).toBe(false)
 
     await view.get('[data-test="display-name"] input').setValue('Alice')
+    await fillSetupPassword(view)
     const defaultRelay = getDefaultRelayBaseUrl()
     const customUrl = 'https://custom-relay.example.com'
     const input = view.get('[data-test="custom-relay-input-inner"]')
@@ -502,6 +514,7 @@ describe('Setup page advanced relay configuration', () => {
           return outcome
         })
       const view = render()
+      await fillSetupPassword(view)
       await view.get('[data-test="activate-account"]').trigger('click')
       await flushPromises()
       expect(read).toHaveBeenCalledTimes(1)
@@ -550,6 +563,7 @@ describe('Setup page advanced relay configuration', () => {
       })
 
       const view = render()
+      await fillSetupPassword(view)
       await view.get('[data-test="activate-account"]').trigger('click')
       await flushPromises()
       expect(accountSession.activatePending).toHaveBeenCalledTimes(1)
@@ -581,6 +595,7 @@ describe('Setup page advanced relay configuration', () => {
     })
     const view = render()
     await flushPromises()
+    await fillSetupPassword(view)
     await view.get('[data-test="activate-account"]').trigger('click')
     await flushPromises()
     expect(useProfileStore().profile.name).toBe('Existing Name')
@@ -609,6 +624,7 @@ describe('Setup page advanced relay configuration', () => {
     })
     const view = render()
     await flushPromises()
+    await fillSetupPassword(view)
     await view.get('[data-test="activate-account"]').trigger('click')
     await flushPromises()
     expect(useProfileStore().owner).toBe(

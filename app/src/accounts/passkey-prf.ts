@@ -10,7 +10,7 @@ import {
   walletPrfInput,
   type WalletEnvelope,
 } from '@givelotus/passkey-envelope'
-import { getActiveBrand } from 'src/config/brand'
+import { getActiveBrand } from '../config/brand'
 
 export type PasskeyAccountAction = 'create' | 'login'
 export type PasskeyFailureCode =
@@ -671,6 +671,67 @@ export async function getPasskeyAccountRoot(
       credentialIdB64,
       prfOutput,
     )
+  } catch (error) {
+    throw mapWebAuthnError(error)
+  } finally {
+    prfSalt.fill(0)
+    prfOutput?.fill(0)
+  }
+}
+
+/**
+ * Enrolls a new WebAuthn Passkey PRF credential and wraps an existing 32-byte
+ * Codex32 account root into a 2-layer DEK+KEK passkey vault.
+ */
+export async function sealSeedWithPasskey(
+  seed: Uint8Array,
+  options: PasskeyAccountOptions & { readonly vaultId?: string } = {},
+): Promise<PasskeyWrappedSeedVault> {
+  if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
+    throw new PasskeyAccountError('failed')
+  }
+  if (!supportsPasskeyPrf() || !globalThis.location?.hostname) {
+    throw new PasskeyAccountError('unsupported')
+  }
+  const rpId = globalThis.location.hostname
+  const productName = getActiveBrand().productName
+  const accountName = `${productName} account`
+  const webAuthn = options.webAuthn ?? browserWebAuthnAdapter()
+  const vaultStore = options.vaultStore ?? createLocalStoragePasskeyVaultStore()
+  const prfSalt = await walletPrfInput(PASSKEY_PRF_SALT_DOMAIN)
+
+  let prfOutput: Uint8Array | undefined
+  try {
+    const challenge = globalThis.crypto.getRandomValues(new Uint8Array(32))
+    const userId = globalThis.crypto.getRandomValues(new Uint8Array(32))
+    const created = await webAuthn.createCredential({
+      rp: { id: rpId, name: productName },
+      user: { id: userId, name: accountName, displayName: accountName },
+      challenge,
+      prfSalt,
+    })
+    prfOutput = created.prfOutput
+    if (!prfOutput && created.prfEnabled) {
+      const assertion = await webAuthn.getCredential({
+        rpId,
+        challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
+        prfSalt,
+        allowCredentialId: created.credentialId,
+      })
+      prfOutput = assertion.prfOutput
+    }
+    if (!prfOutput || prfOutput.byteLength !== 32) {
+      throw new PasskeyAccountError('prf')
+    }
+    const vault = await createPasskeyWrappedVault({
+      seed,
+      credentialId: created.credentialId,
+      prfOutput,
+      label: `${productName} passkey`,
+      ...(options.vaultId ? { vaultId: options.vaultId } : {}),
+    })
+    vaultStore.saveVault(vault)
+    return vault
   } catch (error) {
     throw mapWebAuthnError(error)
   } finally {
