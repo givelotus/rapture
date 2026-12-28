@@ -679,6 +679,7 @@ import {
   automaticGameSteps,
   automaticStepOperationId,
   isAutomaticGameItem,
+  runWithAutomaticGameStepLease,
 } from '../utils/automatic-game-steps'
 import { useLeaderStore } from '../stores/leader'
 import { buildDiceChallenge, buildRpsChallenge } from '../utils/p2p-games'
@@ -3242,13 +3243,25 @@ export default defineComponent({
       if (!step || !conversationId || this.sendingMessage || this.resumingHand)
         return
       this.blackjackAttempted.add(step.key)
-      // Every automatic step pays nothing (see above), so it carries no stamp either. Its
-      // message ID is derived from the step, so another device's copy of it is the same message.
-      await this.sendFollowUpItems({
-        items: [step.item],
-        stampValueWei: 0n,
-        operationId: automaticStepOperationId(conversationId, step.key),
-      })
+      // Acquire an ephemeral cross-device relay lease on `game:<conversationId>` so only one
+      // open device/tab sends this automatic step. If another device already holds the lease,
+      // skip cleanly and allow this device to retry later if needed.
+      const leaseResult = await runWithAutomaticGameStepLease(
+        { conversationId },
+        async () => {
+          if (this.sendingMessage || this.resumingHand) return
+          // Every automatic step pays nothing (see above), so it carries no stamp either. Its
+          // message ID is derived from the step, so another device's copy of it is the same message.
+          await this.sendFollowUpItems({
+            items: [step.item],
+            stampValueWei: 0n,
+            operationId: automaticStepOperationId(conversationId, step.key),
+          })
+        },
+      )
+      if (!leaseResult.executed) {
+        this.blackjackAttempted.delete(step.key)
+      }
     },
     /** The name of whoever sent this message: this user, or the message's own sender. */
     messageSenderName(msg: ChatMessage, index: number): string {

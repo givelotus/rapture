@@ -1128,18 +1128,146 @@ export async function fetchCanonicalMailboxPage(
   })
 }
 
+export const DEFAULT_LEASE_TTL_MS = 30_000
+export const DEFAULT_LEASE_TIMEOUT_MS = 2_500
+export const DEFAULT_LEASE_RENEW_INTERVAL_MS = 15_000
+
+const VALID_DEVICE_ID_RE = /^[a-zA-Z0-9:_-]+$/
+const WS_READY_STATE_OPEN =
+  typeof WebSocket.OPEN === 'number' ? WebSocket.OPEN : 1
+
+/** Generates an ASCII device identifier matching `[a-zA-Z0-9:_-]+`. */
+export function generateMailboxDeviceId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID()
+  }
+  const rand = Math.random().toString(36).slice(2, 10)
+  const time = Date.now().toString(36)
+  return `dev-${time}-${rand}`
+}
+
+let defaultTabDeviceId: string | undefined
+
+function getDefaultMailboxDeviceId(): string {
+  if (!defaultTabDeviceId) {
+    defaultTabDeviceId = generateMailboxDeviceId()
+  }
+  return defaultTabDeviceId
+}
+
+function normalizeDeviceId(
+  deviceId: string | undefined,
+  fallback: string,
+): string {
+  if (deviceId && VALID_DEVICE_ID_RE.test(deviceId)) {
+    return deviceId
+  }
+  return fallback
+}
+
+export interface LeaseResult {
+  readonly granted: boolean
+  readonly scope: string
+  readonly holder: string | null
+  readonly expiresAtMs: number
+  /** True when the relay did not reply in time (e.g. older relay build) or the WebSocket is
+   * unavailable, so the client fell back gracefully instead of hanging. */
+  readonly fallback?: boolean
+  readonly error?: string
+}
+
+export interface LeaseAcquireOptions {
+  readonly deviceId?: string
+  readonly ttlMs?: number
+  readonly timeoutMs?: number
+}
+
+export interface LeaseReleaseOptions {
+  readonly deviceId?: string
+  readonly timeoutMs?: number
+}
+
+export interface HoldLeaseOptions extends LeaseAcquireOptions {
+  readonly renewIntervalMs?: number
+}
+
+export interface LeaseHandle {
+  readonly granted: boolean
+  readonly fallback: boolean
+  readonly scope: string
+  readonly holder: string | null
+  readonly expiresAtMs: number
+  readonly error?: string
+  release(): Promise<void>
+}
+
+export interface LeaseStateEvent {
+  readonly scope: string
+  readonly holder: string | null
+  readonly expiresAtMs: number
+}
+
+export interface DevicePresenceEvent {
+  readonly deviceId: string
+  readonly activeAt: number
+  readonly payload?: unknown
+}
+
 export interface CanonicalMailboxStreamParams extends CanonicalMailboxAuthParams {
   readonly onRecord: (record: CanonicalMailboxRecord) => void
   readonly onError?: (error: Error) => void
   readonly onReady?: () => void
   readonly onClose?: () => void
+  /** Stable per-tab/per-instance ASCII identifier (`[a-zA-Z0-9:_-]+`). Generated if omitted. */
+  readonly deviceId?: string
 }
 
 export interface CanonicalMailboxStreamHandle {
+  readonly deviceId: string
   close: () => void
+  /** Acquire an ephemeral cross-device lease on `scope`.
+   * - Defaults: `ttlMs = 30_000`, `timeoutMs = 2_500`.
+   * - If the connected relay is an older build that does not reply within `timeoutMs`, or if
+   *   the WebSocket is not currently open, resolves gracefully with
+   *   `{ granted: true, fallback: true, scope, holder: deviceId, expiresAtMs: Date.now() + ttlMs }`.
+   * - If the WebSocket closes while a request is in flight, resolves cleanly with
+   *   `{ granted: false, fallback: true, scope, holder: null, expiresAtMs: 0, error: 'websocket_closed' }`. */
+  acquireLease: (
+    scope: string,
+    options?: LeaseAcquireOptions,
+  ) => Promise<LeaseResult>
+  /** Renew an existing lease on `scope`. Defaults: `ttlMs = 30_000`, `timeoutMs = 2_500`. */
+  renewLease: (
+    scope: string,
+    options?: LeaseAcquireOptions,
+  ) => Promise<LeaseResult>
+  /** Release an existing lease on `scope`. Default `timeoutMs = 2_500`. */
+  releaseLease: (
+    scope: string,
+    options?: LeaseReleaseOptions,
+  ) => Promise<LeaseResult>
+  /** Acquire a lease, auto-renew it every `renewIntervalMs` (default `15_000` ms / half of `ttlMs`)
+   * while held, and return a handle whose `release()` immediately clears the timer and sends
+   * `lease-release`. */
+  holdLease: (scope: string, options?: HoldLeaseOptions) => Promise<LeaseHandle>
+  /** Broadcast ephemeral device presence to sibling connections of this mailbox. Returns false
+   * if the WebSocket is not open. */
+  sendDevicePresence: (
+    payload?: Record<string, unknown>,
+    options?: { deviceId?: string },
+  ) => boolean
+  /** Subscribe to server-pushed `lease-state` broadcasts. Returns an unsubscribe function. */
+  onLeaseState: (listener: (event: LeaseStateEvent) => void) => () => void
+  /** Subscribe to server-pushed `device-presence` broadcasts. Returns an unsubscribe function. */
+  onDevicePresence: (
+    listener: (event: DevicePresenceEvent) => void,
+  ) => () => void
 }
 
-/** Connects to authenticated WebSocket mailbox stream (/message/monad/cbor/mailbox/:address/ws). */
+/** Connects to authenticated WebSocket mailbox stream (/api/v1/message/mailbox/:address/ws). */
 export async function connectCanonicalMailboxStream(
   params: CanonicalMailboxStreamParams,
 ): Promise<CanonicalMailboxStreamHandle> {
@@ -1199,9 +1327,348 @@ export async function connectCanonicalMailboxStream(
     params.recipient
   }/ws?${query.toString()}`
 
+  const streamDeviceId = normalizeDeviceId(
+    params.deviceId,
+    getDefaultMailboxDeviceId(),
+  )
   const ws = new WebSocket(wsUrl)
   let closed = false
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined
+  let nextReqSeq = 0
+
+  interface PendingLeaseRequest {
+    readonly scope: string
+    readonly timer: ReturnType<typeof setTimeout>
+    readonly resolve: (result: LeaseResult) => void
+    readonly onDisconnect: () => LeaseResult
+  }
+
+  const pendingLeaseRequests = new Map<string, PendingLeaseRequest>()
+  const activeHoldCleanups = new Set<() => void>()
+  const leaseStateListeners = new Set<(event: LeaseStateEvent) => void>()
+  const devicePresenceListeners = new Set<
+    (event: DevicePresenceEvent) => void
+  >()
+
+  const isWsOpen = () =>
+    !closed &&
+    ws.readyState === WS_READY_STATE_OPEN &&
+    typeof ws.send === 'function'
+
+  const nextReqId = (): string => {
+    nextReqSeq += 1
+    return `lease-${streamDeviceId}-${nextReqSeq}`
+  }
+
+  const settlePendingOnClose = () => {
+    for (const [reqId, pending] of pendingLeaseRequests.entries()) {
+      pendingLeaseRequests.delete(reqId)
+      clearTimeout(pending.timer)
+      pending.resolve(pending.onDisconnect())
+    }
+    for (const stopHold of activeHoldCleanups) {
+      stopHold()
+    }
+    activeHoldCleanups.clear()
+  }
+
+  const sendLeaseFrame = (
+    frame: Record<string, unknown>,
+    scope: string,
+    timeoutMs: number,
+    onTimeout: () => LeaseResult,
+    onDisconnect: () => LeaseResult,
+  ): Promise<LeaseResult> => {
+    if (!isWsOpen()) {
+      return Promise.resolve(onDisconnect())
+    }
+    const reqId = nextReqId()
+    return new Promise<LeaseResult>(resolve => {
+      const timer = setTimeout(() => {
+        if (!pendingLeaseRequests.delete(reqId)) return
+        resolve(onTimeout())
+      }, timeoutMs)
+      pendingLeaseRequests.set(reqId, {
+        scope,
+        timer,
+        resolve,
+        onDisconnect,
+      })
+      try {
+        ws.send(JSON.stringify({ ...frame, reqId }))
+      } catch {
+        if (pendingLeaseRequests.delete(reqId)) {
+          clearTimeout(timer)
+          resolve(onDisconnect())
+        }
+      }
+    })
+  }
+
+  const acquireLease = (
+    scope: string,
+    options?: LeaseAcquireOptions,
+  ): Promise<LeaseResult> => {
+    const effectiveDeviceId = normalizeDeviceId(
+      options?.deviceId,
+      streamDeviceId,
+    )
+    const ttlMs = options?.ttlMs ?? DEFAULT_LEASE_TTL_MS
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_LEASE_TIMEOUT_MS
+    if (!isWsOpen()) {
+      return Promise.resolve({
+        granted: true,
+        fallback: true,
+        scope,
+        holder: effectiveDeviceId,
+        expiresAtMs: Date.now() + ttlMs,
+        error: 'websocket_disconnected',
+      })
+    }
+    return sendLeaseFrame(
+      {
+        type: 'lease-acquire',
+        scope,
+        deviceId: effectiveDeviceId,
+        ttlMs,
+      },
+      scope,
+      timeoutMs,
+      () => ({
+        granted: true,
+        fallback: true,
+        scope,
+        holder: effectiveDeviceId,
+        expiresAtMs: Date.now() + ttlMs,
+      }),
+      () => ({
+        granted: false,
+        fallback: true,
+        scope,
+        holder: null,
+        expiresAtMs: 0,
+        error: 'websocket_closed',
+      }),
+    )
+  }
+
+  const renewLease = (
+    scope: string,
+    options?: LeaseAcquireOptions,
+  ): Promise<LeaseResult> => {
+    const effectiveDeviceId = normalizeDeviceId(
+      options?.deviceId,
+      streamDeviceId,
+    )
+    const ttlMs = options?.ttlMs ?? DEFAULT_LEASE_TTL_MS
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_LEASE_TIMEOUT_MS
+    if (!isWsOpen()) {
+      return Promise.resolve({
+        granted: false,
+        fallback: true,
+        scope,
+        holder: null,
+        expiresAtMs: 0,
+        error: 'websocket_disconnected',
+      })
+    }
+    return sendLeaseFrame(
+      {
+        type: 'lease-renew',
+        scope,
+        deviceId: effectiveDeviceId,
+        ttlMs,
+      },
+      scope,
+      timeoutMs,
+      () => ({
+        granted: true,
+        fallback: true,
+        scope,
+        holder: effectiveDeviceId,
+        expiresAtMs: Date.now() + ttlMs,
+      }),
+      () => ({
+        granted: false,
+        fallback: true,
+        scope,
+        holder: null,
+        expiresAtMs: 0,
+        error: 'websocket_closed',
+      }),
+    )
+  }
+
+  const releaseLease = (
+    scope: string,
+    options?: LeaseReleaseOptions,
+  ): Promise<LeaseResult> => {
+    const effectiveDeviceId = normalizeDeviceId(
+      options?.deviceId,
+      streamDeviceId,
+    )
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_LEASE_TIMEOUT_MS
+    if (!isWsOpen()) {
+      return Promise.resolve({
+        granted: false,
+        fallback: true,
+        scope,
+        holder: null,
+        expiresAtMs: 0,
+        error: 'websocket_disconnected',
+      })
+    }
+    return sendLeaseFrame(
+      {
+        type: 'lease-release',
+        scope,
+        deviceId: effectiveDeviceId,
+      },
+      scope,
+      timeoutMs,
+      () => ({
+        granted: false,
+        fallback: true,
+        scope,
+        holder: null,
+        expiresAtMs: 0,
+      }),
+      () => ({
+        granted: false,
+        fallback: true,
+        scope,
+        holder: null,
+        expiresAtMs: 0,
+        error: 'websocket_closed',
+      }),
+    )
+  }
+
+  const holdLease = async (
+    scope: string,
+    options?: HoldLeaseOptions,
+  ): Promise<LeaseHandle> => {
+    const effectiveDeviceId = normalizeDeviceId(
+      options?.deviceId,
+      streamDeviceId,
+    )
+    const ttlMs = options?.ttlMs ?? DEFAULT_LEASE_TTL_MS
+    const renewIntervalMs =
+      options?.renewIntervalMs ??
+      (ttlMs === DEFAULT_LEASE_TTL_MS
+        ? DEFAULT_LEASE_RENEW_INTERVAL_MS
+        : Math.max(1_000, Math.floor(ttlMs / 2)))
+    const initial = await acquireLease(scope, {
+      deviceId: effectiveDeviceId,
+      ttlMs,
+      timeoutMs: options?.timeoutMs,
+    })
+    let released = false
+    let currentHolder = initial.holder
+    let currentExpiresAtMs = initial.expiresAtMs
+    let renewTimer: ReturnType<typeof setInterval> | undefined
+
+    const stopRenewal = () => {
+      if (renewTimer !== undefined) {
+        clearInterval(renewTimer)
+        renewTimer = undefined
+      }
+    }
+
+    if (initial.granted && !initial.fallback && !closed) {
+      renewTimer = setInterval(() => {
+        if (released || closed) {
+          stopRenewal()
+          activeHoldCleanups.delete(stopRenewal)
+          return
+        }
+        void renewLease(scope, {
+          deviceId: effectiveDeviceId,
+          ttlMs,
+          timeoutMs: options?.timeoutMs,
+        }).then(res => {
+          if (released) return
+          if (res.granted) {
+            currentHolder = res.holder
+            currentExpiresAtMs = res.expiresAtMs
+          } else if (!res.fallback) {
+            stopRenewal()
+            activeHoldCleanups.delete(stopRenewal)
+          }
+        })
+      }, renewIntervalMs)
+      activeHoldCleanups.add(stopRenewal)
+    }
+
+    const release = async (): Promise<void> => {
+      if (released) return
+      released = true
+      stopRenewal()
+      activeHoldCleanups.delete(stopRenewal)
+      if (initial.granted && !initial.fallback) {
+        await releaseLease(scope, {
+          deviceId: effectiveDeviceId,
+          timeoutMs: options?.timeoutMs,
+        })
+      }
+    }
+
+    return {
+      granted: initial.granted,
+      fallback: Boolean(initial.fallback),
+      scope: initial.scope,
+      get holder() {
+        return currentHolder
+      },
+      get expiresAtMs() {
+        return currentExpiresAtMs
+      },
+      ...(initial.error !== undefined ? { error: initial.error } : {}),
+      release,
+    }
+  }
+
+  const sendDevicePresence = (
+    payload?: Record<string, unknown>,
+    options?: { deviceId?: string },
+  ): boolean => {
+    if (!isWsOpen()) return false
+    const effectiveDeviceId = normalizeDeviceId(
+      options?.deviceId,
+      streamDeviceId,
+    )
+    try {
+      ws.send(
+        JSON.stringify({
+          type: 'device-presence',
+          deviceId: effectiveDeviceId,
+          activeAt: Date.now(),
+          payload: payload ?? {},
+        }),
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const onLeaseState = (
+    listener: (event: LeaseStateEvent) => void,
+  ): (() => void) => {
+    leaseStateListeners.add(listener)
+    return () => {
+      leaseStateListeners.delete(listener)
+    }
+  }
+
+  const onDevicePresence = (
+    listener: (event: DevicePresenceEvent) => void,
+  ): (() => void) => {
+    devicePresenceListeners.add(listener)
+    return () => {
+      devicePresenceListeners.delete(listener)
+    }
+  }
 
   const cleanup = () => {
     if (!closed) {
@@ -1210,6 +1677,7 @@ export async function connectCanonicalMailboxStream(
         clearInterval(heartbeatTimer)
         heartbeatTimer = undefined
       }
+      settlePendingOnClose()
       try {
         ws.close()
       } catch {
@@ -1228,7 +1696,7 @@ export async function connectCanonicalMailboxStream(
       clearInterval(heartbeatTimer)
     }
     heartbeatTimer = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
+      if (ws.readyState === WS_READY_STATE_OPEN) {
         try {
           const nodeWs = ws as WebSocket & { ping?: () => void }
           if (typeof nodeWs.ping === 'function') {
@@ -1277,6 +1745,73 @@ export async function connectCanonicalMailboxStream(
       if (parsed.type === 'pong') {
         return
       }
+      if (parsed.type === 'lease-result') {
+        const reqId = typeof parsed.reqId === 'string' ? parsed.reqId : ''
+        const pending = pendingLeaseRequests.get(reqId)
+        if (pending) {
+          pendingLeaseRequests.delete(reqId)
+          clearTimeout(pending.timer)
+          pending.resolve({
+            granted: Boolean(parsed.granted),
+            scope:
+              typeof parsed.scope === 'string' ? parsed.scope : pending.scope,
+            holder: typeof parsed.holder === 'string' ? parsed.holder : null,
+            expiresAtMs:
+              typeof parsed.expiresAtMs === 'number' &&
+              Number.isFinite(parsed.expiresAtMs)
+                ? parsed.expiresAtMs
+                : 0,
+            ...(typeof parsed.error === 'string'
+              ? { error: parsed.error }
+              : {}),
+          })
+        }
+        return
+      }
+      if (parsed.type === 'lease-state') {
+        if (typeof parsed.scope === 'string') {
+          const stateEvent: LeaseStateEvent = {
+            scope: parsed.scope,
+            holder: typeof parsed.holder === 'string' ? parsed.holder : null,
+            expiresAtMs:
+              typeof parsed.expiresAtMs === 'number' &&
+              Number.isFinite(parsed.expiresAtMs)
+                ? parsed.expiresAtMs
+                : 0,
+          }
+          for (const listener of leaseStateListeners) {
+            try {
+              listener(stateEvent)
+            } catch {
+              // ignore individual listener errors
+            }
+          }
+        }
+        return
+      }
+      if (parsed.type === 'device-presence') {
+        if (typeof parsed.deviceId === 'string') {
+          const presenceEvent: DevicePresenceEvent = {
+            deviceId: parsed.deviceId,
+            activeAt:
+              typeof parsed.activeAt === 'number' &&
+              Number.isFinite(parsed.activeAt)
+                ? parsed.activeAt
+                : 0,
+            ...(parsed.payload !== undefined
+              ? { payload: parsed.payload }
+              : {}),
+          }
+          for (const listener of devicePresenceListeners) {
+            try {
+              listener(presenceEvent)
+            } catch {
+              // ignore individual listener errors
+            }
+          }
+        }
+        return
+      }
       if (parsed.direction === 'in' || parsed.direction === 'out') {
         const record: CanonicalMailboxRecord = {
           direction: parsed.direction,
@@ -1314,6 +1849,14 @@ export async function connectCanonicalMailboxStream(
   }
 
   return {
+    deviceId: streamDeviceId,
     close: cleanup,
+    acquireLease,
+    renewLease,
+    releaseLease,
+    holdLease,
+    sendDevicePresence,
+    onLeaseState,
+    onDevicePresence,
   }
 }

@@ -10,21 +10,38 @@
  */
 import { createHash } from 'crypto'
 
-export const mockWsInstances: Array<{ url: string; close: jest.Mock }> = []
+export interface MockWsInstance {
+  url: string
+  readyState: number
+  send: jest.Mock
+  close: jest.Mock
+  addEventListener: jest.Mock
+  removeEventListener: jest.Mock
+  onopen: (() => void) | null
+  onerror: ((event: unknown) => void) | null
+  onclose: (() => void) | null
+  onmessage: ((event: { data: unknown }) => void) | null
+}
+export const mockWsInstances: MockWsInstance[] = []
 jest.mock('isomorphic-ws', () => {
-  return jest.fn().mockImplementation((url: string) => {
-    const instance = {
+  const Ctor = jest.fn().mockImplementation((url: string) => {
+    const instance: MockWsInstance = {
       url,
+      readyState: 1,
+      send: jest.fn(),
       close: jest.fn(),
       addEventListener: jest.fn(),
       removeEventListener: jest.fn(),
       onopen: null,
       onerror: null,
       onclose: null,
+      onmessage: null,
     }
     mockWsInstances.push(instance)
     return instance
   })
+  ;(Ctor as unknown as { OPEN: number }).OPEN = 1
+  return Ctor
 })
 
 import { sha256 } from '@frank/crypto-box'
@@ -1054,5 +1071,392 @@ describe('canonical private mailbox', () => {
     expect(mockWsInstances[0].url).not.toContain('ngrok-skip-browser-warning')
     expect(mockWsInstances[0].url).toContain('/api/v1/message/mailbox/')
     handle.close()
+  })
+
+  describe('ephemeral cross-device leases and presence', () => {
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    test('uses a stable valid ASCII deviceId by default and respects explicit deviceId', async () => {
+      mockWsInstances.length = 0
+      const a = await connectCanonicalMailboxStream({
+        ...auth,
+        onRecord: () => undefined,
+      })
+      const b = await connectCanonicalMailboxStream({
+        ...auth,
+        onRecord: () => undefined,
+      })
+      const c = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'tab:desktop_1-alpha',
+        onRecord: () => undefined,
+      })
+      expect(a.deviceId).toMatch(/^[a-zA-Z0-9:_-]+$/)
+      expect(b.deviceId).toBe(a.deviceId)
+      expect(c.deviceId).toBe('tab:desktop_1-alpha')
+      a.close()
+      b.close()
+      c.close()
+    })
+
+    test('acquireLease, renewLease, and releaseLease round-trip JSON frames and handle contention', async () => {
+      mockWsInstances.length = 0
+      const handle = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'dev-a',
+        onRecord: () => undefined,
+      })
+      const ws = mockWsInstances[0]
+
+      // 1. acquireLease granted
+      const acquirePromise = handle.acquireLease('game:conv-1')
+      expect(ws.send).toHaveBeenCalledTimes(1)
+      const acquireFrame = JSON.parse(ws.send.mock.calls[0][0] as string)
+      expect(acquireFrame).toMatchObject({
+        type: 'lease-acquire',
+        scope: 'game:conv-1',
+        deviceId: 'dev-a',
+        ttlMs: 30_000,
+      })
+      expect(typeof acquireFrame.reqId).toBe('string')
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-result',
+          reqId: acquireFrame.reqId,
+          scope: 'game:conv-1',
+          granted: true,
+          holder: 'dev-a',
+          expiresAtMs: 1_800_000_030_000,
+        }),
+      })
+      await expect(acquirePromise).resolves.toEqual({
+        granted: true,
+        scope: 'game:conv-1',
+        holder: 'dev-a',
+        expiresAtMs: 1_800_000_030_000,
+      })
+
+      // 2. contention: granted: false
+      const contendPromise = handle.acquireLease('game:conv-2', {
+        deviceId: 'dev-b',
+        ttlMs: 10_000,
+      })
+      const contendFrame = JSON.parse(ws.send.mock.calls[1][0] as string)
+      expect(contendFrame).toMatchObject({
+        type: 'lease-acquire',
+        scope: 'game:conv-2',
+        deviceId: 'dev-b',
+        ttlMs: 10_000,
+      })
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-result',
+          reqId: contendFrame.reqId,
+          scope: 'game:conv-2',
+          granted: false,
+          holder: 'dev-a',
+          expiresAtMs: 1_800_000_030_000,
+        }),
+      })
+      await expect(contendPromise).resolves.toEqual({
+        granted: false,
+        scope: 'game:conv-2',
+        holder: 'dev-a',
+        expiresAtMs: 1_800_000_030_000,
+      })
+
+      // 3. renewLease
+      const renewPromise = handle.renewLease('game:conv-1')
+      const renewFrame = JSON.parse(ws.send.mock.calls[2][0] as string)
+      expect(renewFrame).toMatchObject({
+        type: 'lease-renew',
+        scope: 'game:conv-1',
+        deviceId: 'dev-a',
+        ttlMs: 30_000,
+      })
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-result',
+          reqId: renewFrame.reqId,
+          scope: 'game:conv-1',
+          granted: true,
+          holder: 'dev-a',
+          expiresAtMs: 1_800_000_060_000,
+        }),
+      })
+      await expect(renewPromise).resolves.toEqual({
+        granted: true,
+        scope: 'game:conv-1',
+        holder: 'dev-a',
+        expiresAtMs: 1_800_000_060_000,
+      })
+
+      // 4. releaseLease
+      const releasePromise = handle.releaseLease('game:conv-1')
+      const releaseFrame = JSON.parse(ws.send.mock.calls[3][0] as string)
+      expect(releaseFrame).toMatchObject({
+        type: 'lease-release',
+        scope: 'game:conv-1',
+        deviceId: 'dev-a',
+      })
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-result',
+          reqId: releaseFrame.reqId,
+          scope: 'game:conv-1',
+          granted: true,
+          holder: null,
+          expiresAtMs: 0,
+        }),
+      })
+      await expect(releasePromise).resolves.toEqual({
+        granted: true,
+        scope: 'game:conv-1',
+        holder: null,
+        expiresAtMs: 0,
+      })
+
+      handle.close()
+    })
+
+    test('holdLease auto-renews every 15s while held and clears timer on release()', async () => {
+      mockWsInstances.length = 0
+      const handle = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'dev-hold',
+        onRecord: () => undefined,
+      })
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
+      try {
+        const ws = mockWsInstances[0]
+        let replyExpiry = 1_900_000_030_000
+        ws.send.mockImplementation((raw: string) => {
+          const frame = JSON.parse(raw)
+          if (frame.type === 'lease-acquire' || frame.type === 'lease-renew') {
+            replyExpiry += 15_000
+            ws.onmessage?.({
+              data: JSON.stringify({
+                type: 'lease-result',
+                reqId: frame.reqId,
+                scope: frame.scope,
+                granted: true,
+                holder: frame.deviceId,
+                expiresAtMs: replyExpiry,
+              }),
+            })
+          } else if (frame.type === 'lease-release') {
+            ws.onmessage?.({
+              data: JSON.stringify({
+                type: 'lease-result',
+                reqId: frame.reqId,
+                scope: frame.scope,
+                granted: true,
+                holder: null,
+                expiresAtMs: 0,
+              }),
+            })
+          }
+        })
+
+        const lease = await handle.holdLease('game:conv-hold')
+        expect(lease.granted).toBe(true)
+        expect(lease.fallback).toBe(false)
+        expect(lease.holder).toBe('dev-hold')
+        expect(ws.send).toHaveBeenCalledTimes(1)
+
+        // Advance 15s -> first auto-renewal
+        jest.advanceTimersByTime(15_000)
+        await Promise.resolve()
+        expect(ws.send).toHaveBeenCalledTimes(2)
+        expect(JSON.parse(ws.send.mock.calls[1][0] as string).type).toBe(
+          'lease-renew',
+        )
+
+        // Advance another 15s -> second auto-renewal
+        jest.advanceTimersByTime(15_000)
+        await Promise.resolve()
+        expect(ws.send).toHaveBeenCalledTimes(3)
+        expect(JSON.parse(ws.send.mock.calls[2][0] as string).type).toBe(
+          'lease-renew',
+        )
+        expect(lease.expiresAtMs).toBe(replyExpiry)
+
+        // Release immediately stops renewal timer and sends lease-release
+        await lease.release()
+        expect(ws.send).toHaveBeenCalledTimes(4)
+        expect(JSON.parse(ws.send.mock.calls[3][0] as string)).toMatchObject({
+          type: 'lease-release',
+          scope: 'game:conv-hold',
+          deviceId: 'dev-hold',
+        })
+
+        // Advancing further timers sends nothing more
+        jest.advanceTimersByTime(60_000)
+        await Promise.resolve()
+        expect(ws.send).toHaveBeenCalledTimes(4)
+
+        // Idempotent second release is a no-op
+        await lease.release()
+        expect(ws.send).toHaveBeenCalledTimes(4)
+
+        handle.close()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    test('pub/sub delivers lease-state and device-presence without interfering with ping/pong or MailboxWsPush', async () => {
+      mockWsInstances.length = 0
+      const onRecord = jest.fn()
+      const handle = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'dev-pubsub',
+        onRecord,
+      })
+      const ws = mockWsInstances[0]
+
+      const leaseEvents: unknown[] = []
+      const presenceEvents: unknown[] = []
+      const unsubLease = handle.onLeaseState(e => leaseEvents.push(e))
+      const unsubPresence = handle.onDevicePresence(e => presenceEvents.push(e))
+
+      expect(handle.sendDevicePresence({ page: 'chat' })).toBe(true)
+      const sentPresence = JSON.parse(ws.send.mock.calls[0][0] as string)
+      expect(sentPresence).toMatchObject({
+        type: 'device-presence',
+        deviceId: 'dev-pubsub',
+        payload: { page: 'chat' },
+      })
+      expect(typeof sentPresence.activeAt).toBe('number')
+
+      // Incoming lease-state
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-state',
+          scope: 'game:conv-9',
+          holder: 'dev-other',
+          expiresAtMs: 1_900_000_000_000,
+        }),
+      })
+      // Incoming device-presence
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'device-presence',
+          deviceId: 'dev-other',
+          activeAt: 1_900_000_000_123,
+          payload: { active: true },
+        }),
+      })
+      // Incoming ping -> replies pong
+      ws.onmessage?.({ data: JSON.stringify({ type: 'ping' }) })
+      // Incoming pong -> ignored cleanly
+      ws.onmessage?.({ data: JSON.stringify({ type: 'pong' }) })
+      // Incoming MailboxWsPush -> delivered to onRecord
+      ws.onmessage?.({
+        data: JSON.stringify({
+          direction: 'in',
+          delivery: 'aa',
+          context: 'bb',
+          submission_identity: 'cc'.repeat(32),
+          timestamp_ms: 1_900_000_000_500,
+        }),
+      })
+
+      expect(leaseEvents).toEqual([
+        {
+          scope: 'game:conv-9',
+          holder: 'dev-other',
+          expiresAtMs: 1_900_000_000_000,
+        },
+      ])
+      expect(presenceEvents).toEqual([
+        {
+          deviceId: 'dev-other',
+          activeAt: 1_900_000_000_123,
+          payload: { active: true },
+        },
+      ])
+      expect(ws.send).toHaveBeenCalledTimes(2)
+      expect(JSON.parse(ws.send.mock.calls[1][0] as string)).toEqual({
+        type: 'pong',
+      })
+      expect(onRecord).toHaveBeenCalledTimes(1)
+      expect(onRecord.mock.calls[0][0]).toMatchObject({
+        direction: 'in',
+        submissionIdentity: 'cc'.repeat(32),
+        timestampMs: 1_900_000_000_500,
+      })
+
+      unsubLease()
+      unsubPresence()
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-state',
+          scope: 'game:conv-9',
+          holder: null,
+          expiresAtMs: 0,
+        }),
+      })
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'device-presence',
+          deviceId: 'dev-other',
+          activeAt: 1_900_000_000_999,
+        }),
+      })
+      expect(leaseEvents).toHaveLength(1)
+      expect(presenceEvents).toHaveLength(1)
+
+      handle.close()
+    })
+
+    test('cleans up pending reqId promises on WS disconnect and falls back gracefully on timeout for older relays', async () => {
+      mockWsInstances.length = 0
+      const handle = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'dev-fallback',
+        onRecord: () => undefined,
+      })
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
+      try {
+        const ws = mockWsInstances[0]
+
+        // 1. Timeout fallback for older relay that never replies to lease-acquire
+        const timeoutPromise = handle.acquireLease('game:older-relay', {
+          ttlMs: 30_000,
+          timeoutMs: 2_500,
+        })
+        jest.advanceTimersByTime(2_500)
+        const fallbackRes = await timeoutPromise
+        expect(fallbackRes.granted).toBe(true)
+        expect(fallbackRes.fallback).toBe(true)
+        expect(fallbackRes.scope).toBe('game:older-relay')
+        expect(fallbackRes.holder).toBe('dev-fallback')
+        expect(fallbackRes.expiresAtMs).toBeGreaterThan(0)
+
+        // 2. Pending request resolves cleanly when WS closes mid-flight
+        const inflightPromise = handle.acquireLease('game:disconnect')
+        ws.onclose?.()
+        await expect(inflightPromise).resolves.toEqual({
+          granted: false,
+          fallback: true,
+          scope: 'game:disconnect',
+          holder: null,
+          expiresAtMs: 0,
+          error: 'websocket_closed',
+        })
+
+        // 3. Subsequent acquireLease on closed WS resolves as disconnected fallback
+        const offlineRes = await handle.acquireLease('game:offline')
+        expect(offlineRes.granted).toBe(true)
+        expect(offlineRes.fallback).toBe(true)
+        expect(offlineRes.error).toBe('websocket_disconnected')
+        expect(handle.sendDevicePresence({ page: 'chat' })).toBe(false)
+      } finally {
+        jest.useRealTimers()
+      }
+    })
   })
 })
