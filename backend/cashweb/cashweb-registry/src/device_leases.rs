@@ -190,9 +190,24 @@ struct LeaseEntry {
     expires_at_ms: u64,
 }
 
+#[derive(Debug)]
+struct MemoryLeaseState {
+    entries: HashMap<(String, String), LeaseEntry>,
+    next_cleanup_len: usize,
+}
+
+impl Default for MemoryLeaseState {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            next_cleanup_len: MEMORY_CLEANUP_THRESHOLD,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct MemoryDeviceLeaseBackend {
-    entries: Mutex<HashMap<(String, String), LeaseEntry>>,
+    state: Mutex<MemoryLeaseState>,
 }
 
 impl MemoryDeviceLeaseBackend {
@@ -200,9 +215,14 @@ impl MemoryDeviceLeaseBackend {
         Self::default()
     }
 
-    fn purge_if_large(map: &mut HashMap<(String, String), LeaseEntry>, now: Instant) {
-        if map.len() > MEMORY_CLEANUP_THRESHOLD {
-            map.retain(|_, entry| entry.expires_at > now);
+    fn purge_if_large(state: &mut MemoryLeaseState, now: Instant) {
+        if state.entries.len() >= state.next_cleanup_len {
+            state.entries.retain(|_, entry| entry.expires_at > now);
+            state.next_cleanup_len = state
+                .entries
+                .len()
+                .saturating_mul(2)
+                .max(MEMORY_CLEANUP_THRESHOLD);
         }
     }
 
@@ -215,12 +235,12 @@ impl MemoryDeviceLeaseBackend {
         now: Instant,
         now_ms: u64,
     ) -> Result<LeaseOutcome, DeviceLeaseError> {
-        let mut map = self
-            .entries
+        let mut state = self
+            .state
             .lock()
             .map_err(|_| DeviceLeaseError::BackendUnavailable)?;
         let key = (address_hex.to_owned(), scope.to_owned());
-        if let Some(existing) = map.get(&key) {
+        if let Some(existing) = state.entries.get(&key) {
             if existing.expires_at > now && existing.holder != device_id {
                 return Ok(LeaseOutcome {
                     granted: false,
@@ -231,7 +251,7 @@ impl MemoryDeviceLeaseBackend {
         }
         let expires_at = now + Duration::from_millis(ttl_ms);
         let expires_at_ms = now_ms.saturating_add(ttl_ms);
-        map.insert(
+        state.entries.insert(
             key,
             LeaseEntry {
                 holder: device_id.to_owned(),
@@ -239,7 +259,7 @@ impl MemoryDeviceLeaseBackend {
                 expires_at_ms,
             },
         );
-        Self::purge_if_large(&mut map, now);
+        Self::purge_if_large(&mut state, now);
         Ok(LeaseOutcome {
             granted: true,
             holder: Some(device_id.to_owned()),
@@ -256,12 +276,12 @@ impl MemoryDeviceLeaseBackend {
         now: Instant,
         now_ms: u64,
     ) -> Result<LeaseOutcome, DeviceLeaseError> {
-        let mut map = self
-            .entries
+        let mut state = self
+            .state
             .lock()
             .map_err(|_| DeviceLeaseError::BackendUnavailable)?;
         let key = (address_hex.to_owned(), scope.to_owned());
-        match map.get_mut(&key) {
+        match state.entries.get_mut(&key) {
             Some(existing) if existing.expires_at > now => {
                 if existing.holder == device_id {
                     existing.expires_at = now + Duration::from_millis(ttl_ms);
@@ -280,7 +300,7 @@ impl MemoryDeviceLeaseBackend {
                 }
             }
             Some(_) => {
-                map.remove(&key);
+                state.entries.remove(&key);
                 Ok(LeaseOutcome {
                     granted: false,
                     holder: None,
@@ -302,15 +322,15 @@ impl MemoryDeviceLeaseBackend {
         device_id: &str,
         now: Instant,
     ) -> Result<ReleaseOutcome, DeviceLeaseError> {
-        let mut map = self
-            .entries
+        let mut state = self
+            .state
             .lock()
             .map_err(|_| DeviceLeaseError::BackendUnavailable)?;
         let key = (address_hex.to_owned(), scope.to_owned());
-        match map.get(&key) {
+        match state.entries.get(&key) {
             Some(existing) if existing.expires_at > now => {
                 if existing.holder == device_id {
-                    map.remove(&key);
+                    state.entries.remove(&key);
                     Ok(ReleaseOutcome {
                         released: true,
                         holder: None,
@@ -325,7 +345,7 @@ impl MemoryDeviceLeaseBackend {
                 }
             }
             Some(_) => {
-                map.remove(&key);
+                state.entries.remove(&key);
                 Ok(ReleaseOutcome {
                     released: false,
                     holder: None,

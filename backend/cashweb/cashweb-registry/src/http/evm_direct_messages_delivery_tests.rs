@@ -2019,6 +2019,157 @@ async fn mailbox_ws_multiplexes_cross_device_presence_and_atomic_leases_with_dis
     relay.stop().await;
 }
 
+/// Sending `lease-release` immediately followed by closing the socket (e.g. tab `beforeunload`)
+/// must still broadcast `lease-state` (`holder: null, expiresAtMs: 0`) to standby devices.
+#[tokio::test]
+async fn lease_release_followed_immediately_by_close_still_broadcasts_lease_state_to_standby() {
+    use futures::SinkExt;
+    use tokio_tungstenite::tungstenite::Message;
+
+    let relay = Relay::start(|_| Answer::Accepted).await;
+    let mut device_a = mailbox_socket(&relay, 1).await;
+    let mut device_b = mailbox_socket(&relay, 1).await;
+
+    device_a
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-acquire",
+                "reqId": "req-rel-1",
+                "scope": "game:conv-release-close",
+                "deviceId": "device-a",
+                "ttlMs": 30000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let res_a = next_push(&mut device_a).await;
+    assert_eq!(res_a["type"], "lease-result");
+    assert_eq!(res_a["granted"], true);
+
+    let state_b = next_push(&mut device_b).await;
+    assert_eq!(state_b["type"], "lease-state");
+    assert_eq!(state_b["scope"], "game:conv-release-close");
+    assert_eq!(state_b["holder"], "device-a");
+
+    // Send `lease-release` and immediately close/drop the socket without awaiting `lease-result`.
+    device_a
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-release",
+                "reqId": "req-rel-2",
+                "scope": "game:conv-release-close",
+                "deviceId": "device-a"
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let _ = device_a.close(None).await;
+    drop(device_a);
+
+    let released_b = next_push(&mut device_b).await;
+    assert_eq!(released_b["type"], "lease-state");
+    assert_eq!(released_b["scope"], "game:conv-release-close");
+    assert!(released_b["holder"].is_null());
+    assert_eq!(released_b["expiresAtMs"], 0);
+
+    relay.stop().await;
+}
+
+/// Disconnecting a previous holder after its lease expired and another device took over must NOT
+/// release the new holder's lease or emit `lease-state` (`holder: null`).
+#[tokio::test]
+async fn stale_holder_disconnect_after_takeover_does_not_clobber_new_holder() {
+    use futures::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+
+    let relay = Relay::start(|_| Answer::Accepted).await;
+    let mut device_a = mailbox_socket(&relay, 1).await;
+    let mut device_b = mailbox_socket(&relay, 1).await;
+
+    // Acquire with minimum TTL (5s) on device-a.
+    device_a
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-acquire",
+                "reqId": "req-exp-1",
+                "scope": "game:conv-takeover",
+                "deviceId": "device-a",
+                "ttlMs": 5000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let res_a = next_push(&mut device_a).await;
+    assert_eq!(res_a["granted"], true);
+    let state_b = next_push(&mut device_b).await;
+    assert_eq!(state_b["holder"], "device-a");
+
+    // Wait for device-a's 5s lease to expire while device-a stays connected.
+    tokio::time::sleep(Duration::from_millis(5_100)).await;
+
+    // device-b takes over the expired lease.
+    device_b
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-acquire",
+                "reqId": "req-exp-2",
+                "scope": "game:conv-takeover",
+                "deviceId": "device-b",
+                "ttlMs": 30000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let res_b = next_push(&mut device_b).await;
+    assert_eq!(res_b["type"], "lease-result");
+    assert_eq!(res_b["granted"], true);
+    assert_eq!(res_b["holder"], "device-b");
+    let takeover_state_b = next_push(&mut device_b).await;
+    assert_eq!(takeover_state_b["type"], "lease-state");
+    assert_eq!(takeover_state_b["holder"], "device-b");
+
+    // Now the stale holder (device-a) disconnects. Its cleanup must NOT release device-b's lease
+    // or broadcast `holder: null`.
+    let _ = device_a.close(None).await;
+    drop(device_a);
+
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), device_b.next())
+            .await
+            .map_or(true, |frame| !matches!(frame, Some(Ok(Message::Text(_))))),
+        "stale holder disconnect must not emit a lease-state frame"
+    );
+
+    // Confirm device-b still holds the lease via `lease-renew`.
+    device_b
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-renew",
+                "reqId": "req-exp-3",
+                "scope": "game:conv-takeover",
+                "deviceId": "device-b",
+                "ttlMs": 30000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let renew_b = next_push(&mut device_b).await;
+    assert_eq!(renew_b["type"], "lease-result");
+    assert_eq!(renew_b["granted"], true);
+    assert_eq!(renew_b["holder"], "device-b");
+
+    relay.stop().await;
+}
+
 /// Two replicas over one shared transaction backend, as a cluster runs on FoundationDB (here
 /// the RocksDB driver of the same contract). Concurrent messages to one mailbox through both
 /// get unique, strictly increasing times, a reader polling from its cursor misses none, one

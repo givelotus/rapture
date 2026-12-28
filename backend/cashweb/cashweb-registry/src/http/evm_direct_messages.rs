@@ -2010,15 +2010,8 @@ pub(crate) async fn handle_mailbox_ws(
                                             None,
                                         ),
                                     };
-                                    if let Ok(json) = serde_json::to_string(&frame) {
-                                        if socket
-                                            .send(axum::extract::ws::Message::Text(json))
-                                            .await
-                                            .is_err()
-                                        {
-                                            break;
-                                        }
-                                    }
+                                    // Broadcast state change before unicast reply so an immediate
+                                    // client close (e.g. beforeunload) never suppresses fan-out.
                                     if let Some((scope, holder, expires_at_ms)) = broadcast_state {
                                         publish_lease_state(
                                             &server,
@@ -2028,6 +2021,15 @@ pub(crate) async fn handle_mailbox_ws(
                                             expires_at_ms,
                                         )
                                         .await;
+                                    }
+                                    if let Ok(json) = serde_json::to_string(&frame) {
+                                        if socket
+                                            .send(axum::extract::ws::Message::Text(json))
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
                                     }
                                 }
                                 MailboxWsInbound::LeaseRenew {
@@ -2079,15 +2081,6 @@ pub(crate) async fn handle_mailbox_ws(
                                             None,
                                         ),
                                     };
-                                    if let Ok(json) = serde_json::to_string(&frame) {
-                                        if socket
-                                            .send(axum::extract::ws::Message::Text(json))
-                                            .await
-                                            .is_err()
-                                        {
-                                            break;
-                                        }
-                                    }
                                     if let Some((scope, holder, expires_at_ms)) = broadcast_state {
                                         publish_lease_state(
                                             &server,
@@ -2097,6 +2090,15 @@ pub(crate) async fn handle_mailbox_ws(
                                             expires_at_ms,
                                         )
                                         .await;
+                                    }
+                                    if let Ok(json) = serde_json::to_string(&frame) {
+                                        if socket
+                                            .send(axum::extract::ws::Message::Text(json))
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
                                     }
                                 }
                                 MailboxWsInbound::LeaseRelease {
@@ -2147,6 +2149,10 @@ pub(crate) async fn handle_mailbox_ws(
                                             None,
                                         ),
                                     };
+                                    if let Some(scope) = released_scope {
+                                        publish_lease_state(&server, &address_hex, scope, None, 0)
+                                            .await;
+                                    }
                                     if let Ok(json) = serde_json::to_string(&frame) {
                                         if socket
                                             .send(axum::extract::ws::Message::Text(json))
@@ -2155,10 +2161,6 @@ pub(crate) async fn handle_mailbox_ws(
                                         {
                                             break;
                                         }
-                                    }
-                                    if let Some(scope) = released_scope {
-                                        publish_lease_state(&server, &address_hex, scope, None, 0)
-                                            .await;
                                     }
                                 }
                             }
