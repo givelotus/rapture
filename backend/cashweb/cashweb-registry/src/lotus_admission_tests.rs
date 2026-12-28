@@ -3352,6 +3352,7 @@ fn sign_test_profile_payload(sk: &SecretKey, timestamp: i64, name: &str) -> Vec<
     .encode_to_vec()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_signed_directory_entry_with_predecessor(
     network: &str,
     subject_sk: &SecretKey,

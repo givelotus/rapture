@@ -180,11 +180,10 @@ async fn maybe_enforce_profile_enrollment(
     subject_pubkey: Option<[u8; 33]>,
     headers: &HeaderMap,
 ) -> std::result::Result<(), PutDualAddressProfileError> {
-    if !server
-        .chains
-        .lotus_payment()
-        .is_some_and(|p| p.min_enrollment_burn_atoms > 0)
-    {
+    let Some(policy) = server.chains.lotus_payment() else {
+        return Ok(());
+    };
+    if policy.min_enrollment_burn_atoms == 0 {
         return Ok(());
     }
     // Updates to an existing profile are always free.
