@@ -671,11 +671,13 @@ export function startDirectMessagePolling({
           if (handle) {
             streamLeaseClient = handle
             setActiveMailboxLeaseClient(handle)
-          } else if (
-            streamLeaseClient &&
-            getActiveMailboxLeaseClient() === streamLeaseClient
-          ) {
-            setActiveMailboxLeaseClient(null)
+          } else {
+            if (
+              streamLeaseClient &&
+              getActiveMailboxLeaseClient() === streamLeaseClient
+            ) {
+              setActiveMailboxLeaseClient(null)
+            }
             streamLeaseClient = null
           }
         },

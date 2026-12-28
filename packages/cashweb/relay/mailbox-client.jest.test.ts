@@ -1078,7 +1078,7 @@ describe('canonical private mailbox', () => {
       jest.useRealTimers()
     })
 
-    test('uses a stable valid ASCII deviceId by default and respects explicit deviceId', async () => {
+    test('uses a stable valid ASCII deviceId by default and validates explicit deviceId against relay rules', async () => {
       mockWsInstances.length = 0
       const a = await connectCanonicalMailboxStream({
         ...auth,
@@ -1090,15 +1090,23 @@ describe('canonical private mailbox', () => {
       })
       const c = await connectCanonicalMailboxStream({
         ...auth,
-        deviceId: 'tab:desktop_1-alpha',
+        deviceId: 'tab:desktop_1-alpha.v2/main',
         onRecord: () => undefined,
       })
-      expect(a.deviceId).toMatch(/^[a-zA-Z0-9:_-]+$/)
+      const overLimit = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'd'.repeat(129),
+        onRecord: () => undefined,
+      })
+      expect(a.deviceId).toMatch(/^[A-Za-z0-9:_./-]{1,128}$/)
       expect(b.deviceId).toBe(a.deviceId)
-      expect(c.deviceId).toBe('tab:desktop_1-alpha')
+      expect(c.deviceId).toBe('tab:desktop_1-alpha.v2/main')
+      expect(overLimit.deviceId).toBe(a.deviceId)
+      expect(overLimit.deviceId.length).toBeLessThanOrEqual(128)
       a.close()
       b.close()
       c.close()
+      overLimit.close()
     })
 
     test('acquireLease, renewLease, and releaseLease round-trip JSON frames and handle contention', async () => {
@@ -1305,6 +1313,60 @@ describe('canonical private mailbox', () => {
       } finally {
         jest.useRealTimers()
       }
+    })
+
+    test('concurrent release() calls await the same in-flight lease-release round-trip', async () => {
+      mockWsInstances.length = 0
+      const handle = await connectCanonicalMailboxStream({
+        ...auth,
+        deviceId: 'dev-concurrent-release',
+        onRecord: () => undefined,
+      })
+      const ws = mockWsInstances[0]
+      let releaseReqId: string | undefined
+      ws.send.mockImplementation((raw: string) => {
+        const frame = JSON.parse(raw)
+        if (frame.type === 'lease-acquire') {
+          ws.onmessage?.({
+            data: JSON.stringify({
+              type: 'lease-result',
+              reqId: frame.reqId,
+              scope: frame.scope,
+              granted: true,
+              holder: frame.deviceId,
+              expiresAtMs: Date.now() + 30_000,
+            }),
+          })
+        } else if (frame.type === 'lease-release') {
+          releaseReqId = frame.reqId
+        }
+      })
+
+      const lease = await handle.holdLease('game:conv-concurrent')
+      let secondResolved = false
+      const first = lease.release()
+      const second = lease.release().then(() => {
+        secondResolved = true
+      })
+      await Promise.resolve()
+      // Only one lease-release frame sent, and neither caller resolves before server replies
+      expect(ws.send).toHaveBeenCalledTimes(2)
+      expect(secondResolved).toBe(false)
+
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'lease-result',
+          reqId: releaseReqId,
+          scope: 'game:conv-concurrent',
+          granted: true,
+          holder: null,
+          expiresAtMs: 0,
+        }),
+      })
+      await Promise.all([first, second])
+      expect(secondResolved).toBe(true)
+
+      handle.close()
     })
 
     test('pub/sub delivers lease-state and device-presence without interfering with ping/pong or MailboxWsPush', async () => {

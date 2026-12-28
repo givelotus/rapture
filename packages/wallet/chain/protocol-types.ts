@@ -744,8 +744,8 @@ export interface DirectMessageClient {
     wallet: WalletHandle
     onRecord: (record: DirectMessageReceived) => void
     onError?: (error: Error) => void
-    /** Optional per-tab/per-instance ASCII device identifier (`[a-zA-Z0-9:_-]+`) for cross-device
-     * lease and presence frames on the mailbox WebSocket. */
+    /** Optional per-tab/per-instance ASCII device identifier (`[A-Za-z0-9:_./-]`, <= 128 bytes)
+     * for cross-device lease and presence frames on the mailbox WebSocket. */
     deviceId?: string
     /** Called when the underlying mailbox WebSocket stream handle becomes active or closes. */
     onStreamHandle?: (handle: CanonicalMailboxStreamHandle | null) => void

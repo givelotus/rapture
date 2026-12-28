@@ -3249,7 +3249,7 @@ export default defineComponent({
       const leaseResult = await runWithAutomaticGameStepLease(
         { conversationId },
         async () => {
-          if (this.sendingMessage || this.resumingHand) return
+          if (this.sendingMessage || this.resumingHand) return false
           // Every automatic step pays nothing (see above), so it carries no stamp either. Its
           // message ID is derived from the step, so another device's copy of it is the same message.
           await this.sendFollowUpItems({
@@ -3257,9 +3257,10 @@ export default defineComponent({
             stampValueWei: 0n,
             operationId: automaticStepOperationId(conversationId, step.key),
           })
+          return true
         },
       )
-      if (!leaseResult.executed) {
+      if (!leaseResult.executed || !leaseResult.value) {
         this.blackjackAttempted.delete(step.key)
       }
     },

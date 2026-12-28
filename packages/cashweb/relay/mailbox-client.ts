@@ -1132,11 +1132,11 @@ export const DEFAULT_LEASE_TTL_MS = 30_000
 export const DEFAULT_LEASE_TIMEOUT_MS = 2_500
 export const DEFAULT_LEASE_RENEW_INTERVAL_MS = 15_000
 
-const VALID_DEVICE_ID_RE = /^[a-zA-Z0-9:_-]+$/
+const VALID_DEVICE_ID_RE = /^[A-Za-z0-9:_./-]{1,128}$/
 const WS_READY_STATE_OPEN =
   typeof WebSocket.OPEN === 'number' ? WebSocket.OPEN : 1
 
-/** Generates an ASCII device identifier matching `[a-zA-Z0-9:_-]+`. */
+/** Generates an ASCII device identifier matching `[A-Za-z0-9:_./-]{1,128}`. */
 export function generateMailboxDeviceId(): string {
   if (
     typeof crypto !== 'undefined' &&
@@ -1221,7 +1221,7 @@ export interface CanonicalMailboxStreamParams extends CanonicalMailboxAuthParams
   readonly onError?: (error: Error) => void
   readonly onReady?: () => void
   readonly onClose?: () => void
-  /** Stable per-tab/per-instance ASCII identifier (`[a-zA-Z0-9:_-]+`). Generated if omitted. */
+  /** Stable per-tab/per-instance ASCII identifier (`[A-Za-z0-9:_./-]`, <= 128 bytes). Generated if omitted. */
   readonly deviceId?: string
 }
 
@@ -1600,17 +1600,20 @@ export async function connectCanonicalMailboxStream(
       activeHoldCleanups.add(stopRenewal)
     }
 
-    const release = async (): Promise<void> => {
-      if (released) return
+    let releasePromise: Promise<void> | undefined
+    const release = (): Promise<void> => {
+      if (releasePromise) return releasePromise
       released = true
       stopRenewal()
       activeHoldCleanups.delete(stopRenewal)
-      if (initial.granted && !initial.fallback) {
-        await releaseLease(scope, {
-          deviceId: effectiveDeviceId,
-          timeoutMs: options?.timeoutMs,
-        })
-      }
+      releasePromise =
+        initial.granted && !initial.fallback
+          ? releaseLease(scope, {
+              deviceId: effectiveDeviceId,
+              timeoutMs: options?.timeoutMs,
+            }).then(() => undefined)
+          : Promise.resolve()
+      return releasePromise
     }
 
     return {
