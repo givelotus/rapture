@@ -406,15 +406,27 @@ async fn log_request<B>(
         );
     }
 
-    tracing::event!(
-        Level::INFO,
-        method = method.as_str(),
-        path = path.as_str(),
-        // latency = format_args!("{} ms", latency.as_millis()),
-        status = response.status().as_u16(),
-        duration = format!("{} mcs", start.elapsed().as_micros()),
-        "finished processing request"
-    );
+    let status = response.status().as_u16();
+    let elapsed = start.elapsed();
+    if status >= 400 || elapsed >= std::time::Duration::from_secs(1) {
+        tracing::event!(
+            Level::INFO,
+            method = method.as_str(),
+            path = path.as_str(),
+            status = status,
+            duration = format!("{} mcs", elapsed.as_micros()),
+            "finished processing request"
+        );
+    } else {
+        tracing::event!(
+            Level::DEBUG,
+            method = method.as_str(),
+            path = path.as_str(),
+            status = status,
+            duration = format!("{} mcs", elapsed.as_micros()),
+            "finished processing request"
+        );
+    }
 
     response
 }
