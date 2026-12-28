@@ -103,6 +103,7 @@ import {
   ACCOUNT_CHANGED_CHANNEL,
   clearLocalMemoryVault,
   createInMemoryPreviewVault,
+  getLocalMemoryVaultStore,
   hydrateLocalMemoryVault,
   openLocalAccountCustody,
   CustodyError,
@@ -117,6 +118,12 @@ import {
   type StageBip39Account,
   type ExpectedActive,
 } from './custody'
+import {
+  createSessionTabSync,
+  type SessionTabSync,
+  type SessionTabSyncOptions,
+  type UnlockedTabSecret,
+} from './session-tab-sync'
 import { bip39Descriptor } from './custody/bip39'
 import {
   clearPasswordVaults,
@@ -147,6 +154,36 @@ import { isTauriRuntime } from '../utils/tauri-bridge'
 export interface SessionUnlockOptions {
   readonly password?: string
   readonly method?: 'password' | 'passkey' | 'desktop-keyring'
+}
+
+export interface SessionLockOptions {
+  /** Broadcast `session-lock` to sibling tabs (default `true`). */
+  readonly broadcast?: boolean
+}
+
+function verifyAccountSecret(
+  account: PublicAccount,
+  secret: Uint8Array,
+  recoveryFormat?: string,
+): boolean {
+  if (
+    recoveryFormat !== undefined &&
+    recoveryFormat !== account.receipt.context.recoveryFormat
+  ) {
+    return false
+  }
+  const isBip39 =
+    account.receipt.context.recoveryFormat === BIP39_RECOVERY_FORMAT
+  if (isBip39) {
+    return (
+      secret.byteLength === 64 &&
+      bip39Descriptor(secret).descriptor === account.descriptor
+    )
+  }
+  return (
+    secret.byteLength === 32 &&
+    isAccountRootOf(secret, decodeRecoveryDescriptor(account.descriptor))
+  )
 }
 
 /** Public receive-address failures contain no provider or key material. */
@@ -369,8 +406,12 @@ export function createAccountSession(deps: {
     receipt: PublicAccount['receipt'],
     secret: Uint8Array,
   ) => void
+  /** Optional DI hook to read a copy of an unlocked RAM custody secret for peer tab handoff. */
+  readMemorySecret?: (creationId: string) => UnlockedTabSecret | null
   /** Optional DI hook to zero and clear all RAM custody secrets on lock/teardown/reset. */
   clearMemorySecrets?: () => void
+  /** Optional DI factory for same-origin multi-tab session sync (pass `() => null` to disable). */
+  createTabSync?: (options: SessionTabSyncOptions) => SessionTabSync | null
   /** Optional DI bridge for Tauri OS Keychain tests. */
   desktopKeyringBridge?: DesktopKeyringBridge
   /** Optional DI vault store for Tauri OS Keychain tests. */
@@ -378,7 +419,105 @@ export function createAccountSession(deps: {
 }) {
   const hydrateMemorySecret =
     deps.hydrateMemorySecret ?? hydrateLocalMemoryVault
+  const readMemorySecret =
+    deps.readMemorySecret ??
+    ((creationId: string): UnlockedTabSecret | null => {
+      const entry = getLocalMemoryVaultStore().get(creationId)
+      if (!entry) return null
+      const copy = new Uint8Array(entry.secret.byteLength)
+      copy.set(entry.secret)
+      return {
+        secret: copy,
+        recoveryFormat: entry.receipt.context.recoveryFormat,
+      }
+    })
   const clearMemorySecrets = deps.clearMemorySecrets ?? clearLocalMemoryVault
+  const remoteActivityListeners = new Set<(timestamp: number) => void>()
+  let tabSync: SessionTabSync | null | undefined
+  let remoteUnlockInFlight = false
+  const ensureTabSync = (): SessionTabSync | null => {
+    if (closed) return null
+    if (tabSync !== undefined) return tabSync
+    const factory = deps.createTabSync ?? createSessionTabSync
+    tabSync = factory({
+      getUnlockedSecret: (accountId, creationId) => {
+        if (closed || state.locked || state.status !== 'ready') return null
+        if (
+          state.account?.receipt.context.accountId !== accountId ||
+          state.account?.receipt.context.creationId !== creationId
+        ) {
+          return null
+        }
+        return readMemorySecret(creationId)
+      },
+      onRemoteLock: accountId => {
+        if (closed) return
+        if (
+          accountId &&
+          state.account &&
+          state.account.receipt.context.accountId !== accountId
+        ) {
+          return
+        }
+        void session.lock({ broadcast: false }).catch(() => undefined)
+      },
+      onRemoteActivity: timestamp => {
+        if (closed) return
+        for (const listener of remoteActivityListeners) {
+          try {
+            listener(timestamp)
+          } catch {
+            // Isolate listener errors.
+          }
+        }
+      },
+      onRemoteUnlocked: async (accountId, creationId) => {
+        if (closed || !state.locked || state.status !== 'locked') return
+        if (remoteUnlockInFlight) return
+        const activeAccount = state.account
+        if (
+          !activeAccount ||
+          activeAccount.receipt.context.accountId !== accountId ||
+          activeAccount.receipt.context.creationId !== creationId
+        ) {
+          return
+        }
+        const sync = ensureTabSync()
+        if (!sync) return
+        remoteUnlockInFlight = true
+        try {
+          const handoff = await sync.requestHandoff({
+            accountId,
+            creationId,
+            verify: candidate =>
+              verifyAccountSecret(
+                activeAccount,
+                candidate.secret,
+                candidate.recoveryFormat,
+              ),
+          })
+          if (!handoff) return
+          try {
+            if (closed || !state.locked) return
+            hydrateMemorySecret(activeAccount.receipt, handoff.secret)
+          } finally {
+            handoff.secret.fill(0)
+          }
+          state.locked = false
+          state.error = null
+          state.failureStage = null
+          state.failureCategory = null
+          state.status = 'loading'
+          await exclusive(runRefresh)
+        } catch {
+          // Stay locked on peer handoff error.
+        } finally {
+          remoteUnlockInFlight = false
+        }
+      },
+    })
+    return tabSync
+  }
   const hasStoredUnlockVault = (accountId?: string): boolean => {
     try {
       if (
@@ -726,14 +865,55 @@ export function createAccountSession(deps: {
         openErr.code === 'locked' &&
         hasStoredUnlockVault(snapshot.active.receipt.context.accountId)
       ) {
-        state.locked = true
-        state.status = 'locked'
-        state.error = null
-        state.failureStage = null
-        state.failureCategory = null
-        return
+        const activeAccount = snapshot.active
+        const sync = ensureTabSync()
+        const handoff = sync
+          ? await sync.requestHandoff({
+              accountId: activeAccount.receipt.context.accountId,
+              creationId: activeAccount.receipt.context.creationId,
+              verify: candidate =>
+                verifyAccountSecret(
+                  activeAccount,
+                  candidate.secret,
+                  candidate.recoveryFormat,
+                ),
+            })
+          : null
+        if (handoff) {
+          try {
+            check(token)
+            hydrateMemorySecret(activeAccount.receipt, handoff.secret)
+          } finally {
+            handoff.secret.fill(0)
+          }
+          try {
+            capability = await openActiveSlot(custody)
+          } catch (retryErr) {
+            if (
+              retryErr instanceof CustodyError &&
+              retryErr.code === 'locked'
+            ) {
+              state.locked = true
+              state.status = 'locked'
+              state.error = null
+              state.failureStage = null
+              state.failureCategory = null
+              return
+            }
+            throw retryErr
+          }
+        } else {
+          check(token)
+          state.locked = true
+          state.status = 'locked'
+          state.error = null
+          state.failureStage = null
+          state.failureCategory = null
+          return
+        }
+      } else {
+        throw openErr
       }
-      throw openErr
     }
     let roots: readonly DomainRoot[] = []
     let bip39Seed: Uint8Array | undefined
@@ -1105,6 +1285,7 @@ export function createAccountSession(deps: {
     },
     initialize() {
       if (closed || state.locked) return Promise.resolve()
+      ensureTabSync()
       unlisten ??= deps.listen?.(
         invalidate,
         () => {
@@ -2798,13 +2979,28 @@ export function createAccountSession(deps: {
       })
     },
     /**
+     * Broadcasts local user activity (throttled) so sibling tabs extend their
+     * idle auto-lock deadline together.
+     */
+    recordActivity(timestamp?: number): void {
+      ensureTabSync()?.broadcastActivity(timestamp)
+    },
+    /** Subscribes to cross-tab `session-activity` broadcasts from sibling tabs. */
+    onRemoteActivity(listener: (timestamp: number) => void): () => void {
+      remoteActivityListeners.add(listener)
+      return () => {
+        remoteActivityListeners.delete(listener)
+      }
+    },
+    /**
      * Locks the active session without deleting encrypted custody storage.
      * Immediately zeroes all in-memory wallets, identity secrets, Solana signers,
      * and opened UTXO/stamp wallets.
      */
-    async lock() {
+    async lock(options?: SessionLockOptions) {
       if (state.locked) return
       if (!state.account && state.status !== 'ready') return
+      const lockedAccountId = state.account?.receipt.context.accountId
       state.locked = true
       state.status = 'locked'
       state.error = null
@@ -2813,6 +3009,9 @@ export function createAccountSession(deps: {
       ++generation
       wipeInMemorySecretsSync()
       clearMemorySecrets()
+      if (options?.broadcast !== false) {
+        tabSync?.broadcastLock(lockedAccountId)
+      }
       await exclusive(async () => {
         try {
           await release()
@@ -2944,27 +3143,8 @@ export function createAccountSession(deps: {
           }
 
           if (unsealedSecret && activeAccount) {
-            const isBip39 =
-              activeAccount.receipt.context.recoveryFormat ===
-              BIP39_RECOVERY_FORMAT
-            if (isBip39) {
-              if (
-                unsealedSecret.byteLength !== 64 ||
-                bip39Descriptor(unsealedSecret).descriptor !==
-                  activeAccount.descriptor
-              ) {
-                throw new CustodyError('locked')
-              }
-            } else {
-              if (
-                unsealedSecret.byteLength !== 32 ||
-                !isAccountRootOf(
-                  unsealedSecret,
-                  decodeRecoveryDescriptor(activeAccount.descriptor),
-                )
-              ) {
-                throw new CustodyError('locked')
-              }
+            if (!verifyAccountSecret(activeAccount, unsealedSecret)) {
+              throw new CustodyError('locked')
             }
             hydrateMemorySecret(activeAccount.receipt, unsealedSecret)
           }
@@ -2978,10 +3158,24 @@ export function createAccountSession(deps: {
       state.failureStage = null
       state.failureCategory = null
       state.status = 'loading'
+      ensureTabSync()
       await exclusive(runRefresh)
+      if (
+        !closed &&
+        !session.state.locked &&
+        session.state.status === 'ready' &&
+        session.state.account
+      ) {
+        tabSync?.notifyUnlocked(
+          session.state.account.receipt.context.accountId,
+          session.state.account.receipt.context.creationId,
+        )
+      }
     },
     async close() {
       closed = true
+      tabSync?.close()
+      tabSync = undefined
       unlisten?.()
       unlisten = undefined
       ++generation
@@ -2999,6 +3193,7 @@ export function createAccountSession(deps: {
     },
     async reset() {
       return exclusive(async () => {
+        const resetAccountId = state.account?.receipt.context.accountId
         closed = false
         state.locked = false
         ++generation
@@ -3022,6 +3217,7 @@ export function createAccountSession(deps: {
         await deps.closeSecondaryWallets?.()
         await release({ closeSecondary: false })
         clearMemorySecrets()
+        tabSync?.broadcastLock(resetAccountId)
         custody?.close()
         custody = undefined
         if (deps.reset) {
