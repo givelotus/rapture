@@ -121,6 +121,7 @@ import { bip39Descriptor } from './custody/bip39'
 import {
   clearPasswordVaults,
   hasPasswordVault,
+  hasPasswordVaultForAccount,
   PASSWORD_VAULT_STORAGE_KEY,
   PasswordVaultError,
   sealPasswordVault,
@@ -380,7 +381,10 @@ export function createAccountSession(deps: {
   const clearMemorySecrets = deps.clearMemorySecrets ?? clearLocalMemoryVault
   const hasStoredUnlockVault = (accountId?: string): boolean => {
     try {
-      if (hasPasswordVault()) return true
+      if (
+        accountId ? hasPasswordVaultForAccount(accountId) : hasPasswordVault()
+      )
+        return true
     } catch {
       // Ignore storage access errors
     }
@@ -2898,7 +2902,9 @@ export function createAccountSession(deps: {
         const hasPasskey =
           supportsPasskeyPrf() &&
           createLocalStoragePasskeyVaultStore().listVaults().length > 0
-        const hasPassword = hasPasswordVault()
+        const hasPassword = accountId
+          ? hasPasswordVaultForAccount(accountId)
+          : hasPasswordVault()
         const desktopStore =
           deps.desktopKeyringVaultStore ??
           createLocalStorageDesktopKeyringVaultStore()

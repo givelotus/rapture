@@ -96,6 +96,7 @@ import {
 import {
   PasswordVaultError,
   hasPasswordVault,
+  hasPasswordVaultForAccount,
 } from 'src/accounts/password-vault'
 
 export default defineComponent({
@@ -131,7 +132,10 @@ export default defineComponent({
     const hasPassword = computed(() => {
       if (!isLocked.value) return false
       try {
-        return hasPasswordVault()
+        const accountId = accountStatus.account?.receipt?.context?.accountId
+        return accountId
+          ? hasPasswordVaultForAccount(accountId)
+          : hasPasswordVault()
       } catch {
         return false
       }

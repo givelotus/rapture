@@ -432,7 +432,7 @@
                 {{ $t('vaultProtection.hint') }}
               </p>
               <div
-                v-if="passkeysSupported"
+                v-if="passkeysSupported && !isPendingBip39"
                 class="row q-gutter-sm q-mb-sm"
                 role="group"
                 :aria-label="$t('vaultProtection.title')"
@@ -1373,6 +1373,7 @@ import {
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { formatBaseUnit } from '@frank/wallet/chain/base-unit'
+import { BIP39_RECOVERY_FORMAT } from '@frank/account-vault'
 import {
   UiAccordion,
   UiAvatar,
@@ -1501,16 +1502,28 @@ const vaultProtectionMethod = ref<'password' | 'passkey'>('password')
 const vaultPassword = ref('')
 const vaultPasswordConfirm = ref('')
 const sealedPendingOperationId = ref<string | null>(null)
+const isPendingBip39 = computed(
+  () =>
+    account.pending?.account.receipt?.context?.recoveryFormat ===
+    BIP39_RECOVERY_FORMAT,
+)
+watch(
+  isPendingBip39,
+  isBip39 => {
+    if (isBip39) vaultProtectionMethod.value = 'password'
+  },
+  { immediate: true },
+)
 const vaultPasswordValid = computed(
   () =>
-    vaultProtectionMethod.value === 'passkey' ||
+    (!isPendingBip39.value && vaultProtectionMethod.value === 'passkey') ||
     (vaultPassword.value.length >= PASSWORD_MIN_LENGTH &&
       vaultPassword.value === vaultPasswordConfirm.value),
 )
 const needsVaultProtection = computed(() => {
-  if (tauriDesktop) return false
   const pending = account.pending
   if (!pending) return false
+  if (tauriDesktop && !isPendingBip39.value) return false
   const opId = pending.account.receipt?.operationId
   if (opId && sealedPendingOperationId.value === opId) return false
   const pendingAccountId = pending.account.receipt?.context?.accountId
@@ -2380,7 +2393,7 @@ async function activateStagedAccount(expectedAttemptId?: string) {
     const pending = account.pending
     if (!pending) return
     if (needsVaultProtection.value) {
-      if (vaultProtectionMethod.value === 'passkey') {
+      if (!isPendingBip39.value && vaultProtectionMethod.value === 'passkey') {
         await accountSession.sealPendingWithPasskey?.()
       } else {
         if (vaultPassword.value.length < PASSWORD_MIN_LENGTH) {

@@ -1047,13 +1047,14 @@ import {
 } from '../../src-bex/runtime-adapter'
 import { FRANK_DAPP_BRIDGE_CHANNEL } from '../../src-bex/inpage'
 import { goBack } from '../utils/navigation'
-import { accountSession } from 'src/accounts/session'
+import { accountSession, accountStatus } from 'src/accounts/session'
 import { useTranslate } from 'src/composables/useTranslate'
 import {
   PASSWORD_MIN_LENGTH,
   PasswordVaultError,
   changeVaultPassword,
   hasPasswordVault,
+  hasPasswordVaultForAccount,
 } from 'src/accounts/password-vault'
 import {
   autoLockMinutesRef,
@@ -1645,6 +1646,9 @@ export default defineComponent({
     })
 
     const t = useTranslate()
+    const activeAccountId = computed(
+      () => accountStatus.account?.receipt?.context?.accountId,
+    )
     const currentPassword = ref('')
     const newPassword = ref('')
     const confirmNewPassword = ref('')
@@ -1666,7 +1670,9 @@ export default defineComponent({
       }
       changingPassword.value = true
       try {
-        await changeVaultPassword(currentPassword.value, newPassword.value)
+        await changeVaultPassword(currentPassword.value, newPassword.value, {
+          accountId: activeAccountId.value,
+        })
         currentPassword.value = ''
         newPassword.value = ''
         confirmNewPassword.value = ''
@@ -1791,7 +1797,10 @@ export default defineComponent({
       },
       passwordVaultActive: computed(() => {
         try {
-          return hasPasswordVault()
+          const accountId = activeAccountId.value
+          return accountId
+            ? hasPasswordVaultForAccount(accountId)
+            : hasPasswordVault()
         } catch {
           return false
         }

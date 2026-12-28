@@ -75,12 +75,6 @@ function requireWebCrypto(): SubtleCrypto {
   return subtle
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(bytes.byteLength)
-  copy.set(bytes)
-  return copy.buffer
-}
-
 function buildAad(
   accountId: string,
   secretFormat: PasswordVaultSecretFormat,
@@ -157,12 +151,14 @@ async function deriveAesKey(
   usage: 'encrypt' | 'decrypt',
 ): Promise<CryptoKey> {
   const passwordBytes = new TextEncoder().encode(password)
+  const passwordBuf = new Uint8Array(passwordBytes.byteLength)
+  passwordBuf.set(passwordBytes)
   const saltCopy = new Uint8Array(salt.byteLength)
   saltCopy.set(salt)
   try {
     const baseKey = await subtle.importKey(
       'raw',
-      toArrayBuffer(passwordBytes),
+      passwordBuf,
       'PBKDF2',
       false,
       ['deriveKey'],
@@ -181,6 +177,7 @@ async function deriveAesKey(
     )
   } finally {
     passwordBytes.fill(0)
+    passwordBuf.fill(0)
     saltCopy.fill(0)
   }
 }
