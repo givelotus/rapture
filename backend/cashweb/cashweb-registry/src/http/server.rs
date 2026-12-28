@@ -942,7 +942,10 @@ impl RegistryServer {
                 },
             ));
         }
+        let device_leases =
+            crate::device_leases::DeviceLeaseStore::from_quota_backend(&self.quota_backend);
         router
+            .layer(Extension(device_leases))
             .layer(Extension(handle_well_known))
             .layer(Extension(well_known))
             .layer(Extension(self))

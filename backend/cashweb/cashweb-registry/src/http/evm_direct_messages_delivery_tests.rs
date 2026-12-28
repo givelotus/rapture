@@ -1885,6 +1885,140 @@ async fn the_mailbox_socket_pushes_only_rows_the_store_holds_after_the_bus_annou
     relay.stop().await;
 }
 
+/// Two authenticated WebSocket connections for the same account multiplex cross-device presence
+/// and atomic TTL leases alongside existing ping/pong and DM pushes, releasing held leases on
+/// disconnect so standby devices can immediately take over.
+#[tokio::test]
+async fn mailbox_ws_multiplexes_cross_device_presence_and_atomic_leases_with_disconnect_cleanup() {
+    use futures::SinkExt;
+    use tokio_tungstenite::tungstenite::Message;
+
+    let relay = Relay::start(|_| Answer::Accepted).await;
+    let mut device_a = mailbox_socket(&relay, 1).await;
+    let mut device_b = mailbox_socket(&relay, 1).await;
+
+    // Existing ping -> pong behavior stays intact.
+    device_a
+        .send(Message::Text(r#"{"type":"ping"}"#.into()))
+        .await
+        .unwrap();
+    let pong = next_push(&mut device_a).await;
+    assert_eq!(pong["type"], "pong");
+
+    // 1. device-a acquires `game:conv-1` -> granted: true; device-b receives `lease-state`.
+    device_a
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-acquire",
+                "reqId": "req-1",
+                "scope": "game:conv-1",
+                "deviceId": "device-a",
+                "ttlMs": 30000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let res_a = next_push(&mut device_a).await;
+    assert_eq!(res_a["type"], "lease-result");
+    assert_eq!(res_a["reqId"], "req-1");
+    assert_eq!(res_a["scope"], "game:conv-1");
+    assert_eq!(res_a["granted"], true);
+    assert_eq!(res_a["holder"], "device-a");
+    assert!(res_a["expiresAtMs"].as_u64().unwrap() > 0);
+
+    // Both subscribers on the account's device bus receive the lease-state broadcast.
+    let state_a = next_push(&mut device_a).await;
+    assert_eq!(state_a["type"], "lease-state");
+    assert_eq!(state_a["scope"], "game:conv-1");
+    assert_eq!(state_a["holder"], "device-a");
+
+    let state_b = next_push(&mut device_b).await;
+    assert_eq!(state_b["type"], "lease-state");
+    assert_eq!(state_b["scope"], "game:conv-1");
+    assert_eq!(state_b["holder"], "device-a");
+    assert_eq!(state_b["expiresAtMs"], res_a["expiresAtMs"]);
+
+    // 2. device-b tries to acquire `game:conv-1` -> denied, sees holder: "device-a".
+    device_b
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-acquire",
+                "reqId": "req-2",
+                "scope": "game:conv-1",
+                "deviceId": "device-b",
+                "ttlMs": 30000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let res_b = next_push(&mut device_b).await;
+    assert_eq!(res_b["type"], "lease-result");
+    assert_eq!(res_b["reqId"], "req-2");
+    assert_eq!(res_b["scope"], "game:conv-1");
+    assert_eq!(res_b["granted"], false);
+    assert_eq!(res_b["holder"], "device-a");
+
+    // 3. device-a sends `device-presence` -> device-b receives it.
+    device_a
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "device-presence",
+                "deviceId": "device-a",
+                "activeAt": 1700000000123u64,
+                "payload": { "surface": "desktop", "focused": true }
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let presence_b = next_push(&mut device_b).await;
+    assert_eq!(presence_b["type"], "device-presence");
+    assert_eq!(presence_b["deviceId"], "device-a");
+    assert_eq!(presence_b["activeAt"], 1700000000123u64);
+    assert_eq!(presence_b["payload"]["surface"], "desktop");
+    assert_eq!(presence_b["payload"]["focused"], true);
+
+    // 4. device-a disconnects -> device-b receives `lease-state` with holder: null
+    //    AND device-b immediately acquires `game:conv-1` (granted: true).
+    device_a.close(None).await.unwrap();
+    drop(device_a);
+
+    let released_b = next_push(&mut device_b).await;
+    assert_eq!(released_b["type"], "lease-state");
+    assert_eq!(released_b["scope"], "game:conv-1");
+    assert!(released_b["holder"].is_null());
+    assert_eq!(released_b["expiresAtMs"], 0);
+
+    device_b
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "lease-acquire",
+                "reqId": "req-3",
+                "scope": "game:conv-1",
+                "deviceId": "device-b",
+                "ttlMs": 30000
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let takeover_b = next_push(&mut device_b).await;
+    assert_eq!(takeover_b["type"], "lease-result");
+    assert_eq!(takeover_b["reqId"], "req-3");
+    assert_eq!(takeover_b["scope"], "game:conv-1");
+    assert_eq!(takeover_b["granted"], true);
+    assert_eq!(takeover_b["holder"], "device-b");
+    assert!(takeover_b["expiresAtMs"].as_u64().unwrap() > 0);
+
+    relay.stop().await;
+}
+
 /// Two replicas over one shared transaction backend, as a cluster runs on FoundationDB (here
 /// the RocksDB driver of the same contract). Concurrent messages to one mailbox through both
 /// get unique, strictly increasing times, a reader polling from its cursor misses none, one
