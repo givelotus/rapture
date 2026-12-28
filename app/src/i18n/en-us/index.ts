@@ -1616,6 +1616,9 @@ export const rawEnUS = {
       'Please paste a valid invite link containing a claim code.',
     enrollmentFundingError:
       'Could not complete registration yet. Please try again in a moment.',
+    networkLabel: 'Network',
+    switchToTestnet: 'Switch to Testnet',
+    switchToMainnet: 'Switch to Mainnet',
     generatingWallet: 'Generating wallet...',
     gatheringBalances: 'Gathering balances...',
     watchingWallet: 'Watching wallet...',

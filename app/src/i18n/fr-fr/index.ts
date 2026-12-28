@@ -1661,6 +1661,9 @@ export const rawFrFR = {
       'Veuillez coller un lien d’invitation valide contenant un code de réclamation.',
     enrollmentFundingError:
       'Impossible de finaliser l’inscription pour le moment. Réessayez dans un instant.',
+    networkLabel: 'Réseau',
+    switchToTestnet: 'Passer sur Testnet',
+    switchToMainnet: 'Passer sur Mainnet',
     finish: 'Finir',
     generatingWallet: 'Génération de votre portefeuille...',
     gatheringBalances: 'Récupération du solde...',
