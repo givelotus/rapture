@@ -64,6 +64,7 @@ export function onAutoLockMinutesChange(
 
 export interface IdleAutoLockOptions {
   readonly onLock: () => void | Promise<void>
+  readonly onActivity?: (timestamp: number) => void
   readonly isBusy?: () => boolean
   readonly getMinutes?: () => AutoLockMinutes
   readonly now?: () => number
@@ -77,6 +78,7 @@ export interface IdleAutoLockOptions {
       })
     | null
   readonly activityThrottleMs?: number
+  readonly activityBroadcastThrottleMs?: number
   readonly busyRetryMs?: number
 }
 
@@ -84,6 +86,7 @@ export interface IdleAutoLockController {
   start(): void
   stop(): void
   resetActivity(force?: boolean): void
+  recordRemoteActivity(timestamp?: number): void
   setMinutes(minutes: AutoLockMinutes): void
   checkDeadline(): void
   getDeadline(): number | null
@@ -103,6 +106,8 @@ export function createIdleAutoLockController(
   const now = options.now ?? (() => Date.now())
   const getMinutes = options.getMinutes ?? getAutoLockMinutes
   const activityThrottleMs = options.activityThrottleMs ?? 1_000
+  const activityBroadcastThrottleMs =
+    options.activityBroadcastThrottleMs ?? 5_000
   const busyRetryMs = options.busyRetryMs ?? 5_000
   const target =
     options.target !== undefined
@@ -122,6 +127,7 @@ export function createIdleAutoLockController(
   let deadline: number | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastActivityMs = -Infinity
+  let lastBroadcastActivityMs = -Infinity
   let locking = false
 
   const clearTimer = () => {
@@ -183,8 +189,39 @@ export function createIdleAutoLockController(
     scheduleFromDeadline()
   }
 
+  const recordRemoteActivity = (timestamp?: number) => {
+    if (!active) return
+    const current = now()
+    const effective =
+      timestamp !== undefined && Number.isFinite(timestamp)
+        ? Math.min(timestamp, current)
+        : current
+    if (effective > lastActivityMs) {
+      lastActivityMs = effective
+    }
+    if (minutes <= 0) {
+      clearTimer()
+      deadline = null
+      return
+    }
+    const candidateDeadline = effective + minutes * 60_000
+    if (deadline === null || candidateDeadline > deadline) {
+      deadline = candidateDeadline
+      scheduleFromDeadline()
+    }
+  }
+
   const handleActivity = () => {
     resetActivity(false)
+    if (!active || !options.onActivity) return
+    const current = now()
+    if (current - lastBroadcastActivityMs < activityBroadcastThrottleMs) return
+    lastBroadcastActivityMs = current
+    try {
+      options.onActivity(current)
+    } catch {
+      // Isolate activity callback errors.
+    }
   }
 
   const handleVisibilityChange = () => {
@@ -199,6 +236,7 @@ export function createIdleAutoLockController(
       active = true
       minutes = getMinutes()
       lastActivityMs = -Infinity
+      lastBroadcastActivityMs = -Infinity
       target?.addEventListener('pointerdown', handleActivity, { passive: true })
       target?.addEventListener('keydown', handleActivity, { passive: true })
       documentTarget?.addEventListener(
@@ -220,6 +258,7 @@ export function createIdleAutoLockController(
       )
     },
     resetActivity,
+    recordRemoteActivity,
     setMinutes(next: AutoLockMinutes) {
       minutes = parseAutoLockMinutes(next)
       if (!active) return

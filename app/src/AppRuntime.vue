@@ -817,6 +817,7 @@ export default defineComponent({
     const offGatewayRelayChange = onCustomRelayChange?.(bumpGatewayRefresh)
     const autoLock = createIdleAutoLockController({
       onLock: () => accountSession.lock(),
+      onActivity: timestamp => accountSession.recordActivity(timestamp),
       isBusy: () => {
         const path = router.currentRoute.value.path
         return (
@@ -826,6 +827,9 @@ export default defineComponent({
           path.startsWith('/account-sync')
         )
       },
+    })
+    const offRemoteActivity = accountSession.onRemoteActivity(timestamp => {
+      autoLock.recordRemoteActivity(timestamp)
     })
     const offAutoLockMinutes = onAutoLockMinutesChange(minutes => {
       autoLock.setMinutes(minutes)
@@ -843,6 +847,7 @@ export default defineComponent({
     )
     onBeforeUnmount(() => {
       autoLock.stop()
+      offRemoteActivity()
       offAutoLockMinutes()
       offGatewayChainChange?.()
       offGatewayRelayChange?.()
