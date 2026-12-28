@@ -499,4 +499,155 @@ describe('Setup.vue — self-funded paid enrollment flow', () => {
     applySpy.mockRestore()
     wrapper.unmount()
   })
+
+  test('delayed/stale Mainnet poll response resolving after switching to Testnet does not overwrite Testnet state', async () => {
+    // Initial Mainnet funding status (unfunded 10 XPI)
+    mockCheckEnrollmentFundingStatus.mockResolvedValueOnce({
+      required: true,
+      funded: false,
+      minBurnAtoms: 10_000_000n,
+      estimatedFeeAtoms: 10_000n,
+      totalNeededAtoms: 10_010_000n,
+      balanceAtoms: 0n,
+      network: 'lotus-mainnet',
+      receiveAddress: 'lotus_16PSJM2222222222222222222222222222222222mainnet',
+      unit: 'XPI',
+      decimals: 6,
+    })
+
+    const wrapper = mount(Setup, {
+      global: {
+        mocks: { $t: translate },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('[data-test="activate-account"]').trigger('click')
+    await flushPromises()
+
+    // Start a slow Mainnet poll via "Check balance"
+    let resolveStaleMainnetPoll!: (value: EnrollmentFundingStatus) => void
+    mockCheckEnrollmentFundingStatus.mockImplementationOnce(
+      () =>
+        new Promise<EnrollmentFundingStatus>(resolve => {
+          resolveStaleMainnetPoll = resolve
+        }),
+    )
+    await wrapper
+      .find('[data-test="enrollment-check-balance-btn"]')
+      .trigger('click')
+    await flushPromises()
+
+    // Switch to Testnet while the Mainnet poll is still in flight
+    const testnetPolicy: RelayEnrollmentPolicy = {
+      minEnrollmentBurnAtoms: 10_000_000n,
+      lotusPaymentNetwork: 'lotus-testnet',
+    }
+    mockGetRelayEnrollmentPolicy.mockResolvedValueOnce(testnetPolicy)
+    mockCheckEnrollmentFundingStatus.mockResolvedValueOnce({
+      required: true,
+      funded: false,
+      minBurnAtoms: 10_000_000n,
+      estimatedFeeAtoms: 10_000n,
+      totalNeededAtoms: 10_010_000n,
+      balanceAtoms: 0n,
+      network: 'lotus-testnet',
+      receiveAddress:
+        'txpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtest',
+      unit: 'tXPI',
+      decimals: 6,
+    })
+
+    await wrapper
+      .find('[data-test="enrollment-switch-network-btn"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="enrollment-funding-address"]').text(),
+    ).toBe('txpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtest')
+    expect(
+      wrapper.find('[data-test="enrollment-funding-amounts"]').text(),
+    ).toContain('tXPI')
+
+    // Now the stale Mainnet poll resolves — must be discarded
+    resolveStaleMainnetPoll({
+      required: true,
+      funded: false,
+      minBurnAtoms: 10_000_000n,
+      estimatedFeeAtoms: 10_000n,
+      totalNeededAtoms: 10_010_000n,
+      balanceAtoms: 0n,
+      network: 'lotus-mainnet',
+      receiveAddress: 'lotus_16PSJM2222222222222222222222222222222222mainnet',
+      unit: 'XPI',
+      decimals: 6,
+    })
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="enrollment-funding-address"]').text(),
+    ).toBe('txpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtest')
+    expect(
+      wrapper.find('[data-test="enrollment-funding-amounts"]').text(),
+    ).toContain('tXPI')
+
+    wrapper.unmount()
+  })
+
+  test('failed getRelayEnrollmentPolicy during network switch clears previous receive address and QR code', async () => {
+    // Initial Mainnet funding status
+    mockCheckEnrollmentFundingStatus.mockResolvedValueOnce({
+      required: true,
+      funded: false,
+      minBurnAtoms: 10_000_000n,
+      estimatedFeeAtoms: 10_000n,
+      totalNeededAtoms: 10_010_000n,
+      balanceAtoms: 0n,
+      network: 'lotus-mainnet',
+      receiveAddress: 'lotus_16PSJM2222222222222222222222222222222222mainnet',
+      unit: 'XPI',
+      decimals: 6,
+    })
+
+    const wrapper = mount(Setup, {
+      global: {
+        mocks: { $t: translate },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('[data-test="activate-account"]').trigger('click')
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="enrollment-funding-address"]').text(),
+    ).toBe('lotus_16PSJM2222222222222222222222222222222222mainnet')
+
+    // Fail policy fetch when switching to Testnet
+    mockGetRelayEnrollmentPolicy.mockRejectedValueOnce(
+      new Error('relay unreachable'),
+    )
+
+    await wrapper
+      .find('[data-test="enrollment-switch-network-btn"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="enrollment-funding-address"]').exists(),
+    ).toBe(false)
+    expect(wrapper.find('[data-test="enrollment-funding-qr"]').exists()).toBe(
+      false,
+    )
+    expect(
+      wrapper.find('[data-test="enrollment-copy-address-btn"]').exists(),
+    ).toBe(false)
+    expect(wrapper.text()).toContain(en.setup.enrollmentFundingError)
+    expect(
+      wrapper.find('[data-test="enrollment-funding-amounts"]').text(),
+    ).toContain('tXPI')
+
+    wrapper.unmount()
+  })
 })

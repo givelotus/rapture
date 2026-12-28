@@ -1043,7 +1043,7 @@
                 }}
               </p>
               <UiCard
-                v-if="enrollmentReceiveAddress"
+                v-if="!switchingNetwork && enrollmentReceiveAddress"
                 flat
                 bordered
                 class="pending-identity-card"
@@ -1073,6 +1073,7 @@
                         ? $t('setup.enrollmentFundingAddressCopied')
                         : $t('setup.enrollmentFundingCopyAddress')
                     "
+                    :disabled="switchingNetwork || !enrollmentReceiveAddress"
                     data-test="enrollment-copy-address-btn"
                     @click="copyEnrollmentAddress"
                   />
@@ -1109,7 +1110,11 @@
                         : $t('setup.enrollmentFundingCheckBalance')
                   "
                   :loading="enrollmentChecking || enrollmentCompleting"
-                  :disabled="enrollmentChecking || enrollmentCompleting"
+                  :disabled="
+                    switchingNetwork ||
+                    enrollmentChecking ||
+                    enrollmentCompleting
+                  "
                   data-test="enrollment-check-balance-btn"
                   @click="pollEnrollmentFundingOnce"
                 />
@@ -1169,11 +1174,7 @@
                       : $t('setup.switchToTestnet')
                   "
                   :loading="switchingNetwork"
-                  :disabled="
-                    switchingNetwork ||
-                    enrollmentChecking ||
-                    enrollmentCompleting
-                  "
+                  :disabled="switchingNetwork || enrollmentCompleting"
                   data-test="enrollment-switch-network-btn"
                   @click="
                     selectNetworkMode(
@@ -1561,6 +1562,7 @@ const enrollmentCompleting = ref(false)
 const enrollmentAddressCopied = ref(false)
 const enrollmentInviteLinkInput = ref('')
 let enrollmentPollTimer: ReturnType<typeof setInterval> | null = null
+let enrollmentGeneration = 0
 let pendingEnrollmentContext: {
   displayName: string
   identityAddress?: string
@@ -1570,7 +1572,11 @@ let pendingEnrollmentContext: {
 const enrollmentReceiveAddress = computed(
   () => enrollmentStatus.value?.receiveAddress ?? '',
 )
-const enrollmentUnit = computed(() => enrollmentStatus.value?.unit ?? 'XPI')
+const enrollmentUnit = computed(
+  () =>
+    enrollmentStatus.value?.unit ??
+    (selectedNetworkMode.value === 'testnet' ? 'tXPI' : 'XPI'),
+)
 const enrollmentNeededFormatted = computed(() => {
   const s = enrollmentStatus.value
   if (!s) return '0'
@@ -1606,9 +1612,23 @@ function openEnrollmentInviteLink() {
     error.value = t('setup.enrollmentFundingInvalidInvite')
     return
   }
+  enrollmentGeneration++
   stopEnrollmentPolling()
   error.value = ''
   void router.push(target)
+}
+
+async function completeFreeEnrollmentAndLeave(ctx: {
+  displayName: string
+  identityAddress?: string
+  relayBaseUrl: string
+}) {
+  void nameOwnProfile(ctx.displayName, ctx.identityAddress).catch(
+    () => undefined,
+  )
+  pendingEnrollmentContext = null
+  emit('setupCompleted')
+  await leaveSetup('/wallet', true)
 }
 
 async function finalizePaidEnrollmentAndLeave(ctx: {
@@ -1655,19 +1675,40 @@ async function finalizePaidEnrollmentAndLeave(ctx: {
 
 async function pollEnrollmentFundingOnce() {
   const ctx = pendingEnrollmentContext
-  if (!ctx || enrollmentChecking.value || enrollmentCompleting.value) return
+  if (
+    !ctx ||
+    switchingNetwork.value ||
+    enrollmentChecking.value ||
+    enrollmentCompleting.value
+  ) {
+    return
+  }
+  const generation = enrollmentGeneration
   enrollmentChecking.value = true
   try {
     const status = await checkEnrollmentFundingStatus({
       relayBaseUrl: ctx.relayBaseUrl,
     })
-    if (!alive) return
+    if (
+      !alive ||
+      generation !== enrollmentGeneration ||
+      mode.value !== 'enrollment-funding' ||
+      pendingEnrollmentContext !== ctx
+    ) {
+      return
+    }
     enrollmentStatus.value = status
-    if (!status.required || status.funded) {
+    if (!status.required) {
+      await completeFreeEnrollmentAndLeave(ctx)
+      return
+    }
+    if (status.funded) {
       await finalizePaidEnrollmentAndLeave(ctx)
     }
   } finally {
-    if (alive) enrollmentChecking.value = false
+    if (alive && generation === enrollmentGeneration) {
+      enrollmentChecking.value = false
+    }
   }
 }
 
@@ -1677,9 +1718,23 @@ async function refreshEnrollmentForNetworkSwitch(
 ) {
   const ctx = pendingEnrollmentContext
   if (!ctx) return
+  const generation = ++enrollmentGeneration
+  const nextCtx = {
+    ...ctx,
+    relayBaseUrl: nextRelayUrl,
+  }
+  pendingEnrollmentContext = nextCtx
   switchingNetwork.value = true
+  enrollmentChecking.value = false
+  enrollmentStatus.value = null
+  enrollmentAddressCopied.value = false
   error.value = ''
   stopEnrollmentPolling()
+  const isCurrent = () =>
+    alive &&
+    generation === enrollmentGeneration &&
+    mode.value === 'enrollment-funding' &&
+    pendingEnrollmentContext === nextCtx
   try {
     const wallet = await accountSession.getWallet().catch(() => undefined)
     const subjectPubKey33 = (
@@ -1691,25 +1746,17 @@ async function refreshEnrollmentForNetworkSwitch(
       clearCachedEnrollmentTx(prevRelayUrl, subjectPubKey33)
       clearCachedEnrollmentTx(nextRelayUrl, subjectPubKey33)
     }
-    const nextCtx = {
-      ...ctx,
-      relayBaseUrl: nextRelayUrl,
-    }
-    pendingEnrollmentContext = nextCtx
+    if (!isCurrent()) return
     const policy = await getRelayEnrollmentPolicy(nextRelayUrl)
+    if (!isCurrent()) return
     const status = await checkEnrollmentFundingStatus({
       relayBaseUrl: nextRelayUrl,
       policy,
     })
-    if (!alive) return
+    if (!isCurrent()) return
     enrollmentStatus.value = status
     if (!status.required) {
-      void nameOwnProfile(nextCtx.displayName, nextCtx.identityAddress).catch(
-        () => undefined,
-      )
-      pendingEnrollmentContext = null
-      emit('setupCompleted')
-      await leaveSetup('/wallet', true)
+      await completeFreeEnrollmentAndLeave(nextCtx)
       return
     }
     if (status.funded) {
@@ -1718,12 +1765,14 @@ async function refreshEnrollmentForNetworkSwitch(
     }
     startEnrollmentPolling()
   } catch {
-    if (alive) {
+    if (isCurrent()) {
       error.value = t('setup.enrollmentFundingError')
       startEnrollmentPolling()
     }
   } finally {
-    if (alive) switchingNetwork.value = false
+    if (alive && generation === enrollmentGeneration) {
+      switchingNetwork.value = false
+    }
   }
 }
 
@@ -1732,7 +1781,6 @@ function selectNetworkMode(targetMode: IdentityNetworkMode) {
     targetMode === selectedNetworkMode.value ||
     busy.value ||
     switchingNetwork.value ||
-    enrollmentChecking.value ||
     enrollmentCompleting.value
   ) {
     return
@@ -2294,6 +2342,7 @@ async function copy(text: string) {
 onBeforeUnmount(() => {
   alive = false
   request++
+  enrollmentGeneration++
   stopNetworkModeSync()
   stopEnrollmentPolling()
   if (passkeyToggleTimer) {
