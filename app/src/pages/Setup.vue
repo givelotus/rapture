@@ -468,6 +468,49 @@
             />
           </template>
           <template v-else-if="account.status !== 'loading' && !activating">
+            <div
+              v-if="mode === 'choice' || mode === 'policy'"
+              class="setup-network-switcher row items-center justify-between q-mb-md"
+              role="group"
+              :aria-label="$t('setup.networkLabel')"
+              data-test="setup-network-switcher"
+            >
+              <span class="text-caption setup-muted">
+                {{ $t('setup.networkLabel') }}
+              </span>
+              <div class="setup-network-toggle row no-wrap">
+                <UiButton
+                  :color="
+                    selectedNetworkMode === 'mainnet' ? 'primary' : undefined
+                  "
+                  :flat="selectedNetworkMode !== 'mainnet'"
+                  :unelevated="selectedNetworkMode === 'mainnet'"
+                  dense
+                  no-caps
+                  size="sm"
+                  :label="$t('identities.mainnet')"
+                  :aria-pressed="selectedNetworkMode === 'mainnet'"
+                  :disabled="busy || switchingNetwork"
+                  data-test="setup-network-mainnet"
+                  @click="selectNetworkMode('mainnet')"
+                />
+                <UiButton
+                  :color="
+                    selectedNetworkMode === 'testnet' ? 'warning' : undefined
+                  "
+                  :flat="selectedNetworkMode !== 'testnet'"
+                  :unelevated="selectedNetworkMode === 'testnet'"
+                  dense
+                  no-caps
+                  size="sm"
+                  :label="$t('identities.testnet')"
+                  :aria-pressed="selectedNetworkMode === 'testnet'"
+                  :disabled="busy || switchingNetwork"
+                  data-test="setup-network-testnet"
+                  @click="selectNetworkMode('testnet')"
+                />
+              </div>
+            </div>
             <template v-if="mode === 'choice'">
               <p class="setup-intro-text">
                 {{
@@ -1097,6 +1140,48 @@
                   />
                 </div>
               </div>
+              <div
+                class="setup-network-switcher row items-center justify-between q-pt-sm"
+                data-test="enrollment-network-switcher"
+              >
+                <span
+                  class="text-caption setup-muted"
+                  data-test="enrollment-network-label"
+                >
+                  {{ $t('setup.networkLabel') }}:
+                  <strong>
+                    {{
+                      selectedNetworkMode === 'testnet'
+                        ? $t('identities.testnet')
+                        : $t('identities.mainnet')
+                    }}
+                  </strong>
+                </span>
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  size="sm"
+                  :label="
+                    selectedNetworkMode === 'testnet'
+                      ? $t('setup.switchToMainnet')
+                      : $t('setup.switchToTestnet')
+                  "
+                  :loading="switchingNetwork"
+                  :disabled="
+                    switchingNetwork ||
+                    enrollmentChecking ||
+                    enrollmentCompleting
+                  "
+                  data-test="enrollment-switch-network-btn"
+                  @click="
+                    selectNetworkMode(
+                      selectedNetworkMode === 'testnet' ? 'mainnet' : 'testnet',
+                    )
+                  "
+                />
+              </div>
             </div>
           </template>
           <template v-else>
@@ -1182,9 +1267,20 @@ import { useProfileStore } from '../stores/my-profile'
 import { nameOwnProfile } from '../utils/identity-session'
 import {
   checkEnrollmentFundingStatus,
+  clearCachedEnrollmentTx,
+  getRelayEnrollmentPolicy,
   resolveEnrollmentTxForAccount,
   type EnrollmentFundingStatus,
 } from '../accounts/lotus-enrollment'
+import { applyNetworkMode, onNetworkModeChange } from '../accounts/base-wallet'
+import {
+  defaultRelayUrlForNetwork,
+  getActiveIdentityProfile,
+  setIdentityNetworkMode,
+  type IdentityNetworkMode,
+} from '../accounts/identity-profiles'
+import { syncSettingsNetworkMode } from '../accounts/identity-hotswap'
+import { getActiveBrand } from '../config/brand'
 import { extractClaimLinkRouteTarget } from '../utils/claim-link-target'
 import {
   keepRestoringOwnProfile,
@@ -1271,8 +1367,24 @@ function selectExtensionTarget(target: ExtensionTargetBrowser) {
   selectedExtensionTarget.value = target
 }
 
-const defaultRelayUrl = getDefaultRelayBaseUrl()
-const customRelayUrl = ref(getCustomRelayBaseUrl() ?? defaultRelayUrl)
+function defaultRelayUrlForMode(targetMode: IdentityNetworkMode): string {
+  if (targetMode === 'testnet') {
+    return defaultRelayUrlForNetwork('testnet', getActiveBrand().id)
+  }
+  return getDefaultRelayBaseUrl()
+}
+
+const selectedNetworkMode = ref<IdentityNetworkMode>(
+  getActiveIdentityProfile().networkMode,
+)
+const switchingNetwork = ref(false)
+const stopNetworkModeSync = onNetworkModeChange(nextMode => {
+  selectedNetworkMode.value = nextMode
+})
+const defaultRelayUrl = computed(() =>
+  defaultRelayUrlForMode(selectedNetworkMode.value),
+)
+const customRelayUrl = ref(getCustomRelayBaseUrl() ?? defaultRelayUrl.value)
 const discoveredRelay = ref<string | null>(null)
 const pendingProfile = ref<{ name?: string; username?: string } | null>(null)
 const pendingProfileStatus = ref<
@@ -1559,6 +1671,119 @@ async function pollEnrollmentFundingOnce() {
   }
 }
 
+async function refreshEnrollmentForNetworkSwitch(
+  prevRelayUrl: string,
+  nextRelayUrl: string,
+) {
+  const ctx = pendingEnrollmentContext
+  if (!ctx) return
+  switchingNetwork.value = true
+  error.value = ''
+  stopEnrollmentPolling()
+  try {
+    const wallet = await accountSession.getWallet().catch(() => undefined)
+    const subjectPubKey33 = (
+      wallet as unknown as {
+        identity?: { compressedPubKey?: Uint8Array }
+      }
+    )?.identity?.compressedPubKey
+    if (subjectPubKey33) {
+      clearCachedEnrollmentTx(prevRelayUrl, subjectPubKey33)
+      clearCachedEnrollmentTx(nextRelayUrl, subjectPubKey33)
+    }
+    const nextCtx = {
+      ...ctx,
+      relayBaseUrl: nextRelayUrl,
+    }
+    pendingEnrollmentContext = nextCtx
+    const policy = await getRelayEnrollmentPolicy(nextRelayUrl)
+    const status = await checkEnrollmentFundingStatus({
+      relayBaseUrl: nextRelayUrl,
+      policy,
+    })
+    if (!alive) return
+    enrollmentStatus.value = status
+    if (!status.required) {
+      void nameOwnProfile(nextCtx.displayName, nextCtx.identityAddress).catch(
+        () => undefined,
+      )
+      pendingEnrollmentContext = null
+      emit('setupCompleted')
+      await leaveSetup('/wallet', true)
+      return
+    }
+    if (status.funded) {
+      await finalizePaidEnrollmentAndLeave(nextCtx)
+      return
+    }
+    startEnrollmentPolling()
+  } catch {
+    if (alive) {
+      error.value = t('setup.enrollmentFundingError')
+      startEnrollmentPolling()
+    }
+  } finally {
+    if (alive) switchingNetwork.value = false
+  }
+}
+
+function selectNetworkMode(targetMode: IdentityNetworkMode) {
+  if (
+    targetMode === selectedNetworkMode.value ||
+    busy.value ||
+    switchingNetwork.value ||
+    enrollmentChecking.value ||
+    enrollmentCompleting.value
+  ) {
+    return
+  }
+  const prevRelayUrl =
+    pendingEnrollmentContext?.relayBaseUrl ??
+    (customRelayUrl.value.trim() || defaultRelayUrl.value)
+  const prevDefaultRelay = defaultRelayUrlForMode(selectedNetworkMode.value)
+  const nextDefaultRelay = defaultRelayUrlForMode(targetMode)
+  const currentRelay = customRelayUrl.value.trim().replace(/\/+$/, '')
+  const normalizedMainnetDefault = defaultRelayUrlForMode('mainnet')
+    .trim()
+    .replace(/\/+$/, '')
+  const normalizedTestnetDefault = defaultRelayUrlForMode('testnet')
+    .trim()
+    .replace(/\/+$/, '')
+  const normalizedPrevDefault = prevDefaultRelay.trim().replace(/\/+$/, '')
+  const hasExplicitCustomRelay =
+    mode.value !== 'enrollment-funding' &&
+    currentRelay.length > 0 &&
+    currentRelay !== normalizedPrevDefault &&
+    currentRelay !== normalizedMainnetDefault &&
+    currentRelay !== normalizedTestnetDefault
+
+  const effectiveRelayUrl = hasExplicitCustomRelay
+    ? currentRelay
+    : nextDefaultRelay
+
+  selectedNetworkMode.value = targetMode
+  if (!hasExplicitCustomRelay) {
+    customRelayUrl.value = nextDefaultRelay
+  }
+  const activeProfile = getActiveIdentityProfile()
+  setIdentityNetworkMode(
+    activeProfile.id,
+    targetMode,
+    hasExplicitCustomRelay ? effectiveRelayUrl : undefined,
+  )
+  applyNetworkMode(targetMode)
+  syncSettingsNetworkMode(targetMode)
+  if (effectiveRelayUrl !== getDefaultRelayBaseUrl()) {
+    setCustomRelayBaseUrl(effectiveRelayUrl)
+  } else {
+    setCustomRelayBaseUrl(undefined)
+  }
+
+  if (mode.value === 'enrollment-funding') {
+    void refreshEnrollmentForNetworkSwitch(prevRelayUrl, effectiveRelayUrl)
+  }
+}
+
 function startEnrollmentPolling() {
   stopEnrollmentPolling()
   enrollmentPollTimer = setInterval(() => {
@@ -1621,7 +1846,7 @@ function cancel() {
   descriptorInput.value = ''
   descriptorSaved.value = false
   legacyAddress.value = ''
-  customRelayUrl.value = getCustomRelayBaseUrl() ?? defaultRelayUrl
+  customRelayUrl.value = getCustomRelayBaseUrl() ?? defaultRelayUrl.value
   discoveredRelay.value = null
   changeMode('choice')
 }
@@ -1764,7 +1989,8 @@ function beginPasskey(action: PasskeyAccountAction) {
 }
 function applyCustomRelaySelection() {
   const cleanedRelay = customRelayUrl.value?.trim()
-  if (cleanedRelay && cleanedRelay !== defaultRelayUrl) {
+  const baseDefault = getDefaultRelayBaseUrl()
+  if (cleanedRelay && cleanedRelay !== baseDefault) {
     setCustomRelayBaseUrl(cleanedRelay)
   } else {
     setCustomRelayBaseUrl(undefined)
@@ -1923,7 +2149,7 @@ async function activateStagedAccount(expectedAttemptId?: string) {
     }
     // The name typed at setup is a new account's name. An account restored here has the
     // profile it published, which the relay holds.
-    const activeRelayUrl = customRelayUrl.value.trim() || defaultRelayUrl
+    const activeRelayUrl = customRelayUrl.value.trim() || defaultRelayUrl.value
     const fundingStatus = await checkEnrollmentFundingStatus({
       relayBaseUrl: activeRelayUrl,
     }).catch(() => ({
@@ -1978,7 +2204,7 @@ async function completeProfileRecovery(isCurrent: () => boolean = () => true) {
   const identity = wallet.identity as MonadIdentity
   const relayBaseUrl =
     (wallet as { relayBaseUrl?: string }).relayBaseUrl ??
-    (customRelayUrl.value.trim() || defaultRelayUrl)
+    (customRelayUrl.value.trim() || defaultRelayUrl.value)
   // The account opened while the relay did not answer: the opening keeps asking it in the
   // background and adopts the profile then. The account is usable now; it is not waited for.
   const openingRetries =
@@ -2068,6 +2294,7 @@ async function copy(text: string) {
 onBeforeUnmount(() => {
   alive = false
   request++
+  stopNetworkModeSync()
   stopEnrollmentPolling()
   if (passkeyToggleTimer) {
     clearTimeout(passkeyToggleTimer)
@@ -2214,5 +2441,15 @@ onBeforeUnmount(() => {
   margin-top: 16px;
   margin-bottom: 16px;
   contain: layout;
+}
+.setup-network-switcher {
+  gap: 8px;
+}
+.setup-network-toggle {
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid
+    var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.25)));
 }
 </style>
