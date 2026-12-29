@@ -840,4 +840,148 @@ describe('session HTLC swap runner and card', () => {
     await settle()
     expect(log).toEqual([])
   })
+
+  test('two devices racing on the same swap:<swapId> auto-step execute fund only once and release the lease in finally', async () => {
+    const {
+      HtlcSwapRunner,
+    } = require('@frank/swap-protocol/src/htlc-swap-runner')
+    const { appSwapRecordOwner } = require('./htlc-swap-execution')
+    const {
+      runWithCrossDeviceLease,
+      setActiveMailboxLeaseClient,
+      swapLeaseScope,
+    } = require('../utils/cross-device-lease')
+    const { journal } = await acceptedNegotiation('A')
+    const holders = new Map<string, string>()
+    const releases: Array<{ scope: string; deviceId: string }> = []
+    const clientFor = (deviceId: string) => ({
+      async holdLease(scope: string) {
+        const existing = holders.get(scope)
+        if (existing && existing !== deviceId) {
+          return {
+            granted: false,
+            fallback: false,
+            scope,
+            holder: existing,
+            expiresAtMs: Date.now() + 30_000,
+            release: async () => undefined,
+          }
+        }
+        holders.set(scope, deviceId)
+        return {
+          granted: true,
+          fallback: false,
+          scope,
+          holder: deviceId,
+          expiresAtMs: Date.now() + 30_000,
+          release: async () => {
+            releases.push({ scope, deviceId })
+            if (holders.get(scope) === deviceId) holders.delete(scope)
+          },
+        }
+      },
+    })
+
+    const debugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {})
+    let releaseFund!: () => void
+    const fundGate = new Promise<void>(resolve => {
+      releaseFund = resolve
+    })
+    const fundCalls: string[] = []
+    const makeChain = () => ({
+      now: E + 60,
+      lockOperation: undefined,
+      xec: { tipMedianTime: E, outputs: [] },
+      evm: {
+        latest: null,
+        final: null,
+        blockTimestamp: E + 60,
+        owedWei: 0n,
+        mainBalanceWei: 10n ** 18n,
+        callCostWei: 1n,
+      },
+    })
+    const makeCaps = (deviceId: string, waitForGate: boolean) => {
+      const caps = capabilities('A', makeChain(), [])
+      const origFund = caps.xec.fund.bind(caps.xec)
+      caps.xec.fund = async (input: any) => {
+        fundCalls.push(deviceId)
+        if (waitForGate) await fundGate
+        return origFund(input)
+      }
+      return caps
+    }
+
+    const owner = appSwapRecordOwner(session('A'))
+    const runnerA = new HtlcSwapRunner({
+      owner,
+      negotiations: {
+        list: async () => [
+          { context: journal.context, reduction: journal.reduction },
+        ],
+      },
+      store: new MemoryHtlcSwapRecordStore(),
+      ...makeCaps('desktop-1', true),
+      clock: { now: () => E + 60 },
+      isActiveDevice: () => true,
+      runWithSwapLease: (swapId: string, fn: () => Promise<unknown>) =>
+        runWithCrossDeviceLease(swapLeaseScope(swapId), fn, {
+          leaseClient: clientFor('desktop-1'),
+        }),
+    })
+    const runnerB = new HtlcSwapRunner({
+      owner,
+      negotiations: {
+        list: async () => [
+          { context: journal.context, reduction: journal.reduction },
+        ],
+      },
+      store: new MemoryHtlcSwapRecordStore(),
+      ...makeCaps('phone-1', false),
+      clock: { now: () => E + 60 },
+      isActiveDevice: () => true,
+      runWithSwapLease: (swapId: string, fn: () => Promise<unknown>) =>
+        runWithCrossDeviceLease(swapLeaseScope(swapId), fn, {
+          leaseClient: clientFor('phone-1'),
+        }),
+    })
+
+    const tickA = runnerA.tick()
+    await settle()
+    expect(fundCalls).toEqual(['desktop-1'])
+
+    // Second device races while desktop-1 holds swap:<swapId>
+    const viewsB = await runnerB.tick()
+    expect(fundCalls).toEqual(['desktop-1'])
+    expect(viewsB[0]?.lastAction).toBeUndefined()
+
+    // Also verify startAppSwapExecution uses the active mailbox lease client by default
+    setActiveMailboxLeaseClient(clientFor('tablet-1'))
+    try {
+      const tabletLog: string[] = []
+      const tabletExec = load(
+        'A',
+        journal,
+        new MemoryHtlcSwapRecordStore(),
+        makeChain(),
+        tabletLog,
+      )
+      await settle()
+      expect(tabletLog).toEqual([])
+      await tabletExec.execution.stop()
+    } finally {
+      setActiveMailboxLeaseClient(null)
+    }
+
+    releaseFund()
+    await tickA
+    await runnerA.stop()
+    await runnerB.stop()
+    expect(fundCalls).toEqual(['desktop-1'])
+    expect(releases).toHaveLength(1)
+    expect(releases[0]?.deviceId).toBe('desktop-1')
+    expect(releases[0]?.scope).toMatch(/^swap:[0-9a-f]{64}$/)
+    expect(holders.size).toBe(0)
+    debugSpy.mockRestore()
+  })
 })

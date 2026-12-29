@@ -24,9 +24,21 @@
  */
 import { defineStore } from 'pinia'
 import type { WalletHandle } from '@frank/wallet/chain'
+import type { DevicePresenceEvent } from '@frank/cashweb/relay/mailbox-client'
 import { getRelayClient } from '../composables/useRelayClient'
 import { uuidv5Bytes } from '@frank/cashweb/relay/conversation-id'
 import type { DeviceClaimItem } from '@frank/cashweb/types/messages'
+
+/** How long a remote device's focused presence suppresses background notifications here. */
+export const REMOTE_PRESENCE_TTL_MS = 35_000
+
+export interface RemoteDevicePresence {
+  deviceId: string
+  activeAt: number
+  focused: boolean
+  visible: boolean
+  surface: string
+}
 
 export interface LeaderState {
   myInstanceId: string
@@ -38,6 +50,8 @@ export interface LeaderState {
   accountKey: string | null
   /** This device's current claim has reached the account's mailbox. */
   claimNoted: boolean
+  /** Latest ephemeral presence reported by sibling devices on the mailbox stream. */
+  remotePresences: Record<string, RemoteDevicePresence>
 }
 
 function getStoredValue(key: string): string | null {
@@ -120,6 +134,14 @@ let retryDelayMs = CLAIM_RETRY_MS
 let retryClaimedAt = 0
 /** Bumped whenever the session changes: a send of an earlier session records nothing. */
 let claimGeneration = 0
+let presenceExpiryTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearPresenceExpiryTimer(): void {
+  if (presenceExpiryTimer !== undefined) {
+    clearTimeout(presenceExpiryTimer)
+    presenceExpiryTimer = undefined
+  }
+}
 
 function resetClaimSending(): void {
   claimGeneration += 1
@@ -152,6 +174,7 @@ export const useLeaderStore = defineStore('leader', {
       masterClaimedAt: 0,
       accountKey: null,
       claimNoted: false,
+      remotePresences: {},
     }
   },
 
@@ -169,6 +192,24 @@ export const useLeaderStore = defineStore('leader', {
      */
     isStandby(): boolean {
       return !this.isActiveMaster
+    },
+
+    /**
+     * True if another device of this account reported `focused: true` within the last
+     * {@link REMOTE_PRESENCE_TTL_MS} (35 s).
+     */
+    hasRecentFocusedRemoteDevice(state): boolean {
+      const now = Date.now()
+      for (const entry of Object.values(state.remotePresences)) {
+        if (
+          entry.deviceId !== state.myInstanceId &&
+          entry.focused &&
+          now - entry.activeAt <= REMOTE_PRESENCE_TTL_MS
+        ) {
+          return true
+        }
+      }
+      return false
     },
   },
 
@@ -209,11 +250,13 @@ export const useLeaderStore = defineStore('leader', {
       const key = accountKey.toLowerCase()
       if (this.accountKey === key) return
       resetClaimSending()
+      clearPresenceExpiryTimer()
       this.accountKey = key
       this.masterInstanceId = null
       this.masterDeviceName = null
       this.masterClaimedAt = 0
       this.claimNoted = false
+      this.remotePresences = {}
       const saved = getStoredValue(CLAIM_KEY_PREFIX + key)
       if (!saved) return
       try {
@@ -240,6 +283,111 @@ export const useLeaderStore = defineStore('leader', {
     /** The session that sends this device's claims has ended: nothing more is sent for it. */
     endClaimSession() {
       resetClaimSending()
+      clearPresenceExpiryTimer()
+      this.remotePresences = {}
+    },
+
+    /** Records an ephemeral `device-presence` event from a sibling device on the mailbox stream. */
+    recordRemotePresence(event: DevicePresenceEvent, now = Date.now()) {
+      const deviceId =
+        typeof event.deviceId === 'string' ? event.deviceId.trim() : ''
+      if (!deviceId || deviceId === this.myInstanceId) return
+      const payload =
+        event.payload && typeof event.payload === 'object'
+          ? (event.payload as Record<string, unknown>)
+          : {}
+      const focused = payload.focused === true
+      const visible =
+        typeof payload.visible === 'boolean' ? payload.visible : focused
+      const surface =
+        typeof payload.surface === 'string' && payload.surface.trim()
+          ? payload.surface.trim()
+          : 'unknown'
+      const activeAt =
+        typeof event.activeAt === 'number' &&
+        Number.isFinite(event.activeAt) &&
+        event.activeAt > 0
+          ? Math.min(event.activeAt, now)
+          : now
+      const existing = this.remotePresences[deviceId]
+      if (existing && activeAt < existing.activeAt) return
+      const next: Record<string, RemoteDevicePresence> = {}
+      for (const [id, entry] of Object.entries(this.remotePresences)) {
+        if (
+          id !== deviceId &&
+          now - entry.activeAt <= REMOTE_PRESENCE_TTL_MS * 2
+        ) {
+          next[id] = entry
+        }
+      }
+      next[deviceId] = { deviceId, activeAt, focused, visible, surface }
+      this.remotePresences = next
+      this.scheduleRemotePresenceExpiry(now)
+    },
+
+    /** Clears all tracked remote device presence entries and any pending expiry timer. */
+    clearRemotePresences() {
+      clearPresenceExpiryTimer()
+      this.remotePresences = {}
+    },
+
+    /** Schedules reactive pruning when the earliest focused remote presence becomes stale. */
+    scheduleRemotePresenceExpiry(now = Date.now()) {
+      clearPresenceExpiryTimer()
+      let earliestExpiry = Infinity
+      for (const entry of Object.values(this.remotePresences)) {
+        if (entry.deviceId === this.myInstanceId || !entry.focused) continue
+        const expiresAt = entry.activeAt + REMOTE_PRESENCE_TTL_MS + 1
+        if (expiresAt < earliestExpiry) earliestExpiry = expiresAt
+      }
+      if (!Number.isFinite(earliestExpiry)) return
+      const delay = Math.max(0, earliestExpiry - now)
+      presenceExpiryTimer = setTimeout(() => {
+        presenceExpiryTimer = undefined
+        const currentNow = Date.now()
+        const pruned: Record<string, RemoteDevicePresence> = {}
+        for (const [id, entry] of Object.entries(this.remotePresences)) {
+          if (currentNow - entry.activeAt <= REMOTE_PRESENCE_TTL_MS) {
+            pruned[id] = entry
+          }
+        }
+        this.remotePresences = pruned
+        this.scheduleRemotePresenceExpiry(currentNow)
+      }, delay)
+    },
+
+    /** Whether any remote device of this account reported `focused: true` within
+     * {@link REMOTE_PRESENCE_TTL_MS} (35 s) relative to `now`. */
+    hasActiveRemoteDevice(now = Date.now()): boolean {
+      for (const entry of Object.values(this.remotePresences)) {
+        if (
+          entry.deviceId !== this.myInstanceId &&
+          entry.focused &&
+          now - entry.activeAt <= REMOTE_PRESENCE_TTL_MS
+        ) {
+          return true
+        }
+      }
+      return false
+    },
+
+    /**
+     * Whether this device should suppress redundant OS/browser background notifications because
+     * the user is actively focused on another device of the same account.
+     */
+    shouldSuppressBackgroundNotification(
+      localFocused?: boolean,
+      now = Date.now(),
+    ): boolean {
+      const isLocalFocused =
+        localFocused !== undefined
+          ? localFocused
+          : typeof document !== 'undefined' &&
+              typeof document.hasFocus === 'function'
+            ? document.hasFocus()
+            : false
+      if (isLocalFocused) return false
+      return this.hasActiveRemoteDevice(now)
     },
 
     persistClaim() {
@@ -398,6 +546,8 @@ export const useLeaderStore = defineStore('leader', {
       this.masterClaimedAt = 0
       this.accountKey = null
       this.claimNoted = false
+      this.remotePresences = {}
+      clearPresenceExpiryTimer()
       resetClaimSending()
       if (syncChannel) {
         syncChannel.close()

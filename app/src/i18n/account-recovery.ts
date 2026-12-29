@@ -49,7 +49,7 @@ export const en = {
   open_navigation: 'Open navigation',
   frank_account: 'Frank account',
   saved_account_data_could_not_be_opened:
-    'Saved account data could not be opened. It has not been replaced. This preview requires encrypted browser storage; native apps are not supported.',
+    'Saved account data could not be opened. It has not been replaced. You can retry, restore from your backup codes, or reset local storage.',
   account_startup_incomplete: 'Account startup incomplete.',
   wallet_state_open_failed:
     'Account keys opened, but saved wallet state could not be loaded. Your saved account has not been replaced. Retry opening the account.',
@@ -147,7 +147,7 @@ export const en = {
   verify_backups_and_stage_account: 'Verify backups and stage account',
   cancel_and_start_again: 'Cancel',
   browser_preview_encrypted_local_storage_does_not:
-    'Browser preview: encrypted local storage does not protect against malicious code in this origin or theft of the whole browser profile. Keep independent backups. Clearing local data can remove access.',
+    'Keep independent backups of your backup codes. Clearing browser data can remove local access.',
   messaging_is_unavailable_for_typed_accounts_in:
     'Messaging is unavailable for typed accounts in this preview.',
   main_wallet: 'Main wallet',
@@ -279,7 +279,7 @@ export const fr = {
   open_navigation: 'Ouvrir la navigation',
   frank_account: 'Compte Frank',
   saved_account_data_could_not_be_opened:
-    'Impossible d’ouvrir les données enregistrées du compte. Elles n’ont pas été remplacées. Cet aperçu nécessite le stockage chiffré du navigateur ; les applications natives ne sont pas prises en charge.',
+    'Impossible d’ouvrir les données enregistrées du compte. Elles n’ont pas été remplacées. Vous pouvez réessayer, restaurer depuis vos codes de secours ou réinitialiser le stockage local.',
   account_startup_incomplete: 'Ouverture du compte incomplète.',
   wallet_state_open_failed:
     'Les clés du compte ont été ouvertes, mais les données du portefeuille n’ont pas pu être chargées. Votre compte enregistré n’a pas été remplacé. Réessayez d’ouvrir le compte.',
@@ -380,7 +380,7 @@ export const fr = {
     'Vérifier les sauvegardes et préparer le compte',
   cancel_and_start_again: 'Annuler',
   browser_preview_encrypted_local_storage_does_not:
-    'Aperçu dans le navigateur : le stockage local chiffré ne protège pas contre le code malveillant de cette origine ni le vol du profil complet du navigateur. Conservez des sauvegardes indépendantes. Effacer les données locales peut supprimer l’accès.',
+    'Conservez des sauvegardes indépendantes de vos codes de secours. Effacer les données du navigateur peut supprimer l’accès local.',
   messaging_is_unavailable_for_typed_accounts_in:
     'La messagerie est indisponible pour les comptes typés dans cet aperçu.',
   main_wallet: 'Portefeuille principal',

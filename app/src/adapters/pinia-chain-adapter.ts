@@ -66,6 +66,7 @@ import {
   MonadMailboxAuthError,
   MonadMailboxChallengeCapacityError,
   MonadMailboxUnavailableError,
+  type CanonicalMailboxStreamHandle,
 } from '@frank/cashweb/relay/mailbox-client'
 import type { ReceivedMessageWrapper } from '@frank/cashweb/types/user-interface'
 import {
@@ -80,7 +81,7 @@ import {
   getActiveMailboxLeaseClient,
   setActiveMailboxLeaseClient,
   type MailboxLeaseClient,
-} from '../utils/automatic-game-steps'
+} from '../utils/cross-device-lease'
 import { useContactStore } from '../stores/contacts'
 import { useProfileStore } from '../stores/my-profile'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
@@ -103,6 +104,24 @@ export const MAX_MAILBOX_UNAVAILABLE_BACKOFF_MS = 60_000
 
 /** Capped maximum backoff for transient network and other unexpected failures so recovery is rapid. */
 export const MAX_MAILBOX_TRANSIENT_BACKOFF_MS = 10_000
+
+/** Periodic heartbeat interval while this device is focused, so sibling devices know we are active. */
+export const DEVICE_PRESENCE_HEARTBEAT_MS = 20_000
+
+/** Minimum spacing between identical `device-presence` frames to avoid bursty event floods. */
+export const DEVICE_PRESENCE_THROTTLE_MS = 1_000
+
+/** Best-effort coarse surface tag carried in ephemeral `device-presence` broadcasts. */
+export function detectPresenceSurface():
+  'desktop' | 'mobile' | 'tablet' | 'web' {
+  if (typeof navigator !== 'undefined' && navigator.userAgent) {
+    const ua = navigator.userAgent
+    if (/iPad|Tablet/i.test(ua)) return 'tablet'
+    if (/iPhone|iPod|Android|Mobile/i.test(ua)) return 'mobile'
+    if (/Electron|Macintosh|Mac OS X|Windows|Linux/i.test(ua)) return 'desktop'
+  }
+  return 'web'
+}
 
 /** Adapts one `DirectMessageReceived` record into a `ReceivedMessageWrapper`, or `undefined` if
  * the sender's profile/pubkey can't be resolved right now (logged, not thrown -- one bad/
@@ -651,6 +670,77 @@ export function startDirectMessagePolling({
     // Pinia may not be active in isolated unit tests
   }
   let streamLeaseClient: MailboxLeaseClient | null = null
+  let cleanupPresence: (() => void) | undefined
+  const detachPresence = () => {
+    cleanupPresence?.()
+    cleanupPresence = undefined
+  }
+  const attachPresence = (handle: CanonicalMailboxStreamHandle) => {
+    detachPresence()
+    const unsubscribePresence = handle.onDevicePresence?.(event => {
+      try {
+        useLeaderStore().recordRemotePresence(event)
+      } catch {
+        // Pinia may not be active in isolated unit tests
+      }
+    })
+    let lastSentAt = 0
+    let lastFocused: boolean | undefined
+    let lastVisible: boolean | undefined
+    const readLocalState = () => {
+      const visible =
+        typeof document !== 'undefined'
+          ? document.visibilityState !== 'hidden'
+          : false
+      const focused =
+        visible &&
+        (typeof document === 'undefined' ||
+          typeof document.hasFocus !== 'function' ||
+          document.hasFocus())
+      return { focused, visible }
+    }
+    const publishPresence = (force = false) => {
+      if (stopped) return
+      const { focused, visible } = readLocalState()
+      const now = Date.now()
+      const stateChanged = focused !== lastFocused || visible !== lastVisible
+      if (
+        !force &&
+        !stateChanged &&
+        now - lastSentAt < DEVICE_PRESENCE_THROTTLE_MS
+      ) {
+        return
+      }
+      const sent = handle.sendDevicePresence?.(
+        { focused, visible, surface: detectPresenceSurface() },
+        { deviceId: leaderDeviceId },
+      )
+      if (sent !== false) {
+        lastSentAt = now
+        lastFocused = focused
+        lastVisible = visible
+      }
+    }
+    const onPresenceChange = () => publishPresence(false)
+    const doc = typeof document !== 'undefined' ? document : undefined
+    const win = typeof window !== 'undefined' ? window : undefined
+    win?.addEventListener?.('focus', onPresenceChange)
+    win?.addEventListener?.('blur', onPresenceChange)
+    doc?.addEventListener?.('visibilitychange', onPresenceChange)
+    const heartbeatTimer = setInterval(() => {
+      if (stopped) return
+      const { focused } = readLocalState()
+      if (focused) publishPresence(true)
+    }, DEVICE_PRESENCE_HEARTBEAT_MS)
+    publishPresence(true)
+    cleanupPresence = () => {
+      unsubscribePresence?.()
+      clearInterval(heartbeatTimer)
+      win?.removeEventListener?.('focus', onPresenceChange)
+      win?.removeEventListener?.('blur', onPresenceChange)
+      doc?.removeEventListener?.('visibilitychange', onPresenceChange)
+    }
+  }
   let unsubscribeStream: (() => void) | undefined
   try {
     unsubscribeStream =
@@ -659,6 +749,7 @@ export function startDirectMessagePolling({
         deviceId: leaderDeviceId,
         onStreamHandle: handle => {
           if (stopped) {
+            detachPresence()
             if (
               streamLeaseClient &&
               getActiveMailboxLeaseClient() === streamLeaseClient
@@ -671,7 +762,9 @@ export function startDirectMessagePolling({
           if (handle) {
             streamLeaseClient = handle
             setActiveMailboxLeaseClient(handle)
+            attachPresence(handle)
           } else {
+            detachPresence()
             if (
               streamLeaseClient &&
               getActiveMailboxLeaseClient() === streamLeaseClient
@@ -726,6 +819,7 @@ export function startDirectMessagePolling({
     firstRead,
     stop: () => {
       stopped = true
+      detachPresence()
       if (
         streamLeaseClient &&
         getActiveMailboxLeaseClient() === streamLeaseClient

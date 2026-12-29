@@ -2590,6 +2590,56 @@ describe('stores/chats.ts (ticket #42)', () => {
 
       expect(desktopNotify).toHaveBeenCalledTimes(1)
     })
+
+    it('suppresses desktopNotify on an unfocused device while another device reports focused presence, and resumes when unfocused or stale', async () => {
+      const { useLeaderStore } = await import('./leader')
+      const leader = useLeaderStore()
+      leader.resetForTesting()
+      const chats = useChatStore()
+      notifyingContact()
+
+      try {
+        // Remote device is actively focused -> suppress notification
+        leader.recordRemotePresence({
+          deviceId: 'desktop-active-1',
+          activeAt: Date.now(),
+          payload: { focused: true, visible: true, surface: 'desktop' },
+        })
+        await chats.receiveMessages(
+          [makeWrapper({ index: 'idx-suppressed-1' })],
+          SENDER_ADDRESS,
+        )
+        expect(desktopNotify).not.toHaveBeenCalled()
+
+        // Remote device blurs (focused: false) -> resume notifications
+        leader.recordRemotePresence({
+          deviceId: 'desktop-active-1',
+          activeAt: Date.now(),
+          payload: { focused: false, visible: false, surface: 'desktop' },
+        })
+        await chats.receiveMessages(
+          [makeWrapper({ index: 'idx-allowed-after-blur' })],
+          SENDER_ADDRESS,
+        )
+        expect(desktopNotify).toHaveBeenCalledTimes(1)
+
+        // Stale remote presence (>35s old) -> does not suppress
+        jest.mocked(desktopNotify).mockClear()
+        leader.clearRemotePresences()
+        leader.recordRemotePresence({
+          deviceId: 'desktop-stale-1',
+          activeAt: Date.now() - 40_000,
+          payload: { focused: true, visible: true, surface: 'desktop' },
+        })
+        await chats.receiveMessages(
+          [makeWrapper({ index: 'idx-allowed-after-stale' })],
+          SENDER_ADDRESS,
+        )
+        expect(desktopNotify).toHaveBeenCalledTimes(1)
+      } finally {
+        leader.resetForTesting()
+      }
+    })
   })
 
   // The relay keeps a sender's own messages in the sender's mailbox and hands them back on a

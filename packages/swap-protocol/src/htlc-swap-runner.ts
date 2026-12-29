@@ -128,6 +128,13 @@ export interface HtlcSwapRunnerOptions {
   readonly clock: Clock
   /** Whether this is the account's active device; only it starts anything. Default: yes. */
   readonly isActiveDevice?: () => boolean
+  /** Optional cross-device step gate (e.g. an ephemeral relay lease on `swap:<swapId>`).
+   * Wraps every non-`none` automatic action so two open devices/tabs never double-sign or race
+   * on the same swap. Returning `{ executed: false }` cleanly skips the step. */
+  readonly runWithSwapLease?: <T>(
+    swapId: string,
+    fn: () => Promise<T>,
+  ) => Promise<{ readonly executed: boolean; readonly value?: T }>
   readonly onError?: (swapId: string, error: unknown) => void
 }
 
@@ -400,9 +407,26 @@ export class HtlcSwapRunner {
       },
     })
     let error: string | undefined
+    let executedAction = false
     try {
       // The observations above took network round trips: a stop meanwhile acts on nothing.
-      if (!this.stopped) await this.act(context, terms, role, decision, record)
+      if (!this.stopped && decision.action.kind !== 'none') {
+        if (this.options.runWithSwapLease) {
+          const leased = await this.options.runWithSwapLease(
+            swapId,
+            async () => {
+              if (this.stopped) return false
+              executedAction = true
+              await this.act(context, terms, role, decision, record)
+              return true
+            },
+          )
+          if (!leased.executed) executedAction = false
+        } else {
+          executedAction = true
+          await this.act(context, terms, role, decision, record)
+        }
+      }
     } catch (reason) {
       this.options.onError?.(swapId, reason)
       error = message(reason)
@@ -426,9 +450,9 @@ export class HtlcSwapRunner {
             })),
           }
         : {}),
-      ...(decision.action.kind === 'none'
-        ? {}
-        : { lastAction: decision.action.kind }),
+      ...(executedAction && decision.action.kind !== 'none'
+        ? { lastAction: decision.action.kind }
+        : {}),
       ...(error ? { error } : {}),
       updatedAt: clock.now(),
     }
