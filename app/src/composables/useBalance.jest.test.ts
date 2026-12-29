@@ -809,4 +809,33 @@ describe('useBalance', () => {
       expect(capacity).toHaveBeenCalledTimes(7)
     })
   })
+
+  it('skips Monad RPC balance reads while directory enrollment is pending, then loads once ready', async () => {
+    const { messagingStateOwner } = jest.requireActual(
+      '../utils/messaging-state',
+    ) as typeof import('../utils/messaging-state')
+    messagingStateOwner.status = 'pending'
+    messagingStateOwner.reason = 'enrollment-required'
+    try {
+      const wrapper = mount(Consumer)
+      await advance(0)
+      expect(mockGetBalance).not.toHaveBeenCalled()
+
+      messagingStateOwner.status = 'publishing'
+      messagingStateOwner.reason = null
+      await refresh()
+      await advance(0)
+      expect(mockGetBalance).not.toHaveBeenCalled()
+
+      messagingStateOwner.status = 'ready'
+      messagingStateOwner.reason = null
+      await nextTick()
+      await advance(0)
+      expect(mockGetBalance).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toBe('1 MON')
+    } finally {
+      messagingStateOwner.status = 'pending'
+      messagingStateOwner.reason = null
+    }
+  })
 })

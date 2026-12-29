@@ -1155,6 +1155,8 @@ export const rawEnUS = {
         "Messaging is off: can't reach the server to publish your account. Retrying.",
       'relay-rejected':
         'Messaging is off: the server refused to store your account’s address entry. Retrying.',
+      'enrollment-required':
+        'Account activation required: add funds to finish activating your account and turn on messaging.',
       'relay-misconfigured':
         'Messaging is off: the server did not describe itself correctly, so your account could not be published. Retrying.',
       'entry-refused':
@@ -2941,11 +2943,11 @@ export const rawEnUS = {
   },
   onboard: {
     toolbarTitle: 'Frank Onboarding',
-    headerBadge: 'End-to-End Encrypted Self-Custodial Onboarding',
+    headerBadge: 'Private Encrypted Onboarding',
     heading: 'Continue your conversation on Frank',
     keysGeneratedPrefix: 'Your private keys are generated',
-    keysGeneratedHighlight: '100% locally in your browser',
-    keysGeneratedSuffix: 'and are never shared with the email gateway.',
+    keysGeneratedHighlight: '100% locally on your device',
+    keysGeneratedSuffix: 'and never leave your device.',
     threadImportPrefix: 'Your email thread with',
     threadImportSuffix: 'will be imported automatically.',
     subjectLabel: 'Subject:',
@@ -2956,7 +2958,7 @@ export const rawEnUS = {
     nothingToImport: 'This link has no conversation to import.',
     displayNameLabel: 'Display Name',
     displayNameHint: 'Shown to contacts when you message them on Frank',
-    createAccountAndOpenChat: 'Create Self-Custodial Account & Open Chat',
+    createAccountAndOpenChat: 'Create Account & Open Chat',
     continueWithPasskey: 'Continue with Passkey',
     bearerClaim: {
       senderLabel: 'From:',
@@ -2980,6 +2982,12 @@ export const rawEnUS = {
       switchProfileNetworkBtn: 'Switch to {profile} ({targetNetwork})',
       networkMainnet: 'Mainnet',
       networkTestnet: 'Testnet',
+      invalidLinkTitle: 'This invite link is invalid or incomplete',
+      invalidLinkBody:
+        'The link appears to be damaged, cut off, or malformed. Ask the sender to share a fresh invite link, or set up your account normally below.',
+      createNormalAccountBtn: 'Create a normal account',
+      restoreExistingAccountBtn: 'Restore existing account',
+      returnToWalletBtn: 'Return to Wallet',
     },
   },
   handleInvite: {

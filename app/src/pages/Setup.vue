@@ -558,7 +558,12 @@
           </template>
           <template v-else-if="account.status !== 'loading' && !activating">
             <div
-              v-if="mode === 'choice' || mode === 'policy'"
+              v-if="
+                mode === 'choice' ||
+                mode === 'policy' ||
+                mode === 'restore' ||
+                mode === 'restore-shares'
+              "
               class="setup-network-switcher row items-center justify-between q-mb-md"
               role="group"
               :aria-label="$t('setup.networkLabel')"
@@ -1787,7 +1792,7 @@ import {
 } from '../accounts/legacy'
 import { usePersistentStorageStore } from '../stores/persistent-storage'
 import { useProfileStore } from '../stores/my-profile'
-import { nameOwnProfile } from '../utils/identity-session'
+import { nameOwnProfile, startMessaging } from '../utils/identity-session'
 import {
   checkEnrollmentFundingStatus,
   clearCachedEnrollmentTx,
@@ -2254,6 +2259,9 @@ async function finalizePaidEnrollmentAndLeave(ctx: {
       throwOnError: true,
     })
     if (!alive) return
+    if (typeof startMessaging === 'function') {
+      void startMessaging().catch(() => undefined)
+    }
     pendingEnrollmentContext = null
     emit('setupCompleted')
     await leaveSetup('/wallet', true)
@@ -2576,6 +2584,7 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
     legacy.revision === expectedLegacyRevision &&
     account.account === expectedAccount &&
     getRelayClient().chainIdentifier === chainIdentifier
+  const activeRelayRestoreMethod = relayRestoreMethod.value
   busy.value = true
   error.value = ''
   passkeyNotFound.value = false
@@ -2599,7 +2608,7 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
         failure instanceof PasskeyAccountError
           ? t(`accountRecovery.passkey_${failure.code}`)
           : failure instanceof RelayVaultBackupError
-            ? relayBackupErrorMessage(failure)
+            ? relayBackupErrorMessage(failure, activeRelayRestoreMethod)
             : recoveryErrorMessage(failure)
       // Which share was wrong is worth knowing even when nothing could be restored.
       shareReport.value = (failure as { shares?: ShareVerdict[] })?.shares ?? []
@@ -2612,12 +2621,17 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
     if (alive && token === request) busy.value = false
   }
 }
-function relayBackupErrorMessage(err: RelayVaultBackupError): string {
+function relayBackupErrorMessage(
+  err: RelayVaultBackupError,
+  method: 'passkey' | 'password' | null = null,
+): string {
   switch (err.code) {
     case 'invalid_credentials':
       return t('relayBackup.errorInvalidCredentials')
     case 'not_found':
-      return t('relayBackup.errorNotFound')
+      return method === 'password'
+        ? t('relayBackup.errorInvalidCredentials')
+        : t('relayBackup.errorNotFound')
     case 'rate_limited':
       return t('relayBackup.errorRateLimited')
     case 'network_error':

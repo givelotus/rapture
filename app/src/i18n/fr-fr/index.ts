@@ -1186,6 +1186,8 @@ export const rawFrFR = {
         'Messagerie désactivée : impossible de joindre le serveur pour publier votre compte. Nouvelle tentative en cours.',
       'relay-rejected':
         'Messagerie désactivée : le serveur a refusé d’enregistrer l’adresse de votre compte. Nouvelle tentative en cours.',
+      'enrollment-required':
+        'Activation du compte requise : ajoutez des fonds pour finaliser l’activation de votre compte et activer la messagerie.',
       'relay-misconfigured':
         'Messagerie désactivée : le serveur ne s’est pas décrit correctement, votre compte n’a donc pas pu être publié. Nouvelle tentative en cours.',
       'entry-refused':
@@ -3038,12 +3040,11 @@ export const rawFrFR = {
   },
   onboard: {
     toolbarTitle: 'Inscription Frank',
-    headerBadge: 'Inscription auto-hébergée chiffrée de bout en bout',
+    headerBadge: 'Inscription privée chiffrée de bout en bout',
     heading: 'Poursuivez votre conversation sur Frank',
     keysGeneratedPrefix: 'Vos clés privées sont générées',
-    keysGeneratedHighlight: '100 % localement dans votre navigateur',
-    keysGeneratedSuffix:
-      'et ne sont jamais partagées avec la passerelle e-mail.',
+    keysGeneratedHighlight: '100 % localement sur votre appareil',
+    keysGeneratedSuffix: 'et ne quittent jamais votre appareil.',
     threadImportPrefix: 'Votre fil de discussion e-mail avec',
     threadImportSuffix: 'sera importé automatiquement.',
     subjectLabel: 'Objet :',
@@ -3056,8 +3057,7 @@ export const rawFrFR = {
     displayNameLabel: 'Nom affiché',
     displayNameHint:
       'Affiché à vos contacts lorsque vous leur écrivez sur Frank',
-    createAccountAndOpenChat:
-      'Créer un compte auto-hébergé et ouvrir la discussion',
+    createAccountAndOpenChat: 'Créer un compte et ouvrir la discussion',
     continueWithPasskey: 'Continuer avec une clé d’accès',
     bearerClaim: {
       senderLabel: 'De :',
@@ -3084,6 +3084,12 @@ export const rawFrFR = {
       switchProfileNetworkBtn: 'Passer à {profile} ({targetNetwork})',
       networkMainnet: 'Réseau principal',
       networkTestnet: 'Réseau de test',
+      invalidLinkTitle: 'Ce lien d’invitation est invalide ou incomplet',
+      invalidLinkBody:
+        'Le lien semble endommagé, tronqué ou mal formé. Demandez à l’expéditeur de vous renvoyer un nouveau lien d’invitation, ou configurez votre compte normalement ci-dessous.',
+      createNormalAccountBtn: 'Créer un compte normal',
+      restoreExistingAccountBtn: 'Restaurer un compte existant',
+      returnToWalletBtn: 'Retour au portefeuille',
     },
   },
   handleInvite: {

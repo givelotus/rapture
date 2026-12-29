@@ -78,6 +78,8 @@ export type OpenDirectoryErrorCode =
   | 'fork'
   /** The relay refused to store this account's entry. */
   | 'rejected'
+  /** The relay requires paid enrollment (account activation) before publishing this account's entry. */
+  | 'enrollment-required'
   /** `/api/v1/relay/info` is missing or malformed, is for another network, names another host than
    * the configured relay, offers a binding shorter than 30 days, or keeps changing. */
   | 'relay-info'
@@ -100,6 +102,8 @@ const MESSAGES: Record<OpenDirectoryErrorCode, string> = {
     'The relay served an older directory entry than one already accepted for this address.',
   'fork': 'Two conflicting directory entries exist for this address.',
   'rejected': 'The relay refused to store this account’s directory entry.',
+  'enrollment-required':
+    'This server requires account activation before messaging is enabled.',
   'relay-info':
     'The relay is misconfigured: it did not describe itself correctly, so nothing was signed for it.',
   'storage': 'Local directory storage is unavailable.',
@@ -330,6 +334,7 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
   let forwarding = false
   let forwardingReadAt = 0
   let bindingEndpoint: string | undefined
+  let enrollmentRequired = false
 
   const now = () => timestamp(deps.nowNs())
   /** One operation at a time per account, so a store never sees interleaved admissions. */
@@ -834,6 +839,14 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
       forwarding = info.forwarding === true
       forwardingReadAt = Date.now()
       bindingEndpoint = info.endpoint
+      const minBurnRaw = info.minEnrollmentBurnAtoms
+      enrollmentRequired =
+        (typeof minBurnRaw === 'number' &&
+          Number.isSafeInteger(minBurnRaw) &&
+          minBurnRaw > 0) ||
+        (typeof minBurnRaw === 'string' &&
+          /^[0-9]+$/.test(minBurnRaw) &&
+          BigInt(minBurnRaw) > 0n)
       return {
         relayId: fromHex(info.relayId),
         endpoint: info.endpoint,
@@ -879,7 +892,30 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
 
   async function put(
     attestation: Uint8Array,
+    options?: { readonly requiresEnrollment?: boolean },
   ): Promise<{ status: number; body?: Uint8Array }> {
+    if (options?.requiresEnrollment && enrollmentRequired) {
+      let enrollmentTx: string | undefined
+      if (deps.getEnrollmentTxHeader) {
+        try {
+          enrollmentTx =
+            (await deps.getEnrollmentTxHeader())?.trim() || undefined
+        } catch {
+          enrollmentTx = undefined
+        }
+      }
+      if (!enrollmentTx) {
+        return { status: 402, body: undefined }
+      }
+      const paid = await request(`${base}/${selfSubject}/head`, 'PUT', {
+        accept: MEDIA,
+        limit: FRAME_LIMIT,
+        body: attestation,
+        extraHeaders: { 'x-lotus-enrollment-tx': enrollmentTx },
+      })
+      deps.onEnrollmentTxResult?.(paid.status)
+      return { status: paid.status, body: paid.body }
+    }
     const response = await request(`${base}/${selfSubject}/head`, 'PUT', {
       accept: MEDIA,
       limit: FRAME_LIMIT,
@@ -909,7 +945,11 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
 
   const putFailure = (status: number) =>
     new OpenDirectoryError(
-      status >= 500 || status === 429 ? 'unreachable' : 'rejected',
+      status === 402
+        ? 'enrollment-required'
+        : status >= 500 || status === 429
+          ? 'unreachable'
+          : 'rejected',
       selfAddress,
       status,
     )
@@ -1042,9 +1082,10 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
   /** Send the saved statement. It stays saved unless the relay took it or moved past it. */
   async function sendPending(
     pending: Evidence,
+    options?: { readonly requiresEnrollment?: boolean },
   ): Promise<{ head: Evidence; admitted: Admitted }> {
     const bytes = pending.candidate.attestation
-    const answer = await put(bytes)
+    const answer = await put(bytes, options)
     if (answer.status === 200) {
       await savePending(null)
       return { head: pending, admitted: await admitOwn(bytes) }
@@ -1101,7 +1142,9 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
         await handOver(local, retained)
       if (pending)
         try {
-          ;({ head, admitted } = await sendPending(pending))
+          ;({ head, admitted } = await sendPending(pending, {
+            requiresEnrollment: !servedHead,
+          }))
         } catch (error) {
           // The saved statement is still not accepted. The entry the relay does hold stays
           // usable meanwhile, unless it names another relay than the configured one.
@@ -1120,6 +1163,7 @@ export function openDirectory(deps: OpenDirectoryDeps): OpenDirectory {
         await savePending(attestation)
         ;({ head, admitted } = await sendPending(
           parse(attestation, selfAddress),
+          { requiresEnrollment: true },
         ))
       }
     }

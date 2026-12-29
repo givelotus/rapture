@@ -49,6 +49,7 @@ import { useSafeOracleStore } from '../stores/oracle'
 import { walletSupport } from '../utils/wallet-support'
 import { WALLET_CONFIGS } from '../utils/wallet-configs'
 import { useStampChain } from './useStampChain'
+import { messagingState } from '../utils/messaging-state'
 
 export interface TokenItem {
   id: string
@@ -651,6 +652,13 @@ export async function fetchChainBalance(
       }
       const entry = supportedEntry(chainIdentifier)
       if (!entry) throw new Error(`Wallet unavailable for ${chainIdentifier}`)
+      if (
+        entry.family === 'evm' &&
+        (messagingState.status === 'publishing' ||
+          messagingState.reason === 'enrollment-required')
+      ) {
+        return
+      }
       await requireRelayWalletRoute(
         loadMonadChainConfigFromEnv().relayBaseUrl,
         chainIdentifier,
@@ -926,8 +934,21 @@ function acquireMultichain() {
   multichainConsumers++
   if (multichainConsumers === 1) {
     stopStatusWatch = watch(
-      () => [accountStatus.status, accountStatus.revision],
-      () => fetchSecondaryBalances(true, true),
+      () => [
+        accountStatus.status,
+        accountStatus.revision,
+        messagingState.status,
+      ],
+      ([newStatus, newRev, newMsg], oldVal) => {
+        const [oldStatus, oldRev, oldMsg] = oldVal ?? []
+        if (
+          newStatus !== oldStatus ||
+          newRev !== oldRev ||
+          (newMsg === 'ready' && oldMsg !== 'ready')
+        ) {
+          fetchSecondaryBalances(true, true)
+        }
+      },
       { flush: 'sync' },
     )
     const monad = useBalance()

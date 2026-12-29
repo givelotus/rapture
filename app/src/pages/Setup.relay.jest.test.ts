@@ -1194,4 +1194,57 @@ describe('Setup restore 3-way tab toggle', () => {
       view.unmount()
     }
   })
+
+  test('P1-2: password restore not_found displays handle/password error instead of Passkey error', async () => {
+    const relayBackup = await import('../accounts/relay-vault-backup')
+    const spy = jest
+      .spyOn(relayBackup, 'restoreRelayVaultBackupWithOpaquePassword')
+      .mockRejectedValueOnce(
+        new relayBackup.RelayVaultBackupError('not_found', 'no backup'),
+      )
+    const view = render()
+    try {
+      await view.get('[data-test="restore-account"]').trigger('click')
+      await flushPromises()
+      await view
+        .get('[data-test="restore-relay-handle-input"] input')
+        .setValue('nobody')
+      await view
+        .get('[data-test="restore-relay-password-input"] input')
+        .setValue('wrong-password-1234')
+      await flushPromises()
+      await view
+        .get('[data-test="restore-relay-password-form-el"]')
+        .trigger('submit')
+      await flushPromises()
+
+      const errText = view.get('[data-test="account-error"]').text()
+      expect(errText).toBe(t('relayBackup.errorInvalidCredentials'))
+      expect(errText).not.toMatch(/Passkey/i)
+    } finally {
+      spy.mockRestore()
+      view.unmount()
+    }
+  })
+
+  test('P2-3: shows Mainnet/Testnet network switcher on restore and restore-shares modes', async () => {
+    mockCurrentRoute.value.query = { mode: 'restore' }
+    const view = render()
+    try {
+      await flushPromises()
+      expect(view.find('[data-test="setup-network-switcher"]').exists()).toBe(
+        true,
+      )
+      await view.get('[data-test="setup-network-testnet"]').trigger('click')
+      await flushPromises()
+      expect(
+        view
+          .get('[data-test="setup-network-testnet"]')
+          .attributes('aria-pressed'),
+      ).toBe('true')
+    } finally {
+      view.unmount()
+      mockCurrentRoute.value.query = {}
+    }
+  })
 })

@@ -697,6 +697,85 @@ describe('other accounts', () => {
     )
   })
 
+  it('skips PUT and reports enrollment-required when relay advertises minEnrollmentBurnAtoms and account is unfunded', async () => {
+    const alice = testAccount(11)
+    relay.infoOverride = { minEnrollmentBurnAtoms: 10_000_000 }
+    const storage = nodeDirectoryStorage(join(root, 'unfunded'))
+    const getEnrollmentTxHeader = jest.fn(async () => undefined)
+    const directory = openDirectory({
+      network: NETWORK,
+      relayBaseUrl: relay.endpoint,
+      nowNs: () => clock,
+      fetch: relay.fetch,
+      ...storage,
+      getEnrollmentTxHeader,
+      self: {
+        subject: alice.subject,
+        signRevisionZero: input =>
+          alice.sign({
+            network: NETWORK,
+            revision: 0n,
+            predecessor: null,
+            ...input,
+          }),
+        signNextRevision: input => alice.sign({ network: NETWORK, ...input }),
+      },
+    })
+    opened.push(directory)
+
+    expect(await code(directory.publish())).toBe('enrollment-required')
+    expect(getEnrollmentTxHeader).toHaveBeenCalledTimes(1)
+    // Must not issue a doomed PUT /head -> 402 while awaiting activation funding
+    expect(puts()).toBe(0)
+  })
+
+  it('sends x-lotus-enrollment-tx on initial PUT when relay advertises minEnrollmentBurnAtoms and account is funded', async () => {
+    const alice = testAccount(12)
+    relay.infoOverride = { minEnrollmentBurnAtoms: 10_000_000 }
+    const storage = nodeDirectoryStorage(join(root, 'funded'))
+    const seenHeaders: Array<Record<string, string>> = []
+    const wrappedFetch: typeof relay.fetch = (url, init) => {
+      if (init?.method === 'PUT') {
+        seenHeaders.push(
+          Object.fromEntries(
+            Object.entries(
+              (init.headers as Record<string, string> | undefined) ?? {},
+            ).map(([k, v]) => [k.toLowerCase(), v]),
+          ),
+        )
+      }
+      return relay.fetch(url, init)
+    }
+    const onEnrollmentTxResult = jest.fn()
+    const directory = openDirectory({
+      network: NETWORK,
+      relayBaseUrl: relay.endpoint,
+      nowNs: () => clock,
+      fetch: wrappedFetch,
+      ...storage,
+      getEnrollmentTxHeader: async () => 'deadbeef07',
+      onEnrollmentTxResult,
+      self: {
+        subject: alice.subject,
+        signRevisionZero: input =>
+          alice.sign({
+            network: NETWORK,
+            revision: 0n,
+            predecessor: null,
+            ...input,
+          }),
+        signNextRevision: input => alice.sign({ network: NETWORK, ...input }),
+      },
+    })
+    opened.push(directory)
+
+    const published = await directory.publish()
+    expect(published.subject).toBe(alice.subject)
+    expect(puts()).toBe(1)
+    expect(seenHeaders[0]?.['x-lotus-enrollment-tx']).toBe('deadbeef07')
+    expect(onEnrollmentTxResult).toHaveBeenCalledWith(200)
+  })
+
   it('blames the device clock for an entry issued in its future and for a clock that went back', async () => {
     const alice = testAccount(1),
       bob = testAccount(2),

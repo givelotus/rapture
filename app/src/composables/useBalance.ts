@@ -214,6 +214,16 @@ async function fetchBalance(
     pending = false
   }
   if (pending && !force) return
+  // Do not fire authenticated Monad RPC capability requests while directory admission is
+  // in flight or blocked (e.g. awaiting paid Lotus enrollment): the relay returns 401 until
+  // admitted, and `stopSessionWatch` refreshes automatically once `messagingState.status`
+  // becomes `'ready'`.
+  if (
+    messagingState.status === 'publishing' ||
+    messagingState.reason !== null
+  ) {
+    return
+  }
   lastReadStartedAtMs = Date.now()
   // A tick may keep the spendable figure it has (see SPENDABLE_POLL_MS); everything else reads it.
   const recentSpendable =

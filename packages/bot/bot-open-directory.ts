@@ -81,6 +81,7 @@ const DIRECTORY_CODES: readonly OpenDirectoryErrorCode[] = [
   'rollback',
   'fork',
   'rejected',
+  'enrollment-required',
   'relay-info',
   'storage',
   'history-too-long',
@@ -103,6 +104,8 @@ const PUBLISH_REASONS: Record<OpenDirectoryErrorCode, string> = {
   'unreachable': 'the relay could not be reached',
   'relay-info': 'the relay did not describe itself for this network',
   'rejected': 'the relay refused to store the entry',
+  'enrollment-required':
+    'the relay requires paid enrollment before storing the entry',
   'invalid': 'the relay holds an entry for this account that does not verify',
   'expired': 'the entry for this account has expired and was not renewed',
   'rollback': 'the relay served an older entry than one already accepted',

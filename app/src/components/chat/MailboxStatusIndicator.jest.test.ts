@@ -186,6 +186,23 @@ describe('MailboxStatusIndicator', () => {
         }
       },
     )
+    it('shows plain activation guidance for enrollment-required instead of a server-refused error', async () => {
+      for (const messages of [enUS, frFR]) {
+        const wrapper = mountIndicator(messages)
+        messagingStateOwner.status = 'pending'
+        messagingStateOwner.reason = 'enrollment-required'
+        await wrapper.vm.$nextTick()
+        const text =
+          wrapper
+            .get('[data-testid="mailbox-status-indicator"]')
+            .attributes('aria-label') ?? ''
+        expect(text).not.toMatch(/^mailboxStatus\./)
+        expect(text).not.toMatch(/refused to store|refusé d’enregistrer/i)
+        expect(text).toMatch(
+          /^(Account activation required|Activation du compte requise)/,
+        )
+      }
+    })
     it('shows nothing once messaging is on, and nothing before the first attempt', async () => {
       const wrapper = mountIndicator()
       await wrapper.vm.$nextTick()
