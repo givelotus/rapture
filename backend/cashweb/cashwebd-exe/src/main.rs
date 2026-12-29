@@ -13,6 +13,7 @@ use cashweb_registry::{
         pop_protection::PopGate, server::RegistryServer, solana_proxy::SolanaProxyRuntime,
     },
     legacy_lotus_adapter::LegacyLotusAdapter,
+    opaque_vault::OpaqueServerSetup,
     p2p::{
         peer::Peer,
         peers::{InitialMetadataDownloadParams, Peers},
@@ -290,11 +291,12 @@ fn main() -> Result<()> {
 struct Provisioned {
     session: Option<SessionSecret>,
     vapid: Option<VapidKeyPair>,
+    opaque_setup: Option<OpaqueServerSetup>,
 }
 
-/// Read `registry.session_secret_file` and `registry.vapid_private_key_file`. They are read,
-/// never created: a replica with a missing, loosely permissioned or wrong file fails without
-/// touching its disk.
+/// Read `registry.session_secret_file`, `registry.vapid_private_key_file`, and
+/// `registry.opaque_setup_file`. They are read, never created: a replica with a missing, loosely
+/// permissioned or wrong file fails without touching its disk.
 fn load_provisioned(registry: &cashweb_config::RegistryConf) -> Result<Provisioned> {
     let session = registry
         .session_secret_file
@@ -313,7 +315,19 @@ fn load_provisioned(registry: &cashweb_config::RegistryConf) -> Result<Provision
         .map_err(|error| {
             bitcoinsuite_error::Report::msg(format!("registry.vapid_private_key_file: {error}"))
         })?;
-    Ok(Provisioned { session, vapid })
+    let opaque_setup = registry
+        .opaque_setup_file
+        .as_deref()
+        .map(OpaqueServerSetup::load_provisioned)
+        .transpose()
+        .map_err(|error| {
+            bitcoinsuite_error::Report::msg(format!("registry.opaque_setup_file: {error}"))
+        })?;
+    Ok(Provisioned {
+        session,
+        vapid,
+        opaque_setup,
+    })
 }
 
 /// Refuse a storage driver this binary was built without.
@@ -687,6 +701,7 @@ async fn run(
     let Provisioned {
         session: provisioned_session,
         vapid: provisioned_vapid,
+        opaque_setup: provisioned_opaque_setup,
     } = provisioned;
     if let Some(parent) = conf
         .registry
@@ -767,6 +782,34 @@ async fn run(
             tracing::info!("Using standalone in-process notification bus (default)");
             Arc::new(cashweb_registry::events::StandaloneEventBus::new())
         };
+
+    // Load or auto-generate the OPAQUE server setup key and verify its continuity fingerprint
+    // against `Db` (`vb/meta/opaque-setup-fp`) before serving any traffic.
+    let opaque_setup = match provisioned_opaque_setup {
+        Some(setup) => setup,
+        None => {
+            if conf.registry.cluster.as_ref().is_some_and(|c| c.enabled) {
+                tracing::warn!(
+                    "registry.opaque_setup_file is omitted in cluster mode; using replica-local \
+                     OPAQUE setup beside db_path (provision a shared opaque_setup_file across \
+                     replicas so password vault logins work across all replicas)"
+                );
+            }
+            let opaque_path = conf.registry.db_path.with_extension("opaque-setup");
+            OpaqueServerSetup::load_or_create(&opaque_path).map_err(|error| {
+                bitcoinsuite_error::Report::msg(format!(
+                    "Loading OPAQUE server setup {}: {error}",
+                    opaque_path.display()
+                ))
+            })?
+        }
+    };
+    db.vault_backups()
+        .verify_or_bind_opaque_setup_fingerprint(&opaque_setup.fingerprint())?
+        .map_err(|error| bitcoinsuite_error::Report::msg(error.to_string()))?;
+    let vault_backup = Arc::new(
+        cashweb_registry::http::vault_backup::VaultBackupRuntime::new(opaque_setup, &quota_backend),
+    );
 
     let registry = Arc::new(Registry::new_with_event_bus(
         db,
@@ -1108,7 +1151,8 @@ async fn run(
             }
         }
     });
-    let router = server.into_router_with_services(directory.clone(), oracle);
+    let router =
+        server.into_router_with_all_services(directory.clone(), oracle, Some(vault_backup));
     let metrics_addr = match std::env::var("FRANK_METRICS_HOST") {
         Ok(value) => Some(value.parse::<SocketAddr>().map_err(|error| {
             bitcoinsuite_error::Report::msg(format!("Invalid FRANK_METRICS_HOST: {error}"))
