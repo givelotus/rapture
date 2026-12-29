@@ -3382,16 +3382,16 @@ export const rawEnUS = {
   },
   relayBackup: {
     title: 'Cloud backup',
-    hint: 'Keep an encrypted backup on your relay so you can sign back in on a new device with a Passkey or your @handle and password. Your relay can never read your keys.',
+    hint: "Keep an encrypted backup on your relay so you can sign back in on a new device with a Passkey or your {'@'}handle and password. Your relay can never read your keys.",
     loading: 'Checking backup status…',
     notBackedUp: 'Not backed up yet.',
     lastUpdated: 'Last backed up {date}',
     passkeyStatusEnabled: 'Passkey sign-in: Enabled ({count})',
     passkeyStatusDisabled: 'Passkey sign-in: Not set up',
-    passwordStatusEnabled: 'Password sign-in: Enabled for @{handle}',
+    passwordStatusEnabled: "Password sign-in: Enabled for {'@'}{handle}",
     passwordStatusDisabled: 'Password sign-in: Not set up',
     claimHandlePrompt:
-      'Claim a @handle in your profile first to enable password backup.',
+      "Claim a {'@'}handle in your profile first to enable password backup.",
     syncPasskeyBtn: 'Enable Passkey backup',
     resyncPasskeyBtn: 'Sync Passkey backup',
     passkeyUnlockPasswordHint:
@@ -3400,10 +3400,10 @@ export const rawEnUS = {
     passkeySynced: 'Passkey cloud backup saved.',
     setPasswordTitle: 'Set backup password',
     setPasswordHint:
-      'Protect your cloud backup with a password linked to @{handle}.',
+      "Protect your cloud backup with a password linked to {'@'}{handle}.",
     changePasswordTitle: 'Change backup password',
     changePasswordHint:
-      'Update your cloud backup password for @{handle}. Your Passkey sign-in stays active.',
+      "Update your cloud backup password for {'@'}{handle}. Your Passkey sign-in stays active.",
     currentBackupPasswordLabel: 'Current backup password',
     newBackupPasswordLabel: 'Backup password (at least 12 characters)',
     confirmBackupPasswordLabel: 'Confirm backup password',
@@ -3422,18 +3422,18 @@ export const rawEnUS = {
     deleted: 'Cloud backup deleted from your relay.',
     restoreCardTitle: 'Restore from cloud backup',
     restoreCardHint:
-      'Sign back in using a Passkey or your @handle and backup password.',
+      "Sign back in using a Passkey or your {'@'}handle and backup password.",
     restoreWithPasskeyBtn: 'Sign in with Passkey',
-    restoreWithPasswordBtn: 'Sign in with @handle & Password',
-    restoreHandleLabel: '@handle',
+    restoreWithPasswordBtn: "Sign in with {'@'}handle & Password",
+    restoreHandleLabel: "{'@'}handle",
     restoreHandlePlaceholder: 'yourhandle',
     restorePasswordLabel: 'Backup password',
     restoreSubmitBtn: 'Sign in and restore',
     restoreOrCodesDivider: 'Or restore with 3-part backup codes',
-    errorInvalidCredentials: 'Incorrect @handle or backup password.',
+    errorInvalidCredentials: "Incorrect {'@'}handle or backup password.",
     errorNotFound: 'No cloud backup was found for that Passkey.',
     errorHandleNotOwned:
-      'That @handle is not linked to this account on your relay.',
+      "That {'@'}handle is not linked to this account on your relay.",
     errorRateLimited: 'Too many attempts. Please wait a minute and try again.',
     errorNetwork:
       'Could not reach your relay. Check your connection and try again.',
