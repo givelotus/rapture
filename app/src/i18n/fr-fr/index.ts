@@ -3551,6 +3551,13 @@ export const rawFrFR = {
     restorePasswordLabel: 'Mot de passe de sauvegarde',
     restoreSubmitBtn: 'Se connecter et restaurer',
     restoreOrCodesDivider: 'Ou restaurer avec vos 3 codes de secours',
+    restoreTabCodes: 'Codes de secours',
+    restoreTabPasskey: 'Clé d’accès',
+    restoreTabPassword: 'Pseudo / Mot de passe',
+    restorePasskeyTabHint:
+      'Reconnectez-vous avec une clé d’accès synchronisée sur votre appareil — aucun pseudo requis.',
+    restorePasswordTabHint:
+      "Reconnectez-vous avec votre {'@'}pseudo et votre mot de passe de sauvegarde cloud.",
     errorInvalidCredentials:
       "{'@'}pseudo ou mot de passe de sauvegarde incorrect.",
     errorNotFound: 'Aucune sauvegarde cloud trouvée pour cette clé d’accès.',

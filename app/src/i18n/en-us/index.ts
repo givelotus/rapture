@@ -3430,6 +3430,13 @@ export const rawEnUS = {
     restorePasswordLabel: 'Backup password',
     restoreSubmitBtn: 'Sign in and restore',
     restoreOrCodesDivider: 'Or restore with 3-part backup codes',
+    restoreTabCodes: 'Recovery Codes',
+    restoreTabPasskey: 'Passkey',
+    restoreTabPassword: 'Username / Password',
+    restorePasskeyTabHint:
+      'Sign back in using a Passkey synced to your device — no username needed.',
+    restorePasswordTabHint:
+      "Sign back in with your {'@'}handle and cloud backup password.",
     errorInvalidCredentials: "Incorrect {'@'}handle or backup password.",
     errorNotFound: 'No cloud backup was found for that Passkey.',
     errorHandleNotOwned:
