@@ -117,6 +117,7 @@
               mode !== 'choice' &&
               !tabCoordinator.otherTabActive
             "
+            class="q-mb-md"
             outline
             color="primary"
             no-caps
@@ -1051,113 +1052,12 @@
                 @click="cancel"
               />
             </template>
-            <UiForm
-              v-else-if="
-                mode === 'confirm' ||
-                mode === 'restore-shares' ||
-                mode === 'restore'
-              "
-              @submit="confirm"
-            >
-              <UiCard
-                v-if="mode === 'restore-shares' || mode === 'restore'"
-                flat
-                bordered
-                class="q-mb-md"
-                data-test="restore-relay-backup-card"
-              >
-                <UiCardSection class="q-pb-xs">
-                  <div class="text-subtitle2">
-                    {{ $t('relayBackup.restoreCardTitle') }}
-                  </div>
-                  <p class="text-caption setup-muted q-mt-xs q-mb-none">
-                    {{ $t('relayBackup.restoreCardHint') }}
-                  </p>
-                </UiCardSection>
-                <UiCardSection class="column q-gutter-sm">
-                  <UiButton
-                    v-if="passkeysSupported"
-                    color="primary"
-                    unelevated
-                    no-caps
-                    icon="key"
-                    :label="$t('relayBackup.restoreWithPasskeyBtn')"
-                    :disabled="busy"
-                    :loading="busy && relayRestoreMethod === 'passkey'"
-                    data-test="restore-relay-passkey-btn"
-                    @click="restoreFromRelayPasskey"
-                  />
-                  <UiButton
-                    outline
-                    color="primary"
-                    no-caps
-                    icon="lock"
-                    :label="$t('relayBackup.restoreWithPasswordBtn')"
-                    :disabled="busy"
-                    data-test="restore-relay-password-toggle"
-                    @click="relayPasswordFormOpen = !relayPasswordFormOpen"
-                  />
-                  <div
-                    v-if="relayPasswordFormOpen"
-                    class="column q-gutter-sm q-pt-xs"
-                    data-test="restore-relay-password-form"
-                  >
-                    <UiInput
-                      v-model="relayRestoreHandle"
-                      outlined
-                      dense
-                      autocomplete="username"
-                      :label="$t('relayBackup.restoreHandleLabel')"
-                      :placeholder="$t('relayBackup.restoreHandlePlaceholder')"
-                      :disabled="busy"
-                      data-test="restore-relay-handle-input"
-                    />
-                    <UiInput
-                      v-model="relayRestorePassword"
-                      type="password"
-                      outlined
-                      dense
-                      autocomplete="current-password"
-                      :label="$t('relayBackup.restorePasswordLabel')"
-                      :disabled="busy"
-                      data-test="restore-relay-password-input"
-                    />
-                    <UiButton
-                      color="primary"
-                      unelevated
-                      no-caps
-                      :label="$t('relayBackup.restoreSubmitBtn')"
-                      :disabled="
-                        busy ||
-                        !relayRestoreHandle.trim() ||
-                        !relayRestorePassword.length
-                      "
-                      :loading="busy && relayRestoreMethod === 'password'"
-                      data-test="restore-relay-password-submit"
-                      @click="restoreFromRelayPassword"
-                    />
-                  </div>
-                </UiCardSection>
-              </UiCard>
-              <p
-                v-if="mode === 'restore-shares' || mode === 'restore'"
-                class="text-caption setup-muted q-mb-xs"
-                data-test="restore-codes-divider"
-              >
-                {{ $t('relayBackup.restoreOrCodesDivider') }}
-              </p>
-              <p v-if="mode === 'confirm'">
+            <UiForm v-else-if="mode === 'confirm'" @submit="confirm">
+              <p>
                 {{ $t('accountRecovery.re_enter_exactly') }} {{ threshold }}
                 {{
                   $t(
                     'accountRecovery.saved_frank_account_backup_shares_we_reconstruct',
-                  )
-                }}
-              </p>
-              <p v-else>
-                {{
-                  $t(
-                    'accountRecovery.enter_at_least_the_threshold_number_of_shares',
                   )
                 }}
               </p>
@@ -1180,7 +1080,6 @@
                 data-test="confirm-shares"
               />
               <UiInput
-                v-if="mode === 'confirm'"
                 v-model="displayName"
                 outlined
                 class="q-mt-sm"
@@ -1250,11 +1149,7 @@
                     $t('accountRecovery.verify_backups_and_stage_account')
                   "
                   data-test="verify-backups"
-                  :disabled="
-                    busy ||
-                    !shareInput ||
-                    (mode === 'confirm' && !displayName.trim())
-                  "
+                  :disabled="busy || !shareInput || !displayName.trim()"
                   :loading="busy"
                 />
                 <UiButton
@@ -1268,6 +1163,333 @@
                 />
               </div>
             </UiForm>
+            <div
+              v-else-if="mode === 'restore-shares' || mode === 'restore'"
+              class="setup-restore-container"
+              data-test="restore-account-panel"
+            >
+              <UiTabs
+                v-model="restoreTab"
+                :items="restoreTabItems"
+                decoupled
+                class="setup-restore-tabs q-mb-md"
+                :aria-label="$t('accountRecovery.restore_account')"
+                data-test="restore-method-tabs"
+                @tab-click="val => (restoreTab = val as RestoreTab)"
+              >
+                <template #trigger="{ item }">
+                  <span
+                    class="setup-restore-tab-trigger"
+                    :data-test="`restore-tab-${item.value}`"
+                  >
+                    {{ item.label }}
+                  </span>
+                </template>
+              </UiTabs>
+              <UiForm
+                v-if="restoreTab === 'codes'"
+                id="restore-panel-codes"
+                role="tabpanel"
+                aria-labelledby="restore-tab-codes"
+                class="setup-restore-panel"
+                data-test="restore-panel-codes"
+                @submit="confirm"
+              >
+                <p class="q-mt-none q-mb-md">
+                  {{
+                    $t(
+                      'accountRecovery.enter_at_least_the_threshold_number_of_shares',
+                    )
+                  }}
+                </p>
+                <p
+                  v-if="descriptor"
+                  class="recovery-text q-mt-none q-mb-md"
+                  data-test="pinned-descriptor"
+                >
+                  {{ $t('accountRecovery.expected_account') }} {{ descriptor }}
+                </p>
+                <UiInput
+                  v-model="shareInput"
+                  type="textarea"
+                  outlined
+                  :label="
+                    $t('accountRecovery.saved_codex32_shares_one_per_line')
+                  "
+                  :maxlength="7000"
+                  autocomplete="off"
+                  autocorrect="off"
+                  :spellcheck="false"
+                  data-test="confirm-shares"
+                />
+                <p
+                  v-if="discoveredRelay"
+                  role="status"
+                  aria-live="polite"
+                  class="text-positive q-mt-sm q-mb-none"
+                  data-test="relay-discovered-status"
+                >
+                  {{
+                    $t('accountRecovery.relay_discovered', {
+                      url: discoveredRelay,
+                    })
+                  }}
+                </p>
+                <UiAccordion
+                  class="setup-advanced-accordion"
+                  :label="$t('accountRecovery.advanced_options')"
+                  :caption="$t('accountRecovery.relay_server')"
+                  data-test="advanced-relay-expansion"
+                >
+                  <UiCard class="bg-transparent q-pa-none">
+                    <UiCardSection class="q-px-none q-pt-sm">
+                      <UiInput
+                        v-model="customRelayUrl"
+                        outlined
+                        dense
+                        :label="$t('accountRecovery.relay_server_url')"
+                        :hint="$t('accountRecovery.relay_server_url_hint')"
+                        :placeholder="defaultRelayUrl"
+                        data-test="custom-relay-input"
+                        :rules="[validateRelayUrl]"
+                      >
+                        <template
+                          v-if="
+                            customRelayUrl && customRelayUrl !== defaultRelayUrl
+                          "
+                          #append
+                        >
+                          <UiButton
+                            flat
+                            dense
+                            round
+                            icon="restart_alt"
+                            :title="
+                              $t('accountRecovery.reset_to_default_relay')
+                            "
+                            data-test="reset-default-relay"
+                            @click="customRelayUrl = defaultRelayUrl"
+                          />
+                        </template>
+                      </UiInput>
+                    </UiCardSection>
+                  </UiCard>
+                </UiAccordion>
+                <div class="row q-gutter-sm q-mt-md items-center">
+                  <UiButton
+                    type="submit"
+                    color="primary"
+                    no-caps
+                    :label="
+                      $t('accountRecovery.verify_backups_and_stage_account')
+                    "
+                    data-test="verify-backups"
+                    :disabled="busy || !shareInput"
+                    :loading="busy"
+                  />
+                  <UiButton
+                    outline
+                    color="primary"
+                    no-caps
+                    :label="$t('accountRecovery.cancel_and_start_again')"
+                    data-test="cancel-ceremony"
+                    :disabled="busy"
+                    @click="cancel"
+                  />
+                </div>
+              </UiForm>
+              <div
+                v-else-if="restoreTab === 'passkey'"
+                id="restore-panel-passkey"
+                role="tabpanel"
+                aria-labelledby="restore-tab-passkey"
+                class="setup-restore-panel"
+                data-test="restore-panel-passkey"
+              >
+                <p
+                  class="q-mt-none q-mb-md setup-muted"
+                  data-test="restore-passkey-hint"
+                >
+                  {{ $t('relayBackup.restorePasskeyTabHint') }}
+                </p>
+                <p
+                  v-if="!passkeysSupported"
+                  class="q-mt-none q-mb-md setup-muted"
+                  data-test="restore-passkey-unsupported"
+                >
+                  {{ $t('relayBackup.errorUnsupported') }}
+                </p>
+                <UiAccordion
+                  class="setup-advanced-accordion"
+                  :label="$t('accountRecovery.advanced_options')"
+                  :caption="$t('accountRecovery.relay_server')"
+                  data-test="advanced-relay-expansion"
+                >
+                  <UiCard class="bg-transparent q-pa-none">
+                    <UiCardSection class="q-px-none q-pt-sm">
+                      <UiInput
+                        v-model="customRelayUrl"
+                        outlined
+                        dense
+                        :label="$t('accountRecovery.relay_server_url')"
+                        :hint="$t('accountRecovery.relay_server_url_hint')"
+                        :placeholder="defaultRelayUrl"
+                        data-test="custom-relay-input"
+                        :rules="[validateRelayUrl]"
+                      >
+                        <template
+                          v-if="
+                            customRelayUrl && customRelayUrl !== defaultRelayUrl
+                          "
+                          #append
+                        >
+                          <UiButton
+                            flat
+                            dense
+                            round
+                            icon="restart_alt"
+                            :title="
+                              $t('accountRecovery.reset_to_default_relay')
+                            "
+                            data-test="reset-default-relay"
+                            @click="customRelayUrl = defaultRelayUrl"
+                          />
+                        </template>
+                      </UiInput>
+                    </UiCardSection>
+                  </UiCard>
+                </UiAccordion>
+                <div class="row q-gutter-sm q-mt-md items-center">
+                  <UiButton
+                    v-if="passkeysSupported"
+                    color="primary"
+                    unelevated
+                    no-caps
+                    icon="key"
+                    :label="$t('relayBackup.restoreWithPasskeyBtn')"
+                    :disabled="busy"
+                    :loading="busy && relayRestoreMethod === 'passkey'"
+                    data-test="restore-relay-passkey-btn"
+                    @click="restoreFromRelayPasskey"
+                  />
+                  <UiButton
+                    outline
+                    color="primary"
+                    no-caps
+                    :label="$t('accountRecovery.cancel_and_start_again')"
+                    data-test="cancel-ceremony"
+                    :disabled="busy"
+                    @click="cancel"
+                  />
+                </div>
+              </div>
+              <UiForm
+                v-else-if="restoreTab === 'password'"
+                id="restore-panel-password"
+                role="tabpanel"
+                aria-labelledby="restore-tab-password"
+                class="setup-restore-panel"
+                data-test="restore-panel-password"
+                @submit="restoreFromRelayPassword"
+              >
+                <p
+                  class="q-mt-none q-mb-md setup-muted"
+                  data-test="restore-password-hint"
+                >
+                  {{ $t('relayBackup.restorePasswordTabHint') }}
+                </p>
+                <div
+                  class="column q-gutter-y-sm"
+                  data-test="restore-relay-password-form"
+                >
+                  <UiInput
+                    v-model="relayRestoreHandle"
+                    outlined
+                    dense
+                    autocomplete="username"
+                    :label="$t('relayBackup.restoreHandleLabel')"
+                    :placeholder="$t('relayBackup.restoreHandlePlaceholder')"
+                    :disabled="busy"
+                    data-test="restore-relay-handle-input"
+                  />
+                  <UiInput
+                    v-model="relayRestorePassword"
+                    type="password"
+                    outlined
+                    dense
+                    autocomplete="current-password"
+                    :label="$t('relayBackup.restorePasswordLabel')"
+                    :disabled="busy"
+                    data-test="restore-relay-password-input"
+                  />
+                </div>
+                <UiAccordion
+                  class="setup-advanced-accordion"
+                  :label="$t('accountRecovery.advanced_options')"
+                  :caption="$t('accountRecovery.relay_server')"
+                  data-test="advanced-relay-expansion"
+                >
+                  <UiCard class="bg-transparent q-pa-none">
+                    <UiCardSection class="q-px-none q-pt-sm">
+                      <UiInput
+                        v-model="customRelayUrl"
+                        outlined
+                        dense
+                        :label="$t('accountRecovery.relay_server_url')"
+                        :hint="$t('accountRecovery.relay_server_url_hint')"
+                        :placeholder="defaultRelayUrl"
+                        data-test="custom-relay-input"
+                        :rules="[validateRelayUrl]"
+                      >
+                        <template
+                          v-if="
+                            customRelayUrl && customRelayUrl !== defaultRelayUrl
+                          "
+                          #append
+                        >
+                          <UiButton
+                            flat
+                            dense
+                            round
+                            icon="restart_alt"
+                            :title="
+                              $t('accountRecovery.reset_to_default_relay')
+                            "
+                            data-test="reset-default-relay"
+                            @click="customRelayUrl = defaultRelayUrl"
+                          />
+                        </template>
+                      </UiInput>
+                    </UiCardSection>
+                  </UiCard>
+                </UiAccordion>
+                <div class="row q-gutter-sm q-mt-md items-center">
+                  <UiButton
+                    type="submit"
+                    color="primary"
+                    unelevated
+                    no-caps
+                    :label="$t('relayBackup.restoreSubmitBtn')"
+                    :disabled="
+                      busy ||
+                      !relayRestoreHandle.trim() ||
+                      !relayRestorePassword.length
+                    "
+                    :loading="busy && relayRestoreMethod === 'password'"
+                    data-test="restore-relay-password-submit"
+                  />
+                  <UiButton
+                    outline
+                    color="primary"
+                    no-caps
+                    :label="$t('accountRecovery.cancel_and_start_again')"
+                    data-test="cancel-ceremony"
+                    :disabled="busy"
+                    @click="cancel"
+                  />
+                </div>
+              </UiForm>
+            </div>
             <div
               v-else-if="mode === 'enrollment-funding'"
               class="q-gutter-md"
@@ -1477,7 +1699,9 @@ import {
   UiInput,
   UiPage,
   UiPageContainer,
+  UiTabs,
   UiToolbar,
+  type UiTabItem,
 } from 'src/components/ui'
 import { useRouter } from 'vue-router'
 import {
@@ -1841,7 +2065,34 @@ const shareReportLines = computed(() =>
   }),
 )
 const displayName = ref('')
-const relayPasswordFormOpen = ref(false)
+type RestoreTab = 'codes' | 'passkey' | 'password'
+const restoreTab = ref<RestoreTab>('codes')
+const restoreTabItems = computed<UiTabItem[]>(() => [
+  {
+    value: 'codes',
+    label: t('relayBackup.restoreTabCodes'),
+    id: 'restore-tab-codes',
+    ariaControls: 'restore-panel-codes',
+  },
+  {
+    value: 'passkey',
+    label: t('relayBackup.restoreTabPasskey'),
+    id: 'restore-tab-passkey',
+    ariaControls: 'restore-panel-passkey',
+  },
+  {
+    value: 'password',
+    label: t('relayBackup.restoreTabPassword'),
+    id: 'restore-tab-password',
+    ariaControls: 'restore-panel-password',
+  },
+])
+watch(restoreTab, () => {
+  if (!busy.value) {
+    error.value = ''
+    passkeyNotFound.value = false
+  }
+})
 const relayRestoreHandle = ref('')
 const relayRestorePassword = ref('')
 const relayRestoreMethod = ref<'passkey' | 'password' | null>(null)
@@ -2189,6 +2440,7 @@ function cancel() {
   descriptorInput.value = ''
   descriptorSaved.value = false
   legacyAddress.value = ''
+  restoreTab.value = 'codes'
   customRelayUrl.value = getCustomRelayBaseUrl() ?? defaultRelayUrl.value
   discoveredRelay.value = null
   changeMode('choice')
@@ -2503,6 +2755,7 @@ function startRestore() {
   return run(async () => {
     shareReport.value = []
     insufficientSets.value = []
+    restoreTab.value = 'codes'
     if (!mayBegin.value) return
     descriptor.value = await ceremony.beginRestore()
     if (alive) changeMode('restore-shares')
@@ -2945,5 +3198,19 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   border: 1px solid
     var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.25)));
+}
+.setup-restore-container {
+  width: 100%;
+  min-width: 0;
+}
+.setup-restore-tabs {
+  width: 100%;
+}
+.setup-restore-tab-trigger {
+  white-space: nowrap;
+}
+.setup-restore-panel {
+  width: 100%;
+  min-width: 0;
 }
 </style>

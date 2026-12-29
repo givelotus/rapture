@@ -941,3 +941,108 @@ describe('Setup page restore from more shares than the threshold', () => {
     view.unmount()
   })
 })
+
+describe('Setup restore 3-way tab toggle', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    Object.assign(mockAccount, {
+      status: 'fresh',
+      revision: 0,
+      account: null,
+      pending: null,
+      pendingReady: false,
+      pendingIdentityAddress: null,
+      pendingError: null,
+    })
+    await inspectLegacyWallet({
+      get: async () => {
+        throw { notFound: true }
+      },
+    })
+    mockCurrentRoute.value.query = {}
+    mockPush.mockClear()
+    mockReplace.mockClear()
+    mockBeginRestore.mockClear()
+  })
+
+  test('defaults to Recovery Codes and switches cleanly across all 3 restore tabs', async () => {
+    const view = render()
+    try {
+      await view.get('[data-test="restore-account"]').trigger('click')
+      await flushPromises()
+
+      const tabButtons = view.findAll('[role="tab"]')
+      expect(tabButtons.map(b => b.text().trim())).toEqual([
+        en.relayBackup.restoreTabCodes,
+        en.relayBackup.restoreTabPasskey,
+        en.relayBackup.restoreTabPassword,
+      ])
+      expect(tabButtons[0]?.attributes('aria-selected')).toBe('true')
+
+      // Tab 1: Recovery Codes (default)
+      expect(view.find('[data-test="restore-panel-codes"]').exists()).toBe(true)
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(true)
+      expect(view.find('[data-test="verify-backups"]').exists()).toBe(true)
+      expect(view.find('[data-test="advanced-relay-expansion"]').exists()).toBe(
+        true,
+      )
+      expect(view.find('[data-test="cancel-ceremony"]').exists()).toBe(true)
+      expect(view.find('[data-test="restore-panel-passkey"]').exists()).toBe(
+        false,
+      )
+      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+        false,
+      )
+
+      // Tab 2: Passkey
+      await tabButtons[1]!.trigger('click')
+      await flushPromises()
+      expect(tabButtons[1]?.attributes('aria-selected')).toBe('true')
+      expect(view.find('[data-test="restore-panel-passkey"]').exists()).toBe(
+        true,
+      )
+      expect(view.get('[data-test="restore-passkey-hint"]').text()).toBe(
+        en.relayBackup.restorePasskeyTabHint,
+      )
+      expect(view.find('[data-test="advanced-relay-expansion"]').exists()).toBe(
+        true,
+      )
+      expect(view.find('[data-test="cancel-ceremony"]').exists()).toBe(true)
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(false)
+      // jsdom does not support WebAuthn PRF, so unsupported note renders cleanly
+      expect(
+        view.find('[data-test="restore-passkey-unsupported"]').exists(),
+      ).toBe(true)
+
+      // Tab 3: Username / Password
+      await tabButtons[2]!.trigger('click')
+      await flushPromises()
+      expect(tabButtons[2]?.attributes('aria-selected')).toBe('true')
+      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+        true,
+      )
+      expect(
+        view.find('[data-test="restore-relay-handle-input"]').exists(),
+      ).toBe(true)
+      expect(
+        view.find('[data-test="restore-relay-password-input"]').exists(),
+      ).toBe(true)
+      expect(
+        view.find('[data-test="restore-relay-password-submit"]').exists(),
+      ).toBe(true)
+      expect(view.find('[data-test="advanced-relay-expansion"]').exists()).toBe(
+        true,
+      )
+      expect(view.find('[data-test="cancel-ceremony"]').exists()).toBe(true)
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(false)
+
+      // Switch back to Recovery Codes
+      await tabButtons[0]!.trigger('click')
+      await flushPromises()
+      expect(tabButtons[0]?.attributes('aria-selected')).toBe('true')
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(true)
+    } finally {
+      view.unmount()
+    }
+  })
+})

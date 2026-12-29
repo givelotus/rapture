@@ -361,6 +361,7 @@ test('restore recovery still offers existing-account retry with a truthful netwo
   )
   const retry = view.find('[data-test="retry-existing-account"]')
   expect(retry.exists()).toBe(true)
+  expect(retry.classes()).toContain('q-mb-md')
   await retry.trigger('click')
   await flushPromises()
   expect(mockSession.retry).toHaveBeenCalledTimes(1)
