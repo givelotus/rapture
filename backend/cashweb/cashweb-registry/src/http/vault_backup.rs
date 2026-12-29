@@ -118,7 +118,29 @@ impl<K: Eq + std::hash::Hash + Clone> KeyedWindowLimiter<K> {
         }
     }
 
-    fn check(&mut self, key: K, now: Instant) -> Result<(), u64> {
+    fn peek(&mut self, key: &K, now: Instant) -> Result<(), u64> {
+        let cutoff = now.checked_sub(self.window).unwrap_or(now);
+        if let Some(queue) = self.buckets.get_mut(key) {
+            while queue.front().is_some_and(|&ts| ts <= cutoff) {
+                queue.pop_front();
+            }
+            if queue.len() >= self.max_requests {
+                let retry_after = queue
+                    .front()
+                    .map(|&oldest| {
+                        self.window
+                            .saturating_sub(now.saturating_duration_since(oldest))
+                            .as_secs()
+                            .max(1)
+                    })
+                    .unwrap_or(1);
+                return Err(retry_after);
+            }
+        }
+        Ok(())
+    }
+
+    fn record(&mut self, key: K, now: Instant) {
         let cutoff = now.checked_sub(self.window).unwrap_or(now);
         if self.buckets.len() >= MAX_RATE_BUCKETS && !self.buckets.contains_key(&key) {
             self.buckets.retain(|_, q| {
@@ -137,19 +159,12 @@ impl<K: Eq + std::hash::Hash + Clone> KeyedWindowLimiter<K> {
         while queue.front().is_some_and(|&ts| ts <= cutoff) {
             queue.pop_front();
         }
-        if queue.len() >= self.max_requests {
-            let retry_after = queue
-                .front()
-                .map(|&oldest| {
-                    self.window
-                        .saturating_sub(now.saturating_duration_since(oldest))
-                        .as_secs()
-                        .max(1)
-                })
-                .unwrap_or(1);
-            return Err(retry_after);
-        }
         queue.push_back(now);
+    }
+
+    fn check(&mut self, key: K, now: Instant) -> Result<(), u64> {
+        self.peek(&key, now)?;
+        self.record(key, now);
         Ok(())
     }
 }
@@ -169,7 +184,7 @@ impl GlobalWindowLimiter {
         }
     }
 
-    fn check(&mut self, now: Instant) -> Result<(), u64> {
+    fn peek(&mut self, now: Instant) -> Result<(), u64> {
         let cutoff = now.checked_sub(self.window).unwrap_or(now);
         while self.timestamps.front().is_some_and(|&ts| ts <= cutoff) {
             self.timestamps.pop_front();
@@ -187,8 +202,11 @@ impl GlobalWindowLimiter {
                 .unwrap_or(1);
             return Err(retry_after);
         }
-        self.timestamps.push_back(now);
         Ok(())
+    }
+
+    fn record(&mut self, now: Instant) {
+        self.timestamps.push_back(now);
     }
 }
 
@@ -226,8 +244,13 @@ impl VaultBackupRateLimiter {
     fn check_ip_and_global(&self, ip: IpAddr) -> Result<(), u64> {
         let now = Instant::now();
         let mut guard = self.inner.lock().expect("vault backup limiter lock");
-        guard.global.check(now)?;
-        guard.per_ip.check(ip, now)
+        // Verify per-IP capacity before mutating the global bucket so a single abusive IP
+        // cannot exhaust the global quota for legitimate callers.
+        guard.per_ip.peek(&ip, now)?;
+        guard.global.peek(now)?;
+        guard.per_ip.record(ip, now);
+        guard.global.record(now);
+        Ok(())
     }
 
     fn check_handle(&self, normalized_handle: &str) -> Result<(), u64> {
@@ -566,17 +589,21 @@ fn is_valid_flow_id(raw: &str) -> bool {
 }
 
 fn client_ip(headers: &HeaderMap, connect_info: Option<&ConnectInfo<SocketAddr>>) -> IpAddr {
-    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = xff.split(',').next().map(str::trim) {
-            if let Ok(ip) = first.parse::<IpAddr>() {
-                return normalize_quota_ip(ip);
-            }
-        }
-    }
-    let raw = connect_info
+    let fallback = connect_info
         .map(|ci| ci.0.ip())
         .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
-    normalize_quota_ip(raw)
+    // Only trust X-Forwarded-For when running behind a local reverse proxy, and use the
+    // proxy-appended rightmost IP rather than an attacker-spoofable leftmost entry.
+    let forwarded = if fallback.is_loopback() {
+        headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit(',').next())
+            .and_then(|v| v.trim().parse::<IpAddr>().ok())
+    } else {
+        None
+    };
+    normalize_quota_ip(forwarded.unwrap_or(fallback))
 }
 
 fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -617,7 +644,7 @@ fn verify_wallet_signature(
     let ts_ms = ts_raw
         .parse::<i64>()
         .map_err(|_| (StatusCode::UNAUTHORIZED, "invalid_auth_timestamp"))?;
-    if (current_ms - ts_ms).abs() > AUTH_TIMESTAMP_WINDOW_MS {
+    if current_ms.abs_diff(ts_ms) > AUTH_TIMESTAMP_WINDOW_MS as u64 {
         return Err((StatusCode::UNAUTHORIZED, "expired_auth_timestamp"));
     }
 
@@ -1212,6 +1239,12 @@ async fn handle_opaque_login_start(
         opaque_record.as_deref(),
     ) {
         Ok(res) => res,
+        Err("corrupt_registration_record") => {
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "corrupt_registration_record",
+            )
+        }
         Err(code) => return error_response(StatusCode::BAD_REQUEST, code),
     };
 
@@ -2016,15 +2049,29 @@ mod tests {
                 assert!(res.headers().contains_key(header::RETRY_AFTER));
             }
         }
-        // Global limit: 2 already counted (3rd hit per-IP after incrementing global to 3), so a
-        // fresh IP immediately hits the global limit of 3 -> 429 Too Many Requests.
+        // A rate-limited abusive IP (3rd request above) must NOT burn global capacity:
+        // IP #2 still gets 1 request (taking global 2 -> 3) before global limit triggers on #4.
+        let ip2_ok = app2
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/api/v1/vault/backup/by-key/{missing_key}"))
+                    .header("x-forwarded-for", "1.2.3.4, 198.51.100.2")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ip2_ok.status(), StatusCode::NOT_FOUND);
+
         let global_res = app2
             .clone()
             .oneshot(
                 Request::builder()
                     .method("GET")
                     .uri(format!("/api/v1/vault/backup/by-key/{missing_key}"))
-                    .header("x-forwarded-for", "198.51.100.2")
+                    .header("x-forwarded-for", "198.51.100.3")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -2032,5 +2079,53 @@ mod tests {
             .unwrap();
         assert_eq!(global_res.status(), StatusCode::TOO_MANY_REQUESTS);
         assert!(global_res.headers().contains_key(header::RETRY_AFTER));
+    }
+
+    #[test]
+    fn client_ip_ignores_spoofed_xff_from_non_proxy_peer_and_uses_rightmost_behind_loopback() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.1, 198.51.100.9"),
+        );
+
+        // Direct remote peer: spoofed X-Forwarded-For must be ignored
+        let remote_peer = ConnectInfo(SocketAddr::from(([198, 51, 100, 77], 54321)));
+        assert_eq!(
+            client_ip(&headers, Some(&remote_peer)),
+            IpAddr::V4(Ipv4Addr::new(198, 51, 100, 77))
+        );
+
+        // Loopback reverse proxy: rightmost proxy-appended IP is used, not spoofable leftmost
+        let loopback_peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 54321)));
+        assert_eq!(
+            client_ip(&headers, Some(&loopback_peer)),
+            IpAddr::V4(Ipv4Addr::new(198, 51, 100, 9))
+        );
+    }
+
+    #[test]
+    fn verify_wallet_signature_handles_i64_min_timestamp_without_overflow() {
+        let sk = secp256k1_abc::SecretKey::from_slice(&[0x44; 32]).unwrap();
+        let (pk, _, sig) = sign_request(&sk, "GET", "/api/v1/vault/backup/status", b"", 0);
+        let mut headers = HeaderMap::new();
+        headers.insert("x-cashweb-auth-pubkey", HeaderValue::from_str(&pk).unwrap());
+        headers.insert(
+            "x-cashweb-auth-timestamp",
+            HeaderValue::from_str(&i64::MIN.to_string()).unwrap(),
+        );
+        headers.insert(
+            "x-cashweb-auth-signature",
+            HeaderValue::from_str(&sig).unwrap(),
+        );
+        let err = verify_wallet_signature(
+            &headers,
+            "GET",
+            "/api/v1/vault/backup/status",
+            b"",
+            now_ms_i64(),
+        )
+        .unwrap_err();
+        assert_eq!(err, (StatusCode::UNAUTHORIZED, "expired_auth_timestamp"));
     }
 }
