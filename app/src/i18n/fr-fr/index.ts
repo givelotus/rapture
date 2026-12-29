@@ -1275,7 +1275,7 @@ export const rawFrFR = {
     stampPrice: 'Prix du timbre',
     sendLotus: 'Envoyer des Lotus',
     notifications: 'Notifications',
-    notifyOnMentionsWhenMuted: 'Notifier les @mentions en sourdine',
+    notifyOnMentionsWhenMuted: "Notifier les {'@'}mentions en sourdine",
     notifyOnMentionsCaption:
       'Afficher une alerte locale lorsque quelqu’un vous mentionne dans une discussion en sourdine',
     clearHistory: 'Effacer l’historique',
@@ -3500,17 +3500,17 @@ export const rawFrFR = {
   },
   relayBackup: {
     title: 'Sauvegarde cloud',
-    hint: 'Conservez une sauvegarde chiffrée sur votre relais afin de vous reconnecter sur un nouvel appareil avec une clé d’accès ou votre @pseudo et mot de passe. Votre relais ne peut jamais lire vos clés.',
+    hint: "Conservez une sauvegarde chiffrée sur votre relais afin de vous reconnecter sur un nouvel appareil avec une clé d’accès ou votre {'@'}pseudo et mot de passe. Votre relais ne peut jamais lire vos clés.",
     loading: 'Vérification de la sauvegarde…',
     notBackedUp: 'Pas encore sauvegardé.',
     lastUpdated: 'Dernière sauvegarde le {date}',
     passkeyStatusEnabled: 'Connexion par clé d’accès : Activée ({count})',
     passkeyStatusDisabled: 'Connexion par clé d’accès : Non configurée',
     passwordStatusEnabled:
-      'Connexion par mot de passe : Activée pour @{handle}',
+      "Connexion par mot de passe : Activée pour {'@'}{handle}",
     passwordStatusDisabled: 'Connexion par mot de passe : Non configurée',
     claimHandlePrompt:
-      'Réclamez d’abord un @pseudo dans votre profil pour activer la sauvegarde par mot de passe.',
+      "Réclamez d’abord un {'@'}pseudo dans votre profil pour activer la sauvegarde par mot de passe.",
     syncPasskeyBtn: 'Activer la sauvegarde par clé d’accès',
     resyncPasskeyBtn: 'Synchroniser la sauvegarde par clé d’accès',
     passkeyUnlockPasswordHint:
@@ -3519,10 +3519,10 @@ export const rawFrFR = {
     passkeySynced: 'Sauvegarde cloud par clé d’accès enregistrée.',
     setPasswordTitle: 'Définir un mot de passe de sauvegarde',
     setPasswordHint:
-      'Protégez votre sauvegarde cloud avec un mot de passe lié à @{handle}.',
+      "Protégez votre sauvegarde cloud avec un mot de passe lié à {'@'}{handle}.",
     changePasswordTitle: 'Changer le mot de passe de sauvegarde',
     changePasswordHint:
-      'Mettez à jour votre mot de passe de sauvegarde cloud pour @{handle}. Votre clé d’accès reste active.',
+      "Mettez à jour votre mot de passe de sauvegarde cloud pour {'@'}{handle}. Votre clé d’accès reste active.",
     currentBackupPasswordLabel: 'Mot de passe de sauvegarde actuel',
     newBackupPasswordLabel:
       'Mot de passe de sauvegarde (au moins 12 caractères)',
@@ -3543,18 +3543,19 @@ export const rawFrFR = {
     deleted: 'Sauvegarde cloud supprimée de votre relais.',
     restoreCardTitle: 'Restaurer depuis la sauvegarde cloud',
     restoreCardHint:
-      'Reconnectez-vous avec une clé d’accès ou votre @pseudo et mot de passe de sauvegarde.',
+      "Reconnectez-vous avec une clé d’accès ou votre {'@'}pseudo et mot de passe de sauvegarde.",
     restoreWithPasskeyBtn: 'Se connecter avec une clé d’accès',
-    restoreWithPasswordBtn: 'Se connecter avec @pseudo et mot de passe',
-    restoreHandleLabel: '@pseudo',
+    restoreWithPasswordBtn: "Se connecter avec {'@'}pseudo et mot de passe",
+    restoreHandleLabel: "{'@'}pseudo",
     restoreHandlePlaceholder: 'votrepseudo',
     restorePasswordLabel: 'Mot de passe de sauvegarde',
     restoreSubmitBtn: 'Se connecter et restaurer',
     restoreOrCodesDivider: 'Ou restaurer avec vos 3 codes de secours',
-    errorInvalidCredentials: '@pseudo ou mot de passe de sauvegarde incorrect.',
+    errorInvalidCredentials:
+      "{'@'}pseudo ou mot de passe de sauvegarde incorrect.",
     errorNotFound: 'Aucune sauvegarde cloud trouvée pour cette clé d’accès.',
     errorHandleNotOwned:
-      'Ce @pseudo n’est pas lié à ce compte sur votre relais.',
+      "Ce {'@'}pseudo n’est pas lié à ce compte sur votre relais.",
     errorRateLimited:
       'Trop de tentatives. Veuillez patienter une minute avant de réessayer.',
     errorNetwork:
