@@ -443,7 +443,9 @@ describe('Setup page advanced relay configuration', () => {
     await view.get('[data-test="restore-account"]').trigger('click')
     await flushPromises()
 
-    // Mode is now restore-shares
+    // Mode is now restore-shares (switch to Recovery Codes tab)
+    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await flushPromises()
     await view
       .get('[data-test="confirm-shares"] input')
       .setValue('share1\nshare2')
@@ -471,6 +473,8 @@ describe('Setup page advanced relay configuration', () => {
   test('restore does not ask for a display name before verifying the root', async () => {
     const view = render()
     await view.get('[data-test="restore-account"]').trigger('click')
+    await flushPromises()
+    await view.get('[data-test="restore-tab-codes"]').trigger('click')
     await flushPromises()
     expect(view.find('[data-test="display-name"]').exists()).toBe(false)
     await view.get('[data-test="confirm-shares"] input').setValue('s1')
@@ -660,6 +664,8 @@ describe('Setup page advanced relay configuration', () => {
     const view = render()
     await view.get('[data-test="restore-account"]').trigger('click')
     await flushPromises()
+    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await flushPromises()
 
     await view
       .get('[data-test="confirm-shares"] input')
@@ -708,6 +714,8 @@ describe('Setup page advanced relay configuration', () => {
     const view = render()
     await view.get('[data-test="restore-account"]').trigger('click')
     await flushPromises()
+    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await flushPromises()
 
     await view
       .get('[data-test="confirm-shares"] input')
@@ -755,6 +763,8 @@ describe('Setup page advanced relay configuration', () => {
 
     const view = render()
     await view.get('[data-test="restore-account"]').trigger('click')
+    await flushPromises()
+    await view.get('[data-test="restore-tab-codes"]').trigger('click')
     await flushPromises()
 
     await view
@@ -822,6 +832,8 @@ describe('Setup page restore from more shares than the threshold', () => {
   async function enterShares(lines: string) {
     const view = render()
     await view.get('[data-test="restore-account"]').trigger('click')
+    await flushPromises()
+    await view.get('[data-test="restore-tab-codes"]').trigger('click')
     await flushPromises()
     expect(view.text()).toContain(
       en.accountRecovery.enter_at_least_the_threshold_number_of_shares,
@@ -965,7 +977,7 @@ describe('Setup restore 3-way tab toggle', () => {
     mockBeginRestore.mockClear()
   })
 
-  test('defaults to Recovery Codes and switches cleanly across all 3 restore tabs', async () => {
+  test('defaults to Username / Password and switches cleanly across all 3 restore tabs', async () => {
     const view = render()
     try {
       await view.get('[data-test="restore-account"]').trigger('click')
@@ -973,24 +985,34 @@ describe('Setup restore 3-way tab toggle', () => {
 
       const tabButtons = view.findAll('[role="tab"]')
       expect(tabButtons.map(b => b.text().trim())).toEqual([
-        en.relayBackup.restoreTabCodes,
-        en.relayBackup.restoreTabPasskey,
         en.relayBackup.restoreTabPassword,
+        en.relayBackup.restoreTabPasskey,
+        en.relayBackup.restoreTabCodes,
       ])
       expect(tabButtons[0]?.attributes('aria-selected')).toBe('true')
 
-      // Tab 1: Recovery Codes (default)
-      expect(view.find('[data-test="restore-panel-codes"]').exists()).toBe(true)
-      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(true)
-      expect(view.find('[data-test="verify-backups"]').exists()).toBe(true)
+      // Tab 1: Username / Password (default)
+      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+        true,
+      )
+      expect(
+        view.find('[data-test="restore-relay-handle-input"]').exists(),
+      ).toBe(true)
+      expect(
+        view.find('[data-test="restore-relay-password-input"]').exists(),
+      ).toBe(true)
+      expect(
+        view.find('[data-test="restore-relay-password-submit"]').exists(),
+      ).toBe(true)
       expect(view.find('[data-test="advanced-relay-expansion"]').exists()).toBe(
         true,
       )
       expect(view.find('[data-test="cancel-ceremony"]').exists()).toBe(true)
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(false)
       expect(view.find('[data-test="restore-panel-passkey"]').exists()).toBe(
         false,
       )
-      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+      expect(view.find('[data-test="restore-panel-codes"]').exists()).toBe(
         false,
       )
 
@@ -1014,33 +1036,160 @@ describe('Setup restore 3-way tab toggle', () => {
         view.find('[data-test="restore-passkey-unsupported"]').exists(),
       ).toBe(true)
 
-      // Tab 3: Username / Password
+      // Tab 3: Recovery Codes
       await tabButtons[2]!.trigger('click')
       await flushPromises()
       expect(tabButtons[2]?.attributes('aria-selected')).toBe('true')
-      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
-        true,
-      )
-      expect(
-        view.find('[data-test="restore-relay-handle-input"]').exists(),
-      ).toBe(true)
-      expect(
-        view.find('[data-test="restore-relay-password-input"]').exists(),
-      ).toBe(true)
-      expect(
-        view.find('[data-test="restore-relay-password-submit"]').exists(),
-      ).toBe(true)
+      expect(view.find('[data-test="restore-panel-codes"]').exists()).toBe(true)
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(true)
+      expect(view.find('[data-test="verify-backups"]').exists()).toBe(true)
       expect(view.find('[data-test="advanced-relay-expansion"]').exists()).toBe(
         true,
       )
       expect(view.find('[data-test="cancel-ceremony"]').exists()).toBe(true)
-      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(false)
+      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+        false,
+      )
 
-      // Switch back to Recovery Codes
+      // Switch back to Username / Password
       await tabButtons[0]!.trigger('click')
       await flushPromises()
       expect(tabButtons[0]?.attributes('aria-selected')).toBe('true')
-      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(true)
+      expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+        true,
+      )
+      expect(view.find('[data-test="confirm-shares"]').exists()).toBe(false)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test('renders password-manager-compatible login form with custom relay outside the form and syncs native change events', async () => {
+    const view = mount(Setup, {
+      global: {
+        mocks: { $t: t, $router: { push: mockPush, replace: mockReplace } },
+        stubs: {
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: { template: '<main><slot /></main>' },
+          UiPage: { template: '<div><slot /></div>' },
+          UiIcon: { template: '<i />' },
+          UiCheckbox: true,
+          UiAccordion: {
+            props: ['label', 'caption'],
+            template: '<div class="ui-accordion-stub"><slot /></div>',
+          },
+          UiCard: { template: '<div><slot /></div>' },
+          UiCardSection: { template: '<div><slot /></div>' },
+          UiCardActions: { template: '<div><slot /></div>' },
+          UiAvatar: { template: '<span><slot /></span>' },
+        },
+      },
+    })
+    try {
+      await view.get('[data-test="restore-account"]').trigger('click')
+      await flushPromises()
+
+      const panel = view.get('[data-test="restore-panel-password"]')
+      const form = panel.get('form')
+      expect(form.attributes('method')).toBe('post')
+      expect(form.attributes('name')).toBe('rapture-cloud-backup-signin')
+      expect(form.attributes('autocomplete')).toBe('on')
+
+      const usernameInput = form.get(
+        '[data-test="restore-relay-handle-input"] input',
+      )
+      expect(usernameInput.attributes('id')).toBe('rapture-restore-username')
+      expect(usernameInput.attributes('name')).toBe('username')
+      expect(usernameInput.attributes('type')).toBe('text')
+      expect(usernameInput.attributes('autocomplete')).toBe('username')
+
+      const passwordInput = form.get(
+        '[data-test="restore-relay-password-input"] input',
+      )
+      expect(passwordInput.attributes('id')).toBe('rapture-restore-password')
+      expect(passwordInput.attributes('name')).toBe('password')
+      expect(passwordInput.attributes('type')).toBe('password')
+      expect(passwordInput.attributes('autocomplete')).toBe('current-password')
+
+      // Advanced relay URL input sits outside the login <form> so password managers
+      // never mistake it for a username or email field.
+      expect(form.find('[data-test="custom-relay-input"]').exists()).toBe(false)
+      const relayInput = panel.get('[data-test="custom-relay-input"] input')
+      expect(relayInput.attributes('type')).toBe('url')
+      expect(relayInput.attributes('autocomplete')).toBe('off')
+
+      const submitBtn = form.get('[data-test="restore-relay-password-submit"]')
+      expect(submitBtn.attributes('disabled')).toBeDefined()
+
+      // Simulate a password manager that sets input.value and dispatches only `change`.
+      const userEl = usernameInput.element as HTMLInputElement
+      const passEl = passwordInput.element as HTMLInputElement
+      userEl.value = 'alice'
+      userEl.dispatchEvent(new Event('change', { bubbles: true }))
+      passEl.value = 'correct-horse-battery-staple'
+      passEl.dispatchEvent(new Event('change', { bubbles: true }))
+      await flushPromises()
+
+      expect(submitBtn.attributes('disabled')).toBeUndefined()
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test('renders password-manager-compatible local vault password fields in policy mode and syncs native change events', async () => {
+    const view = mount(Setup, {
+      global: {
+        mocks: { $t: t, $router: { push: mockPush, replace: mockReplace } },
+        stubs: {
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: { template: '<main><slot /></main>' },
+          UiPage: { template: '<div><slot /></div>' },
+          UiIcon: { template: '<i />' },
+          UiCheckbox: true,
+          UiAccordion: {
+            props: ['label', 'caption'],
+            template: '<div class="ui-accordion-stub"><slot /></div>',
+          },
+          UiCard: { template: '<div><slot /></div>' },
+          UiCardSection: { template: '<div><slot /></div>' },
+          UiCardActions: { template: '<div><slot /></div>' },
+          UiAvatar: { template: '<span><slot /></span>' },
+        },
+      },
+    })
+    try {
+      await view.get('[data-test="new-account"]').trigger('click')
+      await flushPromises()
+
+      await view.get('[data-test="display-name"] input').setValue('Alice')
+      const passInput = view.get('[data-test="setup-password-input"] input')
+      const confirmInput = view.get(
+        '[data-test="setup-password-confirm-input"] input',
+      )
+
+      expect(passInput.attributes('id')).toBe('rapture-setup-policy-password')
+      expect(passInput.attributes('name')).toBe('new-password')
+      expect(passInput.attributes('autocomplete')).toBe('new-password')
+      expect(confirmInput.attributes('id')).toBe(
+        'rapture-setup-policy-password-confirm',
+      )
+      expect(confirmInput.attributes('name')).toBe('confirm-new-password')
+      expect(confirmInput.attributes('autocomplete')).toBe('new-password')
+
+      const createBtn = view.get('[data-test="generate-backups"]')
+      expect(createBtn.attributes('disabled')).toBeDefined()
+
+      const passEl = passInput.element as HTMLInputElement
+      const confirmEl = confirmInput.element as HTMLInputElement
+      passEl.value = 'strong-vault-password-1234'
+      passEl.dispatchEvent(new Event('change', { bubbles: true }))
+      confirmEl.value = 'strong-vault-password-1234'
+      confirmEl.dispatchEvent(new Event('change', { bubbles: true }))
+      await flushPromises()
+
+      expect(createBtn.attributes('disabled')).toBeUndefined()
     } finally {
       view.unmount()
     }

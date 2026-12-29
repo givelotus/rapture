@@ -85,6 +85,9 @@
       />
       <form
         v-if="passkeyPasswordPromptOpen"
+        method="post"
+        name="rapture-cloud-backup-unlock"
+        autocomplete="on"
         class="column q-gutter-sm q-mt-sm"
         style="max-width: 380px"
         data-test="relay-backup-passkey-unlock-form"
@@ -94,7 +97,21 @@
           {{ $t('relayBackup.passkeyUnlockPasswordHint') }}
         </div>
         <UiInput
+          for-id="rapture-backup-unlock-username"
+          name="username"
+          type="text"
+          autocomplete="username"
+          readonly
+          outlined
+          dense
+          :label="$t('relayBackup.restoreHandleLabel')"
+          :model-value="activeOpaqueHandle"
+          data-test="relay-backup-unlock-username"
+        />
+        <UiInput
           v-model="passkeyUnlockPassword"
+          for-id="rapture-backup-unlock-password"
+          name="password"
           type="password"
           outlined
           dense
@@ -102,6 +119,9 @@
           :label="$t('relayBackup.currentBackupPasswordLabel')"
           :disabled="busy"
           data-test="relay-backup-passkey-unlock-password"
+          @change="
+            (e: Event) => syncInputValue(e, v => (passkeyUnlockPassword = v))
+          "
         />
         <div class="row q-gutter-sm">
           <UiButton
@@ -136,6 +156,9 @@
 
     <form
       v-else-if="status && !status.hasOpaque"
+      method="post"
+      name="rapture-cloud-backup-set-password"
+      autocomplete="on"
       class="column q-gutter-sm q-mb-md"
       style="max-width: 380px"
       data-test="relay-backup-set-password-form"
@@ -152,7 +175,21 @@
         }}
       </div>
       <UiInput
+        for-id="rapture-backup-set-username"
+        name="username"
+        type="text"
+        autocomplete="username"
+        readonly
+        outlined
+        dense
+        :label="$t('relayBackup.restoreHandleLabel')"
+        :model-value="claimedHandle"
+        data-test="relay-backup-set-username"
+      />
+      <UiInput
         v-model="newPassword"
+        for-id="rapture-backup-set-new-password"
+        name="new-password"
         type="password"
         outlined
         dense
@@ -160,10 +197,13 @@
         :label="$t('relayBackup.newBackupPasswordLabel')"
         :disabled="busy"
         data-test="relay-backup-new-password"
+        @change="(e: Event) => syncInputValue(e, v => (newPassword = v))"
       />
       <PasswordEntropyMeter :password="newPassword" />
       <UiInput
         v-model="confirmPassword"
+        for-id="rapture-backup-set-confirm-password"
+        name="confirm-new-password"
         type="password"
         outlined
         dense
@@ -171,6 +211,7 @@
         :label="$t('relayBackup.confirmBackupPasswordLabel')"
         :disabled="busy"
         data-test="relay-backup-confirm-password"
+        @change="(e: Event) => syncInputValue(e, v => (confirmPassword = v))"
       />
       <div>
         <UiButton
@@ -188,6 +229,9 @@
 
     <form
       v-else-if="status && status.hasOpaque"
+      method="post"
+      name="rapture-cloud-backup-change-password"
+      autocomplete="on"
       class="column q-gutter-sm q-mb-md"
       style="max-width: 380px"
       data-test="relay-backup-change-password-form"
@@ -204,7 +248,21 @@
         }}
       </div>
       <UiInput
+        for-id="rapture-backup-change-username"
+        name="username"
+        type="text"
+        autocomplete="username"
+        readonly
+        outlined
+        dense
+        :label="$t('relayBackup.restoreHandleLabel')"
+        :model-value="activeOpaqueHandle"
+        data-test="relay-backup-change-username"
+      />
+      <UiInput
         v-model="currentPassword"
+        for-id="rapture-backup-change-current-password"
+        name="current-password"
         type="password"
         outlined
         dense
@@ -212,9 +270,12 @@
         :label="$t('relayBackup.currentBackupPasswordLabel')"
         :disabled="busy"
         data-test="relay-backup-current-password"
+        @change="(e: Event) => syncInputValue(e, v => (currentPassword = v))"
       />
       <UiInput
         v-model="newPassword"
+        for-id="rapture-backup-change-new-password"
+        name="new-password"
         type="password"
         outlined
         dense
@@ -222,10 +283,13 @@
         :label="$t('relayBackup.newBackupPasswordLabel')"
         :disabled="busy"
         data-test="relay-backup-new-password"
+        @change="(e: Event) => syncInputValue(e, v => (newPassword = v))"
       />
       <PasswordEntropyMeter :password="newPassword" />
       <UiInput
         v-model="confirmPassword"
+        for-id="rapture-backup-change-confirm-password"
+        name="confirm-new-password"
         type="password"
         outlined
         dense
@@ -233,6 +297,7 @@
         :label="$t('relayBackup.confirmBackupPasswordLabel')"
         :disabled="busy"
         data-test="relay-backup-confirm-password"
+        @change="(e: Event) => syncInputValue(e, v => (confirmPassword = v))"
       />
       <div>
         <UiButton
@@ -348,6 +413,13 @@ const newPassword = ref('')
 const confirmPassword = ref('')
 const passkeyPasswordPromptOpen = ref(false)
 const passkeyUnlockPassword = ref('')
+
+function syncInputValue(event: Event, assign: (value: string) => void): void {
+  const target = event.target as HTMLInputElement | HTMLTextAreaElement | null
+  if (target && typeof target.value === 'string') {
+    assign(target.value)
+  }
+}
 
 const passkeySupported = computed(() => supportsPasskeyPrf())
 const claimedHandle = computed(() =>

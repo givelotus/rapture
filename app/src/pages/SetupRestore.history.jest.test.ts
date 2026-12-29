@@ -125,7 +125,8 @@ function mountApp() {
   return view
 }
 
-const restoring = () => view!.find('[data-test="confirm-shares"]').exists()
+const restoring = () =>
+  view!.find('[data-test="restore-account-panel"]').exists()
 
 beforeEach(async () => {
   setActivePinia(createPinia())
