@@ -506,6 +506,7 @@ import {
   ensureConversationIdSalt,
   messagingWallet,
   nameOwnProfile,
+  startMessaging,
 } from '../utils/identity-session'
 import { applyNetworkMode } from '../accounts/base-wallet'
 import {
@@ -1448,6 +1449,9 @@ async function activateStagedAndMigrate(outcome?: {
         identityAddress ?? undefined,
         enrollmentTxHex ? { enrollmentTxHex } : undefined,
       ).catch(() => undefined)
+    }
+    if (typeof startMessaging === 'function') {
+      void startMessaging().catch(() => undefined)
     }
     await completeOnboardingMigration({ skipClaimSweep: true })
     return

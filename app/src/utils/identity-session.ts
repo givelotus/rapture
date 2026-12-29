@@ -560,6 +560,12 @@ export async function nameOwnProfile(
 }
 
 export async function stopMessaging(): Promise<void> {
+  return stopMessagingInternal()
+}
+
+async function stopMessagingInternal(options?: {
+  readonly preservePublishing?: boolean
+}): Promise<void> {
   stopInactiveIdentityUnreadPoller()
   // The salt goes with the account, not with the connection to the relay.
   if (accountStatus.status !== 'ready') setConversationIdSalt(null)
@@ -573,7 +579,9 @@ export async function stopMessaging(): Promise<void> {
   clearOwnUsername()
   setDirectoryLookup(accountStatus.status === 'ready' ? 'pending' : null)
   cancelDirectoryLookupWaiters()
-  if (state.status !== 'pending') state.status = 'pending'
+  if (!options?.preservePublishing && state.status !== 'pending') {
+    state.status = 'pending'
+  }
   if (!previous) return
   const negotiationCleanup = previous.negotiation?.stop().catch(() => {
     console.warn(
@@ -733,7 +741,8 @@ async function startMessagingInternal(): Promise<void> {
     return
   }
   const retries = failures
-  await stopMessaging()
+  state.status = 'publishing'
+  await stopMessagingInternal({ preservePublishing: true })
   failures = retries
   const mine = {}
   attempt = mine
