@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { spawnSync } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import { existsSync, readdirSync } from 'fs'
+import { availableParallelism } from 'os'
 import { join, resolve } from 'path'
 
 const rootDir = resolve(__dirname, '..')
@@ -96,56 +97,76 @@ console.log(
   `[typecheck] Checking ${targetConfigs.length} TypeScript projects...\n`,
 )
 
-const results: Array<{
+interface Result {
   config: string
   passed: boolean
   durationMs: number
   output: string
-}> = []
-const startTime = Date.now()
+}
 
-for (const config of targetConfigs) {
+function checkProject(config: string): Promise<Result> {
   const relConfig = config.replace(`${rootDir}/`, '')
-  process.stdout.write(`  checking ${relConfig.padEnd(52)} `)
-  const pkgStart = Date.now()
+  const started = Date.now()
   const projectCompiler = vueProjects.has(config) ? vueTscBin : compilerBin
-  const proc = spawnSync(projectCompiler, ['--project', config, '--noEmit'], {
-    cwd: rootDir,
-    encoding: 'utf8',
+  return new Promise(done => {
+    let output = ''
+    const finish = (passed: boolean) => {
+      const durationMs = Date.now() - started
+      const verdict = passed ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m'
+      console.log(`  ${relConfig.padEnd(52)} ${verdict}  (${durationMs}ms)`)
+      done({ config: relConfig, passed, durationMs, output })
+    }
+    const proc = spawn(projectCompiler, ['--project', config, '--noEmit'], {
+      cwd: rootDir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    proc.stdout.setEncoding('utf8').on('data', text => (output += text))
+    proc.stderr.setEncoding('utf8').on('data', text => (output += text))
+    // A compiler that cannot start reports `error` and may never report `close`.
+    proc.on('error', error => {
+      output += String(error)
+      finish(false)
+    })
+    proc.on('close', code => {
+      if (proc.pid !== undefined) finish(code === 0)
+    })
   })
-  const durationMs = Date.now() - pkgStart
-  const passed = proc.status === 0
-  results.push({
-    config: relConfig,
-    passed,
-    durationMs,
-    output: (proc.stdout || '') + (proc.stderr || ''),
-  })
+}
 
-  if (passed) {
-    console.log(`\x1b[32mPASS\x1b[0m  (${durationMs}ms)`)
+async function main() {
+  const startTime = Date.now()
+
+  // The projects do not depend on each other. The app takes the longest by far, so it starts first;
+  // at most four run at once, because each compiler needs its own memory.
+  const waiting = [...targetConfigs].reverse()
+  const results: Result[] = []
+  await Promise.all(
+    Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
+      for (let next = waiting.shift(); next; next = waiting.shift())
+        results.push(await checkProject(next))
+    }),
+  )
+
+  const totalDurationSec = ((Date.now() - startTime) / 1000).toFixed(2)
+  const failures = results.filter(r => !r.passed)
+
+  console.log(`\n------------------------------------------------------------`)
+  console.log(
+    `Total: ${targetConfigs.length} checked, ${targetConfigs.length - failures.length} passed, ${failures.length} failed in ${totalDurationSec}s`,
+  )
+  console.log(`------------------------------------------------------------`)
+
+  if (failures.length > 0) {
+    console.error(`\nFailures encountered:\n`)
+    for (const failure of failures) {
+      console.error(`\x1b[31m=== ${failure.config} ===\x1b[0m`)
+      console.error(failure.output.trim())
+      console.error(`\n`)
+    }
+    process.exit(1)
   } else {
-    console.log(`\x1b[31mFAIL\x1b[0m  (${durationMs}ms)`)
+    console.log(`\x1b[32mALL TYPECHECKS PASSED\x1b[0m\n`)
   }
 }
 
-const totalDurationSec = ((Date.now() - startTime) / 1000).toFixed(2)
-const failures = results.filter(r => !r.passed)
-
-console.log(`\n------------------------------------------------------------`)
-console.log(
-  `Total: ${targetConfigs.length} checked, ${targetConfigs.length - failures.length} passed, ${failures.length} failed in ${totalDurationSec}s`,
-)
-console.log(`------------------------------------------------------------`)
-
-if (failures.length > 0) {
-  console.error(`\nFailures encountered:\n`)
-  for (const failure of failures) {
-    console.error(`\x1b[31m=== ${failure.config} ===\x1b[0m`)
-    console.error(failure.output.trim())
-    console.error(`\n`)
-  }
-  process.exit(1)
-} else {
-  console.log(`\x1b[32mALL TYPECHECKS PASSED\x1b[0m\n`)
-}
+void main()
