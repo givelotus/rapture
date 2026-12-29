@@ -514,7 +514,7 @@
                 <div
                   role="radiogroup"
                   :aria-label="$t('settings.darkMode')"
-                  class="row q-gutter-xs"
+                  class="row q-gutter-sm"
                   data-test="color-scheme-toggle"
                 >
                   <UiButton

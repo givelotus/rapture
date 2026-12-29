@@ -1,8 +1,8 @@
 <template>
   <div class="column full-height overflow-hidden">
-    <!-- Phone: the Contacts tab is the contact list (bottom tab bar labels it, so no redundant
-    top title bar). Wide: the list is already in the sidebar, so this pane only invites picking
-    one (as the Messages pane does), not a second copy of the list. -->
+    <!-- Phone: the Contacts tab is the contact list with its panel title and actions.
+    Wide: the list is already in the sidebar, so this pane only invites picking one
+    (as the Messages pane does), not a second copy of the list. -->
     <UiPageContainer class="col full-height overflow-hidden">
       <UiPage
         v-if="narrow"
@@ -10,7 +10,7 @@
         :style-fn="pageStyle"
         data-testid="contacts-page"
       >
-        <contacts-panel class="col" :show-title="false" />
+        <contacts-panel class="col" :show-title="true" />
       </UiPage>
       <UiPage
         v-else

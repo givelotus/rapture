@@ -13,30 +13,33 @@
         <UiSeparator />
         <UiListItem class="full-width">
           <div class="row items-center full-width no-wrap">
-            <!-- Under the phone's app header the title is already there. -->
             <div class="col">
-              <span v-if="showTitle">{{
-                $t('contactBookDialog.contacts')
-              }}</span>
+              <span
+                v-if="showTitle"
+                class="text-subtitle1 text-weight-medium"
+                >{{ $t('contactBookDialog.contacts') }}</span
+              >
             </div>
-            <UiButton
-              dense
-              flat
-              icon="qr_code"
-              class="contacts-header-action"
-              :aria-label="$t('contactBookDialog.myQrCode')"
-              data-test="panel-my-qr"
-              @click="openMyQr"
-            />
-            <UiButton
-              dense
-              flat
-              icon="add"
-              class="contacts-header-action"
-              :aria-label="$t('a11y.addContact')"
-              data-test="panel-add-contact"
-              @click="openAddContact"
-            />
+            <div class="row items-center no-wrap contacts-header-actions">
+              <UiButton
+                dense
+                flat
+                icon="qr_code"
+                class="contacts-header-action"
+                :aria-label="$t('contactBookDialog.myQrCode')"
+                data-test="panel-my-qr"
+                @click="openMyQr"
+              />
+              <UiButton
+                dense
+                flat
+                icon="add"
+                class="contacts-header-action"
+                :aria-label="$t('a11y.addContact')"
+                data-test="panel-add-contact"
+                @click="openAddContact"
+              />
+            </div>
           </div>
         </UiListItem>
         <UiSeparator />
@@ -877,6 +880,10 @@ export default defineComponent({
 :deep(.ui-scroll-area__content) {
   width: 100% !important;
   min-width: 100% !important;
+}
+
+.contacts-header-actions {
+  gap: 8px;
 }
 
 .contacts-result-row {

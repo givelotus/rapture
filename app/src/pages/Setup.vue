@@ -724,7 +724,7 @@
                 class="setup-extension-download q-mt-lg q-pa-md rounded-borders"
                 data-test="setup-download-extension-section"
               >
-                <div class="row items-center q-gutter-sm">
+                <div class="setup-extension-links">
                   <a
                     class="setup-extension-link setup-extension-link--primary"
                     :href="selectedExtensionInfo.url"
@@ -734,17 +734,19 @@
                   >
                     {{ $t(selectedExtensionInfo.labelKey) }}
                   </a>
-                  <a
-                    v-for="targetItem in allExtensionTargets"
-                    :key="targetItem.target"
-                    class="setup-extension-link setup-extension-link--secondary"
-                    :href="targetItem.url"
-                    :download="targetItem.filename"
-                    :data-test="`setup-download-extension-${targetItem.target}`"
-                    @click="selectExtensionTarget(targetItem.target)"
-                  >
-                    {{ targetItem.shortLabel }}
-                  </a>
+                  <div class="setup-extension-targets">
+                    <a
+                      v-for="targetItem in allExtensionTargets"
+                      :key="targetItem.target"
+                      class="setup-extension-link setup-extension-link--secondary"
+                      :href="targetItem.url"
+                      :download="targetItem.filename"
+                      :data-test="`setup-download-extension-${targetItem.target}`"
+                      @click="selectExtensionTarget(targetItem.target)"
+                    >
+                      {{ targetItem.shortLabel }}
+                    </a>
+                  </div>
                 </div>
                 <div
                   class="text-caption setup-muted q-mt-xs"
@@ -1267,7 +1269,7 @@
                       "
                     />
                   </div>
-                  <div class="row q-gutter-sm q-mt-md items-center">
+                  <div class="setup-restore-actions">
                     <UiButton
                       type="submit"
                       color="primary"
@@ -1397,7 +1399,7 @@
                     </UiCardSection>
                   </UiCard>
                 </UiAccordion>
-                <div class="row q-gutter-sm q-mt-md items-center">
+                <div class="setup-restore-actions">
                   <UiButton
                     v-if="passkeysSupported"
                     color="primary"
@@ -1510,7 +1512,7 @@
                     </UiCardSection>
                   </UiCard>
                 </UiAccordion>
-                <div class="row q-gutter-sm q-mt-md items-center">
+                <div class="setup-restore-actions">
                   <UiButton
                     type="submit"
                     color="primary"
@@ -3142,7 +3144,6 @@ onBeforeUnmount(() => {
 }
 .setup-primary-cta {
   margin: 0 0 20px;
-  min-height: 156px;
 }
 .setup-actions-row,
 .setup-secondary-actions {
@@ -3203,6 +3204,18 @@ onBeforeUnmount(() => {
   border: 1px dashed rgba(128, 128, 128, 0.35);
   background: rgba(128, 128, 128, 0.04);
 }
+.setup-extension-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.setup-extension-targets {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
 .setup-extension-link {
   display: inline-flex;
   align-items: center;
@@ -3211,6 +3224,7 @@ onBeforeUnmount(() => {
   padding: 6px 12px;
   font-size: 0.875rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 .setup-extension-link--primary {
   color: var(--q-primary, #1976d2);
@@ -3227,6 +3241,11 @@ onBeforeUnmount(() => {
     min-height: 44px;
     min-width: 44px;
     justify-content: center;
+  }
+}
+@media (max-width: 599px) {
+  .setup-extension-download {
+    display: none;
   }
 }
 .setup-muted {
@@ -3267,5 +3286,12 @@ onBeforeUnmount(() => {
 .setup-restore-panel {
   width: 100%;
   min-width: 0;
+}
+.setup-restore-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
 }
 </style>

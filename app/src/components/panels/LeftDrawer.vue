@@ -17,7 +17,7 @@
       data-test="rail-identity-switcher-dialog"
       @update:open="identitySwitcherOpen = $event"
     >
-      <UiCard style="min-width: 320px; max-width: 440px" class="q-pa-md">
+      <UiCard class="full-width q-pa-md">
         <identity-switcher compact @switched="identitySwitcherOpen = false" />
       </UiCard>
     </UiDialog>

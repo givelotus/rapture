@@ -31,11 +31,11 @@ function mountAt(width: number) {
 }
 
 describe('Contacts page', () => {
-  it('on a phone shows the contact list without a redundant top title bar', () => {
+  it('on a phone shows the contact list with a clear panel title', () => {
     const wrapper = mountAt(390)
     expect(wrapper.find('header').exists()).toBe(false)
     const panel = wrapper.get('[data-testid="contacts-panel"]')
-    expect(panel.attributes('data-show-title')).toBe('false')
+    expect(panel.attributes('data-show-title')).toBe('true')
   })
 
   it('on a wide screen does not show the list a second time beside the sidebar', () => {

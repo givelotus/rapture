@@ -331,4 +331,29 @@ describe('IdentitySwitcher', () => {
     )
     expect(wrapper.emitted('switched')?.[0]).toEqual([updatedSlot0])
   })
+
+  it('omits the default relay URL from identity captions and keeps custom relay URLs', () => {
+    const custom = createIdentityProfile({
+      label: 'Custom Relay',
+      networkMode: 'mainnet',
+      relayUrl: 'https://relay.custom.example',
+    })
+    const testnetDefault = createIdentityProfile({
+      label: 'Testnet Default',
+      networkMode: 'testnet',
+    })
+
+    const wrapper = mountSwitcher()
+
+    const defaultRow = wrapper.get('[data-test="identity-row-slot-0"]')
+    expect(defaultRow.text()).not.toContain('relay.rapture.im')
+
+    const testnetRow = wrapper.get(
+      `[data-test="identity-row-${testnetDefault.id}"]`,
+    )
+    expect(testnetRow.text()).not.toContain('testnet-relay.rapture.im')
+
+    const customRow = wrapper.get(`[data-test="identity-row-${custom.id}"]`)
+    expect(customRow.text()).toContain('https://relay.custom.example')
+  })
 })

@@ -338,28 +338,32 @@
                           readonly
                         >
                           <template #append>
-                            <UiButton
-                              dense
-                              color="primary"
-                              flat
-                              round
-                              icon="qr_code_2"
-                              :aria-label="$t('walletPanel.receiveQrCode')"
-                              :disable="!displayAddress"
-                              data-testid="wallet-toggle-qr"
-                              @click="showReceiveQr = !showReceiveQr"
-                            />
-                            <UiButton
-                              dense
-                              color="primary"
-                              flat
-                              round
-                              icon="content_copy"
-                              :aria-label="$t('a11y.copyAddress')"
-                              :disable="!displayAddress"
-                              data-testid="wallet-copy-address"
-                              @click="copyAddress"
-                            />
+                            <div
+                              class="row items-center no-wrap wallet-receive-append-actions"
+                            >
+                              <UiButton
+                                dense
+                                color="primary"
+                                flat
+                                round
+                                icon="qr_code_2"
+                                :aria-label="$t('walletPanel.receiveQrCode')"
+                                :disable="!displayAddress"
+                                data-testid="wallet-toggle-qr"
+                                @click="showReceiveQr = !showReceiveQr"
+                              />
+                              <UiButton
+                                dense
+                                color="primary"
+                                flat
+                                round
+                                icon="content_copy"
+                                :aria-label="$t('a11y.copyAddress')"
+                                :disable="!displayAddress"
+                                data-testid="wallet-copy-address"
+                                @click="copyAddress"
+                              />
+                            </div>
                           </template>
                         </UiInput>
                       </div>
@@ -1872,6 +1876,10 @@ export default defineComponent({
   align-items: center;
   color: var(--ui-text-muted, inherit);
   user-select: none;
+}
+
+.wallet-receive-append-actions {
+  gap: 8px;
 }
 
 .wallet-tab-select {

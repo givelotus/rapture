@@ -1720,8 +1720,7 @@ export const rawEnUS = {
     composeEmail: 'Compose Email',
     enterBitcoinCashAddress: 'Enter address (0x...) or email address',
     enterAddress: 'Enter address (0x...) or email address',
-    enterAddressOrEmail:
-      'Enter address (0x...), contact name, username, or email',
+    enterAddressOrEmail: "Address, contact, {'@'}handle, or email",
     existingContacts: 'Existing Contacts',
     existingContact: 'Existing Contact',
     clearContact: 'Clear contact',

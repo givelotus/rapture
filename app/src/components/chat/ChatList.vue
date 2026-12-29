@@ -650,7 +650,7 @@ export default defineComponent({
 }
 
 .chat-list-toolbar {
-  gap: 4px;
+  gap: 8px;
   padding: 0 8px;
   min-height: calc(var(--ui-header-height, 50px) - 1px);
   box-sizing: border-box;
