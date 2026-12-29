@@ -3513,6 +3513,9 @@ export const rawFrFR = {
       'Réclamez d’abord un @pseudo dans votre profil pour activer la sauvegarde par mot de passe.',
     syncPasskeyBtn: 'Activer la sauvegarde par clé d’accès',
     resyncPasskeyBtn: 'Synchroniser la sauvegarde par clé d’accès',
+    passkeyUnlockPasswordHint:
+      'Saisissez votre mot de passe de sauvegarde actuel afin d’ajouter la clé d’accès sans remplacer votre sauvegarde par mot de passe.',
+    passkeyUnlockPasswordConfirmBtn: 'Confirmer et ajouter la clé d’accès',
     passkeySynced: 'Sauvegarde cloud par clé d’accès enregistrée.',
     setPasswordTitle: 'Définir un mot de passe de sauvegarde',
     setPasswordHint:

@@ -5,6 +5,9 @@ import {
   type WalletEnvelope,
 } from '@givelotus/passkey-envelope'
 import {
+  addOpaquePasswordToPasskeyRelayBackup,
+  addPasskeyToOpaqueRelayBackup,
+  addPasskeyToPasskeyRelayBackup,
   buildVaultBackupAuthHeaders,
   changeOpaqueRelayBackupPassword,
   deleteRelayVaultBackup,
@@ -601,7 +604,7 @@ describe('relay-vault-backup', () => {
     ).rejects.toMatchObject({ code: 'server_key_mismatch' })
   })
 
-  test('rejects passwords shorter than 12 characters before network call', async () => {
+  test('rejects passwords shorter than 12 Unicode code points before network call', async () => {
     const { signer } = makeTestSigner(0x55)
     const fetchSpy = jest.fn()
     await expect(
@@ -614,6 +617,163 @@ describe('relay-vault-backup', () => {
         options: { fetchImpl: fetchSpy as unknown as typeof fetch },
       }),
     ).rejects.toBeInstanceOf(RelayVaultBackupError)
+    // 11 astral emoji = 22 UTF-16 code units, still < 12 Unicode code points
+    await expect(
+      registerOrChangeOpaqueRelayBackup({
+        relayBaseUrl: 'https://relay.example.test',
+        signer,
+        handle: 'alice',
+        password: '🔐'.repeat(11),
+        seed: new Uint8Array(32).fill(1),
+        options: { fetchImpl: fetchSpy as unknown as typeof fetch },
+      }),
+    ).rejects.toMatchObject({ code: 'password_too_short' })
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('adding Password to existing Passkey backup preserves Passkey unlock (both decrypt)', async () => {
+    const { signer } = makeTestSigner(0x61)
+    const mock = createMockOpaqueAndRelay({ ownedHandle: 'alice' })
+    const seed = new Uint8Array(32).map((_, i) => (i * 5 + 9) & 0xff)
+    const prfOutput = new Uint8Array(32).fill(0x41)
+    const relayUrl = 'https://relay.example.test'
+    const password = 'amber-falcon-velvet-horizon-42'
+
+    // 1. Start with Passkey-only backup
+    await syncPasskeyRelayVaultBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      seed,
+      prfOutput,
+      options: { fetchImpl: mock.fetchImpl },
+    })
+
+    // 2. Add OPAQUE password via addOpaquePasswordToPasskeyRelayBackup
+    const reg = await addOpaquePasswordToPasskeyRelayBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      handle: 'alice',
+      password,
+      prfOutput,
+      options: { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    })
+    expect(
+      reg.envelope.Wraps.filter(w => w.Kind === 'webauthn-prf'),
+    ).toHaveLength(1)
+    expect(
+      reg.envelope.Wraps.filter(w => w.Kind === 'opaque-export'),
+    ).toHaveLength(1)
+
+    // 3. Both Passkey AND Password decrypt the exact same seed
+    const fromPasskey = await fetchRelayVaultBackupByPasskey(
+      relayUrl,
+      prfOutput,
+      { fetchImpl: mock.fetchImpl },
+    )
+    expect(fromPasskey.seed).toEqual(seed)
+    fromPasskey.seed.fill(0)
+
+    const fromPassword = await restoreRelayVaultBackupWithOpaquePassword(
+      relayUrl,
+      'alice',
+      password,
+      { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    )
+    expect(fromPassword.seed).toEqual(seed)
+    fromPassword.seed.fill(0)
+  })
+
+  test('adding Passkey to existing Password backup preserves Password unlock (both decrypt)', async () => {
+    const { signer } = makeTestSigner(0x62)
+    const mock = createMockOpaqueAndRelay({ ownedHandle: 'alice' })
+    const seed = new Uint8Array(32).map((_, i) => (i * 11 + 2) & 0xff)
+    const prfOutput = new Uint8Array(32).fill(0x82)
+    const relayUrl = 'https://relay.example.test'
+    const password = 'crimson-river-cedar-summit-77'
+
+    // 1. Start with Password-only backup
+    await registerOrChangeOpaqueRelayBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      handle: 'alice',
+      password,
+      seed,
+      options: { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    })
+
+    // 2. Add Passkey via addPasskeyToOpaqueRelayBackup
+    const added = await addPasskeyToOpaqueRelayBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      handle: 'alice',
+      currentPassword: password,
+      prfOutput,
+      options: { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    })
+    expect(
+      added.envelope.Wraps.filter(w => w.Kind === 'opaque-export'),
+    ).toHaveLength(1)
+    expect(
+      added.envelope.Wraps.filter(w => w.Kind === 'webauthn-prf'),
+    ).toHaveLength(1)
+
+    // 3. Both Password AND Passkey decrypt the exact same seed
+    const fromPassword = await restoreRelayVaultBackupWithOpaquePassword(
+      relayUrl,
+      'alice',
+      password,
+      { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    )
+    expect(fromPassword.seed).toEqual(seed)
+    fromPassword.seed.fill(0)
+
+    const fromPasskey = await fetchRelayVaultBackupByPasskey(
+      relayUrl,
+      prfOutput,
+      { fetchImpl: mock.fetchImpl },
+    )
+    expect(fromPasskey.seed).toEqual(seed)
+    fromPasskey.seed.fill(0)
+  })
+
+  test('adding a second Passkey to an existing Passkey backup preserves both Passkeys', async () => {
+    const { signer } = makeTestSigner(0x63)
+    const mock = createMockOpaqueAndRelay({ ownedHandle: 'alice' })
+    const seed = new Uint8Array(32).map((_, i) => (i * 17 + 4) & 0xff)
+    const prf1 = new Uint8Array(32).fill(0x91)
+    const prf2 = new Uint8Array(32).fill(0x92)
+    const relayUrl = 'https://relay.example.test'
+
+    await syncPasskeyRelayVaultBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      seed,
+      prfOutput: prf1,
+      options: { fetchImpl: mock.fetchImpl },
+    })
+
+    const added = await addPasskeyToPasskeyRelayBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      existingPrfOutput: prf1,
+      newPrfOutput: prf2,
+      options: { fetchImpl: mock.fetchImpl },
+    })
+    expect(added.prfBackupIdCount).toBe(2)
+    expect(
+      added.envelope.Wraps.filter(w => w.Kind === 'webauthn-prf'),
+    ).toHaveLength(2)
+
+    const from1 = await fetchRelayVaultBackupByPasskey(relayUrl, prf1, {
+      fetchImpl: mock.fetchImpl,
+    })
+    expect(from1.seed).toEqual(seed)
+    from1.seed.fill(0)
+
+    const from2 = await fetchRelayVaultBackupByPasskey(relayUrl, prf2, {
+      fetchImpl: mock.fetchImpl,
+    })
+    expect(from2.seed).toEqual(seed)
+    from2.seed.fill(0)
   })
 })

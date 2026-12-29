@@ -81,8 +81,49 @@
             : $t('relayBackup.syncPasskeyBtn')
         "
         data-test="relay-backup-sync-passkey-btn"
-        @click="handleSyncPasskey"
+        @click="onClickSyncPasskey"
       />
+      <form
+        v-if="passkeyPasswordPromptOpen"
+        class="column q-gutter-sm q-mt-sm"
+        style="max-width: 380px"
+        data-test="relay-backup-passkey-unlock-form"
+        @submit.prevent="handleAddPasskeyWithPassword"
+      >
+        <div class="text-caption settings-muted">
+          {{ $t('relayBackup.passkeyUnlockPasswordHint') }}
+        </div>
+        <UiInput
+          v-model="passkeyUnlockPassword"
+          type="password"
+          outlined
+          dense
+          autocomplete="current-password"
+          :label="$t('relayBackup.currentBackupPasswordLabel')"
+          :disabled="busy"
+          data-test="relay-backup-passkey-unlock-password"
+        />
+        <div class="row q-gutter-sm">
+          <UiButton
+            type="submit"
+            unelevated
+            no-caps
+            color="primary"
+            :loading="syncingPasskey"
+            :disabled="busy || !passkeyUnlockPassword.length"
+            :label="$t('relayBackup.passkeyUnlockPasswordConfirmBtn')"
+            data-test="relay-backup-passkey-unlock-submit"
+          />
+          <UiButton
+            flat
+            no-caps
+            :disabled="busy"
+            :label="$t('relayBackup.deleteCancelBtn')"
+            data-test="relay-backup-passkey-unlock-cancel"
+            @click="cancelPasskeyPasswordPrompt"
+          />
+        </div>
+      </form>
     </div>
 
     <div
@@ -269,6 +310,9 @@ import PasswordEntropyMeter from '../PasswordEntropyMeter.vue'
 import { accountSession } from 'src/accounts/session'
 import { supportsPasskeyPrf } from 'src/accounts/passkey-prf'
 import {
+  addOpaquePasswordToPasskeyRelayBackup,
+  addPasskeyToOpaqueRelayBackup,
+  addPasskeyToPasskeyRelayBackup,
   changeOpaqueRelayBackupPassword,
   deleteRelayVaultBackup,
   evaluateBrowserPasskeyPrfForRelayBackup,
@@ -302,6 +346,8 @@ const actionSuccess = ref('')
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
+const passkeyPasswordPromptOpen = ref(false)
+const passkeyUnlockPassword = ref('')
 
 const passkeySupported = computed(() => supportsPasskeyPrf())
 const claimedHandle = computed(() =>
@@ -388,9 +434,26 @@ async function refreshStatus() {
   }
 }
 
-async function handleSyncPasskey() {
+function cancelPasskeyPasswordPrompt() {
+  passkeyPasswordPromptOpen.value = false
+  passkeyUnlockPassword.value = ''
+}
+
+function onClickSyncPasskey() {
   actionError.value = ''
   actionSuccess.value = ''
+  if (status.value?.hasOpaque) {
+    passkeyPasswordPromptOpen.value = true
+    return
+  }
+  void handleSyncPasskey()
+}
+
+async function handleAddPasskeyWithPassword() {
+  actionError.value = ''
+  actionSuccess.value = ''
+  const unlockPw = passkeyUnlockPassword.value
+  if (!unlockPw.length) return
   syncingPasskey.value = true
   let prfOutput: Uint8Array | undefined
   try {
@@ -398,15 +461,16 @@ async function handleSyncPasskey() {
     prfOutput = prfResult.prfOutput
     const signer = await createSigner()
     const cached = readCachedRelayVaultBackup(signer.compressedPubKey)
-    await accountSession.withActiveAccountRoot(async root => {
-      await syncPasskeyRelayVaultBackup({
-        relayBaseUrl: resolveRelayUrl(),
-        signer,
-        seed: root,
-        prfOutput: prfOutput!,
-        existingPrfBackupIds: cached?.prfBackupIds,
-      })
+    await addPasskeyToOpaqueRelayBackup({
+      relayBaseUrl: resolveRelayUrl(),
+      signer,
+      handle: activeOpaqueHandle.value,
+      currentPassword: unlockPw,
+      prfOutput,
+      existingPrfBackupIds: cached?.prfBackupIds,
     })
+    passkeyUnlockPassword.value = ''
+    passkeyPasswordPromptOpen.value = false
     actionSuccess.value = t('relayBackup.passkeySynced')
     await refreshStatus()
   } catch (err) {
@@ -417,10 +481,55 @@ async function handleSyncPasskey() {
   }
 }
 
+async function handleSyncPasskey() {
+  actionError.value = ''
+  actionSuccess.value = ''
+  syncingPasskey.value = true
+  let existingPrfOutput: Uint8Array | undefined
+  let newPrfOutput: Uint8Array | undefined
+  try {
+    const signer = await createSigner()
+    const cached = readCachedRelayVaultBackup(signer.compressedPubKey)
+    if (status.value && status.value.prfBackupIdCount > 0) {
+      // Unlock the existing Passkey-backed server envelope first so prior passkey wraps are preserved.
+      const existingPrf = await evaluateBrowserPasskeyPrfForRelayBackup()
+      existingPrfOutput = existingPrf.prfOutput
+      const nextPrf = await evaluateBrowserPasskeyPrfForRelayBackup()
+      newPrfOutput = nextPrf.prfOutput
+      await addPasskeyToPasskeyRelayBackup({
+        relayBaseUrl: resolveRelayUrl(),
+        signer,
+        existingPrfOutput,
+        newPrfOutput,
+        existingPrfBackupIds: cached?.prfBackupIds,
+      })
+    } else {
+      const prfResult = await evaluateBrowserPasskeyPrfForRelayBackup()
+      newPrfOutput = prfResult.prfOutput
+      await accountSession.withActiveAccountRoot(async root => {
+        await syncPasskeyRelayVaultBackup({
+          relayBaseUrl: resolveRelayUrl(),
+          signer,
+          seed: root,
+          prfOutput: newPrfOutput!,
+        })
+      })
+    }
+    actionSuccess.value = t('relayBackup.passkeySynced')
+    await refreshStatus()
+  } catch (err) {
+    actionError.value = mapError(err)
+  } finally {
+    existingPrfOutput?.fill(0)
+    newPrfOutput?.fill(0)
+    syncingPasskey.value = false
+  }
+}
+
 async function handleSetPassword() {
   actionError.value = ''
   actionSuccess.value = ''
-  if (newPassword.value.length < PASSWORD_MIN_LENGTH) {
+  if ([...newPassword.value].length < PASSWORD_MIN_LENGTH) {
     actionError.value = t('relayBackup.passwordTooShort')
     return
   }
@@ -429,19 +538,33 @@ async function handleSetPassword() {
     return
   }
   savingPassword.value = true
+  let prfOutput: Uint8Array | undefined
   try {
     const signer = await createSigner()
     const cached = readCachedRelayVaultBackup(signer.compressedPubKey)
-    await accountSession.withActiveAccountRoot(async root => {
-      await registerOrChangeOpaqueRelayBackup({
+    if (status.value && status.value.prfBackupIdCount > 0) {
+      // Unlock the existing Passkey server envelope so Passkey wraps stay intact on the same DEK.
+      const prfResult = await evaluateBrowserPasskeyPrfForRelayBackup()
+      prfOutput = prfResult.prfOutput
+      await addOpaquePasswordToPasskeyRelayBackup({
         relayBaseUrl: resolveRelayUrl(),
         signer,
         handle: claimedHandle.value,
         password: newPassword.value,
-        seed: root,
-        prfBackupIds: cached?.prfBackupIds,
+        prfOutput,
+        existingPrfBackupIds: cached?.prfBackupIds,
       })
-    })
+    } else {
+      await accountSession.withActiveAccountRoot(async root => {
+        await registerOrChangeOpaqueRelayBackup({
+          relayBaseUrl: resolveRelayUrl(),
+          signer,
+          handle: claimedHandle.value,
+          password: newPassword.value,
+          seed: root,
+        })
+      })
+    }
     newPassword.value = ''
     confirmPassword.value = ''
     actionSuccess.value = t('relayBackup.passwordSaved')
@@ -449,6 +572,7 @@ async function handleSetPassword() {
   } catch (err) {
     actionError.value = mapError(err)
   } finally {
+    prfOutput?.fill(0)
     savingPassword.value = false
   }
 }
@@ -456,7 +580,7 @@ async function handleSetPassword() {
 async function handleChangePassword() {
   actionError.value = ''
   actionSuccess.value = ''
-  if (newPassword.value.length < PASSWORD_MIN_LENGTH) {
+  if ([...newPassword.value].length < PASSWORD_MIN_LENGTH) {
     actionError.value = t('relayBackup.passwordTooShort')
     return
   }

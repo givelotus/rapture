@@ -173,11 +173,16 @@ async function loadOpaqueClient(
     await override.ready
     return override
   }
-  cachedOpaquePromise ??= import('@serenity-kit/opaque').then(async mod => {
-    const resolved = (mod.default ?? mod) as unknown as OpaqueClientModule
-    await resolved.ready
-    return resolved
-  })
+  cachedOpaquePromise ??= import('@serenity-kit/opaque')
+    .then(async mod => {
+      const resolved = (mod.default ?? mod) as unknown as OpaqueClientModule
+      await resolved.ready
+      return resolved
+    })
+    .catch(err => {
+      cachedOpaquePromise = undefined
+      throw err
+    })
   return cachedOpaquePromise
 }
 
@@ -639,18 +644,15 @@ async function unlockEnvelopeWithOpaqueExport(
   throw new RelayVaultBackupError('decrypt_failed')
 }
 
-/**
- * `GET /api/v1/vault/backup/by-key/:backup_id` (unauthenticated).
- * Derives `backupId = derivePasskeyBackupId(prfOutput)`, fetches the encrypted
- * unified envelope, and unwraps the `'webauthn-prf'` wrap.
- *
- * Caller owns and must zero `result.seed.fill(0)` after use.
- */
-export async function fetchRelayVaultBackupByPasskey(
+async function fetchAndUnlockRelayVaultBackupByPasskey(
   relayBaseUrl: string,
   prfOutput: Uint8Array,
   options?: RelayVaultBackupOptions,
-): Promise<PasskeyRestoreResult> {
+): Promise<{
+  readonly unlocked: UnlockedWalletEnvelope
+  readonly envelope: WalletEnvelope
+  readonly backupId: string
+}> {
   if (!(prfOutput instanceof Uint8Array) || prfOutput.byteLength !== 32) {
     throw new RelayVaultBackupError('invalid_input')
   }
@@ -683,11 +685,35 @@ export async function fetchRelayVaultBackupByPasskey(
   const rawEnvelope = await response.text()
   const envelope = parseEnvelopeString(rawEnvelope)
   const unlocked = await unlockEnvelopeWithPrf(envelope, prfOutput)
-  unlocked.dek.fill(0)
   return {
-    seed: unlocked.seed,
+    unlocked,
     envelope,
     backupId,
+  }
+}
+
+/**
+ * `GET /api/v1/vault/backup/by-key/:backup_id` (unauthenticated).
+ * Derives `backupId = derivePasskeyBackupId(prfOutput)`, fetches the encrypted
+ * unified envelope, and unwraps the `'webauthn-prf'` wrap.
+ *
+ * Caller owns and must zero `result.seed.fill(0)` after use.
+ */
+export async function fetchRelayVaultBackupByPasskey(
+  relayBaseUrl: string,
+  prfOutput: Uint8Array,
+  options?: RelayVaultBackupOptions,
+): Promise<PasskeyRestoreResult> {
+  const result = await fetchAndUnlockRelayVaultBackupByPasskey(
+    relayBaseUrl,
+    prfOutput,
+    options,
+  )
+  result.unlocked.dek.fill(0)
+  return {
+    seed: result.unlocked.seed,
+    envelope: result.envelope,
+    backupId: result.backupId,
   }
 }
 
@@ -733,6 +759,7 @@ export async function syncPasskeyRelayVaultBackup(params: {
   }
 
   let envelope: WalletEnvelope
+  let prfBackupIds: string[]
   if (params.existingEnvelope && params.existingUnlock) {
     envelope = await enrollWalletWrap(
       null,
@@ -741,6 +768,9 @@ export async function syncPasskeyRelayVaultBackup(params: {
       wrapCredential,
       RELAY_VAULT_ENVELOPE_POLICY,
     )
+    prfBackupIds = Array.from(
+      new Set([...(params.existingPrfBackupIds ?? []), backupId]),
+    )
   } else {
     envelope = await createWalletEnvelope(
       null,
@@ -748,11 +778,9 @@ export async function syncPasskeyRelayVaultBackup(params: {
       wrapCredential,
       RELAY_VAULT_ENVELOPE_POLICY,
     )
+    // Never carry stale PRF lookup IDs onto a brand-new DEK envelope.
+    prfBackupIds = [backupId]
   }
-
-  const prfBackupIds = Array.from(
-    new Set([...(params.existingPrfBackupIds ?? []), backupId]),
-  )
   const result = await uploadRelayVaultBackup(
     params.relayBaseUrl,
     params.signer,
@@ -785,7 +813,7 @@ export async function registerOrChangeOpaqueRelayBackup(params: {
 }): Promise<OpaqueRegisterResult> {
   if (
     typeof params.password !== 'string' ||
-    params.password.length < PASSWORD_MIN_LENGTH
+    [...params.password].length < PASSWORD_MIN_LENGTH
   ) {
     throw new RelayVaultBackupError('password_too_short')
   }
@@ -1078,7 +1106,7 @@ export async function changeOpaqueRelayBackupPassword(params: {
 }): Promise<OpaqueRegisterResult> {
   if (
     typeof params.newPassword !== 'string' ||
-    params.newPassword.length < PASSWORD_MIN_LENGTH
+    [...params.newPassword].length < PASSWORD_MIN_LENGTH
   ) {
     throw new RelayVaultBackupError('password_too_short')
   }
@@ -1096,6 +1124,136 @@ export async function changeOpaqueRelayBackupPassword(params: {
       password: params.newPassword,
       existingEnvelope: existing.envelope,
       existingUnlock: existing.unlocked,
+      options: params.options,
+    })
+  } finally {
+    existing.unlocked.seed.fill(0)
+    existing.unlocked.dek.fill(0)
+  }
+}
+
+/**
+ * Adds an OPAQUE `@handle` + password wrap to an existing Passkey-backed relay
+ * vault backup by unlocking the authoritative server envelope via Passkey PRF
+ * first, preserving all existing `'webauthn-prf'` passkey wraps intact.
+ */
+export async function addOpaquePasswordToPasskeyRelayBackup(params: {
+  readonly relayBaseUrl: string
+  readonly signer: VaultBackupAuthSigner
+  readonly handle: string
+  readonly password: string
+  readonly prfOutput: Uint8Array
+  readonly existingPrfBackupIds?: readonly string[]
+  readonly options?: RelayVaultBackupOptions
+}): Promise<OpaqueRegisterResult> {
+  if (
+    typeof params.password !== 'string' ||
+    [...params.password].length < PASSWORD_MIN_LENGTH
+  ) {
+    throw new RelayVaultBackupError('password_too_short')
+  }
+  const existing = await fetchAndUnlockRelayVaultBackupByPasskey(
+    params.relayBaseUrl,
+    params.prfOutput,
+    params.options,
+  )
+  const prfBackupIds = Array.from(
+    new Set([...(params.existingPrfBackupIds ?? []), existing.backupId]),
+  )
+  try {
+    return await registerOrChangeOpaqueRelayBackup({
+      relayBaseUrl: params.relayBaseUrl,
+      signer: params.signer,
+      handle: params.handle,
+      password: params.password,
+      existingEnvelope: existing.envelope,
+      existingUnlock: existing.unlocked,
+      prfBackupIds,
+      options: params.options,
+    })
+  } finally {
+    existing.unlocked.seed.fill(0)
+    existing.unlocked.dek.fill(0)
+  }
+}
+
+/**
+ * Adds a Passkey PRF wrap to an existing OPAQUE password-backed relay vault
+ * backup by unlocking the authoritative server envelope with `currentPassword`
+ * first, preserving the `'opaque-export'` wrap and any prior passkey wraps.
+ */
+export async function addPasskeyToOpaqueRelayBackup(params: {
+  readonly relayBaseUrl: string
+  readonly signer: VaultBackupAuthSigner
+  readonly handle: string
+  readonly currentPassword: string
+  readonly prfOutput: Uint8Array
+  readonly existingPrfBackupIds?: readonly string[]
+  readonly options?: RelayVaultBackupOptions
+}): Promise<
+  PutRelayVaultBackupResult & {
+    readonly envelope: WalletEnvelope
+    readonly backupId: string
+  }
+> {
+  const existing = await loginAndUnlockOpaqueRelayBackup(
+    params.relayBaseUrl,
+    params.handle,
+    params.currentPassword,
+    params.options,
+  )
+  try {
+    return await syncPasskeyRelayVaultBackup({
+      relayBaseUrl: params.relayBaseUrl,
+      signer: params.signer,
+      seed: existing.unlocked.seed,
+      prfOutput: params.prfOutput,
+      existingEnvelope: existing.envelope,
+      existingUnlock: existing.unlocked,
+      existingPrfBackupIds: params.existingPrfBackupIds,
+      options: params.options,
+    })
+  } finally {
+    existing.unlocked.seed.fill(0)
+    existing.unlocked.dek.fill(0)
+  }
+}
+
+/**
+ * Adds another Passkey PRF wrap to an existing Passkey-backed relay vault
+ * backup (without OPAQUE) by unlocking the authoritative server envelope via
+ * `existingPrfOutput` first, preserving all prior `'webauthn-prf'` wraps.
+ */
+export async function addPasskeyToPasskeyRelayBackup(params: {
+  readonly relayBaseUrl: string
+  readonly signer: VaultBackupAuthSigner
+  readonly existingPrfOutput: Uint8Array
+  readonly newPrfOutput: Uint8Array
+  readonly existingPrfBackupIds?: readonly string[]
+  readonly options?: RelayVaultBackupOptions
+}): Promise<
+  PutRelayVaultBackupResult & {
+    readonly envelope: WalletEnvelope
+    readonly backupId: string
+  }
+> {
+  const existing = await fetchAndUnlockRelayVaultBackupByPasskey(
+    params.relayBaseUrl,
+    params.existingPrfOutput,
+    params.options,
+  )
+  const mergedPrfIds = Array.from(
+    new Set([...(params.existingPrfBackupIds ?? []), existing.backupId]),
+  )
+  try {
+    return await syncPasskeyRelayVaultBackup({
+      relayBaseUrl: params.relayBaseUrl,
+      signer: params.signer,
+      seed: existing.unlocked.seed,
+      prfOutput: params.newPrfOutput,
+      existingEnvelope: existing.envelope,
+      existingUnlock: existing.unlocked,
+      existingPrfBackupIds: mergedPrfIds,
       options: params.options,
     })
   } finally {

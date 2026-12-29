@@ -2346,23 +2346,24 @@ function restoreFromRelayPasskey() {
       } finally {
         prfOutput.fill(0)
       }
-      if (!isCurrent()) {
-        seed.fill(0)
-        return
-      }
-      const mayAutoActivate = !account.account && !legacy.present
-      const outcome = await ceremony.stageRestoredRoot(async () => seed!)
-      if (!isCurrent()) return
-      applyDiscoveredRelay(outcome, isCurrent)
-      changeMode('choice')
-      if (
-        mayAutoActivate &&
-        !needsVaultProtection.value &&
-        account.pending?.account.receipt.operationId === outcome.attemptId &&
-        account.pendingReady &&
-        isCurrent()
-      ) {
-        await activateStagedAccount(outcome.attemptId)
+      try {
+        if (!isCurrent()) return
+        const mayAutoActivate = !account.account && !legacy.present
+        const outcome = await ceremony.stageRestoredRoot(async () => seed!)
+        if (!isCurrent()) return
+        applyDiscoveredRelay(outcome, isCurrent)
+        changeMode('choice')
+        if (
+          mayAutoActivate &&
+          !needsVaultProtection.value &&
+          account.pending?.account.receipt.operationId === outcome.attemptId &&
+          account.pendingReady &&
+          isCurrent()
+        ) {
+          await activateStagedAccount(outcome.attemptId)
+        }
+      } finally {
+        seed?.fill(0)
       }
     } finally {
       relayRestoreMethod.value = null
@@ -2387,25 +2388,26 @@ function restoreFromRelayPassword() {
         password,
       )
       relayRestorePassword.value = ''
-      if (!isCurrent()) {
+      try {
+        if (!isCurrent()) return
+        const mayAutoActivate = !account.account && !legacy.present
+        const outcome = await ceremony.stageRestoredRoot(
+          async () => restored.seed,
+        )
+        if (!isCurrent()) return
+        applyDiscoveredRelay(outcome, isCurrent)
+        changeMode('choice')
+        if (
+          mayAutoActivate &&
+          !needsVaultProtection.value &&
+          account.pending?.account.receipt.operationId === outcome.attemptId &&
+          account.pendingReady &&
+          isCurrent()
+        ) {
+          await activateStagedAccount(outcome.attemptId)
+        }
+      } finally {
         restored.seed.fill(0)
-        return
-      }
-      const mayAutoActivate = !account.account && !legacy.present
-      const outcome = await ceremony.stageRestoredRoot(
-        async () => restored.seed,
-      )
-      if (!isCurrent()) return
-      applyDiscoveredRelay(outcome, isCurrent)
-      changeMode('choice')
-      if (
-        mayAutoActivate &&
-        !needsVaultProtection.value &&
-        account.pending?.account.receipt.operationId === outcome.attemptId &&
-        account.pendingReady &&
-        isCurrent()
-      ) {
-        await activateStagedAccount(outcome.attemptId)
       }
     } finally {
       relayRestoreMethod.value = null

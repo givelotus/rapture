@@ -3394,6 +3394,9 @@ export const rawEnUS = {
       'Claim a @handle in your profile first to enable password backup.',
     syncPasskeyBtn: 'Enable Passkey backup',
     resyncPasskeyBtn: 'Sync Passkey backup',
+    passkeyUnlockPasswordHint:
+      'Enter your current backup password so Passkey sign-in is added without replacing your password backup.',
+    passkeyUnlockPasswordConfirmBtn: 'Confirm and add Passkey',
     passkeySynced: 'Passkey cloud backup saved.',
     setPasswordTitle: 'Set backup password',
     setPasswordHint:
