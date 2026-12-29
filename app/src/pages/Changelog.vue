@@ -26,6 +26,35 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.4 — 2026-12-29</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Multiple Browser Windows &amp; Tabs</strong>: Open
+                Rapture in multiple tabs or windows without re-entering your
+                password or locking the other tab — your unlocked session stays
+                in memory and locking one tab locks them all.
+              </li>
+              <li>
+                <strong>Smarter Multi-Device Coordination</strong>: Open games,
+                automatic swaps, and alerts now coordinate across your phone,
+                desktop, and browser tabs so only one device auto-responds and
+                background devices stay quiet while you're active on another
+                screen.
+              </li>
+              <li>
+                <strong
+                  >Encrypted Cloud Backup (Passkey &amp; @handle
+                  Password)</strong
+                >: Back up your account to your relay using a Passkey (no
+                username needed) or your @handle and password, change your
+                backup password anytime without losing Passkey access, check
+                password strength with the new strength meter, and restore on a
+                new device right from setup.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.4.3 — 2026-12-28</div>
           <div class="text-body1">
             <ul>

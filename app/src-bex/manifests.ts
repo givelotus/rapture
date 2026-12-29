@@ -90,7 +90,7 @@ export interface ExtensionManifestOptions {
 
 export function buildExtensionManifest(
   target: ExtensionTarget,
-  version = '0.4.3',
+  version = '0.4.4',
   productName = 'Frank',
   options: ExtensionManifestOptions = {},
 ): Record<string, unknown> {
