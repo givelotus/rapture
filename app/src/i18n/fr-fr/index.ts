@@ -1772,8 +1772,7 @@ export const rawFrFR = {
     composeEmail: 'Rédiger un e-mail',
     enterBitcoinCashAddress: 'Entrez une adresse (0x...) ou une adresse e-mail',
     enterAddress: 'Entrez une adresse (0x...) ou une adresse e-mail',
-    enterAddressOrEmail:
-      'Entrez une adresse (0x...), un nom de contact, nom d’utilisateur ou e-mail',
+    enterAddressOrEmail: "Adresse, contact, {'@'}pseudo ou e-mail",
     existingContacts: 'Contacts existants',
     existingContact: 'Contact existant',
     clearContact: 'Effacer le contact',

@@ -8,7 +8,7 @@
       <div class="text-subtitle2">
         {{ $t('identities.title') }}
       </div>
-      <div class="row items-center q-gutter-xs">
+      <div class="row items-center identity-switcher__header-actions">
         <UiButton
           outline
           dense
@@ -501,7 +501,17 @@ export default defineComponent({
       if (profile.id === activeProfile.value.id && myAddress.value) {
         parts.push(shortenAddress(myAddress.value))
       }
-      parts.push(resolveRelayUrlForIdentity(profile, brandId))
+      const relayUrl = resolveRelayUrlForIdentity(profile, brandId).trim()
+      const defaultRelayUrl = defaultRelayUrlForNetwork(
+        profile.networkMode,
+        brandId,
+      ).trim()
+      if (
+        relayUrl &&
+        relayUrl.replace(/\/+$/, '') !== defaultRelayUrl.replace(/\/+$/, '')
+      ) {
+        parts.push(relayUrl)
+      }
       return parts.join(' · ')
     }
 
@@ -659,6 +669,10 @@ export default defineComponent({
 </script>
 
 <style scoped lang="scss">
+.identity-switcher__header-actions {
+  gap: 8px;
+}
+
 .identity-switcher__muted {
   opacity: 0.72;
 }

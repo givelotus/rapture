@@ -377,7 +377,7 @@
         <div class="text-caption dapp-muted q-mb-sm">
           {{ ui.privacySectionSubtitle }}
         </div>
-        <div class="row items-center q-gutter-xs">
+        <div class="row items-center q-gutter-sm">
           <UiButton
             :unelevated="announceMode === 'always'"
             :outline="announceMode !== 'always'"
