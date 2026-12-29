@@ -27,6 +27,10 @@ const demoEntries = new Map([
     '/browser',
   ],
   ['app/src/utils/identity-session.jest.test.ts', '/browser'],
+  // The inactive-identity unread poller and its tests only name the public Current/Timestamp types.
+  ['app/src/accounts/identity-unread-poller.ts', null],
+  ['app/src/accounts/identity-unread-poller.jest.test.ts', null],
+  ['app/src/components/IdentitySwitcher.jest.test.ts', null],
   // The Qwen bot uses the same open directory through the Node storage helper and only names
   // the public Current type. Its host test admits a fixture through a Node store.
   ['packages/bot/qwen-bot-common.ts', null],

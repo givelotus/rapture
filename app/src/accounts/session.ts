@@ -2906,6 +2906,27 @@ export function createAccountSession(deps: {
         exported.accountRoot?.fill(0)
       }
     },
+    /**
+     * Temporarily exposes the active account's 32-byte master root to a
+     * scoped callback (such as encrypted relay vault backup sealing) and
+     * unconditionally zeroes the buffer in `finally`.
+     */
+    async withActiveAccountRoot<T>(
+      fn: (root: Uint8Array, accountId: string) => Promise<T>,
+    ): Promise<T> {
+      await this.initialize()
+      if (!custody || closed) throw new CustodyError('unavailable')
+      const exported = await custody.exportAccountRoot()
+      try {
+        if (!exported.accountRoot) throw new AccountBackupUnavailableError()
+        return await fn(
+          exported.accountRoot,
+          exported.account.receipt.context.accountId,
+        )
+      } finally {
+        exported.accountRoot?.fill(0)
+      }
+    },
     async snapshot() {
       await this.initialize()
       if (!custody || closed) throw new CustodyError('unavailable')

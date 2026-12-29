@@ -66,6 +66,7 @@
     "@givelotus/passkey-envelope": "^0.1.0",
     "@givelotus/sync-pairing": "^0.2.0",
     "@givelotus/ui": "^0.2.0",
+    "@serenity-kit/opaque": "1.1.0",
     "@solana/codecs-strings": "8.4.0",
     "axios": "^1.22.0",
     "bip39": "^3.0.2",

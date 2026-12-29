@@ -205,6 +205,13 @@ export function createAccountCeremony() {
   }
   return {
     cancel,
+    /**
+     * Stages a 32-byte account root recovered from an encrypted cloud backup
+     * (Passkey or @handle & password) through the same verified restore path.
+     */
+    async stageRestoredRoot(readRoot: () => Promise<Uint8Array>) {
+      return this.beginPasskey('login', () => readRoot())
+    },
     /** Passkeys stage the same root32 account as backup recovery; composition owns activation. */
     async beginPasskey(
       action: PasskeyAccountAction,
