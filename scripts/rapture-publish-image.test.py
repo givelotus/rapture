@@ -79,7 +79,9 @@ print("build log line")
         chains = [{"id": "lotus-mainnet"}, {"id": "lotus-testnet"}, {"id": "monad-testnet"}] if registered else []
         self.registry_file.write_text(json.dumps({"chains": chains}))
 
-    def publish(self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None, brand=None, jobs=None):
+    def publish(
+        self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None, brand=None, jobs=None
+    ):
         self.call.unlink(missing_ok=True)
         env = {
             **os.environ,
