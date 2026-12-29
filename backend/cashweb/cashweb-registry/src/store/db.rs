@@ -24,7 +24,10 @@
 //! | `u/n` name | username record (JSON) | `directory_usernames.rs` |
 //! | `u/a` address | name; derived reverse index | `directory_usernames.rs` |
 //! | `h/` local | `open-handle/1` signed handle record (JSON) | `open_handles.rs` |
-//! | `pkb/` backup_id | optional encrypted passkey-envelope backup (JSON) | `passkey_backup.rs` |
+//! | `vb/o/` owner_pubkey | unified encrypted vault backup record (JSON) | `vault_backup.rs` |
+//! | `vb/k/` backup_id | owner_pubkey; derived Passkey PRF index | `vault_backup.rs` |
+//! | `vb/h/` handle | owner_pubkey; derived OPAQUE handle index | `vault_backup.rs` |
+//! | `vb/meta/opaque-setup-fp` | 32B SHA-256 OPAQUE setup continuity fingerprint | `vault_backup.rs` |
 //! | `eb/` txid (32B) | subject_pubkey (33B); spent enrollment burn txids | `db.rs` |
 //! | `en/` subject_pubkey (33B) | txid (32B); enrolled accounts | `db.rs` |
 //! | `x/` key ++ part_be32 | parts of a value longer than the store's value limit | this module |
@@ -49,8 +52,8 @@ use crate::store::kv_store::{
 };
 use crate::store::metadata::DbMetadata;
 use crate::store::open_handles::DbOpenHandles;
-use crate::store::passkey_backup::DbPasskeyBackups;
 use crate::store::topics::DbTopics;
+use crate::store::vault_backup::DbVaultBackups;
 
 /// Format marker key; present once any registry row has been written by this format.
 const FORMAT_KEY: &[u8] = b"F";
@@ -72,6 +75,7 @@ const OWNED_PREFIXES: &[&[u8]] = &[
     b"pc",
     b"u/",
     b"h/",
+    crate::store::vault_backup::VAULT_BACKUP_PREFIX,
     b"eb/",
     b"en/",
     PART_PREFIX,
@@ -463,9 +467,9 @@ impl Db {
         DbOpenHandles::new(self)
     }
 
-    /// Returns `DbPasskeyBackups`, the store of optional PRF-keyed passkey-envelope backups.
-    pub fn passkey_backups(&self) -> DbPasskeyBackups<'_> {
-        DbPasskeyBackups::new(self)
+    /// Returns `DbVaultBackups`, the unified encrypted vault backup store (Passkey PRF + OPAQUE).
+    pub fn vault_backups(&self) -> DbVaultBackups<'_> {
+        DbVaultBackups::new(self)
     }
 
     /// Whether `subject_pubkey` already has a recorded paid enrollment receipt.
@@ -658,6 +662,13 @@ pub(crate) fn put_value(tx: &mut dyn KvTransaction, key: &[u8], value: &[u8]) ->
     for (index, part) in (0u32..).zip(parts) {
         tx.set(&[prefix.as_slice(), &index.to_be_bytes()].concat(), part)?;
     }
+    Ok(())
+}
+
+/// Remove `key` and any split parts written by [`put_value`].
+pub(crate) fn clear_value(tx: &mut dyn KvTransaction, key: &[u8]) -> Result<()> {
+    clear_parts(tx, key)?;
+    tx.clear(key)?;
     Ok(())
 }
 

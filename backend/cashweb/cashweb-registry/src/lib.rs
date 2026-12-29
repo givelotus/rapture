@@ -39,6 +39,7 @@ pub mod legacy_lotus_adapter;
 pub mod lotus;
 pub mod metrics;
 pub mod network_tag;
+pub mod opaque_vault;
 pub mod oracle;
 pub mod p2p;
 pub mod provisioned;

@@ -15,12 +15,12 @@ pub mod hourly_quota;
 pub(crate) mod json_rpc;
 pub mod oracle;
 pub mod pairing;
-pub mod passkey_backup;
 pub mod pop_protection;
 pub mod server;
 pub mod solana_proxy;
 pub(crate) mod upstream_cooldown;
 pub mod usernames;
+pub mod vault_backup;
 
 mod redis_quota;
 

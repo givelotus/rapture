@@ -374,9 +374,9 @@ impl Registry {
         self.db.open_handles()
     }
 
-    /// Transactional store for optional PRF-keyed passkey-envelope backups (`C9`).
-    pub fn passkey_backups(&self) -> crate::store::passkey_backup::DbPasskeyBackups<'_> {
-        self.db.passkey_backups()
+    /// Transactional store for unified encrypted vault backups (Passkey PRF + OPAQUE).
+    pub fn vault_backups(&self) -> crate::store::vault_backup::DbVaultBackups<'_> {
+        self.db.vault_backups()
     }
 
     /// Check a signed username claim for `network` against the key it names. See
