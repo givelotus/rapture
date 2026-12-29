@@ -474,6 +474,7 @@
                   :disabled="busy"
                   data-test="setup-password-input"
                 />
+                <PasswordEntropyMeter :password="vaultPassword" />
                 <UiInput
                   v-model="vaultPasswordConfirm"
                   type="password"
@@ -873,6 +874,7 @@
                     :disabled="busy"
                     data-test="setup-password-input"
                   />
+                  <PasswordEntropyMeter :password="vaultPassword" />
                   <UiInput
                     v-model="vaultPasswordConfirm"
                     type="password"
@@ -1057,6 +1059,93 @@
               "
               @submit="confirm"
             >
+              <UiCard
+                v-if="mode === 'restore-shares' || mode === 'restore'"
+                flat
+                bordered
+                class="q-mb-md"
+                data-test="restore-relay-backup-card"
+              >
+                <UiCardSection class="q-pb-xs">
+                  <div class="text-subtitle2">
+                    {{ $t('relayBackup.restoreCardTitle') }}
+                  </div>
+                  <p class="text-caption setup-muted q-mt-xs q-mb-none">
+                    {{ $t('relayBackup.restoreCardHint') }}
+                  </p>
+                </UiCardSection>
+                <UiCardSection class="column q-gutter-sm">
+                  <UiButton
+                    v-if="passkeysSupported"
+                    color="primary"
+                    unelevated
+                    no-caps
+                    icon="key"
+                    :label="$t('relayBackup.restoreWithPasskeyBtn')"
+                    :disabled="busy"
+                    :loading="busy && relayRestoreMethod === 'passkey'"
+                    data-test="restore-relay-passkey-btn"
+                    @click="restoreFromRelayPasskey"
+                  />
+                  <UiButton
+                    outline
+                    color="primary"
+                    no-caps
+                    icon="lock"
+                    :label="$t('relayBackup.restoreWithPasswordBtn')"
+                    :disabled="busy"
+                    data-test="restore-relay-password-toggle"
+                    @click="relayPasswordFormOpen = !relayPasswordFormOpen"
+                  />
+                  <div
+                    v-if="relayPasswordFormOpen"
+                    class="column q-gutter-sm q-pt-xs"
+                    data-test="restore-relay-password-form"
+                  >
+                    <UiInput
+                      v-model="relayRestoreHandle"
+                      outlined
+                      dense
+                      autocomplete="username"
+                      :label="$t('relayBackup.restoreHandleLabel')"
+                      :placeholder="$t('relayBackup.restoreHandlePlaceholder')"
+                      :disabled="busy"
+                      data-test="restore-relay-handle-input"
+                    />
+                    <UiInput
+                      v-model="relayRestorePassword"
+                      type="password"
+                      outlined
+                      dense
+                      autocomplete="current-password"
+                      :label="$t('relayBackup.restorePasswordLabel')"
+                      :disabled="busy"
+                      data-test="restore-relay-password-input"
+                    />
+                    <UiButton
+                      color="primary"
+                      unelevated
+                      no-caps
+                      :label="$t('relayBackup.restoreSubmitBtn')"
+                      :disabled="
+                        busy ||
+                        !relayRestoreHandle.trim() ||
+                        !relayRestorePassword.length
+                      "
+                      :loading="busy && relayRestoreMethod === 'password'"
+                      data-test="restore-relay-password-submit"
+                      @click="restoreFromRelayPassword"
+                    />
+                  </div>
+                </UiCardSection>
+              </UiCard>
+              <p
+                v-if="mode === 'restore-shares' || mode === 'restore'"
+                class="text-caption setup-muted q-mb-xs"
+                data-test="restore-codes-divider"
+              >
+                {{ $t('relayBackup.restoreOrCodesDivider') }}
+              </p>
               <p v-if="mode === 'confirm'">
                 {{ $t('accountRecovery.re_enter_exactly') }} {{ threshold }}
                 {{
@@ -1417,6 +1506,13 @@ import {
   PASSWORD_MIN_LENGTH,
   hasPasswordVaultForAccount,
 } from '../accounts/password-vault'
+import PasswordEntropyMeter from '../components/PasswordEntropyMeter.vue'
+import {
+  evaluateBrowserPasskeyPrfForRelayBackup,
+  fetchRelayVaultBackupByPasskey,
+  RelayVaultBackupError,
+  restoreRelayVaultBackupWithOpaquePassword,
+} from '../accounts/relay-vault-backup'
 import {
   legacyStatus as legacy,
   retryLegacyInspection,
@@ -1745,6 +1841,10 @@ const shareReportLines = computed(() =>
   }),
 )
 const displayName = ref('')
+const relayPasswordFormOpen = ref(false)
+const relayRestoreHandle = ref('')
+const relayRestorePassword = ref('')
+const relayRestoreMethod = ref<'passkey' | 'password' | null>(null)
 const legacyPhrase = ref('')
 const legacyAddress = ref('')
 const replaceAccepted = ref(false)
@@ -2060,6 +2160,7 @@ function clearSecrets(preserveLegacyPhrase = false) {
   shareInput.value = ''
   vaultPassword.value = ''
   vaultPasswordConfirm.value = ''
+  relayRestorePassword.value = ''
   if (!preserveLegacyPhrase) {
     legacyPhrase.value = ''
   }
@@ -2195,7 +2296,9 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
       error.value =
         failure instanceof PasskeyAccountError
           ? t(`accountRecovery.passkey_${failure.code}`)
-          : recoveryErrorMessage(failure)
+          : failure instanceof RelayVaultBackupError
+            ? relayBackupErrorMessage(failure)
+            : recoveryErrorMessage(failure)
       // Which share was wrong is worth knowing even when nothing could be restored.
       shareReport.value = (failure as { shares?: ShareVerdict[] })?.shares ?? []
       reportCandidate.value = 0
@@ -2207,6 +2310,109 @@ async function run(work: (isCurrent: () => boolean) => Promise<void>) {
     if (alive && token === request) busy.value = false
   }
 }
+function relayBackupErrorMessage(err: RelayVaultBackupError): string {
+  switch (err.code) {
+    case 'invalid_credentials':
+      return t('relayBackup.errorInvalidCredentials')
+    case 'not_found':
+      return t('relayBackup.errorNotFound')
+    case 'rate_limited':
+      return t('relayBackup.errorRateLimited')
+    case 'network_error':
+      return t('relayBackup.errorNetwork')
+    case 'unsupported':
+      return t('relayBackup.errorUnsupported')
+    default:
+      return t('relayBackup.errorGeneric')
+  }
+}
+
+function restoreFromRelayPasskey() {
+  relayRestoreMethod.value = 'passkey'
+  return run(async isCurrent => {
+    try {
+      if (!mayBegin.value) return
+      applyCustomRelaySelection()
+      const activeRelayUrl =
+        customRelayUrl.value.trim() || defaultRelayUrl.value
+      const { prfOutput } = await evaluateBrowserPasskeyPrfForRelayBackup()
+      let seed: Uint8Array | undefined
+      try {
+        const restored = await fetchRelayVaultBackupByPasskey(
+          activeRelayUrl,
+          prfOutput,
+        )
+        seed = restored.seed
+      } finally {
+        prfOutput.fill(0)
+      }
+      if (!isCurrent()) {
+        seed.fill(0)
+        return
+      }
+      const mayAutoActivate = !account.account && !legacy.present
+      const outcome = await ceremony.stageRestoredRoot(async () => seed!)
+      if (!isCurrent()) return
+      applyDiscoveredRelay(outcome, isCurrent)
+      changeMode('choice')
+      if (
+        mayAutoActivate &&
+        !needsVaultProtection.value &&
+        account.pending?.account.receipt.operationId === outcome.attemptId &&
+        account.pendingReady &&
+        isCurrent()
+      ) {
+        await activateStagedAccount(outcome.attemptId)
+      }
+    } finally {
+      relayRestoreMethod.value = null
+    }
+  })
+}
+
+function restoreFromRelayPassword() {
+  const handle = relayRestoreHandle.value.trim()
+  const password = relayRestorePassword.value
+  if (!handle || !password.length) return
+  relayRestoreMethod.value = 'password'
+  return run(async isCurrent => {
+    try {
+      if (!mayBegin.value) return
+      applyCustomRelaySelection()
+      const activeRelayUrl =
+        customRelayUrl.value.trim() || defaultRelayUrl.value
+      const restored = await restoreRelayVaultBackupWithOpaquePassword(
+        activeRelayUrl,
+        handle,
+        password,
+      )
+      relayRestorePassword.value = ''
+      if (!isCurrent()) {
+        restored.seed.fill(0)
+        return
+      }
+      const mayAutoActivate = !account.account && !legacy.present
+      const outcome = await ceremony.stageRestoredRoot(
+        async () => restored.seed,
+      )
+      if (!isCurrent()) return
+      applyDiscoveredRelay(outcome, isCurrent)
+      changeMode('choice')
+      if (
+        mayAutoActivate &&
+        !needsVaultProtection.value &&
+        account.pending?.account.receipt.operationId === outcome.attemptId &&
+        account.pendingReady &&
+        isCurrent()
+      ) {
+        await activateStagedAccount(outcome.attemptId)
+      }
+    } finally {
+      relayRestoreMethod.value = null
+    }
+  })
+}
+
 function beginPasskey(action: PasskeyAccountAction) {
   return run(async isCurrent => {
     if (!mayBegin.value) return

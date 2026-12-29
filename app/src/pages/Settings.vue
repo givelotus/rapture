@@ -816,6 +816,7 @@
                       :disabled="changingPassword"
                       data-test="settings-new-password"
                     />
+                    <PasswordEntropyMeter :password="newPassword" />
                     <UiInput
                       v-model="confirmNewPassword"
                       type="password"
@@ -862,6 +863,8 @@
                   </form>
                 </div>
               </template>
+              <UiSeparator class="settings-section-divider q-my-md" />
+              <relay-vault-backup-panel />
             </template>
 
             <template v-else-if="activeSection === 'gateways'">
@@ -982,6 +985,8 @@ import { useProfileStore } from 'src/stores/my-profile'
 import { storeToRefs } from 'pinia'
 import NotificationPermissionPanel from 'src/components/settings/NotificationPermissionPanel.vue'
 import PersistentStoragePanel from 'src/components/settings/PersistentStoragePanel.vue'
+import RelayVaultBackupPanel from 'src/components/settings/RelayVaultBackupPanel.vue'
+import PasswordEntropyMeter from 'src/components/PasswordEntropyMeter.vue'
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
 import IdentitySwitcher from 'src/components/IdentitySwitcher.vue'
 import { getActiveIdentityProfile } from 'src/accounts/identity-profiles'
@@ -1140,6 +1145,8 @@ export default defineComponent({
     IdentitySwitcher,
     PersistentStoragePanel,
     NotificationPermissionPanel,
+    RelayVaultBackupPanel,
+    PasswordEntropyMeter,
     ExtensionPopoutBtn,
     UiAvatar,
     UiBadge,

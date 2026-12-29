@@ -3498,6 +3498,69 @@ export const rawFrFR = {
     passwordSaveFailed:
       'Impossible d’enregistrer le mot de passe du portefeuille. Veuillez réessayer.',
   },
+  relayBackup: {
+    title: 'Sauvegarde cloud',
+    hint: 'Conservez une sauvegarde chiffrée sur votre relais afin de vous reconnecter sur un nouvel appareil avec une clé d’accès ou votre @pseudo et mot de passe. Votre relais ne peut jamais lire vos clés.',
+    loading: 'Vérification de la sauvegarde…',
+    notBackedUp: 'Pas encore sauvegardé.',
+    lastUpdated: 'Dernière sauvegarde le {date}',
+    passkeyStatusEnabled: 'Connexion par clé d’accès : Activée ({count})',
+    passkeyStatusDisabled: 'Connexion par clé d’accès : Non configurée',
+    passwordStatusEnabled:
+      'Connexion par mot de passe : Activée pour @{handle}',
+    passwordStatusDisabled: 'Connexion par mot de passe : Non configurée',
+    claimHandlePrompt:
+      'Réclamez d’abord un @pseudo dans votre profil pour activer la sauvegarde par mot de passe.',
+    syncPasskeyBtn: 'Activer la sauvegarde par clé d’accès',
+    resyncPasskeyBtn: 'Synchroniser la sauvegarde par clé d’accès',
+    passkeySynced: 'Sauvegarde cloud par clé d’accès enregistrée.',
+    setPasswordTitle: 'Définir un mot de passe de sauvegarde',
+    setPasswordHint:
+      'Protégez votre sauvegarde cloud avec un mot de passe lié à @{handle}.',
+    changePasswordTitle: 'Changer le mot de passe de sauvegarde',
+    changePasswordHint:
+      'Mettez à jour votre mot de passe de sauvegarde cloud pour @{handle}. Votre clé d’accès reste active.',
+    currentBackupPasswordLabel: 'Mot de passe de sauvegarde actuel',
+    newBackupPasswordLabel:
+      'Mot de passe de sauvegarde (au moins 12 caractères)',
+    confirmBackupPasswordLabel: 'Confirmer le mot de passe de sauvegarde',
+    savePasswordBtn: 'Enregistrer le mot de passe de sauvegarde',
+    changePasswordBtn: 'Changer le mot de passe de sauvegarde',
+    passwordSaved: 'Mot de passe de sauvegarde cloud enregistré.',
+    passwordChanged: 'Mot de passe de sauvegarde cloud mis à jour.',
+    passwordTooShort:
+      'Le mot de passe de sauvegarde doit contenir au moins 12 caractères.',
+    passwordMismatch: 'Les mots de passe de sauvegarde ne correspondent pas.',
+    deleteBtn: 'Supprimer la sauvegarde cloud',
+    deleteConfirmTitle: 'Supprimer votre sauvegarde cloud ?',
+    deleteConfirmHint:
+      'Cela supprime la copie chiffrée de votre relais. Votre compte local et vos 3 codes de secours ne sont pas affectés.',
+    deleteConfirmBtn: 'Oui, supprimer la sauvegarde cloud',
+    deleteCancelBtn: 'Annuler',
+    deleted: 'Sauvegarde cloud supprimée de votre relais.',
+    restoreCardTitle: 'Restaurer depuis la sauvegarde cloud',
+    restoreCardHint:
+      'Reconnectez-vous avec une clé d’accès ou votre @pseudo et mot de passe de sauvegarde.',
+    restoreWithPasskeyBtn: 'Se connecter avec une clé d’accès',
+    restoreWithPasswordBtn: 'Se connecter avec @pseudo et mot de passe',
+    restoreHandleLabel: '@pseudo',
+    restoreHandlePlaceholder: 'votrepseudo',
+    restorePasswordLabel: 'Mot de passe de sauvegarde',
+    restoreSubmitBtn: 'Se connecter et restaurer',
+    restoreOrCodesDivider: 'Ou restaurer avec vos 3 codes de secours',
+    errorInvalidCredentials: '@pseudo ou mot de passe de sauvegarde incorrect.',
+    errorNotFound: 'Aucune sauvegarde cloud trouvée pour cette clé d’accès.',
+    errorHandleNotOwned:
+      'Ce @pseudo n’est pas lié à ce compte sur votre relais.',
+    errorRateLimited:
+      'Trop de tentatives. Veuillez patienter une minute avant de réessayer.',
+    errorNetwork:
+      'Impossible de joindre votre relais. Vérifiez votre connexion et réessayez.',
+    errorUnsupported:
+      'La sauvegarde par clé d’accès n’est pas prise en charge sur ce navigateur.',
+    errorGeneric:
+      'La requête de sauvegarde cloud a échoué. Veuillez réessayer.',
+  },
   close: 'Fermer',
   remove: 'Retirer',
   clear: 'Effacer',
