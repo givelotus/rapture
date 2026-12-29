@@ -8878,9 +8878,27 @@ export const useChatStore = defineStore('chats', {
         typeof document.hasFocus === 'function'
           ? document.hasFocus()
           : false
+      let suppressedByRemoteDevice = false
+      if (!isFocused) {
+        try {
+          suppressedByRemoteDevice =
+            useLeaderStore().shouldSuppressBackgroundNotification?.(false) ===
+            true
+        } catch {
+          suppressedByRemoteDevice = false
+        }
+      }
       if (
         newlyAddedInbound.length > 0 &&
         !isFocused &&
+        suppressedByRemoteDevice
+      ) {
+        acknowledgeServiceWorkerWakeupHandled()
+      }
+      if (
+        newlyAddedInbound.length > 0 &&
+        !isFocused &&
+        !suppressedByRemoteDevice &&
         conv.id !== this.activeConversationId
       ) {
         const actions = projectConversationActions(conv)
@@ -10044,6 +10062,18 @@ export const useChatStore = defineStore('chats', {
 
         const acceptancePrice = useProfileStore().inbox.acceptancePrice ?? 0
         if (document.hasFocus()) {
+          acknowledgeServiceWorkerWakeupHandled()
+          continue
+        }
+        let suppressedByRemoteDevice = false
+        try {
+          suppressedByRemoteDevice =
+            useLeaderStore().shouldSuppressBackgroundNotification?.(false) ===
+            true
+        } catch {
+          suppressedByRemoteDevice = false
+        }
+        if (suppressedByRemoteDevice) {
           acknowledgeServiceWorkerWakeupHandled()
           continue
         }

@@ -48,6 +48,10 @@ import type { PublicAccount } from '../accounts/custody'
 import { openUtxoWallet } from '../accounts/utxo-wallets'
 import { useLeaderStore } from '../stores/leader'
 import {
+  runWithCrossDeviceLease,
+  swapLeaseScope,
+} from '../utils/cross-device-lease'
+import {
   publishSwapExecutionViews,
   resetSwapExecutionState,
   swapExecutionState,
@@ -100,6 +104,11 @@ export interface AppSwapExecutionDeps {
   /** Names of this origin's IndexedDB databases, or `undefined` where they cannot be listed. */
   listDatabases(): Promise<readonly string[] | undefined>
   isActiveDevice(): boolean
+  /** Optional cross-device lease wrapper for automatic swap steps (`swap:<swapId>`). */
+  runWithSwapLease?: <T>(
+    swapId: string,
+    fn: () => Promise<T>,
+  ) => Promise<{ readonly executed: boolean; readonly value?: T }>
   now(): number
   intervalMs: number
   retryMs: number
@@ -172,6 +181,22 @@ export function activeForSwaps(leader: {
   )
 }
 
+function defaultRunWithSwapLease<T>(
+  swapId: string,
+  fn: () => Promise<T>,
+): Promise<{ readonly executed: boolean; readonly value?: T }> {
+  let deviceId: string | undefined
+  try {
+    deviceId = useLeaderStore().myInstanceId
+  } catch {
+    // Pinia may not be active in isolated unit tests
+  }
+  return runWithCrossDeviceLease(swapLeaseScope(swapId), fn, {
+    deviceId,
+    logTag: 'swap-execution',
+  })
+}
+
 const defaultDeps: AppSwapExecutionDeps = {
   openCapabilities: openAppSwapCapabilities,
   openStore: namespace => {
@@ -186,6 +211,7 @@ const defaultDeps: AppSwapExecutionDeps = {
     )
   },
   isActiveDevice: () => activeForSwaps(useLeaderStore()),
+  runWithSwapLease: defaultRunWithSwapLease,
   now: () => Math.floor(Date.now() / 1000),
   intervalMs: SWAP_RUNNER_INTERVAL_MS,
   retryMs: SWAP_CAPABILITY_RETRY_MS,
@@ -366,6 +392,7 @@ export function startAppSwapExecution(
       ...capabilities,
       clock: { now: deps.now },
       isActiveDevice,
+      runWithSwapLease: deps.runWithSwapLease ?? defaultRunWithSwapLease,
       onError: (swapId, error) =>
         console.warn(`[swapExecution] swap ${swapId}:`, error),
     })

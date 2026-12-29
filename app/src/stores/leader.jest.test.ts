@@ -309,4 +309,92 @@ describe('useLeaderStore', () => {
       expect(store.claimNoted).toBe(true)
     })
   })
+
+  describe('remote device presence (device-presence)', () => {
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('suppresses background notifications while another device is focused within 35s, and stops when stale or unfocused', () => {
+      jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      })
+      const baseTime = 1_700_000_000_000
+      jest.setSystemTime(baseTime)
+
+      const store = useLeaderStore()
+      expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(false)
+
+      // Own deviceId is ignored
+      store.recordRemotePresence({
+        deviceId: store.myInstanceId,
+        activeAt: baseTime,
+        payload: { focused: true, visible: true, surface: 'desktop' },
+      })
+      expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(false)
+
+      // Another device reports focused: true
+      store.recordRemotePresence({
+        deviceId: 'desktop-mac-1',
+        activeAt: baseTime,
+        payload: { focused: true, visible: true, surface: 'desktop' },
+      })
+      expect(store.hasRecentFocusedRemoteDevice).toBe(true)
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(true)
+      // If THIS device is focused, local focus takes precedence (no suppression flag needed)
+      expect(store.shouldSuppressBackgroundNotification(true)).toBe(false)
+
+      // Still active at 34s
+      jest.advanceTimersByTime(34_000)
+      expect(store.hasRecentFocusedRemoteDevice).toBe(true)
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(true)
+
+      // Stale once >35s elapses
+      jest.advanceTimersByTime(2_000)
+      expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(false)
+
+      // Re-focused, then immediately blurred (focused: false)
+      const t2 = Date.now()
+      store.recordRemotePresence({
+        deviceId: 'desktop-mac-1',
+        activeAt: t2,
+        payload: { focused: true, visible: true, surface: 'desktop' },
+      })
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(true)
+
+      store.recordRemotePresence({
+        deviceId: 'desktop-mac-1',
+        activeAt: t2,
+        payload: { focused: false, visible: false, surface: 'desktop' },
+      })
+      expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+      expect(store.shouldSuppressBackgroundNotification(false)).toBe(false)
+    })
+
+    it('clears remote presences on clearRemotePresences and selectAccount', () => {
+      const store = useLeaderStore()
+      store.selectAccount('monad:0xaaa')
+      store.recordRemotePresence({
+        deviceId: 'desktop-1',
+        activeAt: Date.now(),
+        payload: { focused: true, visible: true, surface: 'desktop' },
+      })
+      expect(store.hasRecentFocusedRemoteDevice).toBe(true)
+
+      store.selectAccount('monad:0xbbb')
+      expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+
+      store.recordRemotePresence({
+        deviceId: 'desktop-1',
+        activeAt: Date.now(),
+        payload: { focused: true, visible: true, surface: 'desktop' },
+      })
+      expect(store.hasRecentFocusedRemoteDevice).toBe(true)
+      store.clearRemotePresences()
+      expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+    })
+  })
 })
