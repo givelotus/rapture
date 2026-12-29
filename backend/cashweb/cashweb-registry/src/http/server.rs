@@ -505,8 +505,23 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         ["api", "v1", "mailbox", _, "push-subscriptions"] => {
             Cow::Borrowed("/api/v1/mailbox/:address/push-subscriptions")
         }
-        ["api", "v1", "vault", "passkey-envelope", _] => {
-            Cow::Borrowed("/api/v1/vault/passkey-envelope/:backup_id")
+        ["api", "v1", "vault", "backup"] => Cow::Borrowed("/api/v1/vault/backup"),
+        ["api", "v1", "vault", "backup", "config"] => Cow::Borrowed("/api/v1/vault/backup/config"),
+        ["api", "v1", "vault", "backup", "status"] => Cow::Borrowed("/api/v1/vault/backup/status"),
+        ["api", "v1", "vault", "backup", "by-key", _] => {
+            Cow::Borrowed("/api/v1/vault/backup/by-key/:backup_id")
+        }
+        ["api", "v1", "vault", "backup", "opaque", "register", "start"] => {
+            Cow::Borrowed("/api/v1/vault/backup/opaque/register/start")
+        }
+        ["api", "v1", "vault", "backup", "opaque", "register", "finish"] => {
+            Cow::Borrowed("/api/v1/vault/backup/opaque/register/finish")
+        }
+        ["api", "v1", "vault", "backup", "opaque", "login", "start"] => {
+            Cow::Borrowed("/api/v1/vault/backup/opaque/login/start")
+        }
+        ["api", "v1", "vault", "backup", "opaque", "login", "finish"] => {
+            Cow::Borrowed("/api/v1/vault/backup/opaque/login/finish")
         }
         _ if segments.contains(&"vault") => Cow::Borrowed("/api/v1/vault/*redacted"),
         ["api", "v1", "push", "vapid-public-key"] => Cow::Borrowed("/api/v1/push/vapid-public-key"),
@@ -676,7 +691,7 @@ mod request_log_tests {
     }
 
     #[test]
-    fn push_subscriptions_and_passkey_backup_ids_never_enter_request_log_paths() {
+    fn push_subscriptions_and_vault_backup_ids_never_enter_request_log_paths() {
         let addr = "0x08d818283fbf30eae4ff96b7a8428739b2aecb11";
         let push_path = format!("/api/v1/mailbox/{addr}/push-subscriptions");
         let logged_push = safe_log_path(&push_path);
@@ -684,12 +699,12 @@ mod request_log_tests {
         assert!(!logged_push.contains(addr));
 
         let backup_id = "0123456789abcdef".repeat(4);
-        let vault_path = format!("/api/v1/vault/passkey-envelope/{backup_id}");
+        let vault_path = format!("/api/v1/vault/backup/by-key/{backup_id}");
         let logged_vault = safe_log_path(&vault_path);
-        assert_eq!(logged_vault, "/api/v1/vault/passkey-envelope/:backup_id");
+        assert_eq!(logged_vault, "/api/v1/vault/backup/by-key/:backup_id");
         assert!(!logged_vault.contains(&backup_id));
 
-        let malformed = format!("/api/v1/vault/passkey-envelope/{backup_id}/extra");
+        let malformed = format!("/api/v1/vault/backup/by-key/{backup_id}/extra");
         let logged_malformed = safe_log_path(&malformed);
         assert!(!logged_malformed.contains(&backup_id));
         assert_eq!(logged_malformed, "/api/v1/vault/*redacted");
@@ -720,6 +735,17 @@ impl RegistryServer {
         self,
         directory: Option<Arc<crate::directory_runtime::DirectoryRuntime>>,
         oracle: Option<Arc<crate::oracle::OracleRuntime>>,
+    ) -> Router {
+        self.into_router_with_all_services(directory, oracle, None)
+    }
+
+    /// The router with directory, oracle, and an optional caller-initialized unified vault backup
+    /// runtime (when `None`, initializes an ephemeral OPAQUE setup for tests).
+    pub fn into_router_with_all_services(
+        self,
+        directory: Option<Arc<crate::directory_runtime::DirectoryRuntime>>,
+        oracle: Option<Arc<crate::oracle::OracleRuntime>>,
+        vault_backup: Option<Arc<crate::http::vault_backup::VaultBackupRuntime>>,
     ) -> Router {
         let mailbox_enabled = self.evm_mailbox.as_enabled().is_some();
         let canonical_enabled = mailbox_enabled
@@ -876,7 +902,14 @@ impl RegistryServer {
                 routing::put(crate::http::evm_direct_messages::handle_put_push_subscription)
                     .delete(crate::http::evm_direct_messages::handle_delete_push_subscription),
             )
-            .merge(crate::http::passkey_backup::router())
+            .merge(crate::http::vault_backup::router(
+                vault_backup.unwrap_or_else(|| {
+                    Arc::new(crate::http::vault_backup::VaultBackupRuntime::new(
+                        crate::opaque_vault::OpaqueServerSetup::generate(),
+                        &self.quota_backend,
+                    ))
+                }),
+            ))
             .merge(crate::http::groups::router())
             .merge(crate::http::pairing::router_with_quota_backend(
                 &self.quota_backend,

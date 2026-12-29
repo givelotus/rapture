@@ -633,6 +633,13 @@ pub struct RegistryConf {
     /// must hold the same file. Changing it orphans every push subscription.
     #[serde(default)]
     pub vapid_private_key_file: Option<PathBuf>,
+    /// Operator-provisioned OPAQUE server setup key (128 bytes raw or base64url text, matching
+    /// RFC 9807 Ristretto255-SHA512). It is read, never created. In cluster mode every replica
+    /// should share the same file; changing it breaks existing password-protected vault backups
+    /// (caught at startup by the `vb/meta/opaque-setup-fp` continuity check). Omitted on a
+    /// standalone node: auto-generated and persisted beside `db_path` (`*.opaque-setup`, mode 0600).
+    #[serde(default)]
+    pub opaque_setup_file: Option<PathBuf>,
     /// Where values over the 64 KiB inline limit (group ciphertexts) are stored. Omitted: a
     /// local directory beside `db_path`, which only a single-replica relay may use.
     #[serde(default)]
@@ -3478,6 +3485,7 @@ continuity_file = "/var/lib/frank/continuity"
                     oracle: None,
                     session_secret_file: None,
                     vapid_private_key_file: None,
+                    opaque_setup_file: None,
                     large_values: None,
                     lotus_payment: None,
                 },
@@ -3571,6 +3579,7 @@ continuity_file = "/var/lib/frank/continuity"
                     oracle: None,
                     session_secret_file: None,
                     vapid_private_key_file: None,
+                    opaque_setup_file: None,
                     large_values: None,
                     lotus_payment: None,
                 },
