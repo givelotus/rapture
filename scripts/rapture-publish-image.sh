@@ -87,7 +87,9 @@ case "$component" in
   relay)
     # Staging publishes consume the same pinned base as production publishes.
     fdb_client_image='us-central1-docker.pkg.dev/chancellor-platform/rapture/foundationdb-build-base@sha256:ac1d17084ca3f245d963168b9fc9abe8b38c747dad6fbcb2ee7390b06353a35a'
-    build=(--file backend/labs/Dockerfile.cluster --target relay --build-arg CARGO_BUILD_JOBS=2
+    # Two compile jobs fit a small runner. A larger one sets CARGO_BUILD_JOBS.
+    build=(--file backend/labs/Dockerfile.cluster --target relay
+      --build-arg "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}"
       --build-arg "FDB_CLIENT_IMAGE=$fdb_client_image")
     ;;
   gateway) build=(--file packages/mail-gateway/Dockerfile --build-arg GATEWAY_UID=1000) ;;

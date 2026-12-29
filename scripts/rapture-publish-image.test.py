@@ -79,7 +79,9 @@ print("build log line")
         chains = [{"id": "lotus-mainnet"}, {"id": "lotus-testnet"}, {"id": "monad-testnet"}] if registered else []
         self.registry_file.write_text(json.dumps({"chains": chains}))
 
-    def publish(self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None, brand=None):
+    def publish(
+        self, component, network=None, revision=None, metadata=None, fail=False, cdpath=None, brand=None, jobs=None
+    ):
         self.call.unlink(missing_ok=True)
         env = {
             **os.environ,
@@ -90,6 +92,9 @@ print("build log line")
             ),
             "RAPTURE_TEST_BUILD_FAIL": "1" if fail else "",
         }
+        env.pop("CARGO_BUILD_JOBS", None)
+        if jobs is not None:
+            env["CARGO_BUILD_JOBS"] = jobs
         cwd = self.root
         script = self.script
         if cdpath is not None:
@@ -157,6 +162,11 @@ print("build log line")
         ):
             with self.subTest(component=component):
                 self.assert_build(component, flags)
+
+    def test_relay_compile_jobs_come_from_the_runner(self):
+        completed = self.publish("relay", jobs="16")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("CARGO_BUILD_JOBS=16", json.loads(self.call.read_text()))
 
     def test_pwa_wallet_profiles(self):
         for network, base_chain in (
