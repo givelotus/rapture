@@ -101,7 +101,7 @@ import {
 } from 'src/accounts/password-vault'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { TabRpcError } from 'src/utils/tab-rpc'
-import { getFollowerRpcClient } from 'src/utils/tab-rpc-handlers'
+import { getFollowerRpcClient } from 'src/utils/tab-rpc-client'
 
 export default defineComponent({
   name: 'SessionLockOverlay',

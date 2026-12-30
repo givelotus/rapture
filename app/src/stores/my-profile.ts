@@ -3,7 +3,7 @@ import { readStoreJson } from 'src/boot/pinia'
 import {
   isFollowerTab,
   requireFollowerRpcClient,
-} from '../utils/tab-rpc-handlers'
+} from '../utils/tab-rpc-client'
 
 /**
  * This device's copy of the active account's profile. The profile itself is the account's and

@@ -7,7 +7,6 @@
  * and executes each method against the real Pinia stores and custody wallet
  * handles without ever serializing wallet handles or callbacks across tabs.
  */
-import { getActivePinia } from 'pinia'
 import type { WalletHandle } from '@frank/wallet/chain'
 import { accountSession } from '../accounts/session'
 import { PasswordVaultError } from '../accounts/password-vault'
@@ -18,65 +17,27 @@ import { useChatStore } from '../stores/chats'
 import { useContactStore } from '../stores/contacts'
 import { useLeaderStore } from '../stores/leader'
 import { useProfileStore } from '../stores/my-profile'
-import { useTabCoordinatorStore } from '../stores/tab-coordinator'
 import { useMonadWallet } from './clients'
 import {
   createTabRpcServer,
   TabRpcError,
-  type TabRpcClientHandle,
   type TabRpcHandler,
   type TabRpcMethod,
   type TabRpcServerHandle,
 } from './tab-rpc'
 
-export type TabRpcClient = TabRpcClientHandle
+export {
+  generateRpcIdempotencyKey,
+  getFollowerRpcClient,
+  isFollowerTab,
+  registerFollowerRpcClient,
+  requireFollowerRpcClient,
+  type TabRpcClient,
+} from './tab-rpc-client'
+
 export type TabRpcServer = TabRpcServerHandle
 
-let activeFollowerRpcClient: TabRpcClientHandle | null = null
 let activeLeaderRpcServer: TabRpcServerHandle | null = null
-
-export function registerFollowerRpcClient(
-  client: TabRpcClientHandle | null,
-): void {
-  activeFollowerRpcClient = client
-}
-
-export function getFollowerRpcClient(): TabRpcClientHandle | null {
-  return activeFollowerRpcClient
-}
-
-export function requireFollowerRpcClient(): TabRpcClientHandle {
-  if (!activeFollowerRpcClient) {
-    throw new TabRpcError(
-      'RPC_UNAVAILABLE',
-      'Leader RPC client is not connected',
-      { retryable: true },
-    )
-  }
-  return activeFollowerRpcClient
-}
-
-export function isFollowerTab(): boolean {
-  if (!getActivePinia()) return false
-  try {
-    return useTabCoordinatorStore().isFollower
-  } catch {
-    return false
-  }
-}
-
-let idempotencyCounter = 0
-
-export function generateRpcIdempotencyKey(): string {
-  idempotencyCounter += 1
-  if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID === 'function'
-  ) {
-    return crypto.randomUUID()
-  }
-  return `rpc-${Date.now().toString(36)}-${idempotencyCounter}`
-}
 
 export function getLeaderRpcServer(): TabRpcServerHandle | null {
   return activeLeaderRpcServer

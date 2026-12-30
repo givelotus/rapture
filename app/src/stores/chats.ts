@@ -50,7 +50,7 @@ import {
   generateRpcIdempotencyKey,
   isFollowerTab,
   requireFollowerRpcClient,
-} from '../utils/tab-rpc-handlers'
+} from '../utils/tab-rpc-client'
 
 import { displayNetwork } from '../utils/constants'
 import { randomBytes } from '@noble/hashes/utils'

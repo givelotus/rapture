@@ -7,7 +7,7 @@ import { defineStore } from 'pinia'
 import {
   isFollowerTab,
   requireFollowerRpcClient,
-} from '../utils/tab-rpc-handlers'
+} from '../utils/tab-rpc-client'
 
 import { useChatStore } from './chats'
 import { accountSession } from '../accounts/session'
