@@ -222,6 +222,11 @@ export class LotusStampPayer {
     return this.wallet.relayStampAttempts()
   }
 
+  /** True when `id` is a dead attempt whose unbroadcast transaction was released unpaid. */
+  isAttemptReleasedUnpaid(id: string): Promise<boolean> {
+    return this.wallet.isRelayStampReleasedUnpaid(id)
+  }
+
   updateAttempt(
     id: string,
     update: Pick<

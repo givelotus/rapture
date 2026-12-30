@@ -3454,17 +3454,33 @@ async function lotusPayerForNetwork(
   return payer?.chainIdentifier === network ? payer : undefined
 }
 
-async function lotusAttemptByDigest(
+async function lotusAttemptEntryByDigest(
   owner: CanonicalMessagingOwner,
   params: DirectMessageLotusWallets & { readonly payloadDigest: string },
-): Promise<LotusRelayStampAttempt | undefined> {
+): Promise<
+  | {
+      readonly id: string
+      readonly payer: LotusStampPayer
+      readonly attempt: LotusRelayStampAttempt
+    }
+  | undefined
+> {
   const linked = [...owner.messages.lotusStampRoutes()].find(
     ([, route]) => route.digest === params.payloadDigest,
   )
   if (!linked) return undefined
   const [id, route] = linked
   const payer = await lotusPayerForNetwork(params, route.network)
-  return (await payer?.attempts())?.[id]
+  const attempt = (await payer?.attempts())?.[id]
+  if (!payer || !attempt) return undefined
+  return { id, payer, attempt }
+}
+
+async function lotusAttemptByDigest(
+  owner: CanonicalMessagingOwner,
+  params: DirectMessageLotusWallets & { readonly payloadDigest: string },
+): Promise<LotusRelayStampAttempt | undefined> {
+  return (await lotusAttemptEntryByDigest(owner, params))?.attempt
 }
 
 async function handOffLotusStamp(
@@ -3756,11 +3772,18 @@ async function send(
           params.recipient.raw.toLowerCase()
         )
           throw new DirectMessageArgumentError('messageId')
-        throw new DirectMessageAlreadyAttemptedError(
-          formatUuid(messageId),
-          original.digest,
-          original.recipient,
-        )
+        const reusableDead =
+          original.outcome === 'dead' &&
+          (await lotusPayer
+            .isAttemptReleasedUnpaid(lotusMessageId)
+            .catch(() => false))
+        if (!reusableDead) {
+          throw new DirectMessageAlreadyAttemptedError(
+            formatUuid(messageId),
+            original.digest,
+            original.recipient,
+          )
+        }
       }
     }
     const paymentNetwork = lotusPayer?.chainIdentifier ?? directory.network
@@ -4034,7 +4057,17 @@ async function send(
       const payer = lotusPayer
       const lotusNetwork = payer.chainIdentifier
       const id = lotusMessageId
-      let attempt = (await payer.attempts())[id]
+      let attempt: LotusRelayStampAttempt | undefined = (
+        await payer.attempts()
+      )[id]
+      let replacedDeadUnpaid = false
+      if (
+        attempt?.outcome === 'dead' &&
+        (await payer.isAttemptReleasedUnpaid(id).catch(() => false))
+      ) {
+        attempt = undefined
+        replacedDeadUnpaid = true
+      }
       if (!attempt) {
         const minimum = await payer.minimumPaymentAtoms()
         const value = stampValueWei ?? minimum
@@ -4118,12 +4151,16 @@ async function send(
       if (attempt.recipient !== peer.subject)
         throw new DirectMessageArgumentError('messageId')
       attempted = true
-      if (originalLotus?.digest !== attempt.digest)
-        await owner.messages.bindLotusStamp(id, {
-          network: lotusNetwork,
-          digest: attempt.digest,
-          pending: true,
-        })
+      if (originalLotus?.digest !== attempt.digest || !originalLotus?.pending)
+        await owner.messages.bindLotusStamp(
+          id,
+          {
+            network: lotusNetwork,
+            digest: attempt.digest,
+            pending: true,
+          },
+          replacedDeadUnpaid ? { replace: true } : undefined,
+        )
       if (params.onAttemptCreated) {
         await params.onAttemptCreated(attempt.digest)
         if (attempt.linkPending) {
@@ -5411,10 +5448,23 @@ export function canonicalDirectMessages(
         owner.messages.all().find(row => row.digest === params.payloadDigest) ??
         owner.messages.unpaidByDigest(params.payloadDigest)
       if (!row) {
-        const lotus = await lotusAttemptByDigest(owner, params)
-        return lotus?.outcome === 'dead'
-          ? { reason: 'relay', relayReason: lotus.reason }
-          : undefined
+        const entry = await lotusAttemptEntryByDigest(owner, params)
+        if (!entry || entry.attempt.outcome !== 'dead') return undefined
+        const releasedUnpaid = await entry.payer
+          .isAttemptReleasedUnpaid(entry.id)
+          .catch(() => false)
+        if (releasedUnpaid) {
+          return {
+            reason: 'refused-unpaid',
+            relayReason: entry.attempt.reason ?? 'refused_unpaid',
+          }
+        }
+        return {
+          reason: 'relay',
+          ...(entry.attempt.reason === undefined
+            ? {}
+            : { relayReason: entry.attempt.reason }),
+        }
       }
       if (row.exposurePending || row.outcome !== 'dead') return undefined
       // Ended by this wallet before anything of it was signed or handed out (`endUnconstructed`).
@@ -5539,19 +5589,36 @@ export function canonicalDirectMessages(
             })
             attempt = { ...attempt, linkPending: false }
           }
-          if (
-            !attempt.outcome &&
-            !attempt.linkPending &&
-            (!attempt.held || (named && params.onEnvelopeDurable))
-          ) {
-            await handOffLotusStamp(
-              owner,
-              directory,
-              payer,
-              id,
-              attempt,
-              params.onEnvelopeDurable,
-            ).catch(() => undefined)
+          if (!attempt.outcome) {
+            const staged = await owner.messages.lotusStampRequest(id)
+            if (!staged) {
+              const released = await payer
+                .releaseIfUnknown(attempt.txid)
+                .catch(() => false)
+              if (released) {
+                await payer
+                  .updateAttempt(id, {
+                    held: false,
+                    linkPending: false,
+                    outcome: 'dead',
+                    reason: 'missing_staged_request',
+                  })
+                  .catch(() => undefined)
+                await clearLotusRequest(owner, id).catch(() => undefined)
+              }
+            } else if (
+              !attempt.linkPending &&
+              (!attempt.held || (named && params.onEnvelopeDurable))
+            ) {
+              await handOffLotusStamp(
+                owner,
+                directory,
+                payer,
+                id,
+                attempt,
+                params.onEnvelopeDurable,
+              ).catch(() => undefined)
+            }
           }
           const current = (await payer.attempts())[id]
           if (current?.outcome === 'dead' && route.pending)
