@@ -155,6 +155,7 @@ export function createTabElection(
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null
   let expiryTimer: ReturnType<typeof setTimeout> | null = null
   let electionTimer: ReturnType<typeof setTimeout> | null = null
+  let retryWaiterTimer: ReturnType<typeof setTimeout> | null = null
   let discoveryResolver: ((foundLeader: boolean) => void) | null = null
   let bestCandidate: { tabId: string; joinedAt: number } | null = null
 
@@ -208,6 +209,10 @@ export function createTabElection(
       clearTimeout(electionTimer)
       electionTimer = null
     }
+    if (retryWaiterTimer !== null) {
+      clearTimeout(retryWaiterTimer)
+      retryWaiterTimer = null
+    }
   }
 
   function resetExpiryWatchdog(): void {
@@ -246,7 +251,31 @@ export function createTabElection(
     leaderEpoch = nextEpoch
     leaderTabId = tabId
 
-    await onPromote?.(nextEpoch)
+    try {
+      await onPromote?.(nextEpoch)
+    } catch {
+      if (!closed && role === 'promoting') {
+        role = 'follower'
+        leaderTabId = null
+        onLeaderChange?.(null, leaderEpoch)
+        resolveLeadershipWaiters(false)
+        const locks = getWebLocks()
+        if (locks) {
+          if (retryWaiterTimer !== null) {
+            clearTimeout(retryWaiterTimer)
+          }
+          retryWaiterTimer = setTimeout(() => {
+            retryWaiterTimer = null
+            if (!closed && role === 'follower') {
+              queueLockWaiter(locks)
+            }
+          }, heartbeatIntervalMs)
+        } else {
+          resetExpiryWatchdog()
+        }
+      }
+      return
+    }
     if (closed || role !== 'promoting') return
 
     role = 'leader'

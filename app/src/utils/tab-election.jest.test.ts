@@ -319,6 +319,29 @@ describe('tab-election (Web Locks primary strategy)', () => {
     tabA.close()
     tabB.close()
   })
+
+  it('resets role to follower and releases lock if onPromote rejects', async () => {
+    const tabA = createTabElection({
+      tabId: 'tab-a',
+      onPromote: async () => {
+        throw new Error('storage open failed')
+      },
+    })
+
+    const roleA = await tabA.start()
+    expect(roleA).toBe('follower')
+    expect(tabA.role).toBe('follower')
+    expect(tabA.leaderTabId).toBeNull()
+
+    // Because tabA released the lock on rejection, another tab can immediately become leader
+    const tabB = createTabElection({ tabId: 'tab-b' })
+    const roleB = await tabB.start()
+    expect(roleB).toBe('leader')
+    expect(tabB.role).toBe('leader')
+
+    tabA.close()
+    tabB.close()
+  })
 })
 
 describe('tab-election (BroadcastChannel heartbeat fallback)', () => {

@@ -519,9 +519,21 @@ export const useTabCoordinatorStore = defineStore('tabCoordinator', {
           this.role = 'promoting'
           this.leaderTabId = this.tabId
           this.leaderEpoch = epoch
-          await options?.onPromote?.(epoch)
-          if (electionHandle === handle) {
-            this.role = 'leader'
+          try {
+            await options?.onPromote?.(epoch)
+            if (
+              electionHandle === handle &&
+              handle.role === 'promoting' &&
+              this.role === 'promoting'
+            ) {
+              this.role = 'leader'
+            }
+          } catch (err) {
+            if (electionHandle === handle && this.role === 'promoting') {
+              this.role = 'follower'
+              this.leaderTabId = null
+            }
+            throw err
           }
         },
         onDemote: async (nextLeaderTabId, epoch) => {

@@ -699,4 +699,45 @@ describe('Multi-tab election state & getters', () => {
 
     peerLeader.close()
   })
+
+  it('keeps role as follower if demoted concurrently while async onPromote is in flight', async () => {
+    let finishPromote!: () => void
+    const promoteGate = new Promise<void>(resolve => {
+      finishPromote = resolve
+    })
+
+    const store = useTabCoordinatorStore()
+    const initPromise = store.initMultiTab({
+      onPromote: async () => {
+        await promoteGate
+      },
+    })
+
+    // Let store enter promoting state
+    for (let i = 0; i < 4; i += 1) await Promise.resolve()
+    expect(store.role).toBe('promoting')
+    expect(store.isPromoting).toBe(true)
+
+    // A second tab joins as follower and requests leadership while onPromote is still in flight
+    const peer = createTabElection({ tabId: 'peer-requester' })
+    expect(await peer.start()).toBe('follower')
+    const peerTakeover = peer.requestLeadership()
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+
+    // Store has been demoted to follower while its async onPromote is still unresolved
+    expect(store.role).toBe('follower')
+    expect(store.isFollower).toBe(true)
+
+    // Now async onPromote resolves — it must NOT overwrite role back to 'leader'
+    finishPromote()
+    await initPromise
+    await expect(peerTakeover).resolves.toBe(true)
+
+    expect(store.role).toBe('follower')
+    expect(store.isFollower).toBe(true)
+    expect(store.isLeader).toBe(false)
+    expect(store.leaderTabId).toBe('peer-requester')
+
+    peer.close()
+  })
 })
