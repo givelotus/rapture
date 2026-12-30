@@ -21,6 +21,12 @@ import {
   closeExtensionView,
   isBrowserExtensionRuntime,
 } from '../../src-bex/runtime-adapter'
+import {
+  createTabElection,
+  type TabElectionHandle,
+  type TabElectionOptions,
+  type TabRole,
+} from '../utils/tab-election'
 
 type TabFocusResult = 'focused' | 'notified' | 'manual'
 
@@ -32,6 +38,10 @@ export interface TabCoordinatorState {
   isTakingOver: boolean
   wasAutoReleased: boolean
   focusRequestStatus: TabFocusResult | 'idle' | 'waiting' | 'unavailable'
+  role: TabRole
+  leaderTabId: string | null
+  leaderEpoch: number
+  isMultiTabEnabled: boolean
 }
 
 export function generateTabId(): string {
@@ -93,6 +103,7 @@ let focusRequestResolver:
   ((result: TabFocusResult | 'unavailable') => void) | null = null
 let takeoverResolver: (() => void) | null = null
 let pingResolver: (() => void) | null = null
+let electionHandle: TabElectionHandle | null = null
 
 function settleFocusRequest(result: TabFocusResult | 'unavailable') {
   const resolve = focusRequestResolver
@@ -109,7 +120,17 @@ export const useTabCoordinatorStore = defineStore('tabCoordinator', {
     isTakingOver: false,
     wasAutoReleased: false,
     focusRequestStatus: 'idle',
+    role: 'electing',
+    leaderTabId: null,
+    leaderEpoch: 0,
+    isMultiTabEnabled: false,
   }),
+
+  getters: {
+    isLeader: (state): boolean => state.role === 'leader',
+    isFollower: (state): boolean => state.role === 'follower',
+    isPromoting: (state): boolean => state.role === 'promoting',
+  },
 
   actions: {
     initChannel() {
@@ -480,7 +501,91 @@ export const useTabCoordinatorStore = defineStore('tabCoordinator', {
       return true
     },
 
+    async initMultiTab(
+      options?: Omit<TabElectionOptions, 'tabId'>,
+    ): Promise<TabRole> {
+      if (electionHandle) {
+        electionHandle.close()
+        electionHandle = null
+      }
+
+      this.isMultiTabEnabled = true
+      this.role = 'electing'
+
+      const handle = createTabElection({
+        ...options,
+        tabId: this.tabId,
+        onPromote: async epoch => {
+          this.role = 'promoting'
+          this.leaderTabId = this.tabId
+          this.leaderEpoch = epoch
+          try {
+            await options?.onPromote?.(epoch)
+            if (
+              electionHandle === handle &&
+              handle.role === 'promoting' &&
+              this.role === 'promoting'
+            ) {
+              this.role = 'leader'
+            }
+          } catch (err) {
+            if (electionHandle === handle && this.role === 'promoting') {
+              this.role = 'follower'
+              this.leaderTabId = null
+            }
+            throw err
+          }
+        },
+        onDemote: async (nextLeaderTabId, epoch) => {
+          this.role = 'follower'
+          this.leaderTabId = nextLeaderTabId
+          this.leaderEpoch = epoch
+          await options?.onDemote?.(nextLeaderTabId, epoch)
+        },
+        onLeaderChange: (nextLeaderTabId, epoch) => {
+          this.leaderTabId = nextLeaderTabId
+          this.leaderEpoch = epoch
+          options?.onLeaderChange?.(nextLeaderTabId, epoch)
+        },
+      })
+
+      electionHandle = handle
+      const initialRole = await handle.start()
+      if (electionHandle === handle) {
+        this.role = handle.role
+        this.leaderTabId = handle.leaderTabId
+        this.leaderEpoch = handle.leaderEpoch
+      }
+      return initialRole
+    },
+
+    async requestLeadership(): Promise<boolean> {
+      if (!electionHandle) {
+        return this.role === 'leader'
+      }
+      const handle = electionHandle
+      const granted = await handle.requestLeadership()
+      if (electionHandle === handle) {
+        this.role = handle.role
+        this.leaderTabId = handle.leaderTabId
+        this.leaderEpoch = handle.leaderEpoch
+      }
+      return granted
+    },
+
+    closeMultiTab(): void {
+      if (electionHandle) {
+        electionHandle.close()
+        electionHandle = null
+      }
+      this.isMultiTabEnabled = false
+      this.role = 'electing'
+      this.leaderTabId = null
+      this.leaderEpoch = 0
+    },
+
     resetForTesting() {
+      this.closeMultiTab()
       this.otherTabActive = false
       this.activeTabId = null
       this.isYielded = false

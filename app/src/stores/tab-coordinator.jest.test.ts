@@ -1,7 +1,9 @@
 /** @jest-environment jsdom */
+import { deserialize, serialize } from 'v8'
 import { setActivePinia, createPinia, type Pinia } from 'pinia'
 import { useTabCoordinatorStore, generateTabId } from './tab-coordinator'
 import { accountSession, accountStatus } from '../accounts/session'
+import { createTabElection } from '../utils/tab-election'
 
 jest.mock('../accounts/session', () => ({
   accountStatus: jest.requireActual('vue').reactive({
@@ -489,5 +491,253 @@ describe('extension views share one instance', () => {
     expect(popout.isYielded).toBe(true)
     expect(popout.otherTabActive).toBe(true)
     expect(accountSession.yieldCustody).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Multi-tab election state & getters', () => {
+  const originalBroadcastChannel = globalThis.BroadcastChannel
+  const originalLocksDescriptor = Object.getOwnPropertyDescriptor(
+    navigator,
+    'locks',
+  )
+
+  class LocalBroadcastChannel {
+    static peers = new Map<string, Set<LocalBroadcastChannel>>()
+    readonly name: string
+    onmessage: ((event: MessageEvent) => void) | null = null
+    private closed = false
+
+    constructor(name: string) {
+      this.name = name
+      let set = LocalBroadcastChannel.peers.get(name)
+      if (!set) {
+        set = new Set()
+        LocalBroadcastChannel.peers.set(name, set)
+      }
+      set.add(this)
+    }
+
+    postMessage(data: unknown): void {
+      const payload = deserialize(serialize(data))
+      for (const peer of Array.from(
+        LocalBroadcastChannel.peers.get(this.name) ?? [],
+      )) {
+        if (peer === this || peer.closed) continue
+        queueMicrotask(() => {
+          if (!peer.closed && peer.onmessage) {
+            peer.onmessage({
+              data: deserialize(serialize(payload)),
+            } as MessageEvent)
+          }
+        })
+      }
+    }
+
+    close(): void {
+      this.closed = true
+      LocalBroadcastChannel.peers.get(this.name)?.delete(this)
+    }
+
+    static reset(): void {
+      LocalBroadcastChannel.peers.clear()
+    }
+  }
+
+  class LocalWebLocks {
+    private readonly held = new Set<string>()
+    private readonly queues = new Map<
+      string,
+      Array<{
+        cb: (lock: { name: string; mode: 'exclusive' } | null) => unknown
+        resolve: (v: unknown) => void
+        reject: (e: unknown) => void
+        signal?: AbortSignal
+        aborted: boolean
+      }>
+    >()
+
+    request<T>(
+      name: string,
+      options: { ifAvailable?: boolean; signal?: AbortSignal },
+      cb: (lock: { name: string; mode: 'exclusive' } | null) => Promise<T> | T,
+    ): Promise<T> {
+      if (options.signal?.aborted) {
+        const err = new Error('aborted')
+        err.name = 'AbortError'
+        return Promise.reject(err)
+      }
+      if (!this.held.has(name)) {
+        return this.grant(name, cb)
+      }
+      if (options.ifAvailable) {
+        return Promise.resolve().then(() => cb(null))
+      }
+      return new Promise<T>((resolve, reject) => {
+        const entry = {
+          cb: cb as (
+            lock: { name: string; mode: 'exclusive' } | null,
+          ) => unknown,
+          resolve: resolve as (v: unknown) => void,
+          reject,
+          signal: options.signal,
+          aborted: false,
+        }
+        let q = this.queues.get(name)
+        if (!q) {
+          q = []
+          this.queues.set(name, q)
+        }
+        q.push(entry)
+        options.signal?.addEventListener(
+          'abort',
+          () => {
+            entry.aborted = true
+            const err = new Error('aborted')
+            err.name = 'AbortError'
+            reject(err)
+          },
+          { once: true },
+        )
+      })
+    }
+
+    private grant<T>(
+      name: string,
+      cb: (lock: { name: string; mode: 'exclusive' } | null) => Promise<T> | T,
+    ): Promise<T> {
+      this.held.add(name)
+      return Promise.resolve()
+        .then(() => cb({ name, mode: 'exclusive' }))
+        .finally(() => {
+          this.held.delete(name)
+          const q = this.queues.get(name)
+          while (q && q.length > 0) {
+            const next = q.shift()!
+            if (next.aborted || next.signal?.aborted) continue
+            this.grant(name, next.cb).then(next.resolve, next.reject)
+            break
+          }
+        })
+    }
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    LocalBroadcastChannel.reset()
+    Object.defineProperty(globalThis, 'BroadcastChannel', {
+      value: LocalBroadcastChannel,
+      configurable: true,
+      writable: true,
+    })
+    Object.defineProperty(navigator, 'locks', {
+      value: new LocalWebLocks(),
+      configurable: true,
+    })
+  })
+
+  afterEach(() => {
+    useTabCoordinatorStore().resetForTesting()
+    LocalBroadcastChannel.reset()
+    Object.defineProperty(globalThis, 'BroadcastChannel', {
+      value: originalBroadcastChannel,
+      configurable: true,
+      writable: true,
+    })
+    if (originalLocksDescriptor) {
+      Object.defineProperty(navigator, 'locks', originalLocksDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+
+  it('tracks role, getters, leaderTabId, and leaderEpoch across initMultiTab() and requestLeadership()', async () => {
+    const store = useTabCoordinatorStore()
+    expect(store.isMultiTabEnabled).toBe(false)
+    expect(store.role).toBe('electing')
+    expect(store.isLeader).toBe(false)
+    expect(store.isFollower).toBe(false)
+    expect(store.isPromoting).toBe(false)
+
+    let sawPromoting = false
+    const role = await store.initMultiTab({
+      onPromote: () => {
+        sawPromoting = store.isPromoting
+      },
+    })
+
+    expect(role).toBe('leader')
+    expect(sawPromoting).toBe(true)
+    expect(store.isMultiTabEnabled).toBe(true)
+    expect(store.isLeader).toBe(true)
+    expect(store.isFollower).toBe(false)
+    expect(store.isPromoting).toBe(false)
+    expect(store.leaderTabId).toBe(store.tabId)
+    expect(store.leaderEpoch).toBe(1)
+
+    await expect(store.requestLeadership()).resolves.toBe(true)
+  })
+
+  it('starts as follower when another tab holds leadership and promotes on requestLeadership()', async () => {
+    const peerLeader = createTabElection({ tabId: 'peer-leader' })
+    expect(await peerLeader.start()).toBe('leader')
+
+    const store = useTabCoordinatorStore()
+    const role = await store.initMultiTab()
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+
+    expect(role).toBe('follower')
+    expect(store.isFollower).toBe(true)
+    expect(store.isLeader).toBe(false)
+    expect(store.leaderTabId).toBe('peer-leader')
+    expect(store.leaderEpoch).toBe(1)
+
+    await expect(store.requestLeadership()).resolves.toBe(true)
+    expect(store.isLeader).toBe(true)
+    expect(store.isFollower).toBe(false)
+    expect(store.leaderTabId).toBe(store.tabId)
+    expect(store.leaderEpoch).toBe(2)
+
+    peerLeader.close()
+  })
+
+  it('keeps role as follower if demoted concurrently while async onPromote is in flight', async () => {
+    let finishPromote!: () => void
+    const promoteGate = new Promise<void>(resolve => {
+      finishPromote = resolve
+    })
+
+    const store = useTabCoordinatorStore()
+    const initPromise = store.initMultiTab({
+      onPromote: async () => {
+        await promoteGate
+      },
+    })
+
+    // Let store enter promoting state
+    for (let i = 0; i < 4; i += 1) await Promise.resolve()
+    expect(store.role).toBe('promoting')
+    expect(store.isPromoting).toBe(true)
+
+    // A second tab joins as follower and requests leadership while onPromote is still in flight
+    const peer = createTabElection({ tabId: 'peer-requester' })
+    expect(await peer.start()).toBe('follower')
+    const peerTakeover = peer.requestLeadership()
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+
+    // Store has been demoted to follower while its async onPromote is still unresolved
+    expect(store.role).toBe('follower')
+    expect(store.isFollower).toBe(true)
+
+    // Now async onPromote resolves — it must NOT overwrite role back to 'leader'
+    finishPromote()
+    await initPromise
+    await expect(peerTakeover).resolves.toBe(true)
+
+    expect(store.role).toBe('follower')
+    expect(store.isFollower).toBe(true)
+    expect(store.isLeader).toBe(false)
+    expect(store.leaderTabId).toBe('peer-requester')
+
+    peer.close()
   })
 })
