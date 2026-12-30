@@ -59,49 +59,36 @@
             class="profile-tab-panel"
             data-panel="profile"
           >
-            <div class="profile-edit-row">
-              <div class="profile-fields-col">
-                <div class="profile-field">
-                  <UiInput
-                    outlined
-                    v-model="internalName"
-                    :label="$t('profile.name')"
-                    :hint="$t('profile.nameHint')"
-                    lazy-rules
-                    style="width: 100%"
-                    :rules="[nameRule]"
-                    data-test="profile-input-name"
-                  />
-                </div>
-                <div class="profile-field">
-                  <UiInput
-                    outlined
-                    v-model="internalUsername"
-                    :label="$t('profile.username')"
-                    :hint="usernameHint"
-                    lazy-rules
-                    style="width: 100%"
-                    :rules="[usernameRule]"
-                    :error="usernameError !== ''"
-                    :error-message="usernameError"
-                    data-test="profile-input-username"
-                  />
-                </div>
-                <UiButton
-                  v-if="narrow"
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  class="q-mb-sm"
-                  :icon-right="showMore ? 'expand_less' : 'expand_more'"
-                  :label="$t('profile.additionalDetails')"
-                  :aria-expanded="showMore"
-                  data-test="profile-more-toggle"
-                  @click="showMore = !showMore"
-                />
-                <div v-show="!narrow || showMore" class="profile-more-fields">
+            <div class="profile-edit-form" data-test="profile-edit-form">
+              <div class="profile-edit-top" data-test="profile-edit-top">
+                <div class="profile-identity-col">
                   <div class="profile-field">
+                    <UiInput
+                      outlined
+                      v-model="internalName"
+                      :label="$t('profile.name')"
+                      :hint="$t('profile.nameHint')"
+                      lazy-rules
+                      style="width: 100%"
+                      :rules="[nameRule]"
+                      data-test="profile-input-name"
+                    />
+                  </div>
+                  <div class="profile-field">
+                    <UiInput
+                      outlined
+                      v-model="internalUsername"
+                      :label="$t('profile.username')"
+                      :hint="usernameHint"
+                      lazy-rules
+                      style="width: 100%"
+                      :rules="[usernameRule]"
+                      :error="usernameError !== ''"
+                      :error-message="usernameError"
+                      data-test="profile-input-username"
+                    />
+                  </div>
+                  <div v-show="!narrow || showMore" class="profile-field">
                     <UiInput
                       outlined
                       v-model="internalLocation"
@@ -116,189 +103,204 @@
                       </template>
                     </UiInput>
                   </div>
-                  <div class="profile-field">
-                    <UiInput
-                      v-model="internalBio"
-                      :label="$t('profile.bio')"
-                      :hint="$t('profile.bioHint')"
-                      outlined
-                      style="width: 100%"
-                      autogrow
-                      data-test="profile-input-bio"
+                </div>
+                <div class="profile-avatar-col">
+                  <UiInput
+                    ref="filePicker"
+                    v-model="avatarPath"
+                    type="file"
+                    accept="image/*"
+                    filled
+                    class="q-sr-only"
+                    data-test="profile-avatar-file-input"
+                  />
+                  <img
+                    :src="internalAvatar"
+                    :alt="$t('profile.avatarPreview')"
+                    class="profile-avatar-img"
+                  />
+                  <div v-show="!narrow || showMore" class="column items-center">
+                    <div class="row justify-center">
+                      <UiButton
+                        flat
+                        round
+                        icon="navigate_before"
+                        :aria-label="$t('a11y.previousAvatar')"
+                        @click="cycleAvatarLeft"
+                      />
+                      <UiButton
+                        flat
+                        round
+                        icon="navigate_next"
+                        :aria-label="$t('a11y.nextAvatar')"
+                        @click="cycleAvatarRight"
+                      />
+                    </div>
+                    <UiButton
+                      outline
+                      color="primary"
+                      icon="add_a_photo"
+                      :label="$t('profile.uploadAvatar')"
+                      data-test="profile-choose-avatar-btn"
+                      @click="chooseAvatar"
                     />
                   </div>
-                  <div class="profile-field">
-                    <div class="profile-select-field">
-                      <label class="ui-input__label">{{
-                        $t('profile.accountType')
-                      }}</label>
-                      <UiSelect
-                        :model-value="String(internalAccountType)"
-                        :options="accountTypeOptions"
-                        :aria-label="$t('profile.accountType')"
-                        trigger-class="full-width"
-                        data-test="profile-select-account-type"
-                        @update:model-value="
-                          internalAccountType = Number($event)
-                        "
-                      />
-                      <div class="ui-input__bottom">
-                        <div class="ui-input__hint">
-                          {{ $t('profile.accountTypeHint') }}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    v-if="
-                      internalAccountType === 1 || internalAccountType === 2
-                    "
-                    class="profile-field"
-                  >
-                    <div class="profile-select-field">
-                      <label class="ui-input__label">{{
-                        $t('profile.botRole')
-                      }}</label>
-                      <div class="row items-center no-wrap q-gutter-xs">
-                        <UiSelect
-                          :model-value="
-                            internalBotRole !== undefined
-                              ? String(internalBotRole)
-                              : undefined
-                          "
-                          :options="botRoleOptions"
-                          :placeholder="$t('profile.botRole')"
-                          :aria-label="$t('profile.botRole')"
-                          trigger-class="col"
-                          data-test="profile-select-bot-role"
-                          @update:model-value="internalBotRole = Number($event)"
-                        />
-                        <UiButton
-                          v-if="internalBotRole !== undefined"
-                          flat
-                          round
-                          dense
-                          size="sm"
-                          icon="close"
-                          :aria-label="$t('close')"
-                          data-test="profile-clear-bot-role"
-                          @click="internalBotRole = undefined"
-                        />
-                      </div>
-                      <div class="ui-input__bottom">
-                        <div class="ui-input__hint">
-                          {{ $t('profile.botRoleHint') }}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="profile-field">
-                    <div class="row items-center justify-between q-mb-sm">
-                      <span class="text-subtitle2 text-weight-medium">{{
-                        $t('profile.links')
-                      }}</span>
-                      <UiButton
-                        outline
-                        dense
-                        size="sm"
-                        color="primary"
-                        icon="add"
-                        :label="$t('profile.addLink')"
-                        no-caps
-                        class="profile-add-link-btn"
-                        data-test="profile-add-link"
-                        @click="addLink"
-                      />
-                    </div>
-                    <div
-                      v-for="(link, index) in internalLinks"
-                      :key="index"
-                      class="q-mb-sm profile-link-row"
-                      data-test="profile-link-row"
-                    >
-                      <div class="profile-link-cell profile-link-cell--type">
-                        <UiSelect
-                          v-model="link.type"
-                          :options="linkTypeOptions"
-                          :aria-label="$t('profile.linkType')"
-                          trigger-class="full-width profile-link-type-trigger"
-                          data-test="profile-link-type"
-                        />
-                      </div>
-                      <div class="profile-link-cell profile-link-cell--url">
-                        <UiInput
-                          outlined
-                          dense
-                          v-model="link.url"
-                          :placeholder="$t('profile.linkUrl')"
-                          data-test="profile-link-url"
-                        />
-                      </div>
-                      <div class="profile-link-cell profile-link-cell--label">
-                        <UiInput
-                          outlined
-                          dense
-                          v-model="link.label"
-                          :placeholder="$t('profile.linkLabel')"
-                          data-test="profile-link-label"
-                        />
-                      </div>
-                      <div class="profile-link-cell profile-link-cell--remove">
-                        <UiButton
-                          flat
-                          round
-                          dense
-                          color="negative"
-                          icon="delete"
-                          :aria-label="$t('profile.removeLink')"
-                          data-test="profile-remove-link"
-                          @click="removeLink(index)"
-                        />
+                </div>
+              </div>
+              <UiButton
+                v-if="narrow"
+                flat
+                dense
+                no-caps
+                color="primary"
+                class="profile-more-toggle"
+                :icon-right="showMore ? 'expand_less' : 'expand_more'"
+                :label="$t('profile.additionalDetails')"
+                :aria-expanded="showMore"
+                data-test="profile-more-toggle"
+                @click="showMore = !showMore"
+              />
+              <div
+                v-show="!narrow || showMore"
+                class="profile-edit-details"
+                data-test="profile-edit-details"
+              >
+                <div class="profile-field">
+                  <UiInput
+                    v-model="internalBio"
+                    :label="$t('profile.bio')"
+                    :hint="$t('profile.bioHint')"
+                    outlined
+                    style="width: 100%"
+                    autogrow
+                    data-test="profile-input-bio"
+                  />
+                </div>
+                <div class="profile-field">
+                  <div class="profile-select-field">
+                    <label class="ui-input__label">{{
+                      $t('profile.accountType')
+                    }}</label>
+                    <UiSelect
+                      :model-value="String(internalAccountType)"
+                      :options="accountTypeOptions"
+                      :aria-label="$t('profile.accountType')"
+                      trigger-class="full-width"
+                      data-test="profile-select-account-type"
+                      @update:model-value="internalAccountType = Number($event)"
+                    />
+                    <div class="ui-input__bottom">
+                      <div class="ui-input__hint">
+                        {{ $t('profile.accountTypeHint') }}
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
-              <div class="profile-avatar-col">
-                <UiInput
-                  ref="filePicker"
-                  v-model="avatarPath"
-                  type="file"
-                  accept="image/*"
-                  filled
-                  class="q-sr-only"
-                  data-test="profile-avatar-file-input"
-                />
-                <img
-                  :src="internalAvatar"
-                  :alt="$t('profile.avatarPreview')"
-                  class="profile-avatar-img"
-                />
-                <div v-show="!narrow || showMore" class="column items-center">
-                  <div class="row justify-center">
+                <div
+                  v-if="internalAccountType === 1 || internalAccountType === 2"
+                  class="profile-field"
+                >
+                  <div class="profile-select-field">
+                    <label class="ui-input__label">{{
+                      $t('profile.botRole')
+                    }}</label>
+                    <div class="row items-center no-wrap q-gutter-xs">
+                      <UiSelect
+                        :model-value="
+                          internalBotRole !== undefined
+                            ? String(internalBotRole)
+                            : undefined
+                        "
+                        :options="botRoleOptions"
+                        :placeholder="$t('profile.botRole')"
+                        :aria-label="$t('profile.botRole')"
+                        trigger-class="col"
+                        data-test="profile-select-bot-role"
+                        @update:model-value="internalBotRole = Number($event)"
+                      />
+                      <UiButton
+                        v-if="internalBotRole !== undefined"
+                        flat
+                        round
+                        dense
+                        size="sm"
+                        icon="close"
+                        :aria-label="$t('close')"
+                        data-test="profile-clear-bot-role"
+                        @click="internalBotRole = undefined"
+                      />
+                    </div>
+                    <div class="ui-input__bottom">
+                      <div class="ui-input__hint">
+                        {{ $t('profile.botRoleHint') }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="profile-field">
+                  <div class="row items-center justify-between q-mb-sm">
+                    <span class="text-subtitle2 text-weight-medium">{{
+                      $t('profile.links')
+                    }}</span>
                     <UiButton
-                      flat
-                      round
-                      icon="navigate_before"
-                      :aria-label="$t('a11y.previousAvatar')"
-                      @click="cycleAvatarLeft"
-                    />
-                    <UiButton
-                      flat
-                      round
-                      icon="navigate_next"
-                      :aria-label="$t('a11y.nextAvatar')"
-                      @click="cycleAvatarRight"
+                      outline
+                      dense
+                      size="sm"
+                      color="primary"
+                      icon="add"
+                      :label="$t('profile.addLink')"
+                      no-caps
+                      class="profile-add-link-btn"
+                      data-test="profile-add-link"
+                      @click="addLink"
                     />
                   </div>
-                  <UiButton
-                    outline
-                    color="primary"
-                    icon="add_a_photo"
-                    :label="$t('profile.uploadAvatar')"
-                    data-test="profile-choose-avatar-btn"
-                    @click="chooseAvatar"
-                  />
+                  <div
+                    v-for="(link, index) in internalLinks"
+                    :key="index"
+                    class="q-mb-sm profile-link-row"
+                    data-test="profile-link-row"
+                  >
+                    <div class="profile-link-cell profile-link-cell--type">
+                      <UiSelect
+                        v-model="link.type"
+                        :options="linkTypeOptions"
+                        :aria-label="$t('profile.linkType')"
+                        trigger-class="full-width profile-link-type-trigger"
+                        data-test="profile-link-type"
+                      />
+                    </div>
+                    <div class="profile-link-cell profile-link-cell--url">
+                      <UiInput
+                        outlined
+                        dense
+                        v-model="link.url"
+                        :placeholder="$t('profile.linkUrl')"
+                        data-test="profile-link-url"
+                      />
+                    </div>
+                    <div class="profile-link-cell profile-link-cell--label">
+                      <UiInput
+                        outlined
+                        dense
+                        v-model="link.label"
+                        :placeholder="$t('profile.linkLabel')"
+                        data-test="profile-link-label"
+                      />
+                    </div>
+                    <div class="profile-link-cell profile-link-cell--remove">
+                      <UiButton
+                        flat
+                        round
+                        dense
+                        color="negative"
+                        icon="delete"
+                        :aria-label="$t('profile.removeLink')"
+                        data-test="profile-remove-link"
+                        @click="removeLink(index)"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -905,17 +907,35 @@ export default defineComponent({
   background: var(--q-color-background);
 }
 
-.profile-edit-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(144px, 29cqi, 208px);
-  gap: clamp(16px, 3cqi, 24px);
-  align-items: start;
-}
-
-.profile-fields-col {
+.profile-edit-form {
   display: grid;
   gap: 20px;
   min-width: 0;
+}
+
+.profile-edit-top {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) clamp(156px, 26cqi, 200px);
+  gap: clamp(16px, 3cqi, 24px);
+  align-items: start;
+  min-width: 0;
+}
+
+.profile-identity-col {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.profile-edit-details {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-more-toggle {
+  justify-self: start;
 }
 
 .profile-field {
@@ -925,6 +945,7 @@ export default defineComponent({
 .profile-avatar-col {
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 
 .profile-select-field {
@@ -1070,10 +1091,7 @@ export default defineComponent({
   .profile-select-field :deep(.ui-select__trigger) {
     min-height: 44px;
   }
-  .profile-field {
-    margin-bottom: 20px;
-  }
-  .profile-edit-row {
+  .profile-edit-top {
     gap: 24px;
   }
 }
@@ -1090,8 +1108,8 @@ export default defineComponent({
   line-height: 1.25;
 }
 
-@container (max-width: 520px) {
-  .profile-edit-row {
+@container (max-width: 599px) {
+  .profile-edit-top {
     grid-template-columns: minmax(0, 1fr);
   }
   .profile-avatar-col {
