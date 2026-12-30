@@ -1359,4 +1359,127 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
     }
     expect(decoded.outputs[0]!.value).toBe(15_000n)
   })
+
+  it('serializes reconcilePending across multiple Lotus bots and coalesces duplicate polls', async () => {
+    const host = new FrankBotHost({
+      stateDir,
+      watchRegistrations: false,
+      pollIntervalMs: 60_000,
+      unrefTimers: true,
+      lotusFetch: mockChainsFetch(['lotus-regtest']),
+      lotusIndexer: createMockIndexer(),
+      lotusStampKeyDeriver: () =>
+        createStampKeyDeriverForSecret(new Uint8Array(32).fill(0x5a)),
+    })
+    hosts.push(host)
+
+    const botIds = ['reconcile-a', 'reconcile-b', 'reconcile-c', 'reconcile-d']
+    for (const id of botIds) {
+      await host.register({
+        id,
+        getProfile: () => ({ name: id }),
+        onMessage: async () => undefined,
+      })
+    }
+
+    let inFlight = 0
+    let maxConcurrency = 0
+    const startedOrder: string[] = []
+    const callCounts = new Map<string, number>()
+    const pendingGates: {
+      id: string
+      resolve: () => void
+      reject: (error: Error) => void
+    }[] = []
+
+    const warnSpy = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined)
+
+    for (const id of botIds) {
+      const wallet = host.lotusWalletOf(id)!
+      jest.spyOn(wallet, 'reconcilePending').mockImplementation(() => {
+        inFlight += 1
+        maxConcurrency = Math.max(maxConcurrency, inFlight)
+        startedOrder.push(id)
+        callCounts.set(id, (callCounts.get(id) ?? 0) + 1)
+        return new Promise<void>((resolve, reject) => {
+          pendingGates.push({
+            id,
+            resolve: () => {
+              inFlight -= 1
+              resolve()
+            },
+            reject: (error: Error) => {
+              inFlight -= 1
+              reject(error)
+            },
+          })
+        })
+      })
+    }
+
+    // Poll #1: all 4 bots poll concurrently, but only 1 reconcilePending() runs at a time.
+    await (host as unknown as { pollAllBots(): Promise<void> }).pollAllBots()
+    await until(() => pendingGates.length === 1, 2000)
+    expect(inFlight).toBe(1)
+    expect(maxConcurrency).toBe(1)
+    expect(startedOrder).toEqual(['reconcile-a'])
+
+    // Polls #2 and #3 while bot A is in-flight and bots B/C/D are queued must coalesce.
+    await (host as unknown as { pollAllBots(): Promise<void> }).pollAllBots()
+    await (host as unknown as { pollAllBots(): Promise<void> }).pollAllBots()
+    expect(inFlight).toBe(1)
+    expect(pendingGates).toHaveLength(1)
+
+    // Complete bot A, fail bot B (must not stall C/D), then complete C and D one by one.
+    pendingGates.shift()!.resolve()
+    await until(() => pendingGates.length === 1, 2000)
+    expect(startedOrder).toEqual(['reconcile-a', 'reconcile-b'])
+    expect(maxConcurrency).toBe(1)
+
+    pendingGates.shift()!.reject(new Error('503 index_unavailable'))
+    await until(() => pendingGates.length === 1, 2000)
+    expect(startedOrder).toEqual(['reconcile-a', 'reconcile-b', 'reconcile-c'])
+    expect(maxConcurrency).toBe(1)
+
+    pendingGates.shift()!.resolve()
+    await until(() => pendingGates.length === 1, 2000)
+    expect(startedOrder).toEqual([
+      'reconcile-a',
+      'reconcile-b',
+      'reconcile-c',
+      'reconcile-d',
+    ])
+    expect(maxConcurrency).toBe(1)
+
+    pendingGates.shift()!.resolve()
+    await until(() => inFlight === 0, 2000)
+    // Wait one microtask turn so the queue's `.finally()` clears the last in-flight entry.
+    await new Promise(resolve => setImmediate(resolve))
+
+    expect(pendingGates).toHaveLength(0)
+    for (const id of botIds) {
+      expect(callCounts.get(id)).toBe(1)
+    }
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[bot-host] [reconcile-b] Lotus wallet reconciliation failed:',
+      '503 index_unavailable',
+    )
+
+    // Poll #4 after the queue has drained enqueues a fresh sequential pass for every bot
+    // (including bot B whose earlier pass failed).
+    await (host as unknown as { pollAllBots(): Promise<void> }).pollAllBots()
+    for (let i = 0; i < botIds.length; i++) {
+      await until(() => pendingGates.length === 1, 2000)
+      expect(maxConcurrency).toBe(1)
+      pendingGates.shift()!.resolve()
+    }
+    await until(() => inFlight === 0, 2000)
+    for (const id of botIds) {
+      expect(callCounts.get(id)).toBe(2)
+    }
+
+    warnSpy.mockRestore()
+  })
 })
