@@ -4,6 +4,10 @@ import {
 } from '../utils/directory-peer'
 import { relayHandleOf } from '../utils/contact-username'
 import { defineStore } from 'pinia'
+import {
+  isFollowerTab,
+  requireFollowerRpcClient,
+} from '../utils/tab-rpc-client'
 
 import { useChatStore } from './chats'
 import { accountSession } from '../accounts/session'
@@ -576,6 +580,14 @@ export const useContactStore = defineStore('contacts', {
       address: string
       contact: Partial<ContactState>
     }) {
+      if (isFollowerTab()) {
+        void requireFollowerRpcClient()
+          .call('contacts.addContact', { address, contact })
+          .catch(err => {
+            console.warn('[tab-rpc] contacts.addContact failed:', err)
+          })
+        return
+      }
       const apiAddress = toChainDisplayAddress(address)
       const addedByHandle = contact.profile?.addedByUsername
       if (addedByHandle) {
@@ -876,6 +888,20 @@ export const useContactStore = defineStore('contacts', {
       masterPublicKeyHex?: string | null
       contact?: Partial<ContactState>
     }) {
+      if (isFollowerTab()) {
+        void requireFollowerRpcClient()
+          .call('contacts.addContactByHandle', {
+            handle,
+            address,
+            masterPublicKeyHex,
+            contact,
+          })
+          .catch(err => {
+            console.warn('[tab-rpc] contacts.addContactByHandle failed:', err)
+          })
+        const key = safeChainDisplayAddress(address) || address
+        return this.contacts[key]
+      }
       const apiAddress = toChainDisplayAddress(address)
       const normalizedHandle = normalizeHandle(handle)
       for (const [existingAddr, existingContact] of Object.entries(
@@ -1166,6 +1192,28 @@ export const useContactStore = defineStore('contacts', {
       handleConflictWarning,
       unverifiedHandleResolution,
     }: Partial<ContactState> & { address: string }) {
+      if (isFollowerTab()) {
+        void requireFollowerRpcClient()
+          .call('contacts.updateContact', {
+            address,
+            profile,
+            inbox,
+            inboundWakeupToken,
+            outboundWakeupToken,
+            pinnedAddress,
+            masterPublicKeyHex,
+            lastRotationSequence,
+            rotatedFromAddress,
+            rotationNotice,
+            rotationWarning,
+            handleConflictWarning,
+            unverifiedHandleResolution,
+          })
+          .catch(err => {
+            console.warn('[tab-rpc] contacts.updateContact failed:', err)
+          })
+        return
+      }
       const apiAddress = toChainDisplayAddress(address)
       const contact = this.contacts[apiAddress]
       if (!contact) {
@@ -1314,6 +1362,12 @@ export const useContactStore = defineStore('contacts', {
       this.addContact({ address, contact })
     },
     async deleteContact(address: string) {
+      if (isFollowerTab()) {
+        await requireFollowerRpcClient().call<void>('contacts.deleteContact', {
+          address,
+        })
+        return
+      }
       const chats = useChatStore()
       const apiAddress = safeChainDisplayAddress(address)
       const revision = accountSession.state.revision
