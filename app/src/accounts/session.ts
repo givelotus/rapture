@@ -265,6 +265,69 @@ function startupFailureCategory(error: unknown): AccountStartupFailureCategory {
   return 'unknown'
 }
 
+export interface PublicSessionSnapshot {
+  readonly status: SessionStatus
+  readonly locked: boolean
+  readonly revision: number
+  readonly custodyRevision: number
+  readonly slotIndex: number
+  readonly account: PublicAccount | null
+  readonly pending: CustodySnapshot['pending']
+  readonly pendingReady: boolean
+  readonly pendingIdentityAddress: string | null
+  readonly error: string | null
+}
+
+function clonePublicAccount(
+  account: PublicAccount | null,
+): PublicAccount | null {
+  if (!account) return null
+  const { receipt } = account
+  const { context } = receipt
+  return {
+    displayName: account.displayName,
+    descriptor: account.descriptor,
+    fingerprint: account.fingerprint,
+    ...(account.masterRetirementId !== undefined
+      ? { masterRetirementId: account.masterRetirementId }
+      : {}),
+    ...(account.recoveryIdentityCommitment !== undefined
+      ? { recoveryIdentityCommitment: account.recoveryIdentityCommitment }
+      : {}),
+    receipt: {
+      schema: receipt.schema,
+      policy: receipt.policy,
+      previousRevision: receipt.previousRevision,
+      revision: receipt.revision,
+      operationId: receipt.operationId,
+      context: {
+        accountId: context.accountId,
+        creationId: context.creationId,
+        recoveryFormat: context.recoveryFormat,
+        registry: context.registry,
+        purposes: [...context.purposes],
+        custodyEpoch: context.custodyEpoch,
+        recoveryFingerprint: context.recoveryFingerprint,
+        retirementContext: context.retirementContext,
+      },
+    },
+  }
+}
+
+function clonePendingChange(
+  pending: CustodySnapshot['pending'],
+): CustodySnapshot['pending'] {
+  if (!pending) return null
+  return {
+    status: pending.status,
+    account: clonePublicAccount(pending.account)!,
+    expectedActive: {
+      revision: pending.expectedActive.revision,
+      accountId: pending.expectedActive.accountId,
+    },
+  }
+}
+
 export interface AccountSessionState {
   status: SessionStatus
   /** True when the user or idle auto-lock has locked the session without clearing stored custody. */
@@ -615,6 +678,7 @@ export function createAccountSession(deps: {
   let initialized: Promise<void> | undefined
   let unlisten: (() => void) | undefined
   let closed = false
+  let followerMode = false
   const publish = (snapshot: CustodySnapshot) => {
     const effectiveRevision = snapshot.revision + slotRevisionOffset
     // Custody returns a new object for every snapshot. Consumers hold `state.account` across
@@ -765,6 +829,7 @@ export function createAccountSession(deps: {
     token: number,
     atStage: (stage: AccountStartupStage) => void,
   ) {
+    if (followerMode) return
     check(token)
     atStage('custody-open')
     custody ??= await deps.open()
@@ -1008,7 +1073,8 @@ export function createAccountSession(deps: {
     }
   }
   function revalidate() {
-    if (state.status === 'standby' || state.locked) return Promise.resolve()
+    if (followerMode || state.status === 'standby' || state.locked)
+      return Promise.resolve()
     if (initialized) return initialized
     initialized = exclusive(runRefresh).finally(() => {
       initialized = undefined
@@ -1016,7 +1082,8 @@ export function createAccountSession(deps: {
     return initialized
   }
   function invalidate() {
-    if (closed || state.status === 'standby' || state.locked) return
+    if (closed || followerMode || state.status === 'standby' || state.locked)
+      return
     ++generation
     // close() revokes the native handle synchronously, before its teardown awaits.
     const releasing = release()
@@ -1284,7 +1351,7 @@ export function createAccountSession(deps: {
       // Deprecated: Wallets are now always instantiated with typed domain roots from custody.
     },
     initialize() {
-      if (closed || state.locked) return Promise.resolve()
+      if (closed || followerMode || state.locked) return Promise.resolve()
       ensureTabSync()
       unlisten ??= deps.listen?.(
         invalidate,
@@ -1296,6 +1363,83 @@ export function createAccountSession(deps: {
         },
       )
       return revalidate()
+    },
+    isFollowerMode(): boolean {
+      return followerMode
+    },
+    getPublicSnapshot(): PublicSessionSnapshot {
+      return {
+        status: state.status,
+        locked: state.locked,
+        revision: state.revision,
+        custodyRevision: state.custodyRevision,
+        slotIndex: state.slotIndex,
+        account: clonePublicAccount(state.account),
+        pending: clonePendingChange(state.pending),
+        pendingReady: state.pendingReady,
+        pendingIdentityAddress: state.pendingIdentityAddress,
+        error: state.error,
+      }
+    },
+    enterFollowerMode(): void {
+      if (closed) return
+      followerMode = true
+      ++generation
+      unlisten?.()
+      unlisten = undefined
+      tabSync?.close()
+      tabSync = undefined
+      if (custody || wallet) {
+        wipeInMemorySecretsSync()
+        void exclusive(async () => {
+          try {
+            await release()
+          } finally {
+            custody?.close()
+            custody = undefined
+          }
+        })
+      }
+    },
+    applyFollowerSessionSnapshot(snapshot: PublicSessionSnapshot): void {
+      if (closed || !followerMode) return
+      const unchanged =
+        state.account !== null &&
+        snapshot.account !== null &&
+        state.revision === snapshot.revision &&
+        state.slotIndex === snapshot.slotIndex &&
+        state.account.receipt.context.accountId ===
+          snapshot.account.receipt.context.accountId
+      state.status = snapshot.status
+      state.locked = snapshot.locked
+      state.revision = snapshot.revision
+      state.custodyRevision = snapshot.custodyRevision
+      state.slotIndex = snapshot.slotIndex
+      activeSlotIndex = snapshot.slotIndex
+      if (!unchanged) {
+        state.account = clonePublicAccount(snapshot.account)
+      }
+      state.pending = clonePendingChange(snapshot.pending)
+      state.pendingReady = snapshot.pendingReady
+      state.pendingIdentityAddress = snapshot.pendingIdentityAddress
+      state.error = snapshot.error
+      state.pendingError = null
+      state.failureStage = null
+      state.failureCategory = null
+    },
+    async promoteFromFollower(): Promise<void> {
+      if (closed) return
+      if (!followerMode) {
+        await session.initialize()
+        return
+      }
+      followerMode = false
+      state.locked = false
+      state.status = 'loading'
+      state.error = null
+      state.failureStage = null
+      state.failureCategory = null
+      await session.initialize()
     },
     setStandby() {
       if (closed) return
@@ -1321,12 +1465,19 @@ export function createAccountSession(deps: {
       })
     },
     retry() {
+      if (followerMode) return Promise.resolve()
       state.status = 'loading'
       state.failureStage = null
       state.failureCategory = null
       return exclusive(runRefresh)
     },
     async getWallet(): Promise<RuntimeWallet> {
+      if (followerMode) {
+        throw new CustodyError(
+          'unavailable',
+          'Account session is in follower mode',
+        )
+      }
       await session.initialize()
       if (state.status !== 'ready' || !wallet) throw new CustodyError('locked')
       return wallet
@@ -2667,6 +2818,12 @@ export function createAccountSession(deps: {
     },
     /** Existing ready owner only; never initializes custody or performs network work. */
     peekWallet(): RuntimeWallet | undefined {
+      if (followerMode) {
+        throw new CustodyError(
+          'unavailable',
+          'Account session is in follower mode',
+        )
+      }
       return state.status === 'ready' ? wallet : undefined
     },
     /** Existing ready Stamp ChainWallet only; never initializes custody or performs network work. */

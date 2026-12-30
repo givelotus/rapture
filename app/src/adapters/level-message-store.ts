@@ -20,19 +20,62 @@ async function createStore(dbName: string): Promise<LevelMessageStore> {
 }
 
 let activeDbName = messageStoreNameForProfile(getActiveIdentityProfile())
+let openPromise: Promise<LevelMessageStore> | null = null
+let openFailed = false
 
-export let store: Promise<LevelMessageStore> = createStore(activeDbName)
-
-// Opening starts at module import, before setup-apis can await chat restoration. Observe an
-// early failure immediately, while preserving the original rejection for the startup boundary.
-void store.catch(() => undefined)
+export function isMessageStoreOpen(): boolean {
+  return openPromise !== null && !openFailed
+}
 
 export function getMessageStore(): Promise<LevelMessageStore> {
-  return store
+  if (!openPromise) {
+    openFailed = false
+    const promise = createStore(activeDbName)
+    openPromise = promise
+    // Observe an early failure immediately, while preserving the original rejection for callers.
+    void promise.catch(() => {
+      if (openPromise === promise) {
+        openFailed = true
+      }
+    })
+  }
+  return openPromise
 }
+
+function createLazyStorePromise(): Promise<LevelMessageStore> {
+  return {
+    [Symbol.toStringTag]: 'Promise',
+    then(onfulfilled, onrejected) {
+      return getMessageStore().then(onfulfilled, onrejected)
+    },
+    catch(onrejected) {
+      return getMessageStore().catch(onrejected)
+    },
+    finally(onfinally) {
+      return getMessageStore().finally(onfinally)
+    },
+  }
+}
+
+export let store: Promise<LevelMessageStore> = createLazyStorePromise()
 
 export function getActiveMessageStoreName(): string {
   return activeDbName
+}
+
+export async function closeMessageStore(): Promise<void> {
+  const previousPromise = openPromise
+  openPromise = null
+  openFailed = false
+  if (!previousPromise) {
+    return
+  }
+  try {
+    const previous = await previousPromise
+    await previous.Close()
+  } catch {
+    // Previous store may have failed to open or already be closed.
+  }
 }
 
 export async function switchMessageStoreIdentity(
@@ -40,18 +83,10 @@ export async function switchMessageStoreIdentity(
 ): Promise<LevelMessageStore> {
   const targetDbName = messageStoreNameForProfile(profile)
   if (targetDbName === activeDbName) {
-    return await store
+    return await getMessageStore()
   }
-  const previousPromise = store
-  try {
-    const previous = await previousPromise
-    await previous.Close()
-  } catch {
-    // Previous store may have failed to open or already be closed.
-  }
+  await closeMessageStore()
   activeDbName = targetDbName
-  const nextPromise = createStore(targetDbName)
-  void nextPromise.catch(() => undefined)
-  store = nextPromise
-  return await nextPromise
+  store = createLazyStorePromise()
+  return await getMessageStore()
 }

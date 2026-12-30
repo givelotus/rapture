@@ -328,11 +328,229 @@ export async function resolveStoreMetadata(
   return metadata
 }
 
-export default function bootPinia({ app }: BootContext): void {
+interface LeaderStorageBackend {
+  storage: LevelDB
+  metadataPromise: Promise<StoreMetadata>
+  identityController: PiniaIdentityStorageController
+}
+
+interface FollowerBootState {
+  backendRef: { current: LeaderStorageBackend | null }
+  onPromoteCallbacks: Array<(backend: LeaderStorageBackend) => void>
+}
+
+let piniaFollowerMode = false
+let leaderStorageActive = false
+let activeFollowerBootState: FollowerBootState | undefined
+
+export function setPiniaFollowerMode(enabled: boolean): void {
+  piniaFollowerMode = enabled
+}
+
+export function isPiniaFollowerMode(): boolean {
+  return piniaFollowerMode
+}
+
+function createFollowerAwareStoragePlugin(
+  followerState: FollowerBootState,
+): PiniaPlugin {
+  return context => {
+    const { store, options } = context
+    if (!options.storage) {
+      return {
+        restored: Promise.resolve(true),
+        flushPersistence: () => Promise.resolve(),
+        rehydrate: () => Promise.resolve(),
+      }
+    }
+    if (followerState.backendRef.current) {
+      const { storage, metadataPromise, identityController } =
+        followerState.backendRef.current
+      return createStoragePlugin(
+        storage,
+        metadataPromise,
+        identityController,
+      )(context)
+    }
+
+    const { save, restore } = options.storage
+    let activeBackend: LeaderStorageBackend | null = null
+    let isRehydrating = false
+    let issuedMutation = 0
+    let processedMutation = 0
+    let writeDrain = Promise.resolve()
+    let hasPersistenceError = false
+    let persistenceError: unknown
+
+    const isIdentityScoped = () => !GLOBAL_PINIA_STORE_IDS.has(store.$id)
+    const activeStorage = (backend: LeaderStorageBackend) =>
+      isIdentityScoped()
+        ? backend.identityController.getIdentityStorage()
+        : backend.storage
+    const activeMetadataPromise = (backend: LeaderStorageBackend) =>
+      isIdentityScoped()
+        ? backend.identityController.getIdentityMetadata()
+        : backend.metadataPromise
+
+    async function hydrate(
+      backend: LeaderStorageBackend,
+      metadata: StoreMetadata,
+    ) {
+      const partialState = await restore(
+        activeStorage(backend),
+        metadata,
+        store.$state,
+      )
+      isRehydrating = true
+      try {
+        store.$patch(partialState)
+        await nextTick()
+      } finally {
+        isRehydrating = false
+      }
+    }
+
+    async function resetAndRehydrate(backend: LeaderStorageBackend) {
+      const metadata = await activeMetadataPromise(backend)
+      isRehydrating = true
+      try {
+        if (typeof store.$reset === 'function') {
+          store.$reset()
+        }
+        await nextTick()
+        const partialState = await restore(
+          activeStorage(backend),
+          metadata,
+          store.$state,
+        )
+        store.$patch(partialState)
+        await nextTick()
+      } finally {
+        isRehydrating = false
+      }
+    }
+
+    store.$subscribe(
+      () => {
+        if (!activeBackend || isRehydrating) return
+        issuedMutation += 1
+      },
+      { flush: 'sync' },
+    )
+
+    store.$subscribe((mutation, state) => {
+      if (!activeBackend || isRehydrating) return
+      processedMutation = issuedMutation
+      let write: Promise<void>
+      try {
+        write = save(activeStorage(activeBackend), mutation, state)
+      } catch (err) {
+        write = Promise.reject(err)
+      }
+      const observedWrite = write.catch(error => {
+        if (!hasPersistenceError) {
+          hasPersistenceError = true
+          persistenceError = error
+        }
+      })
+      writeDrain = Promise.all([writeDrain, observedWrite]).then(
+        () => undefined,
+      )
+    })
+
+    async function flushPersistence() {
+      if (!activeBackend) return
+      const targetMutation = issuedMutation
+      if (processedMutation < targetMutation) {
+        await nextTick()
+      }
+      await writeDrain
+      if (hasPersistenceError) throw persistenceError
+    }
+
+    followerState.onPromoteCallbacks.push(backend => {
+      activeBackend = backend
+      if (isIdentityScoped()) {
+        backend.identityController.registerStore({
+          id: store.$id,
+          flushPersistence,
+          resetAndRehydrate: () => resetAndRehydrate(backend),
+        })
+      }
+    })
+
+    return {
+      restored: Promise.resolve(true),
+      flushPersistence,
+      async rehydrate() {
+        if (!activeBackend) return
+        const metadata = await activeMetadataPromise(activeBackend)
+        await hydrate(activeBackend, metadata)
+      },
+    }
+  }
+}
+
+export function activateLeaderPiniaStorage(options?: {
+  openDb?: (dbName: string) => LevelDB
+}): void {
+  piniaFollowerMode = false
+  if (leaderStorageActive) return
+  const followerState = activeFollowerBootState
+  if (!followerState) return
+
+  const openDb = options?.openDb ?? (dbName => level(dbName))
+  const storage = openDb('vuex-store')
+  const metadataPromise = resolveStoreMetadata(storage)
+  void metadataPromise.catch(() => undefined)
+  const identityController = createPiniaIdentityStorageController({
+    globalStorage: storage,
+    globalMetadataPromise: metadataPromise,
+    openDb,
+  })
+  activeIdentityController = identityController
+  const backend: LeaderStorageBackend = {
+    storage,
+    metadataPromise,
+    identityController,
+  }
+  followerState.backendRef.current = backend
+  leaderStorageActive = true
+  const callbacks = followerState.onPromoteCallbacks.splice(0)
+  for (const promote of callbacks) {
+    promote(backend)
+  }
+}
+
+export interface PiniaBootContext extends BootContext {
+  followerMode?: boolean
+}
+
+export default function bootPinia({
+  app,
+  followerMode,
+}: PiniaBootContext): void {
   // const walletStore = useWalletStore()
   const pinia = createPinia()
 
   app.use(pinia)
+  const useFollowerMode = followerMode ?? piniaFollowerMode
+  if (useFollowerMode) {
+    piniaFollowerMode = true
+    leaderStorageActive = false
+    activeIdentityController = undefined
+    const followerState: FollowerBootState = {
+      backendRef: { current: null },
+      onPromoteCallbacks: [],
+    }
+    activeFollowerBootState = followerState
+    pinia.use(createFollowerAwareStoragePlugin(followerState))
+    return
+  }
+
+  piniaFollowerMode = false
+  leaderStorageActive = true
+  activeFollowerBootState = undefined
   const storage = level('vuex-store')
   const metadataPromise = resolveStoreMetadata(storage)
   const identityController = createPiniaIdentityStorageController({
