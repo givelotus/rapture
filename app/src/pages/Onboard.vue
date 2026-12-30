@@ -21,6 +21,73 @@
     <UiPageContainer>
       <UiPage class="q-pa-md flex flex-center">
         <UiCard
+          v-if="hasMalformedBearerClaim"
+          flat
+          bordered
+          class="onboard-card full-width q-pa-lg"
+          role="alert"
+          data-test="onboard-invalid-claim-card"
+        >
+          <UiCardSection class="q-pb-sm">
+            <UiBadge
+              color="negative"
+              text-color="white"
+              class="q-py-xs q-px-sm q-mb-md text-weight-medium"
+              data-test="onboard-invalid-claim-badge"
+            >
+              {{ $t('onboard.headerBadge') }}
+            </UiBadge>
+            <h1
+              class="text-h5 text-weight-bold q-my-none"
+              data-test="onboard-invalid-claim-title"
+            >
+              {{ $t('onboard.bearerClaim.invalidLinkTitle') }}
+            </h1>
+            <p
+              class="text-body2 onboard-text-secondary q-mt-sm q-mb-none"
+              data-test="onboard-invalid-claim-body"
+            >
+              {{ $t('onboard.bearerClaim.invalidLinkBody') }}
+            </p>
+          </UiCardSection>
+          <UiCardActions vertical class="q-px-md q-pb-md q-gutter-y-sm">
+            <template v-if="account.status === 'ready'">
+              <UiButton
+                color="primary"
+                no-caps
+                unelevated
+                class="full-width q-py-sm text-weight-bold onboard-primary-cta"
+                :label="$t('onboard.bearerClaim.returnToWalletBtn')"
+                data-test="onboard-invalid-claim-wallet"
+                to="/wallet"
+              />
+            </template>
+            <template v-else>
+              <UiButton
+                color="primary"
+                no-caps
+                unelevated
+                class="full-width q-py-sm text-weight-bold onboard-primary-cta"
+                :label="$t('onboard.bearerClaim.createNormalAccountBtn')"
+                data-test="onboard-invalid-claim-setup"
+                to="/setup"
+              />
+              <UiButton
+                outline
+                color="secondary"
+                no-caps
+                icon="settings_backup_restore"
+                class="full-width q-py-sm text-weight-medium"
+                :label="$t('onboard.bearerClaim.restoreExistingAccountBtn')"
+                data-test="onboard-invalid-claim-restore"
+                :to="{ path: '/setup', query: { mode: 'restore' } }"
+              />
+            </template>
+          </UiCardActions>
+        </UiCard>
+
+        <UiCard
+          v-else
           flat
           bordered
           class="onboard-card full-width q-pa-lg"
@@ -439,6 +506,7 @@ import {
   ensureConversationIdSalt,
   messagingWallet,
   nameOwnProfile,
+  startMessaging,
 } from '../utils/identity-session'
 import { applyNetworkMode } from '../accounts/base-wallet'
 import {
@@ -592,6 +660,30 @@ const bearerClaim = computed<ParsedClaimLink | null>(() => {
     extractBearerClaimFromCandidate(fullPathHash) ??
     extractBearerClaimFromCandidate(windowHash.value) ??
     extractBearerClaimFromCandidate(liveWindowHash)
+  )
+})
+
+function hasExplicitClaimFragment(candidate?: string | null): boolean {
+  if (!candidate || typeof candidate !== 'string') return false
+  const trimmed = candidate.trim()
+  if (!trimmed) return false
+  return /(?:^|[#&/])claim=/i.test(trimmed)
+}
+
+const hasMalformedBearerClaim = computed<boolean>(() => {
+  if (bearerClaim.value) return false
+  const routeHash = (route as { hash?: string }).hash
+  const fullPathHash =
+    typeof route.fullPath === 'string' && route.fullPath.includes('#')
+      ? route.fullPath.slice(route.fullPath.indexOf('#'))
+      : ''
+  const liveWindowHash =
+    typeof window !== 'undefined' ? window.location.hash : ''
+  return (
+    hasExplicitClaimFragment(routeHash) ||
+    hasExplicitClaimFragment(fullPathHash) ||
+    hasExplicitClaimFragment(windowHash.value) ||
+    hasExplicitClaimFragment(liveWindowHash)
   )
 })
 
@@ -1357,6 +1449,9 @@ async function activateStagedAndMigrate(outcome?: {
         identityAddress ?? undefined,
         enrollmentTxHex ? { enrollmentTxHex } : undefined,
       ).catch(() => undefined)
+    }
+    if (typeof startMessaging === 'function') {
+      void startMessaging().catch(() => undefined)
     }
     await completeOnboardingMigration({ skipClaimSweep: true })
     return

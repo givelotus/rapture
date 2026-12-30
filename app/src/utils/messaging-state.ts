@@ -10,6 +10,7 @@ export type MessagingReason =
   | 'account-unavailable'
   | 'relay-unreachable'
   | 'relay-rejected'
+  | 'enrollment-required'
   | 'relay-misconfigured'
   | 'entry-refused'
   | 'device-clock'

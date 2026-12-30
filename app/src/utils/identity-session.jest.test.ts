@@ -938,3 +938,30 @@ test('productionDeps resolves relayBaseUrl dynamically after setCustomRelayBaseU
     expect(config.relayBaseUrl).toBe(before)
   }
 })
+
+test('watchAccount keeps messagingState.status === publishing synchronously for sibling flush:sync watchers', async () => {
+  const { watch } = await import('vue')
+  const alice = await wallet(0, 'sync-watcher')
+  const d = device(alice)
+  await configureMessagingForTest(d.deps)
+  mockStatus.status = 'fresh'
+  await initializeMonadIdentity()
+
+  const observedStatuses: string[] = []
+  const stopSibling = watch(
+    () => mockStatus.status,
+    status => {
+      if (status === 'ready') {
+        observedStatuses.push(messagingState.status)
+      }
+    },
+    { flush: 'sync' },
+  )
+  try {
+    mockStatus.status = 'ready'
+    expect(observedStatuses).toEqual(['publishing'])
+    await until(() => messagingState.status === 'ready', 'messaging ready')
+  } finally {
+    stopSibling()
+  }
+})

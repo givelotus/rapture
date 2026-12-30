@@ -560,6 +560,12 @@ export async function nameOwnProfile(
 }
 
 export async function stopMessaging(): Promise<void> {
+  return stopMessagingInternal()
+}
+
+async function stopMessagingInternal(options?: {
+  readonly preservePublishing?: boolean
+}): Promise<void> {
   stopInactiveIdentityUnreadPoller()
   // The salt goes with the account, not with the connection to the relay.
   if (accountStatus.status !== 'ready') setConversationIdSalt(null)
@@ -573,7 +579,9 @@ export async function stopMessaging(): Promise<void> {
   clearOwnUsername()
   setDirectoryLookup(accountStatus.status === 'ready' ? 'pending' : null)
   cancelDirectoryLookupWaiters()
-  if (state.status !== 'pending') state.status = 'pending'
+  if (!options?.preservePublishing && state.status !== 'pending') {
+    state.status = 'pending'
+  }
   if (!previous) return
   const negotiationCleanup = previous.negotiation?.stop().catch(() => {
     console.warn(
@@ -601,6 +609,8 @@ function reasonOf(error: unknown): MessagingReason {
       return 'relay-unreachable'
     case 'rejected':
       return 'relay-rejected'
+    case 'enrollment-required':
+      return 'enrollment-required'
     case 'relay-info':
       return 'relay-misconfigured'
     case 'storage':
@@ -731,7 +741,8 @@ async function startMessagingInternal(): Promise<void> {
     return
   }
   const retries = failures
-  await stopMessaging()
+  state.status = 'publishing'
+  await stopMessagingInternal({ preservePublishing: true })
   failures = retries
   const mine = {}
   attempt = mine
@@ -843,8 +854,14 @@ async function startMessagingInternal(): Promise<void> {
       }
     }
   } catch (error) {
-    console.error('[startMessaging] directory.publish failed:', error)
     failure = reasonOf(error)
+    if (failure === 'enrollment-required') {
+      console.debug(
+        '[startMessaging] account awaiting paid enrollment activation',
+      )
+    } else {
+      console.error('[startMessaging] directory.publish failed:', error)
+    }
   }
   if (!failure && directory && wallet && sameAccount()) {
     try {
@@ -974,10 +991,12 @@ function watchAccount(): void {
         void stopMessaging().then(() => {
           if (accountStatus.status === 'ready') void startMessaging()
         })
-      else if (!live && status === 'ready' && state.status !== 'publishing')
+      else if (!live && status === 'ready' && state.status !== 'publishing') {
+        state.status = 'publishing'
         void startMessaging()
-      else if (status !== 'ready') void stopMessaging()
+      } else if (status !== 'ready') void stopMessaging()
     },
+    { flush: 'sync' },
   )
 }
 

@@ -1511,4 +1511,68 @@ describe('Onboard.vue & /onboard route', () => {
       mockIsOwnAddress.mockResolvedValue(false)
     }
   })
+
+  test('P1-3: malformed or empty #claim= fragment shows friendly error card with Setup/Restore links instead of email-gateway onboarding', async () => {
+    window.location.hash = '#claim=not-a-valid-token'
+    mockRoute.hash = '#claim=not-a-valid-token'
+    mockRoute.fullPath = '/onboard#claim=not-a-valid-token'
+
+    const view = renderOnboard()
+    try {
+      expect(
+        view.find('[data-test="onboard-invalid-claim-card"]').exists(),
+      ).toBe(true)
+      expect(view.find('[data-test="onboard-card"]').exists()).toBe(false)
+      expect(view.get('[data-test="onboard-invalid-claim-title"]').text()).toBe(
+        'onboard.bearerClaim.invalidLinkTitle',
+      )
+      expect(
+        view.find('[data-test="onboard-invalid-claim-setup"]').exists(),
+      ).toBe(true)
+      expect(
+        view.find('[data-test="onboard-invalid-claim-restore"]').exists(),
+      ).toBe(true)
+    } finally {
+      view.unmount()
+    }
+
+    // Also verify signed-in users see a Return to Wallet CTA instead of onboarding
+    Object.assign(mockAccount, {
+      status: 'ready',
+      revision: 1,
+      account: {
+        accountId: 'acc-invalid-claim',
+        displayName: 'Alice',
+        descriptor: 'DESC-INVALID',
+        receipt: { operationId: 'op-invalid' },
+      },
+    })
+    window.location.hash = '#claim='
+    mockRoute.hash = '#claim='
+    mockRoute.fullPath = '/onboard#claim='
+
+    const viewReady = renderOnboard()
+    try {
+      expect(
+        viewReady.find('[data-test="onboard-invalid-claim-card"]').exists(),
+      ).toBe(true)
+      expect(viewReady.find('[data-test="onboard-card"]').exists()).toBe(false)
+      expect(
+        viewReady.find('[data-test="onboard-invalid-claim-wallet"]').exists(),
+      ).toBe(true)
+    } finally {
+      viewReady.unmount()
+    }
+  })
+
+  test('P2-1: onboard i18n copy avoids banned Self-Custodial jargon', async () => {
+    const enUS = (await import('../i18n/en-us')).default as {
+      onboard: {
+        headerBadge: string
+        createAccountAndOpenChat: string
+      }
+    }
+    expect(enUS.onboard.headerBadge).not.toMatch(/self-custod/i)
+    expect(enUS.onboard.createAccountAndOpenChat).not.toMatch(/self-custod/i)
+  })
 })
