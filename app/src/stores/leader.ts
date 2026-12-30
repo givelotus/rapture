@@ -22,20 +22,17 @@
  * open, active or not. Nothing waits for it to become active again, and no other device starts a
  * fresh payment for the same message.
  */
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import type { WalletHandle } from '@frank/wallet/chain'
 import type { DevicePresenceEvent } from '@frank/cashweb/relay/mailbox-client'
 import { getRelayClient } from '../composables/useRelayClient'
 import { uuidv5Bytes } from '@frank/cashweb/relay/conversation-id'
 import type { DeviceClaimItem } from '@frank/cashweb/types/messages'
-import { useTabCoordinatorStore } from './tab-coordinator'
 
 function isFollowerTab(): boolean {
-  try {
-    return useTabCoordinatorStore().isFollower
-  } catch {
-    return false
-  }
+  const pinia = getActivePinia() as
+    { _s?: Map<string, { isFollower?: boolean }> } | undefined
+  return pinia?._s?.get('tabCoordinator')?.isFollower === true
 }
 
 /** How long a remote device's focused presence suppresses background notifications here. */
