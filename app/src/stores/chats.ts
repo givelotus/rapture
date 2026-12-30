@@ -46,6 +46,11 @@ import { directoryAddress } from '@frank/cashweb/relay/open-directory'
 import assert from 'assert'
 import { defineStore } from 'pinia'
 import { shallowRef, toRaw, watch } from 'vue'
+import {
+  generateRpcIdempotencyKey,
+  isFollowerTab,
+  requireFollowerRpcClient,
+} from '../utils/tab-rpc-handlers'
 
 import { displayNetwork } from '../utils/constants'
 import { randomBytes } from '@noble/hashes/utils'
@@ -3757,6 +3762,12 @@ export const useChatStore = defineStore('chats', {
       emoji: string
       action: 'add' | 'remove'
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.sendReactionAction',
+          { address, conversationId, targetDigest, emoji, action },
+        )
+      }
       return this.sendMessage({
         wallet,
         address,
@@ -3785,6 +3796,12 @@ export const useChatStore = defineStore('chats', {
       targetDigest: string
       action: 'pin' | 'unpin'
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.sendPinAction',
+          { address, conversationId, targetDigest, action },
+        )
+      }
       const conv = conversationId
         ? this.conversations[canonicalConversationId(conversationId)]
         : undefined
@@ -3826,6 +3843,12 @@ export const useChatStore = defineStore('chats', {
       targetDigest: string
       text: string
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.sendEditAction',
+          { address, conversationId, targetDigest, text },
+        )
+      }
       return this.sendMessage({
         wallet,
         address,
@@ -3853,6 +3876,12 @@ export const useChatStore = defineStore('chats', {
       targetDigest: string
       reason?: MessageRecallReason
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.sendRecallAction',
+          { address, conversationId, targetDigest, reason },
+        )
+      }
       return this.sendMessage({
         wallet,
         address,
@@ -3920,6 +3949,16 @@ export const useChatStore = defineStore('chats', {
       attemptDigest?: string
       wallet?: WalletHandle
     }): Promise<void> {
+      if (isFollowerTab()) {
+        await requireFollowerRpcClient().call<void>('chats.deleteMessage', {
+          address,
+          payloadDigest,
+          ...(explicitAttemptDigest !== undefined
+            ? { attemptDigest: explicitAttemptDigest }
+            : {}),
+        })
+        return
+      }
       // A send of this message that is still waiting is cancelled: nothing was signed for it.
       cancelWaitingSend(payloadDigest)
       let message = this.messages[payloadDigest]
@@ -4560,6 +4599,23 @@ export const useChatStore = defineStore('chats', {
         progress: DirectMessagePreparationProgress,
       ) => void
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.sendMessage',
+          {
+            address,
+            conversationId,
+            items,
+            stampValue,
+            stampNetwork,
+            stampIsDeliveryFee,
+            financialOperations,
+            operationId,
+            discardOnPreflightInsufficientFunds,
+          },
+          { idempotencyKey: generateRpcIdempotencyKey() },
+        )
+      }
       const maybeGroupConv = conversationId
         ? this.conversations[canonicalConversationId(conversationId)]
         : undefined
@@ -4870,6 +4926,17 @@ export const useChatStore = defineStore('chats', {
         progress: DirectMessagePreparationProgress,
       ) => void
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.retryOutgoing',
+          {
+            address,
+            payloadDigest,
+            confirmed,
+            automatic,
+          },
+        )
+      }
       const message = this.messages[payloadDigest]
       const group = message?.conversationId
         ? this.conversations[message.conversationId]
@@ -5404,6 +5471,12 @@ export const useChatStore = defineStore('chats', {
       return createChatOutgoingRecovery(this).reconcileOutgoing({ wallet })
     },
     async clearChat(address: string): Promise<void> {
+      if (isFollowerTab()) {
+        await requireFollowerRpcClient().call<void>('chats.clearChat', {
+          address,
+        })
+        return
+      }
       let displayAddress: string = address
       try {
         displayAddress = toChainDisplayAddress(address)
@@ -5648,6 +5721,12 @@ export const useChatStore = defineStore('chats', {
       })
     },
     async deleteChat(addressOrId: string) {
+      if (isFollowerTab()) {
+        await requireFollowerRpcClient().call<void>('chats.deleteChat', {
+          addressOrId,
+        })
+        return
+      }
       const conversation =
         this.conversations[addressOrId] ??
         this.chats[safeChainDisplayAddress(addressOrId) || addressOrId]
@@ -5670,6 +5749,13 @@ export const useChatStore = defineStore('chats', {
      * it back.
      */
     async deleteConversation(conversationId: string) {
+      if (isFollowerTab()) {
+        await requireFollowerRpcClient().call<void>(
+          'chats.deleteConversation',
+          { conversationId },
+        )
+        return
+      }
       const conv = this.conversations[conversationId]
       if (!conv) return
       // Admit against this exact account and store before waiting for any older mutation.
@@ -7587,6 +7673,17 @@ export const useChatStore = defineStore('chats', {
        * host's minimum applies until an administrator sets one. */
       writePriceWei?: bigint
     }): Promise<Conversation> {
+      if (isFollowerTab()) {
+        const {
+          wallet: _wallet,
+          relayClient: _relayClient,
+          ...serializableInput
+        } = input
+        return requireFollowerRpcClient().call<Conversation>(
+          'chats.createGroupConversation',
+          serializableInput,
+        )
+      }
       return groupRun(
         this,
         'create-group',
@@ -7813,6 +7910,18 @@ export const useChatStore = defineStore('chats', {
       relayClient?: GroupRelayClient
       senderAddress?: string
     }): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.sendGroupMessage',
+          {
+            conversationId,
+            address,
+            items,
+            senderAddress: explicitSenderAddress,
+          },
+          { idempotencyKey: generateRpcIdempotencyKey() },
+        )
+      }
       const targetGroupId = address ? parseGroupIdentifier(address) : null
       const conv =
         (conversationId
@@ -7934,6 +8043,16 @@ export const useChatStore = defineStore('chats', {
       /** The user's Retry: the write may pay the price shown now. */
       acceptShownPrice = false,
     ): Promise<OutgoingOutcome> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<OutgoingOutcome>(
+          'chats.retryGroupMessage',
+          {
+            conversationId,
+            payloadDigest,
+            acceptShownPrice,
+          },
+        )
+      }
       return groupRun(this, `message:${payloadDigest}`, () =>
         this.retryGroupMessageOnce(
           conversationId,
@@ -8126,6 +8245,14 @@ export const useChatStore = defineStore('chats', {
       payloadDigest: string,
       wallet?: GroupWritePayer,
     ): Promise<GroupWriteDiscard | { state: 'kept'; reason: 'delivered' }> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<
+          GroupWriteDiscard | { state: 'kept'; reason: 'delivered' }
+        >('chats.discardGroupMessage', {
+          conversationId,
+          payloadDigest,
+        })
+      }
       const key = `message:${payloadDigest}`
       for (;;) {
         const running = groupRuns.get(toRaw(this))?.get(key)
@@ -9455,6 +9582,12 @@ export const useChatStore = defineStore('chats', {
     async leaveGroupConversation(
       conversationId: string,
     ): Promise<Conversation | undefined> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<Conversation | undefined>(
+          'chats.leaveGroupConversation',
+          { conversationId },
+        )
+      }
       const conv = this.conversations[conversationId]
       if (!conv || conv.kind !== 'group') return undefined
       const priorStatus = conv.membershipStatus
@@ -9707,6 +9840,17 @@ export const useChatStore = defineStore('chats', {
       wallet?: WalletHandle
       relayClient?: GroupRelayClient
     }): Promise<Conversation> {
+      if (isFollowerTab()) {
+        const {
+          wallet: _wallet,
+          relayClient: _relayClient,
+          ...serializableInput
+        } = input
+        return requireFollowerRpcClient().call<Conversation>(
+          'chats.updateGroupProfile',
+          serializableInput,
+        )
+      }
       return groupRun(
         this,
         `membership:${input.conversationId}`,

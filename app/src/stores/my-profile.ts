@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia'
 import { readStoreJson } from 'src/boot/pinia'
+import {
+  isFollowerTab,
+  requireFollowerRpcClient,
+} from '../utils/tab-rpc-handlers'
 
 /**
  * This device's copy of the active account's profile. The profile itself is the account's and
@@ -56,6 +60,14 @@ export const useProfileStore = defineStore('myProfile', {
     /** Stores what the user typed in the profile form. It is theirs to publish: it stays marked
      * `unpublished` until the relay has it. */
     setRelayData(relayData: Pick<State, 'profile' | 'inbox'> & Partial<State>) {
+      if (isFollowerTab()) {
+        void requireFollowerRpcClient()
+          .call('myProfile.setRelayData', relayData)
+          .catch(err => {
+            console.warn('[tab-rpc] myProfile.setRelayData failed:', err)
+          })
+        return
+      }
       if (!this.unpublished) this.base = { ...this.profile }
       this.profile = relayData.profile
       this.inbox = relayData.inbox

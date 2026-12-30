@@ -76,6 +76,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import { useTranslate } from 'src/composables/useTranslate'
 import {
   UiAvatar,
@@ -98,6 +99,9 @@ import {
   hasPasswordVault,
   hasPasswordVaultForAccount,
 } from 'src/accounts/password-vault'
+import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
+import { TabRpcError } from 'src/utils/tab-rpc'
+import { getFollowerRpcClient } from 'src/utils/tab-rpc-handlers'
 
 export default defineComponent({
   name: 'SessionLockOverlay',
@@ -148,9 +152,18 @@ export default defineComponent({
       }
     })
 
+    function getTabCoordinator() {
+      if (!getActivePinia()) return null
+      try {
+        return useTabCoordinatorStore()
+      } catch {
+        return null
+      }
+    }
+
     function handleUnlockError(error: unknown) {
       if (
-        error instanceof PasswordVaultError &&
+        (error instanceof PasswordVaultError || error instanceof TabRpcError) &&
         error.code === 'wrong-password'
       ) {
         unlockError.value = t('sessionLock.wrongPassword')
@@ -174,19 +187,39 @@ export default defineComponent({
       unlocking.value = true
       unlockError.value = ''
       try {
+        const tabCoordinator = getTabCoordinator()
         if (hasPassword.value) {
           unlockingMethod.value = 'password'
           const entered = password.value
-          await accountSession.unlock({
-            method: 'password',
-            password: entered,
-          })
+          if (tabCoordinator?.isFollower) {
+            const rpc = getFollowerRpcClient()
+            if (rpc) {
+              await rpc.call('session.unlockPassword', { password: entered })
+            } else {
+              await tabCoordinator.requestLeadership()
+              await accountSession.unlock({
+                method: 'password',
+                password: entered,
+              })
+            }
+          } else {
+            await accountSession.unlock({
+              method: 'password',
+              password: entered,
+            })
+          }
           password.value = ''
         } else if (hasPasskey.value) {
           unlockingMethod.value = 'passkey'
+          if (tabCoordinator?.isFollower) {
+            await tabCoordinator.requestLeadership()
+          }
           await accountSession.unlock({ method: 'passkey' })
         } else {
           unlockingMethod.value = 'default'
+          if (tabCoordinator?.isFollower) {
+            await tabCoordinator.requestLeadership()
+          }
           await accountSession.unlock()
         }
       } catch (error) {
@@ -203,6 +236,10 @@ export default defineComponent({
       unlockingMethod.value = 'passkey'
       unlockError.value = ''
       try {
+        const tabCoordinator = getTabCoordinator()
+        if (tabCoordinator?.isFollower) {
+          await tabCoordinator.requestLeadership()
+        }
         await accountSession.unlock({ method: 'passkey' })
         password.value = ''
       } catch (error) {
