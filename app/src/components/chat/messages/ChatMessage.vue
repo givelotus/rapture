@@ -396,6 +396,7 @@
                     :waiting-blocks="waitingBlocks"
                     :payment-summary="paymentSummary"
                     :recovery-fee-required="recoveryFeeRequired"
+                    :retrying="retrying"
                     @infoClick="transactionDialog = true"
                     @deleteClick="deleteDialog = true"
                     @replyClick="replyClicked({ address, payloadDigest })"
@@ -579,7 +580,10 @@ import {
 } from '../../../utils/message-item-renderers'
 import { openChat } from '../../../utils/routes'
 import { messageItems } from '../../../utils/message-items'
-import { failedBeforePayment } from '../../../utils/outgoing-failure'
+import {
+  failedBeforePayment,
+  outgoingFailureReasonText,
+} from '../../../utils/outgoing-failure'
 import { joinConsecutiveTextItemsIndexed } from '@frank/wallet/message-item-plugins/text/long-text'
 import { profileAvatar } from '../../../utils/avatar'
 import {
@@ -649,6 +653,7 @@ export default defineComponent({
       touchStartY: 0,
       touchStartTime: 0,
       touchTracking: false,
+      retrying: false,
       confirmDialog: null as {
         title: string
         message: string
@@ -850,10 +855,12 @@ export default defineComponent({
      * (see `stores/chats.ts`, `sendMessage`); a new payment happens only if the earlier one can
      * no longer be delivered. */
     async resend(confirmed = false) {
+      if (this.retrying) return
       // The Retry button unmounts as soon as the state changes; keep focus on this message.
       ;(
         this.$refs.suffix as { focusStatus?: () => void } | undefined
       )?.focusStatus?.()
+      this.retrying = true
       try {
         if (this.recoveryFeeRequired) {
           const digest =
@@ -895,9 +902,30 @@ export default defineComponent({
           // The store rekeys this bubble from its optimistic id to the final payload digest.
           // Ask the stable Chat parent to take focus after this component unmounts.
           this.focusAfterRetry?.()
+        } else if (outcome.state === 'failed') {
+          const chain = this.stampAmountAdapter ?? getMessagingChain()
+          const reasonText = chain
+            ? outgoingFailureReasonText(
+                outcome.reason,
+                this.message.delivery?.detail,
+                (key, params) => this.$t(key, params ?? {}),
+                chain,
+              )
+            : undefined
+          errorNotify(
+            new Error(
+              reasonText
+                ? `${this.$t('chatMessage.failedToSend')} — ${reasonText}`
+                : this.$t('chatMessage.failedToSend'),
+            ),
+          )
+        } else if (outcome.state === 'busy') {
+          infoNotify(this.$t('outgoing.sending'))
         }
       } catch (error) {
         errorNotify(error instanceof Error ? error : new Error(String(error)))
+      } finally {
+        this.retrying = false
       }
     },
     confirmDiscard() {

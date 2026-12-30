@@ -601,6 +601,90 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       expect(wallet.pendingSends()).toEqual([])
       expect(await wallet.getBalance()).toBe(80_000n)
     }
+
+    // 4. Stale relayManaged tx WITH relayStamps entry (outcome === undefined) older than 10m
+    //    (or legacy missing createdAt) when Chronik returns 'unknown':
+    //    reconcilePending marks the attempt dead ('expired_unbroadcast'), releases the UTXO,
+    //    reports isAttemptReleasedUnpaid === true, and permits a fresh retry under the same id.
+    {
+      const { wallet, mock, store } = await createFundedWallet({
+        seedFill: 0x2e,
+        initialAtoms: 80_000n,
+      })
+      const payer = new LotusStampPayer(wallet)
+      const stampId = '33'.repeat(16)
+      const pStale = await payer.payStamp(
+        {
+          stampKey,
+          sharedPoint: proof.sharedPoint,
+          childIndex: 3,
+          valueAtoms: 2_000n,
+          broadcast: false,
+        },
+        {
+          id: stampId,
+          freeze: async payment => ({
+            digest: 'ee'.repeat(32),
+            recipient: 'ff'.repeat(20),
+            destination: payment.branchRootHex,
+            value: payment.valueAtoms.toString(),
+            held: true,
+            linkPending: true,
+          }),
+        },
+      )
+      mock.txStates.set(pStale.txid, 'unknown')
+
+      // Within the 10-minute window, an unresolved relayStamp is left untouched.
+      await wallet.reconcilePending()
+      expect(wallet.pendingSends().map(s => s.txid)).toEqual([pStale.txid])
+      expect((await payer.attempts())[stampId]?.outcome).toBeUndefined()
+      expect(await payer.isAttemptReleasedUnpaid(stampId)).toBe(false)
+
+      // Once older than 10 minutes (or legacy missing createdAt), reconcilePending expires it
+      // and frees the confirmed parent UTXO.
+      const rawState = JSON.parse(store.load()!)
+      rawState.pending[0].createdAt = Date.now() - 11 * 60_000
+      store.save(JSON.stringify(rawState))
+
+      await wallet.reconcilePending()
+      expect(mock.broadcasted).toEqual([])
+      expect(wallet.pendingSends()).toEqual([])
+      expect(await wallet.getBalance()).toBe(80_000n)
+      expect((await payer.attempts())[stampId]).toEqual(
+        expect.objectContaining({
+          outcome: 'dead',
+          reason: 'expired_unbroadcast',
+          held: false,
+          linkPending: false,
+        }),
+      )
+      expect(await payer.isAttemptReleasedUnpaid(stampId)).toBe(true)
+
+      // Manual Retry under the exact same messageId now succeeds by replacing the dead unpaid attempt.
+      const pRetried = await payer.payStamp(
+        {
+          stampKey,
+          sharedPoint: proof.sharedPoint,
+          childIndex: 3,
+          valueAtoms: 2_000n,
+          broadcast: false,
+        },
+        {
+          id: stampId,
+          freeze: async payment => ({
+            digest: '12'.repeat(32),
+            recipient: 'ff'.repeat(20),
+            destination: payment.branchRootHex,
+            value: payment.valueAtoms.toString(),
+            held: false,
+          }),
+        },
+      )
+      expect(pRetried.txid).toMatch(/^[0-9a-f]{64}$/)
+      expect((await payer.attempts())[stampId]?.outcome).toBeUndefined()
+      expect((await payer.attempts())[stampId]?.digest).toBe('12'.repeat(32))
+    }
   })
 
   it('claims incoming stealth DM stamps for BOTH even-Y (0x02) and odd-Y (0x03) child keys, stores ZERO private keys in localStorage, and spends both with valid BIP340 Schnorr signatures', async () => {

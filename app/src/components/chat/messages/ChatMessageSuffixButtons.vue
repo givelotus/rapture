@@ -21,6 +21,8 @@
         dense
         flat
         size="xs"
+        :loading="retrying"
+        :disable="retrying"
         class="suffix-action-btn"
         :aria-label="
           $t(feeReview ? 'outgoing.reviewRecoveryFee' : 'a11y.resendMessage')
@@ -125,6 +127,7 @@ export default defineComponent({
   emits: [...AllButtonEvents, 'resendClick', 'discardClick'],
   props: {
     feeReview: { type: Boolean, default: false },
+    retrying: { type: Boolean, default: false },
     status: {
       type: String,
       required: true,

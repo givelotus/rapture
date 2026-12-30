@@ -123,6 +123,7 @@
             class="outgoing-actions"
             :status="status"
             :retryable="retryable"
+            :retrying="retrying"
             :fee-review="
               recoveryFeeRequired ||
               (status !== 'confirmed' &&
@@ -165,6 +166,7 @@ export default defineComponent({
   },
   props: {
     recoveryFeeRequired: { type: Boolean, default: false },
+    retrying: { type: Boolean, default: false },
     stamp: {
       type: String,
       required: true,

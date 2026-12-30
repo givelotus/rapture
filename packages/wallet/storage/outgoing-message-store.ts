@@ -160,7 +160,11 @@ export interface OutgoingMessageStore {
   put(row: StoredMessage): Promise<void>
   close(): Promise<void>
   lotusStampRoutes(): ReadonlyMap<string, LotusStampRoute>
-  bindLotusStamp(messageId: string, route: LotusStampRoute): Promise<void>
+  bindLotusStamp(
+    messageId: string,
+    route: LotusStampRoute,
+    options?: { readonly replace?: boolean },
+  ): Promise<void>
   lotusStampRequest(messageId: string): Promise<LotusStampRequest | undefined>
   setLotusStampRequest(
     messageId: string,
@@ -217,6 +221,7 @@ function validateLotusStampRoute(
   messageId: string,
   route: LotusStampRoute,
   previous?: LotusStampRoute,
+  replace = false,
 ): void {
   if (
     !/^[0-9a-f]{32}$/.test(messageId) ||
@@ -224,7 +229,9 @@ function validateLotusStampRoute(
     (route.digest !== undefined && !/^[0-9a-f]{64}$/.test(route.digest)) ||
     (previous &&
       (route.network !== previous.network ||
-        (previous.digest !== undefined && route.digest !== previous.digest)))
+        (!replace &&
+          previous.digest !== undefined &&
+          route.digest !== previous.digest)))
   )
     throw new Error('Invalid original payment wallet binding')
 }
@@ -237,8 +244,14 @@ export class MemoryOutgoingMessageStore implements OutgoingMessageStore {
   async bindLotusStamp(
     messageId: string,
     route: LotusStampRoute,
+    options?: { readonly replace?: boolean },
   ): Promise<void> {
-    validateLotusStampRoute(messageId, route, this.lotusRoutes.get(messageId))
+    validateLotusStampRoute(
+      messageId,
+      route,
+      this.lotusRoutes.get(messageId),
+      options?.replace === true,
+    )
     this.lotusRoutes.set(messageId, { ...route })
   }
   private readonly lotusRequests = new Map<string, LotusStampRequest>()
@@ -475,8 +488,14 @@ export class LevelOutgoingMessageStore implements OutgoingMessageStore {
   async bindLotusStamp(
     messageId: string,
     route: LotusStampRoute,
+    options?: { readonly replace?: boolean },
   ): Promise<void> {
-    validateLotusStampRoute(messageId, route, this.lotusRoutes.get(messageId))
+    validateLotusStampRoute(
+      messageId,
+      route,
+      this.lotusRoutes.get(messageId),
+      options?.replace === true,
+    )
     await durablePut(
       this.db,
       LOTUS_STAMP_PREFIX + messageId,
