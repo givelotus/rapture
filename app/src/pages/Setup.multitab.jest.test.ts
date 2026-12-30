@@ -242,4 +242,23 @@ describe('Setup.vue Multi-Tab Awareness & Takeover', () => {
 
     view.unmount()
   })
+
+  it('does NOT render the blocking "open in another tab" takeover card when multi-tab mode is enabled', async () => {
+    const tabStore = useTabCoordinatorStore()
+    tabStore.isMultiTabEnabled = true
+    tabStore.role = 'follower'
+    tabStore.otherTabActive = true
+    mockAccount.status = 'ready'
+
+    const view = render()
+    await flushPromises()
+
+    expect(view.find('[data-test="multi-tab-locked-container"]').exists()).toBe(
+      false,
+    )
+    expect(view.find('[data-test="use-frank-here-btn"]').exists()).toBe(false)
+    expect(view.find('[data-test="switch-tab-btn"]').exists()).toBe(false)
+
+    view.unmount()
+  })
 })

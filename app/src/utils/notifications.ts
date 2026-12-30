@@ -100,6 +100,8 @@ export function sentTransactionNotify(
     actions,
   })
 }
+import { isFollowerTab } from './tab-rpc-client'
+
 const activeNotifications = new Map<string, Notification>()
 const notificationCallbacksByTag = new Map<string, () => void>()
 let lastNotificationCallback: (() => void) | null = null
@@ -132,6 +134,7 @@ export function desktopNotify(
   // same message never shows twice on a device even when two tabs or windows each notify for it.
   tag?: string,
 ) {
+  if (isFollowerTab()) return
   // The start of the message, as the chat list previews it: a notification is not the message
   // (a 5 MB message was handed to the browser whole).
   const plainBody = previewOf(body)

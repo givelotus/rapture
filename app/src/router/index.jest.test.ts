@@ -285,3 +285,51 @@ test.each(['standby', 'locked', 'unavailable'])(
     })
   },
 )
+
+describe('same-browser multi-tab follower routing', () => {
+  const { createPinia, setActivePinia } =
+    jest.requireActual<typeof import('pinia')>('pinia')
+
+  afterEach(() => {
+    setActivePinia(undefined)
+  })
+
+  test.each(['/chat', '/chat/0x1111', '/wallet', '/settings'])(
+    'allows ready follower tabs to navigate directly to %s without setup redirect',
+    async path => {
+      const pinia = createPinia()
+      pinia.state.value.tabCoordinator = {
+        isMultiTabEnabled: true,
+        role: 'follower',
+      }
+      setActivePinia(pinia)
+      mockStatus.status = 'ready'
+
+      expect(
+        await mockGuard({ path, fullPath: path, params: {} }, {}),
+      ).toBeUndefined()
+    },
+  )
+
+  test('redirects root / to /chat for ready follower tabs and skips standby redirect in multi-tab mode', async () => {
+    const pinia = createPinia()
+    pinia.state.value.tabCoordinator = {
+      isMultiTabEnabled: true,
+      role: 'follower',
+    }
+    setActivePinia(pinia)
+    mockStatus.status = 'ready'
+
+    expect(await mockGuard({ path: '/', fullPath: '/', params: {} }, {})).toBe(
+      '/chat',
+    )
+
+    mockStatus.status = 'standby'
+    expect(
+      await mockGuard(
+        { path: '/welcome', fullPath: '/welcome', params: {} },
+        {},
+      ),
+    ).toBeUndefined()
+  })
+})

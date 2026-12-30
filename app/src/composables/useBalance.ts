@@ -458,43 +458,54 @@ function onAppState(event: Event) {
   }
 }
 
+function attachLeaderBalanceListeners() {
+  if (stopSessionWatch) return
+  stopSessionWatch = watch(
+    () =>
+      [
+        accountStatus.revision,
+        accountStatus.status,
+        messagingState.status,
+      ] as const,
+    ([newRev, newAccStatus, newMsgStatus], oldValue) => {
+      const [oldRev, oldAccStatus, oldMsgStatus] = oldValue ?? []
+      if (newRev !== oldRev || newAccStatus !== oldAccStatus) {
+        balance.value = null
+        parts.value = null
+        available.value = null
+        availableError.value = false
+        availableSupported.value = false
+        stale.value = false
+        observedAt.value = undefined
+        cordoned.value = 0n
+        cordonedReadAtMs = undefined
+        spendableRead = undefined
+        hasError.value = false
+        requestId++
+        pending = false
+        void fetchBalance(true)
+      } else if (newMsgStatus === 'ready' && oldMsgStatus !== 'ready') {
+        void fetchBalance(true)
+      }
+    },
+    { flush: 'sync' },
+  )
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('focus', onWindowFocus)
+  window.addEventListener(APP_STATE_EVENT, onAppState)
+}
+
+export function resumeLeaderBalancePolling(): void {
+  if (isFollowerTab() || consumers === 0) return
+  attachLeaderBalanceListeners()
+  void fetchBalance(true)
+}
+
 function acquire() {
   consumers++
   if (isFollowerTab()) return
-  if (consumers === 1) {
-    stopSessionWatch = watch(
-      () =>
-        [
-          accountStatus.revision,
-          accountStatus.status,
-          messagingState.status,
-        ] as const,
-      ([newRev, newAccStatus, newMsgStatus], oldValue) => {
-        const [oldRev, oldAccStatus, oldMsgStatus] = oldValue ?? []
-        if (newRev !== oldRev || newAccStatus !== oldAccStatus) {
-          balance.value = null
-          parts.value = null
-          available.value = null
-          availableError.value = false
-          availableSupported.value = false
-          stale.value = false
-          observedAt.value = undefined
-          cordoned.value = 0n
-          cordonedReadAtMs = undefined
-          spendableRead = undefined
-          hasError.value = false
-          requestId++
-          pending = false
-          void fetchBalance(true)
-        } else if (newMsgStatus === 'ready' && oldMsgStatus !== 'ready') {
-          void fetchBalance(true)
-        }
-      },
-      { flush: 'sync' },
-    )
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('focus', onWindowFocus)
-    window.addEventListener(APP_STATE_EVENT, onAppState)
+  if (consumers === 1 || !stopSessionWatch) {
+    attachLeaderBalanceListeners()
   }
   // A later consumer shares the running loop: it reads only when nothing recent was read for
   // this wallet (the loop's own timer keeps the observation current).

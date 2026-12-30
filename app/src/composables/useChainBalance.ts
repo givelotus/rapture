@@ -959,64 +959,71 @@ function onAppState(event: Event) {
   }
 }
 
+function attachLeaderMultichainListeners() {
+  if (stopStatusWatch) return
+  stopStatusWatch = watch(
+    () => [accountStatus.status, accountStatus.revision, messagingState.status],
+    ([newStatus, newRev, newMsg], oldVal) => {
+      const [oldStatus, oldRev, oldMsg] = oldVal ?? []
+      if (
+        newStatus !== oldStatus ||
+        newRev !== oldRev ||
+        (newMsg === 'ready' && oldMsg !== 'ready')
+      ) {
+        fetchSecondaryBalances(true, true)
+      }
+    },
+    { flush: 'sync' },
+  )
+  const monad = useBalance()
+  stopPrimaryCacheWatch = watch(
+    () =>
+      [
+        accountStatus.status,
+        accountStatus.revision,
+        Boolean(monad?.loaded?.value),
+        monad?.total?.value ?? null,
+        monad?.formattedBalance?.value ?? '',
+        Boolean(monad?.stale?.value),
+        Boolean(monad?.hasError?.value),
+      ] as const,
+    ([status, _revision, loaded, total, formatted, stale, hasError]) => {
+      if (
+        status === 'ready' &&
+        loaded &&
+        total !== null &&
+        !stale &&
+        !hasError &&
+        formatted
+      ) {
+        writeCachedBalance(
+          getMessagingChain().chainIdentifier,
+          total,
+          formatted,
+          monad?.observedAt?.value ?? Date.now(),
+        )
+      }
+    },
+    { immediate: true },
+  )
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', onWindowFocus)
+    window.addEventListener(APP_STATE_EVENT, onAppState)
+  }
+}
+
+export function resumeLeaderChainBalancePolling(): void {
+  if (isFollowerTab() || multichainConsumers === 0) return
+  attachLeaderMultichainListeners()
+  fetchSecondaryBalances(true, true)
+}
+
 function acquireMultichain() {
   multichainConsumers++
   if (isFollowerTab()) return
-  if (multichainConsumers === 1) {
-    stopStatusWatch = watch(
-      () => [
-        accountStatus.status,
-        accountStatus.revision,
-        messagingState.status,
-      ],
-      ([newStatus, newRev, newMsg], oldVal) => {
-        const [oldStatus, oldRev, oldMsg] = oldVal ?? []
-        if (
-          newStatus !== oldStatus ||
-          newRev !== oldRev ||
-          (newMsg === 'ready' && oldMsg !== 'ready')
-        ) {
-          fetchSecondaryBalances(true, true)
-        }
-      },
-      { flush: 'sync' },
-    )
-    const monad = useBalance()
-    stopPrimaryCacheWatch = watch(
-      () =>
-        [
-          accountStatus.status,
-          accountStatus.revision,
-          Boolean(monad?.loaded?.value),
-          monad?.total?.value ?? null,
-          monad?.formattedBalance?.value ?? '',
-          Boolean(monad?.stale?.value),
-          Boolean(monad?.hasError?.value),
-        ] as const,
-      ([status, _revision, loaded, total, formatted, stale, hasError]) => {
-        if (
-          status === 'ready' &&
-          loaded &&
-          total !== null &&
-          !stale &&
-          !hasError &&
-          formatted
-        ) {
-          writeCachedBalance(
-            getMessagingChain().chainIdentifier,
-            total,
-            formatted,
-            monad?.observedAt?.value ?? Date.now(),
-          )
-        }
-      },
-      { immediate: true },
-    )
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibilityChange)
-      window.addEventListener('focus', onWindowFocus)
-      window.addEventListener(APP_STATE_EVENT, onAppState)
-    }
+  if (multichainConsumers === 1 || !stopStatusWatch) {
+    attachLeaderMultichainListeners()
   }
   fetchSecondaryBalances(false)
 }
@@ -1131,10 +1138,12 @@ export function useChainBalance(chainRef: Ref<string> | string) {
       acquireMultichain()
       if (!isFollowerTab()) {
         void fetchChainBalance(chain.value)
-        stopChainWatch = watch(chain, value => {
-          void fetchChainBalance(value)
-        })
       }
+      stopChainWatch = watch(chain, value => {
+        if (!isFollowerTab()) {
+          void fetchChainBalance(value)
+        }
+      })
     })
     onUnmounted(() => {
       requestedChains.delete(chain)

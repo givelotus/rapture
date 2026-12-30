@@ -1,4 +1,4 @@
-import { createPinia } from 'pinia'
+import { createPinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import type { BootContext } from './types'
 
@@ -523,17 +523,21 @@ export function activateLeaderPiniaStorage(options?: {
 }
 
 export interface PiniaBootContext extends BootContext {
+  pinia?: Pinia
   followerMode?: boolean
 }
 
 export default function bootPinia({
   app,
+  pinia: providedPinia,
   followerMode,
 }: PiniaBootContext): void {
   // const walletStore = useWalletStore()
-  const pinia = createPinia()
+  const pinia = providedPinia ?? createPinia()
 
-  app.use(pinia)
+  if (!providedPinia) {
+    app.use(pinia)
+  }
   const useFollowerMode = followerMode ?? piniaFollowerMode
   if (useFollowerMode) {
     piniaFollowerMode = true

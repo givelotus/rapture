@@ -27,8 +27,14 @@ import { useTabCoordinatorStore } from '../stores/tab-coordinator'
 import { accountSession, accountStatus } from '../accounts/session'
 import { preloadAppRuntime } from '../App.vue'
 import { hasOtherExtensionViews } from '../../src-bex/runtime-adapter'
+import {
+  isExtensionSurface as detectExtensionSurface,
+  startFollowerRuntime,
+  startLeaderRuntime,
+} from './multi-tab'
 
 const EXTENSION_PEER_PING_TIMEOUT_MS = 300
+const FOLLOWER_INITIAL_SNAPSHOT_TIMEOUT_MS = 2_000
 
 /**
  * Names which saved record stopped startup. Logs only the store name and the error's name and
@@ -73,6 +79,50 @@ export default async function setupApis({ app }: BootContext): Promise<void> {
   ) {
     setCustomRelayBaseUrl(defaultRelayUrlForNetwork('mainnet', brandId))
   }
+
+  let tabCoordinator: ReturnType<typeof useTabCoordinatorStore> | undefined
+  try {
+    tabCoordinator = useTabCoordinatorStore()
+  } catch {
+    // tab coordinator optional in headless/test environments
+  }
+
+  if (tabCoordinator?.isMultiTabEnabled && tabCoordinator.isFollower) {
+    watch(
+      () => accountStatus.status,
+      value => {
+        status.setup = value === 'ready'
+        status.loaded = value !== 'loading'
+      },
+      { immediate: true },
+    )
+    accountSession.enterFollowerMode()
+    const { stateSync } = startFollowerRuntime(tabCoordinator)
+    const hydrated = await stateSync.waitForInitialSnapshot(
+      FOLLOWER_INITIAL_SNAPSHOT_TIMEOUT_MS,
+    )
+    if (!hydrated && tabCoordinator.isFollower) {
+      await tabCoordinator.requestLeadership()
+    }
+    try {
+      const appearance = useAppearanceStore()
+      const { locale } = appearance
+      if (getActiveBrand().defaultColorScheme) {
+        applyTheme(appearance.theme, appearance.darkMode)
+      }
+      if (Object.prototype.hasOwnProperty.call(messages, locale)) {
+        applyLocale({ locale })
+      }
+    } catch {
+      // Appearance store may not be hydrated yet
+    }
+    setStartupRestoration({ phase: 'restored' })
+    if (typeof process === 'undefined' || !process.env?.JEST_WORKER_ID) {
+      void preloadAppRuntime().catch(() => undefined)
+    }
+    return
+  }
+
   try {
     // Wallet inspection remains first and never hydrates secrets.
     await useWalletStore().restored.catch((error: unknown) => {
@@ -153,38 +203,30 @@ export default async function setupApis({ app }: BootContext): Promise<void> {
     { immediate: true },
   )
   try {
-    const tabCoordinator = useTabCoordinatorStore()
-    const extMode =
-      typeof window !== 'undefined' &&
-      typeof window.location?.search === 'string'
-        ? new URLSearchParams(window.location.search).get('extMode')
+    const coordinator = tabCoordinator ?? useTabCoordinatorStore()
+    if (!coordinator.isMultiTabEnabled) {
+      const isExtensionSurface = detectExtensionSurface()
+      // The popup boots fast when it is the only extension view. With another view open (the
+      // pop-out, say) it waits long enough for that view to answer: a late answer would let
+      // both views take the account and leave both on the lock screen.
+      const otherViews = isExtensionSurface
+        ? await hasOtherExtensionViews().catch(() => null)
         : null
-    const isExtensionSurface =
-      Boolean(extMode) ||
-      (typeof window !== 'undefined' &&
-        /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
-          window.location?.protocol || '',
-        ))
-    // The popup boots fast when it is the only extension view. With another view open (the
-    // pop-out, say) it waits long enough for that view to answer: a late answer would let
-    // both views take the account and leave both on the lock screen.
-    const otherViews = isExtensionSurface
-      ? await hasOtherExtensionViews().catch(() => null)
-      : null
-    await tabCoordinator.init(
-      isExtensionSurface
-        ? { pingTimeoutMs: otherViews ? EXTENSION_PEER_PING_TIMEOUT_MS : 4 }
-        : undefined,
-    )
-    if (tabCoordinator.otherTabActive) {
-      accountSession.setStandby?.()
-      // Clicking the toolbar icon with the pop-out open raises the pop-out; it never
-      // lands on the lock screen. The lock screen remains when the holder cannot answer.
-      if (
-        isExtensionSurface &&
-        (await tabCoordinator.deferToActiveExtensionView())
-      ) {
-        return
+      await coordinator.init(
+        isExtensionSurface
+          ? { pingTimeoutMs: otherViews ? EXTENSION_PEER_PING_TIMEOUT_MS : 4 }
+          : undefined,
+      )
+      if (coordinator.otherTabActive) {
+        accountSession.setStandby?.()
+        // Clicking the toolbar icon with the pop-out open raises the pop-out; it never
+        // lands on the lock screen. The lock screen remains when the holder cannot answer.
+        if (
+          isExtensionSurface &&
+          (await coordinator.deferToActiveExtensionView())
+        ) {
+          return
+        }
       }
     }
   } catch {
@@ -194,4 +236,7 @@ export default async function setupApis({ app }: BootContext): Promise<void> {
     await accountSession.switchIdentitySlot?.(activeProfile.slotIndex)
   }
   await accountSession.initialize()
+  if (tabCoordinator?.isMultiTabEnabled && tabCoordinator.isLeader) {
+    startLeaderRuntime(tabCoordinator)
+  }
 }

@@ -255,6 +255,7 @@ export function startLeaderRpcServer(
       const target = extractStringParam(params, [
         'addressOrId',
         'conversationId',
+        'address',
       ])
       return useChatStore().readAll(target)
     },
