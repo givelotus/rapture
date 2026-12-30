@@ -26,6 +26,36 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.5 — 2026-12-29</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Streamlined Account Restore</strong>: Switch cleanly
+                between <strong>Username / Password</strong>,
+                <strong>Passkey</strong>, and
+                <strong>Recovery Codes</strong> tabs when restoring an account,
+                with browser and password-manager autofill support and a network
+                switcher right on the Restore screen.
+              </li>
+              <li>
+                <strong>Clearer Invites &amp; Account Activation</strong>:
+                Invalid or expired invite and claim links now show clear
+                feedback, and new accounts get friendlier step-by-step
+                activation guidance.
+              </li>
+              <li>
+                <strong>Layout &amp; Mobile Ergonomics Polish</strong>: Refined
+                spacing, button alignment, and mobile touch ergonomics across
+                Setup, Identity Switcher, Contacts, Wallet, and Settings.
+              </li>
+              <li>
+                <strong>Localized Message Fix</strong>: Fixed special
+                <code>@</code> characters in translated restore messages so
+                prompts display properly in every language.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.4.4 — 2026-12-29</div>
           <div class="text-body1">
             <ul>
