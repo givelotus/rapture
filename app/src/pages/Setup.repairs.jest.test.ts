@@ -236,8 +236,16 @@ test('locked account shows retry, restore, and reset options without BIP39 recov
   view.unmount()
 })
 
-test('clicking reset storage on locked account invokes accountSession.reset()', async () => {
+test('clicking reset storage on locked account invokes accountSession.reset() and clears busy state', async () => {
   jest.mocked(mockSession.reset).mockClear()
+  jest.mocked(mockSession.reset).mockImplementationOnce(async () => {
+    Object.assign(mockAccount, {
+      status: 'fresh',
+      account: null,
+      error: null,
+      failureStage: null,
+    })
+  })
   Object.assign(mockAccount, {
     status: 'locked',
     account: { displayName: 'Corrupted' },
@@ -250,6 +258,24 @@ test('clicking reset storage on locked account invokes accountSession.reset()', 
     await view.get('[data-test="reset-account-storage"]').trigger('click')
     await flushPromises()
     expect(mockSession.reset).toHaveBeenCalledTimes(1)
+    expect(view.get('[data-test="account-status"]').text()).not.toBe(
+      'Account operation in progress.',
+    )
+    expect(view.get('[data-test="account-status"]').text()).toBe(
+      'No active local account.',
+    )
+    expect(
+      (view.get('[data-test="new-account"]').element as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+    expect(
+      (view.get('[data-test="restore-account"]').element as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+    expect(
+      (view.get('[data-test="passkey-continue"]').element as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
     view.unmount()
   } finally {
     window.confirm = originalConfirm
@@ -348,7 +374,26 @@ test.each(['en', 'fr'] as const)(
   },
 )
 
-test('restore recovery still offers existing-account retry with a truthful network mismatch', async () => {
+test.each(['locked', 'unavailable'] as const)(
+  'restore screen does not render retry-existing-account or locked-storage banner when account status is %s',
+  async status => {
+    Object.assign(mockAccount, {
+      status,
+      error: null,
+      failureStage: null,
+    })
+    const view = render()
+    await view.find('[data-test="restore-locked-account"]').trigger('click')
+    await flushPromises()
+    expect(view.find('[data-test="retry-existing-account"]').exists()).toBe(
+      false,
+    )
+    expect(view.find('[data-test="account-status"]').exists()).toBe(false)
+    view.unmount()
+  },
+)
+
+test('restore screen keeps network mismatch status without rendering retry-existing-account', async () => {
   Object.assign(mockAccount, {
     status: 'unavailable',
     error: 'wallet-chain-mismatch',
@@ -359,14 +404,7 @@ test('restore recovery still offers existing-account retry with a truthful netwo
   expect(view.find('[data-test="account-status"]').text()).toBe(
     en.accountRecovery.wallet_chain_mismatch,
   )
-  const retry = view.find('[data-test="retry-existing-account"]')
-  expect(retry.exists()).toBe(true)
-  expect(retry.classes()).toContain('q-mb-md')
-  await retry.trigger('click')
-  await flushPromises()
-  expect(mockSession.retry).toHaveBeenCalledTimes(1)
-  expect(mockSession.stage).not.toHaveBeenCalled()
-  expect(mockSession.reset).not.toHaveBeenCalled()
+  expect(view.find('[data-test="retry-existing-account"]').exists()).toBe(false)
   view.unmount()
 })
 
