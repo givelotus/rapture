@@ -3546,6 +3546,7 @@ async function handOffLotusStamp(
     outcome: 'delivered',
     committedAt: response.mailbox_committed_at_ms,
   })
+  await payer.markRelaySubmitted(attempt.txid)
   const value = BigInt(attempt.value)
   return {
     payloadDigest: attempt.digest,

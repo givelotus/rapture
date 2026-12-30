@@ -987,7 +987,9 @@ test('LotusWallet with allowUnconfirmedIncoming spends unfrozen mempool incoming
   ])
   expect(firstTx.changeOutput).toBeDefined()
 
-  // Chain a second send off the unconfirmed self-change of the first chained send.
+  // Chain a second send off the unconfirmed self-change of the first chained send
+  // once the relay has accepted the first tx.
+  await wallet.markRelaySubmitted(firstTx.txid)
   mempool[0]!.spent = true
   const secondTx = await wallet.signCustomTransaction({
     outputs: [{ kind: 'spendable', value: 20_000n, root: '99'.repeat(32) }],

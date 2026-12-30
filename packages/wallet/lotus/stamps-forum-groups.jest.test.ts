@@ -279,12 +279,14 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     })
 
     // Send 3 consecutive stamps without mining a block (Chronik /v2 stays confirmed-only!).
+    // Each relay-managed stamp's change becomes spendable once the relay accepts it.
     const p1 = await payer.payStamp({
       stampKey,
       sharedPoint: proof.sharedPoint,
       childIndex: 0,
       valueAtoms: 2_000n,
     })
+    await payer.markRelaySubmitted(p1.txid)
     mock.txStates.set(p1.txid, 'pending')
 
     const p2 = await payer.payStamp({
@@ -293,6 +295,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 1,
       valueAtoms: 3_000n,
     })
+    await payer.markRelaySubmitted(p2.txid)
     mock.txStates.set(p2.txid, 'pending')
 
     const p3 = await payer.payStamp({
@@ -301,6 +304,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 2,
       valueAtoms: 4_000n,
     })
+    await payer.markRelaySubmitted(p3.txid)
     mock.txStates.set(p3.txid, 'pending')
 
     // Verify exact chaining: TX1 spent aa..aa:0, TX2 spent TX1:1, TX3 spent TX2:1.
@@ -388,18 +392,215 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     })
     mock.broadcastRefusals.set(payment.txid, 'txn-mempool-conflict')
 
-    // reconcilePending() and getBalance() MUST NOT directly broadcast or drop the relay-managed tx!
+    // reconcilePending() and getBalance() MUST NOT directly broadcast or drop the relay-managed tx,
+    // and its unsubmitted change output MUST NOT be exposed as spendable while relayManaged is true.
     await wallet.reconcilePending()
     expect(mock.broadcasted).toEqual([])
     expect(wallet.pendingSends().map(s => s.txid)).toEqual([payment.txid])
-    expect(await wallet.getBalance()).toBe(50_000n - 2_000n - payment.feeAtoms)
+    expect(await wallet.getBalance()).toBe(0n)
 
-    // Once marked relay-submitted, normal Chronik reconciliation applies.
+    // Once marked relay-submitted, its change becomes spendable and normal Chronik reconciliation applies.
     await payer.markRelaySubmitted(payment.txid)
+    expect(
+      wallet
+        .coins()
+        .filter(c => c.state === 'unspent')
+        .reduce((sum, c) => sum + c.value, 0n),
+    ).toBe(50_000n - 2_000n - payment.feeAtoms)
     await wallet.reconcilePending()
     expect(mock.broadcasted).toHaveLength(1)
     expect(wallet.pendingSends()).toEqual([])
     expect(await wallet.getBalance()).toBe(50_000n)
+  })
+
+  it('withholds broadcast:false change UTXOs until markRelaySubmitted, then allows back-to-back chaining', async () => {
+    const { wallet } = await createFundedWallet({
+      seedFill: 0x2a,
+      initialAtoms: 100_000n,
+    })
+    const payer = new LotusStampPayer(wallet)
+    const stampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(new Uint8Array(32).fill(0x4a)),
+    }
+    const proof = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey,
+    })
+
+    const p1 = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: 5_000n,
+      broadcast: false,
+    })
+
+    // While p1 is relay-managed (not yet accepted by the relay), its change output is NOT spendable.
+    expect(
+      wallet.coins().some(c => c.txid === p1.txid && c.state === 'unspent'),
+    ).toBe(false)
+    await expect(
+      payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 1,
+        valueAtoms: 5_000n,
+        broadcast: false,
+      }),
+    ).rejects.toThrow(/insufficient funds/i)
+
+    // Once markRelaySubmitted(p1.txid) is called, p1's change output IS spendable for chaining.
+    await payer.markRelaySubmitted(p1.txid)
+    expect(
+      wallet.coins().some(c => c.txid === p1.txid && c.state === 'unspent'),
+    ).toBe(true)
+    const p2 = await payer.payStamp({
+      stampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 1,
+      valueAtoms: 5_000n,
+      broadcast: false,
+    })
+    const d2 = decodeLotusTransaction(lotusChain('regtest'), p2.rawBytes)
+    expect(d2.inputs[0]!.kind).toBe('spend')
+    expect(toHex(d2.inputs[0]!.prevTxid)).toBe(p1.txid)
+  })
+
+  it('reconcilePending drops dead relay-managed stamps, rebroadcasts/drops delivered ones, and drops orphaned ones after 60s', async () => {
+    const stampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(new Uint8Array(32).fill(0x4b)),
+    }
+    const proof = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey,
+    })
+
+    // 1. relayStamp.outcome === 'dead' with Chronik 'unknown': reconcilePending drops it and frees parent UTXO.
+    {
+      const { wallet, mock } = await createFundedWallet({
+        seedFill: 0x2b,
+        initialAtoms: 80_000n,
+      })
+      const payer = new LotusStampPayer(wallet)
+      const pDead = await payer.payStamp(
+        {
+          stampKey,
+          sharedPoint: proof.sharedPoint,
+          childIndex: 0,
+          valueAtoms: 2_000n,
+          broadcast: false,
+        },
+        {
+          id: '11'.repeat(16),
+          freeze: async payment => ({
+            digest: 'aa'.repeat(32),
+            recipient: 'bb'.repeat(20),
+            destination: payment.branchRootHex,
+            value: payment.valueAtoms.toString(),
+            held: false,
+          }),
+        },
+      )
+      await payer.updateAttempt('11'.repeat(16), {
+        held: false,
+        outcome: 'dead',
+        reason: 'mempool_conflict',
+      })
+      mock.txStates.set(pDead.txid, 'unknown')
+
+      await wallet.reconcilePending()
+      expect(mock.broadcasted).toEqual([])
+      expect(wallet.pendingSends()).toEqual([])
+      expect(await wallet.getBalance()).toBe(80_000n)
+    }
+
+    // 2. relayStamp.outcome === 'delivered' with stale relayManaged:true and Chronik 'unknown':
+    //    reconcilePending transitions to relayManaged:false and rebroadcasts (or drops on refusal).
+    {
+      const { wallet, mock, store } = await createFundedWallet({
+        seedFill: 0x2c,
+        initialAtoms: 80_000n,
+      })
+      const payer = new LotusStampPayer(wallet)
+      const pDelivered = await payer.payStamp(
+        {
+          stampKey,
+          sharedPoint: proof.sharedPoint,
+          childIndex: 1,
+          valueAtoms: 2_000n,
+          broadcast: false,
+        },
+        {
+          id: '22'.repeat(16),
+          freeze: async payment => ({
+            digest: 'cc'.repeat(32),
+            recipient: 'dd'.repeat(20),
+            destination: payment.branchRootHex,
+            value: payment.valueAtoms.toString(),
+            held: false,
+          }),
+        },
+      )
+      // Simulate legacy persisted state where relayStamps has outcome:'delivered' while pending still has relayManaged:true.
+      const rawState = JSON.parse(store.load()!)
+      rawState.relayStamps['22'.repeat(16)].outcome = 'delivered'
+      rawState.relayStamps['22'.repeat(16)].committedAt = Date.now()
+      rawState.pending[0].relayManaged = true
+      store.save(JSON.stringify(rawState))
+
+      // First: rebroadcast succeeds and transitions relayManaged -> false.
+      mock.txStates.set(pDelivered.txid, 'unknown')
+      await wallet.reconcilePending()
+      expect(mock.broadcasted).toHaveLength(1)
+      expect(wallet.pendingSends()[0]?.relayManaged).toBe(false)
+
+      // Second: if persisted again as relayManaged:true and node refuses broadcast, reconcilePending drops it.
+      const rawState2 = JSON.parse(store.load()!)
+      rawState2.pending[0].relayManaged = true
+      store.save(JSON.stringify(rawState2))
+      mock.txStates.set(pDelivered.txid, 'unknown')
+      mock.broadcastRefusals.set(
+        pDelivered.txid,
+        'bad-txns-inputs-missingorspent',
+      )
+      await wallet.reconcilePending()
+      expect(wallet.pendingSends()).toEqual([])
+      expect(await wallet.getBalance()).toBe(80_000n)
+    }
+
+    // 3. Orphaned relayManaged tx (no relayStamps entry) older than 60s (or missing createdAt):
+    //    reconcilePending drops it when Chronik returns 'unknown', freeing its confirmed parent UTXO.
+    {
+      const { wallet, mock, store } = await createFundedWallet({
+        seedFill: 0x2d,
+        initialAtoms: 80_000n,
+      })
+      const payer = new LotusStampPayer(wallet)
+      const pOrphan = await payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 2,
+        valueAtoms: 2_000n,
+        broadcast: false,
+      })
+      mock.txStates.set(pOrphan.txid, 'unknown')
+
+      // Within the 60s grace period, it is left untouched.
+      await wallet.reconcilePending()
+      expect(wallet.pendingSends().map(s => s.txid)).toEqual([pOrphan.txid])
+
+      // Once older than 60s (or with legacy missing createdAt), reconcilePending drops it.
+      const rawState = JSON.parse(store.load()!)
+      delete rawState.pending[0].createdAt
+      store.save(JSON.stringify(rawState))
+
+      await wallet.reconcilePending()
+      expect(mock.broadcasted).toEqual([])
+      expect(wallet.pendingSends()).toEqual([])
+      expect(await wallet.getBalance()).toBe(80_000n)
+    }
   })
 
   it('claims incoming stealth DM stamps for BOTH even-Y (0x02) and odd-Y (0x03) child keys, stores ZERO private keys in localStorage, and spends both with valid BIP340 Schnorr signatures', async () => {
@@ -471,6 +672,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         childIndex,
         valueAtoms: 100_000n,
       })
+      await payer.markRelaySubmitted(stampPayment.txid)
 
       // Wrong expectedBranchRoot is rejected.
       await expect(
@@ -863,7 +1065,9 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       }),
     ).rejects.toThrow(RangeError)
 
-    // 2. Optional direct-PUT relay admission stamp (separate tx chained off unconfirmed change)
+    // 2. Optional direct-PUT relay admission stamp (separate tx chained off unconfirmed change
+    //    once the burn tx has been accepted by the relay)
+    await wallet.markRelaySubmitted(burn.txid)
     const stamp = await buildLotusGroupRelayStamp({
       wallet,
       hostOrigin,
@@ -967,6 +1171,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 0,
       valueAtoms: 80_000n,
     })
+    await payer.markRelaySubmitted(slot1Stamp.txid)
     await recipient.wallet.claimReceivedStamp({
       network: 'lotus-regtest',
       sharedPoint: proof1.sharedPoint,
