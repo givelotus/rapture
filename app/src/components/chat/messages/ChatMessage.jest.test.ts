@@ -41,9 +41,10 @@ jest.mock('../../../utils/clients', () => ({
 jest.mock('../../../composables/useAccountWallet', () => ({
   useAccountWallet: () => ({}),
 }))
+const errorNotify = jest.fn()
 const infoNotify = jest.fn()
 jest.mock('../../../utils/notifications', () => ({
-  errorNotify: jest.fn(),
+  errorNotify: (error: unknown) => errorNotify(error),
   infoNotify: (text: string) => infoNotify(text),
 }))
 jest.mock('@frank/wallet/chain', () => ({
@@ -206,6 +207,39 @@ describe('ChatMessage Retry and Discard', () => {
     await (wrapper.vm as unknown as { resend: () => Promise<void> }).resend()
     expect(retryOutgoing).toHaveBeenCalledTimes(1)
     expect(deleteMessage).not.toHaveBeenCalled()
+    expect(infoNotify).toHaveBeenCalledWith(t('outgoing.sending'))
+  })
+
+  it('tracks retrying state while in flight, prevents duplicate clicks, and notifies on failure', async () => {
+    let resolveRetry!: (outcome: {
+      state: 'failed'
+      reason: 'rejected'
+    }) => void
+    retryOutgoing.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveRetry = resolve
+        }),
+    )
+    const { wrapper } = mountFailed()
+    const vm = wrapper.vm as unknown as {
+      resend: () => Promise<void>
+      retrying: boolean
+    }
+    const first = vm.resend()
+    expect(vm.retrying).toBe(true)
+    // Second concurrent click while retrying is ignored.
+    await vm.resend()
+    expect(retryOutgoing).toHaveBeenCalledTimes(1)
+
+    resolveRetry({ state: 'failed', reason: 'rejected' })
+    await first
+    expect(vm.retrying).toBe(false)
+    expect(errorNotify).toHaveBeenCalledTimes(1)
+    expect(errorNotify.mock.calls[0][0]).toBeInstanceOf(Error)
+    expect((errorNotify.mock.calls[0][0] as Error).message).toContain(
+      t('outgoing.reasonRejected'),
+    )
   })
 
   it('moves focus to the message status before the Retry button unmounts', async () => {

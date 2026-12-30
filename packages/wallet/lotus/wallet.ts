@@ -1713,8 +1713,18 @@ export class LotusWallet implements NativeWalletHandle {
     }
     const feeRate = await this.currentFeeRate()
     const result = await this.exclusive(async () => {
-      if (relayStamp && this.state.relayStamps?.[relayStamp.id])
-        throw new LotusRelayStampExistsError()
+      const existingRelayStamp = relayStamp
+        ? this.state.relayStamps?.[relayStamp.id]
+        : undefined
+      if (existingRelayStamp) {
+        const releasedUnpaid =
+          existingRelayStamp.outcome === 'dead' &&
+          !this.state.pending.some(
+            row => row.txid === existingRelayStamp.txid,
+          ) &&
+          !this.state.sends.some(row => row.txid === existingRelayStamp.txid)
+        if (!releasedUnpaid) throw new LotusRelayStampExistsError()
+      }
       this.assertFeeRateMatchesCoinTip(feeRate)
       const plan = planLotusOutputs(this.coinList, params.outputs, feeRate)
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1869,6 +1879,22 @@ export class LotusWallet implements NativeWalletHandle {
     Readonly<Record<string, LotusRelayStampAttempt>>
   > {
     return this.exclusive(async () => this.state.relayStamps ?? {})
+  }
+
+  /**
+   * True when `id` is a dead relay-managed stamp whose transaction was released unpaid
+   * (confirmed unknown on Chronik and removed from both `pending` and `sends`), so a manual
+   * Retry may safely pay and submit a fresh attempt under the same message ID.
+   */
+  async isRelayStampReleasedUnpaid(id: string): Promise<boolean> {
+    return this.exclusive(async () => {
+      const attempt = this.state.relayStamps?.[id]
+      if (!attempt || attempt.outcome !== 'dead') return false
+      return (
+        !this.state.pending.some(row => row.txid === attempt.txid) &&
+        !this.state.sends.some(row => row.txid === attempt.txid)
+      )
+    })
   }
 
   async updateRelayStamp(
@@ -2288,11 +2314,14 @@ export class LotusWallet implements NativeWalletHandle {
         if (state === 'pending') continue
         // Relay-managed transactions (`broadcast: false`) must NOT be directly broadcast or
         // dropped by `finishPending()` while the relay flow actively owns exposure/refusal,
-        // unless their relay stamp record is already settled or the pending entry is orphaned.
+        // unless their relay stamp record is already settled, orphaned, or stale and still
+        // unknown on Chronik past the relay admission window.
         if (send.relayManaged) {
-          const relayStamp = Object.values(this.state.relayStamps ?? {}).find(
-            row => row.txid === send.txid,
-          )
+          const relayStampEntry = Object.entries(
+            this.state.relayStamps ?? {},
+          ).find(([, row]) => row.txid === send.txid)
+          const relayStampId = relayStampEntry?.[0]
+          const relayStamp = relayStampEntry?.[1]
           if (relayStamp?.outcome === 'dead') {
             await this.exclusive(async () => this.dropPending(send.txid, false))
             continue
@@ -2305,6 +2334,31 @@ export class LotusWallet implements NativeWalletHandle {
             Date.now() - (send.createdAt ?? 0) > 60_000
           ) {
             await this.exclusive(async () => this.dropPending(send.txid, false))
+            continue
+          } else if (
+            relayStamp &&
+            relayStampId &&
+            Date.now() - (send.createdAt ?? 0) > 10 * 60_000
+          ) {
+            await this.exclusive(async () => {
+              const current = this.state.relayStamps?.[relayStampId]
+              if (current && !current.outcome && current.txid === send.txid) {
+                this.persist({
+                  ...this.state,
+                  relayStamps: {
+                    ...this.state.relayStamps,
+                    [relayStampId]: {
+                      ...current,
+                      held: false,
+                      linkPending: false,
+                      outcome: 'dead',
+                      reason: 'expired_unbroadcast',
+                    },
+                  },
+                })
+                this.dropPending(send.txid, false)
+              }
+            })
             continue
           } else {
             continue

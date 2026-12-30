@@ -417,6 +417,189 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     expect(broadcast).not.toHaveBeenCalled()
   })
 
+  it('reports refused-unpaid for a dead Lotus stamp released unpaid and allows Retry under the same messageId', async () => {
+    const checkpoint = getChainRegistryEntry(
+      'lotus-testnet',
+    )?.identityProbes.find(
+      probe => probe.kind === 'block-hash' && probe.capability === 'chronik',
+    )
+    if (checkpoint?.kind !== 'block-hash')
+      throw new Error('Missing testnet checkpoint')
+    const store = memoryLotusWalletStore()
+    const fundedRootRef: { value?: string } = {}
+    const indexer: LotusIndexer = {
+      listUnspent: async root =>
+        root === fundedRootRef.value
+          ? [
+              {
+                txid: 'bb'.repeat(32),
+                outIdx: 0,
+                value: 1_000_000n,
+                height: 50,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async root => root === fundedRootRef.value,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.expected,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 8000n,
+        floorAtomsPerKcu: 2000n,
+        dustLimitAtoms: 1000n,
+        height: 200,
+      }),
+    }
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-testnet',
+      seed: new Uint8Array(32).fill(0x82),
+      indexer,
+      checkpoint: { height: checkpoint.height, hash: checkpoint.expected },
+      storeFor: () => store,
+    })
+    fundedRootRef.value = lotusAddressRoot(
+      'testnet',
+      wallet.localReceiveAddress().raw,
+    )
+    const payer = new LotusStampPayer(wallet)
+
+    // First send: relay returns phase === 'dead'; wallet releases the unbroadcast UTXO.
+    relayMode = 'ended'
+    let firstDigest = ''
+    const firstTry = await attempt({
+      messageId: ID_A,
+      stampValue: 50_000n,
+      lotusStampPayer: payer,
+      onAttemptCreated: async digest => {
+        firstDigest = digest
+      },
+      sealedSender: true,
+    })
+    expect(firstTry.error).toBeDefined()
+    expect(firstDigest).toMatch(/^[0-9a-f]{64}$/)
+    expect(wallet.pendingSends()).toEqual([])
+
+    const end = await f.chain.directMessages.endOf?.({
+      wallet: alice,
+      payloadDigest: firstDigest,
+      lotusStampPayer: payer,
+    })
+    expect(end).toEqual(expect.objectContaining({ reason: 'refused-unpaid' }))
+
+    // Manual Retry under the exact same messageId now pays afresh and delivers.
+    relayMode = 'lotus-delivered'
+    const retried = await attempt({
+      messageId: ID_A,
+      stampValue: 50_000n,
+      lotusStampPayer: payer,
+      lotusStampPayerForNetwork: async () => payer,
+      sealedSender: true,
+    })
+    expect(retried.error).toBeUndefined()
+    expect(retried.result?.payloadDigest).toMatch(/^[0-9a-f]{64}$/)
+    expect(retried.result?.payloadDigest).not.toBe(firstDigest)
+    expect(relayBodies).toHaveLength(2)
+  })
+
+  it('self-heals a dangling Lotus stamp attempt whose staged request is missing when Chronik confirms unknown', async () => {
+    const checkpoint = getChainRegistryEntry(
+      'lotus-testnet',
+    )?.identityProbes.find(
+      probe => probe.kind === 'block-hash' && probe.capability === 'chronik',
+    )
+    if (checkpoint?.kind !== 'block-hash')
+      throw new Error('Missing testnet checkpoint')
+    const store = memoryLotusWalletStore()
+    const fundedRootRef: { value?: string } = {}
+    const indexer: LotusIndexer = {
+      listUnspent: async root =>
+        root === fundedRootRef.value
+          ? [
+              {
+                txid: 'cc'.repeat(32),
+                outIdx: 0,
+                value: 1_000_000n,
+                height: 50,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async root => root === fundedRootRef.value,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.expected,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 8000n,
+        floorAtomsPerKcu: 2000n,
+        dustLimitAtoms: 1000n,
+        height: 200,
+      }),
+    }
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-testnet',
+      seed: new Uint8Array(32).fill(0x83),
+      indexer,
+      checkpoint: { height: checkpoint.height, hash: checkpoint.expected },
+      storeFor: () => store,
+    })
+    fundedRootRef.value = lotusAddressRoot(
+      'testnet',
+      wallet.localReceiveAddress().raw,
+    )
+    const payer = new LotusStampPayer(wallet)
+
+    relayMode = 'lost'
+    let attemptDigest = ''
+    await attempt({
+      messageId: ID_A,
+      stampValue: 50_000n,
+      lotusStampPayer: payer,
+      onAttemptCreated: async digest => {
+        attemptDigest = digest
+      },
+      sealedSender: true,
+    })
+    expect(wallet.pendingSends()).toHaveLength(1)
+
+    // Drop the staged HTTP request from OutgoingMessageStore to simulate a missing staged body.
+    const address = (await alice.getReceiveAddress()).raw.toLowerCase()
+    const idx = openMessages.mock.calls
+      .map(call => String(call[0]).endsWith(`-evm-${address}`))
+      .lastIndexOf(true)
+    const msgStore: LevelOutgoingMessageStore =
+      await openMessages.mock.results[idx].value
+    const id = ID_A.replace(/-/g, '')
+    await msgStore.setLotusStampRequest(id)
+
+    const statuses = await f.chain.directMessages.reconcileAttempts({
+      wallet: alice,
+      payloadDigests: [attemptDigest],
+      lotusStampPayerForNetwork: async () => payer,
+    })
+    expect(statuses).toEqual({ [attemptDigest]: 'dead' })
+    expect(wallet.pendingSends()).toEqual([])
+    expect((await payer.attempts())[id]).toEqual(
+      expect.objectContaining({
+        outcome: 'dead',
+        reason: 'missing_staged_request',
+      }),
+    )
+    const end = await f.chain.directMessages.endOf?.({
+      wallet: alice,
+      payloadDigest: attemptDigest,
+      lotusStampPayerForNetwork: async () => payer,
+    })
+    expect(end).toEqual({
+      reason: 'refused-unpaid',
+      relayReason: 'missing_staged_request',
+    })
+  })
+
   /** The live wallet's sent-message rows, as its own store holds them: the whole durable record
    * of its payment attempts, one row per message ID. */
   async function rows() {
