@@ -755,6 +755,7 @@ body.body--dark .ui-tabs--horizontal .ui-tabs__trigger[data-state='active'] {
   padding: 0;
   list-style: none;
   outline: none;
+  pointer-events: none;
 }
 
 @media (max-width: 768px) {
@@ -777,6 +778,7 @@ body.body--dark .ui-tabs--horizontal .ui-tabs__trigger[data-state='active'] {
   background-color: var(--ui-overlay-surface);
   color: var(--ui-overlay-text);
   box-shadow: var(--ui-overlay-shadow);
+  pointer-events: auto;
 }
 
 .ui-toast--info {

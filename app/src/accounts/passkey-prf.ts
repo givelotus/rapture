@@ -462,22 +462,92 @@ interface PrfExtensionResults {
   readonly prf?: {
     readonly enabled?: boolean
     readonly results?: {
-      readonly first?: ArrayBuffer | ArrayBufferView
+      readonly first?: unknown
     }
   }
 }
 
-function extractPrfBytes(
-  raw: ArrayBuffer | ArrayBufferView | undefined,
+function copyPlainByteArray(
+  raw: readonly unknown[],
+  expectedLength?: number,
 ): Uint8Array | undefined {
+  if (
+    expectedLength !== undefined
+      ? raw.length !== expectedLength
+      : raw.length === 0
+  ) {
+    return undefined
+  }
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(raw, i)) {
+      bytes.fill(0)
+      return undefined
+    }
+    const byte: unknown = raw[i]
+    if (
+      typeof byte !== 'number' ||
+      !Number.isInteger(byte) ||
+      byte < 0 ||
+      byte > 255
+    ) {
+      bytes.fill(0)
+      return undefined
+    }
+    bytes[i] = byte
+  }
+  return bytes
+}
+
+function extractPrfBytes(raw: unknown): Uint8Array | undefined {
   if (!raw) return undefined
-  if (raw instanceof ArrayBuffer) return new Uint8Array(raw.slice(0))
+  if (Array.isArray(raw)) {
+    return copyPlainByteArray(raw, 32)
+  }
+  if (
+    raw instanceof ArrayBuffer ||
+    Object.prototype.toString.call(raw) === '[object ArrayBuffer]'
+  ) {
+    return new Uint8Array(raw as ArrayBuffer).slice()
+  }
   if (ArrayBuffer.isView(raw)) {
-    return new Uint8Array(
-      raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
-    )
+    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice()
   }
   return undefined
+}
+
+function extractCredentialIdBytes(credential: PublicKeyCredential): Uint8Array {
+  const rawId: unknown = (credential as { rawId?: unknown }).rawId
+  let bytes: Uint8Array | undefined
+  if (Array.isArray(rawId)) {
+    bytes = copyPlainByteArray(rawId)
+  } else if (
+    rawId instanceof ArrayBuffer ||
+    Object.prototype.toString.call(rawId) === '[object ArrayBuffer]'
+  ) {
+    bytes = new Uint8Array(rawId as ArrayBuffer).slice()
+  } else if (ArrayBuffer.isView(rawId)) {
+    bytes = new Uint8Array(
+      rawId.buffer,
+      rawId.byteOffset,
+      rawId.byteLength,
+    ).slice()
+  }
+  if (bytes && bytes.byteLength > 0) {
+    return bytes
+  }
+  const id: unknown = (credential as { id?: unknown }).id
+  if (typeof id === 'string' && id.length > 0) {
+    try {
+      const decoded = base64UrlToBytes(id)
+      if (decoded.byteLength > 0) {
+        return decoded
+      }
+    } catch {
+      // Fall through to PasskeyAccountError('failed')
+    }
+  }
+  throw new PasskeyAccountError('failed')
 }
 
 function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
@@ -515,7 +585,7 @@ function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
       const ext = (credential.getClientExtensionResults?.() ??
         {}) as PrfExtensionResults
       return {
-        credentialId: new Uint8Array(credential.rawId.slice(0)),
+        credentialId: extractCredentialIdBytes(credential),
         prfEnabled: ext.prf?.enabled,
         prfOutput: extractPrfBytes(ext.prf?.results?.first),
       }
@@ -559,7 +629,7 @@ function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
       const ext = (credential.getClientExtensionResults?.() ??
         {}) as PrfExtensionResults
       return {
-        credentialId: new Uint8Array(credential.rawId.slice(0)),
+        credentialId: extractCredentialIdBytes(credential),
         prfOutput: extractPrfBytes(ext.prf?.results?.first),
       }
     },

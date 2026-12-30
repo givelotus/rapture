@@ -683,4 +683,16 @@ describe('ui-overlays.scss z-index and brand token contract', () => {
     )
     expect(scss).not.toMatch(/#c8431e/i)
   })
+
+  it('keeps toast notifications clickable above modal dialogs with pointer-events rules', () => {
+    const scss = fs.readFileSync(
+      path.resolve(__dirname, 'ui-overlays.scss'),
+      'utf8',
+    )
+
+    expect(scss).toMatch(
+      /\.ui-toast__viewport\s*\{[^}]*pointer-events:\s*none;/,
+    )
+    expect(scss).toMatch(/\.ui-toast\s*\{[^}]*pointer-events:\s*auto;/)
+  })
 })
