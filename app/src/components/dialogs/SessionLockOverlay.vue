@@ -5,7 +5,7 @@
     hide-header
     data-test="session-lock-overlay"
   >
-    <UiCard style="min-width: 320px; max-width: 440px" class="q-pa-md">
+    <UiCard class="full-width q-pa-md">
       <UiCardSection class="row items-center q-pb-none">
         <UiAvatar icon="lock" color="primary" text-color="white" />
         <div class="text-h6 q-ml-md">
@@ -154,11 +154,16 @@ export default defineComponent({
         error.code === 'wrong-password'
       ) {
         unlockError.value = t('sessionLock.wrongPassword')
-      } else if (
-        error instanceof PasskeyAccountError &&
-        error.code === 'cancelled'
-      ) {
-        unlockError.value = t('sessionLock.unlockCancelled')
+      } else if (error instanceof PasskeyAccountError) {
+        if (error.code === 'cancelled') {
+          unlockError.value = t('sessionLock.unlockCancelled')
+        } else if (error.code === 'not_found') {
+          unlockError.value = t('sessionLock.passkeyNotFound')
+        } else if (error.code === 'prf') {
+          unlockError.value = t('sessionLock.passkeyPrfFailed')
+        } else {
+          unlockError.value = t('sessionLock.unlockFailed')
+        }
       } else {
         unlockError.value = t('sessionLock.unlockFailed')
       }

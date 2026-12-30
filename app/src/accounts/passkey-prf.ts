@@ -116,6 +116,7 @@ export interface PasskeyWebAuthnAdapter {
     readonly challenge: Uint8Array
     readonly prfSalt: Uint8Array
     readonly allowCredentialId?: Uint8Array
+    readonly allowCredentialIds?: readonly Uint8Array[]
   }): Promise<PasskeyWebAuthnResult>
 }
 
@@ -519,20 +520,28 @@ function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
         prfOutput: extractPrfBytes(ext.prf?.results?.first),
       }
     },
-    async getCredential({ rpId, challenge, prfSalt, allowCredentialId }) {
+    async getCredential({
+      rpId,
+      challenge,
+      prfSalt,
+      allowCredentialId,
+      allowCredentialIds,
+    }) {
+      const allowedIds: Uint8Array[] = [
+        ...(allowCredentialIds ?? []),
+        ...(allowCredentialId ? [allowCredentialId] : []),
+      ]
       const credential = (await globalThis.navigator.credentials.get({
         publicKey: {
           rpId,
           challenge: toArrayBuffer(challenge),
           userVerification: 'required',
-          ...(allowCredentialId
+          ...(allowedIds.length > 0
             ? {
-                allowCredentials: [
-                  {
-                    type: 'public-key',
-                    id: toArrayBuffer(allowCredentialId),
-                  },
-                ],
+                allowCredentials: allowedIds.map(id => ({
+                  type: 'public-key' as const,
+                  id: toArrayBuffer(id),
+                })),
               }
             : {}),
           extensions: {
@@ -588,6 +597,7 @@ function mapWebAuthnError(error: unknown): PasskeyAccountError {
 export interface PasskeyAccountOptions {
   readonly webAuthn?: PasskeyWebAuthnAdapter
   readonly vaultStore?: PasskeyVaultStore
+  readonly vaultId?: string
 }
 
 /**
@@ -650,19 +660,41 @@ export async function getPasskeyAccountRoot(
       }
     }
 
+    const vaults = vaultStore.listVaults()
+    const candidateVaults = options.vaultId
+      ? vaults.filter(v => v.vaultId === options.vaultId)
+      : vaults
+    const seenCredentialIds = new Set<string>()
+    const allowCredentialIds: Uint8Array[] = []
+    for (const vault of candidateVaults) {
+      for (const slot of vault.slots) {
+        if (seenCredentialIds.has(slot.credentialId)) continue
+        seenCredentialIds.add(slot.credentialId)
+        try {
+          const decoded = base64UrlToBytes(slot.credentialId)
+          if (decoded.byteLength > 0) {
+            allowCredentialIds.push(decoded)
+          }
+        } catch {
+          // Ignore malformed slot credential IDs when building allowCredentials
+        }
+      }
+    }
+
     const assertion = await webAuthn.getCredential({
       rpId,
       challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
       prfSalt,
+      ...(allowCredentialIds.length > 0 ? { allowCredentialIds } : {}),
     })
     prfOutput = assertion.prfOutput
     if (!prfOutput || prfOutput.byteLength !== 32) {
       throw new PasskeyAccountError('prf')
     }
     const credentialIdB64 = bytesToBase64Url(assertion.credentialId)
-    const matchedVault = vaultStore
-      .listVaults()
-      .find(v => v.slots.some(s => s.credentialId === credentialIdB64))
+    const matchedVault = candidateVaults.find(v =>
+      v.slots.some(s => s.credentialId === credentialIdB64),
+    )
     if (!matchedVault) {
       throw new PasskeyAccountError('not_found')
     }
