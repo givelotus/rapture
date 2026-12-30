@@ -3259,6 +3259,34 @@ import {
   listAllocatedWalletDatabases,
 } from '@frank/wallet/storage/wallet-storage-adapter'
 
+function deleteIndexedDbDatabase(
+  name: string,
+  timeoutMs = 1500,
+): Promise<void> {
+  return new Promise<void>(resolve => {
+    let settled = false
+    let blockedTimer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(safetyTimer)
+      if (blockedTimer !== undefined) clearTimeout(blockedTimer)
+      resolve()
+    }
+    const safetyTimer = setTimeout(finish, timeoutMs)
+    try {
+      const req = indexedDB.deleteDatabase(name)
+      req.onsuccess = finish
+      req.onerror = finish
+      req.onblocked = () => {
+        blockedTimer = setTimeout(finish, 300)
+      }
+    } catch {
+      finish()
+    }
+  })
+}
+
 export async function resetAccountStorage(
   namespace = 'local-account-v1',
 ): Promise<void> {
@@ -3322,6 +3350,9 @@ export async function resetAccountStorage(
     `frank-account-custody-${namespace}`,
     `${ACCOUNT_VAULT_DB_PREFIX}${namespace}`,
     `${LEGACY_ACCOUNT_VAULT_DB_PREFIX}${namespace}`,
+    'MessageStore',
+    'vuex-store',
+    'monad-wallet-state',
     ...allocatedWalletDbs,
   ])
   try {
@@ -3331,30 +3362,23 @@ export async function resetAccountStorage(
         if (
           db.name &&
           (db.name.startsWith('frank-') ||
+            db.name.startsWith('frank-wallet-') ||
             db.name.startsWith(ACCOUNT_VAULT_DB_PREFIX) ||
             db.name.includes('wallet-state') ||
-            db.name.includes('level-js'))
+            db.name.includes('monad-wallet-state') ||
+            db.name.includes('level-js') ||
+            db.name.includes('MessageStore') ||
+            db.name.includes('vuex-store'))
         ) {
           names.add(db.name)
         }
       }
     }
   } catch {
-    // indexedDB.databases may fail in some environments
+    // indexedDB.databases may fail in some environments; static fallback names above still apply.
   }
   for (const name of names) {
-    await new Promise<void>(resolve => {
-      try {
-        const req = indexedDB.deleteDatabase(name)
-        req.onsuccess = () => resolve()
-        req.onerror = () => resolve()
-        req.onblocked = () => {
-          setTimeout(resolve, 300)
-        }
-      } catch {
-        resolve()
-      }
-    })
+    await deleteIndexedDbDatabase(name)
   }
 }
 
@@ -3400,18 +3424,7 @@ export async function resetMessageAndChatStorage(
     ) {
       continue
     }
-    await new Promise<void>(resolve => {
-      try {
-        const req = indexedDB.deleteDatabase(name)
-        req.onsuccess = () => resolve()
-        req.onerror = () => resolve()
-        req.onblocked = () => {
-          setTimeout(resolve, 300)
-        }
-      } catch {
-        resolve()
-      }
-    })
+    await deleteIndexedDbDatabase(name)
   }
 }
 

@@ -51,6 +51,7 @@
             }}
           </h1>
           <p
+            v-if="statusText"
             role="status"
             aria-live="polite"
             class="setup-status-text"
@@ -110,22 +111,6 @@
               />
             </UiCardSection>
           </UiCard>
-          <UiButton
-            v-if="
-              (account.status === 'locked' ||
-                account.status === 'unavailable') &&
-              mode !== 'choice' &&
-              !tabCoordinator.otherTabActive
-            "
-            class="q-mb-md"
-            outline
-            color="primary"
-            no-caps
-            :label="$t('accountRecovery.retry_opening_account')"
-            :disabled="busy"
-            data-test="retry-existing-account"
-            @click="retry"
-          />
           <div
             v-if="shareReport.length && mode !== 'restore-choose'"
             role="status"
@@ -2464,7 +2449,11 @@ const statusText = computed(() =>
                 : account.failureStage === 'wallet-open' ||
                     account.failureStage === 'application-restore'
                   ? t('accountRecovery.account_startup_incomplete')
-                  : 'Account storage locked or unavailable.',
+                  : mode.value === 'restore' ||
+                      mode.value === 'restore-shares' ||
+                      mode.value === 'restore-choose'
+                    ? ''
+                    : 'Account storage locked or unavailable.',
 )
 function clearSecrets(preserveLegacyPhrase = false) {
   shownShare.value = ''
@@ -3089,12 +3078,13 @@ function startRestoreLocked() {
   return startRestore()
 }
 function resetStorage() {
+  if (busy.value) return
   const confirmMsg = t('accountRecovery.reset_account_storage_confirm')
   if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
     if (!window.confirm(confirmMsg)) return
   }
+  cancel()
   return run(async () => {
-    cancel()
     await accountSession.reset()
     await retryLegacyInspection()
     replaceAccepted.value = false

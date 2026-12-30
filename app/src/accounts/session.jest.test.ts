@@ -822,7 +822,7 @@ test('reset closes existing wallet and custody, calls deps.reset, and reinitiali
   expect(session.state.error).toBeNull()
 })
 
-test('resetAccountStorage deletes all indexedDB databases matching frank-, account-vault-, and level-js', async () => {
+test('resetAccountStorage deletes all indexedDB databases matching frank-, account-vault-, level-js, MessageStore, and vuex-store', async () => {
   const deleted: string[] = []
   const originalIndexedDb = global.indexedDB
 
@@ -834,6 +834,9 @@ test('resetAccountStorage deletes all indexedDB databases matching frank-, accou
       { name: 'frank-preview-vault-local-account-v1' },
       { name: 'frank-monad-wallet-state-evm-0x123' },
       { name: 'level-js-wallet-manifest' },
+      { name: 'MessageStore' },
+      { name: 'vuex-store' },
+      { name: 'monad-wallet-state' },
       { name: 'unrelated-app-db' },
     ]),
     deleteDatabase: jest.fn((name: string) => {
@@ -853,6 +856,9 @@ test('resetAccountStorage deletes all indexedDB databases matching frank-, accou
     expect(deleted).toContain('frank-preview-vault-local-account-v1')
     expect(deleted).toContain('frank-monad-wallet-state-evm-0x123')
     expect(deleted).toContain('level-js-wallet-manifest')
+    expect(deleted).toContain('MessageStore')
+    expect(deleted).toContain('vuex-store')
+    expect(deleted).toContain('monad-wallet-state')
     expect(deleted).not.toContain('unrelated-app-db')
   } finally {
     ;(global as any).indexedDB = originalIndexedDb

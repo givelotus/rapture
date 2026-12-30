@@ -412,6 +412,8 @@ export class FrankBotHost {
   private lotusTreasury?: LotusTreasuryRuntime
   private lotusTreasuryOpening?: Promise<LotusTreasuryRuntime | undefined>
   private lotusTreasuryQueue: Promise<unknown> = Promise.resolve()
+  /** Bots that currently have a Lotus `reconcilePending()` pass queued or in flight. */
+  private readonly lotusReconcileInFlight = new Map<string, Promise<void>>()
   /** Bots whose wallet-wide retry is failing; warned when it starts failing, not every poll. */
   private readonly walletRetryWarned = new Set<string>()
   /** Bots whose kept forum operations failed to reconcile, warned once until one pass succeeds. */
@@ -1835,6 +1837,40 @@ export class FrankBotHost {
     return next
   }
 
+  /**
+   * Queue a single-flight `reconcilePending()` pass for one bot's Lotus wallet on the
+   * host-wide serialized Lotus work queue (`lotusTreasuryQueue`).
+   *
+   * At most one bot runs Lotus reconciliation or treasury rebalancing at a time, preventing
+   * concurrent polls across bots from stampeding Chronik. Repeated polls while a bot already
+   * has a pass queued or running share the in-flight pass instead of stacking duplicates.
+   */
+  private enqueueLotusReconcile(
+    id: string,
+    instance: ActiveBotInstance,
+  ): Promise<void> {
+    const existing = this.lotusReconcileInFlight.get(id)
+    if (existing) return existing
+    if (this.closing || !instance.lotus) return Promise.resolve()
+    const pass = this.enqueueLotusTreasury(async () => {
+      if (this.closing || !instance.lotus) return
+      try {
+        await instance.lotus.wallet.reconcilePending()
+      } catch (error) {
+        console.warn(
+          `[bot-host] [${id}] Lotus wallet reconciliation failed:`,
+          error instanceof Error ? error.message : error,
+        )
+      }
+    }).finally(() => {
+      if (this.lotusReconcileInFlight.get(id) === pass) {
+        this.lotusReconcileInFlight.delete(id)
+      }
+    })
+    this.lotusReconcileInFlight.set(id, pass)
+    return pass
+  }
+
   private lotusThresholdsFor(id: string): {
     readonly belowAtoms: bigint
     readonly toAtoms: bigint
@@ -2109,14 +2145,7 @@ export class FrankBotHost {
       held = true
     if (this.closing) return
     if (instance.lotus) {
-      void instance.lotus.wallet
-        .reconcilePending()
-        .catch(error =>
-          console.warn(
-            `[bot-host] [${id}] Lotus wallet reconciliation failed:`,
-            error instanceof Error ? error.message : error,
-          ),
-        )
+      void this.enqueueLotusReconcile(id, instance)
     }
     // Idle (no reply being handled or asked about): the EVM wallet may merge the small coins
     // stamps and payouts left (owner, 2026-10-26). Skipped when Lotus payments are active so
