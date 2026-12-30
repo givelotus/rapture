@@ -28,6 +28,15 @@ import type { DevicePresenceEvent } from '@frank/cashweb/relay/mailbox-client'
 import { getRelayClient } from '../composables/useRelayClient'
 import { uuidv5Bytes } from '@frank/cashweb/relay/conversation-id'
 import type { DeviceClaimItem } from '@frank/cashweb/types/messages'
+import { useTabCoordinatorStore } from './tab-coordinator'
+
+function isFollowerTab(): boolean {
+  try {
+    return useTabCoordinatorStore().isFollower
+  } catch {
+    return false
+  }
+}
 
 /** How long a remote device's focused presence suppresses background notifications here. */
 export const REMOTE_PRESENCE_TTL_MS = 35_000
@@ -447,6 +456,7 @@ export const useLeaderStore = defineStore('leader', {
      * backoff, until it is in the mailbox or another device claims.
      */
     sendClaim(send: SendDeviceClaim): void {
+      if (isFollowerTab()) return
       if (this.masterInstanceId !== this.myInstanceId || this.claimNoted) return
       if (claimInFlight) {
         claimAgain = true
@@ -577,6 +587,52 @@ export function deviceClaimSender(wallet: WalletHandle): SendDeviceClaim {
  * again) does not: the user may be looking at another device. */
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown'] as const
 
+/** Throttle window for follower tabs forwarding user activity to the leader tab. */
+export const FOLLOWER_ACTIVITY_THROTTLE_MS = 5_000
+
+/**
+ * Attaches throttled user-activity listeners (`pointerdown`, `keydown`, `focus`) for a follower
+ * tab so activity can be forwarded to the leader tab via `leader.noteUserActivity` RPC.
+ */
+export function attachFollowerActivityForwarder(
+  onActivity: () => void,
+  options?: { throttleMs?: number },
+): { stop: () => void } {
+  const throttleMs = options?.throttleMs ?? FOLLOWER_ACTIVITY_THROTTLE_MS
+  let stopped = false
+  let lastForwardedAt = -Infinity
+
+  const handleActivity = () => {
+    if (stopped) return
+    const now = Date.now()
+    if (now - lastForwardedAt < throttleMs) return
+    lastForwardedAt = now
+    onActivity()
+  }
+
+  const doc = typeof document !== 'undefined' ? document : undefined
+  const win = typeof window !== 'undefined' ? window : undefined
+
+  win?.addEventListener?.('focus', handleActivity)
+  for (const name of ACTIVITY_EVENTS) {
+    doc?.addEventListener?.(name, handleActivity, {
+      capture: true,
+      passive: true,
+    })
+  }
+
+  return {
+    stop: () => {
+      if (stopped) return
+      stopped = true
+      win?.removeEventListener?.('focus', handleActivity)
+      for (const name of ACTIVITY_EVENTS) {
+        doc?.removeEventListener?.(name, handleActivity, { capture: true })
+      }
+    },
+  }
+}
+
 /**
  * Makes this device the active one whenever its user acts on it, for one account's session:
  * when the app is open in the foreground at start, and on focus, a click, a tap or a key press
@@ -593,13 +649,16 @@ export function startActiveDeviceClaims({
 }): {
   stop: () => void
 } {
+  if (isFollowerTab()) {
+    return { stop: () => undefined }
+  }
   const leader = useLeaderStore()
   leader.selectAccount(getRelayClient().formatAddress(wallet.identity.address))
   leader.initSyncChannel()
   const send = deviceClaimSender(wallet)
   let stopped = false
   const act = () => {
-    if (!stopped) void leader.noteUserActivity(send)
+    if (!stopped && !isFollowerTab()) void leader.noteUserActivity(send)
   }
   const doc = typeof document !== 'undefined' ? document : undefined
   const win = typeof window !== 'undefined' ? window : undefined

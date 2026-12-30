@@ -1610,4 +1610,92 @@ describe('persistent account-scoped balance cache', () => {
       setSpy.mockRestore()
     }
   })
+
+  describe('follower tab mode', () => {
+    it('skips wallet/RPC polling, applies snapshots, and proxies refresh via tab RPC', async () => {
+      const {
+        applyFollowerChainBalanceSnapshot,
+        getPublicChainBalanceSnapshot,
+        setChainBalanceTabRpcClient,
+      } = jest.requireActual(
+        './useChainBalance',
+      ) as typeof import('./useChainBalance')
+      const { useTabCoordinatorStore } = jest.requireActual(
+        '../stores/tab-coordinator',
+      ) as typeof import('../stores/tab-coordinator')
+
+      setActivePinia(createPinia())
+      const coordinator = useTabCoordinatorStore()
+      coordinator.role = 'follower'
+      mockAccountStatus.status = 'ready'
+      mockAccountStatus.revision = 7
+      mockOpenUtxoWallet.mockClear()
+
+      try {
+        const FollowerConsumer = {
+          template: '<span>{{ formattedBalance }}</span>',
+          setup() {
+            return useChainBalance('lotus-testnet')
+          },
+        }
+        const wrapper = shallowMount(FollowerConsumer)
+        await flushPromises()
+
+        expect(mockOpenUtxoWallet).not.toHaveBeenCalled()
+
+        // Explicit fetchChainBalance is also a no-op on follower tabs
+        await fetchChainBalance('lotus-testnet', true)
+        expect(mockOpenUtxoWallet).not.toHaveBeenCalled()
+
+        // Applying a leader snapshot updates reactive refs
+        applyFollowerChainBalanceSnapshot({
+          secondaryStates: {
+            'lotus-testnet': {
+              balance: 4_200_000n,
+              formattedBalance: '4.2 tXPI',
+              loaded: true,
+              hasError: false,
+              revision: 7,
+            },
+          },
+          solanaState: {
+            balance: 1_500_000_000n,
+            formattedBalance: '1.5 SOL',
+            loaded: true,
+            hasError: false,
+          },
+          solanaTokenObservation: { status: 'available', tokens: [] },
+          solanaScope: { revision: 7, networkId: 'solana-devnet' },
+        })
+        await nextTick()
+
+        const lotus = useChainBalance('lotus-testnet')
+        expect(lotus.loaded.value).toBe(true)
+        expect(lotus.balance.value).toBe(4_200_000n)
+        expect(lotus.formattedBalance.value).toBe('4.2 tXPI')
+        expect(
+          getPublicChainBalanceSnapshot().secondaryStates['lotus-testnet']
+            ?.balance,
+        ).toBe(4_200_000n)
+
+        // refresh() no-ops gracefully without an RPC client
+        await expect(lotus.refresh()).resolves.toBeUndefined()
+        expect(mockOpenUtxoWallet).not.toHaveBeenCalled()
+
+        // refresh() proxies balance.refreshChain when RPC client is registered
+        const rpcCall = jest.fn().mockResolvedValue(undefined)
+        setChainBalanceTabRpcClient({ call: rpcCall })
+        await lotus.refresh()
+        expect(rpcCall).toHaveBeenCalledWith('balance.refreshChain', {
+          chain: 'lotus-testnet',
+        })
+        expect(mockOpenUtxoWallet).not.toHaveBeenCalled()
+
+        wrapper.unmount()
+      } finally {
+        setChainBalanceTabRpcClient(null)
+        coordinator.resetForTesting()
+      }
+    })
+  })
 })

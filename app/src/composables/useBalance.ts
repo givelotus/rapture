@@ -38,6 +38,37 @@ import { messagingState } from '../utils/messaging-state'
 import { useAccountWallet } from 'src/composables/useAccountWallet'
 import { isWalletNotReady } from 'src/composables/wallet-not-ready'
 import { formatDisplayAmount, formatRawAmount } from 'src/utils/chain-amount'
+import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
+import type { TabRpcClientHandle } from 'src/utils/tab-rpc'
+
+export interface PublicBalanceSnapshot {
+  balance: bigint | null
+  parts: WalletBalanceParts | null
+  available: bigint | null
+  availableError: boolean
+  availableSupported: boolean
+  stale: boolean
+  observedAt: number | undefined
+  hasError: boolean
+  chainUnreachable: boolean
+  cordoned: bigint
+}
+
+let followerRpcClient: Pick<TabRpcClientHandle, 'call'> | null = null
+
+export function setBalanceTabRpcClient(
+  client: Pick<TabRpcClientHandle, 'call'> | null,
+): void {
+  followerRpcClient = client
+}
+
+function isFollowerTab(): boolean {
+  try {
+    return useTabCoordinatorStore().isFollower
+  } catch {
+    return false
+  }
+}
 
 /** Window event the capacitor-only boot file dispatches on native app pause/resume, so this
  * composable needs no Capacitor import (the SPA/Electron builds deliberately never load it). */
@@ -160,6 +191,7 @@ function clearTimer() {
 function schedule() {
   clearTimer()
   if (
+    isFollowerTab() ||
     consumers === 0 ||
     typeof document === 'undefined' ||
     !document ||
@@ -192,6 +224,7 @@ async function fetchBalance(
   poll = false,
   observationRetried = false,
 ) {
+  if (isFollowerTab()) return
   const key = currentWalletKey()
   if (key !== walletKey) {
     // Wallet changed: drop the old value and invalidate anything still in flight for it.
@@ -427,6 +460,7 @@ function onAppState(event: Event) {
 
 function acquire() {
   consumers++
+  if (isFollowerTab()) return
   if (consumers === 1) {
     stopSessionWatch = watch(
       () =>
@@ -484,6 +518,7 @@ function release() {
   window.removeEventListener('focus', onWindowFocus)
   window.removeEventListener(APP_STATE_EVENT, onAppState)
   backgrounded = false
+  if (isFollowerTab()) return
   balance.value = null
   parts.value = null
   available.value = null
@@ -501,6 +536,45 @@ function release() {
   requestId++
   pending = false
   failures = 0
+}
+
+export function getPublicBalanceSnapshot(): PublicBalanceSnapshot {
+  return {
+    balance: balance.value,
+    parts: parts.value,
+    available: available.value,
+    availableError: availableError.value,
+    availableSupported: availableSupported.value,
+    stale: stale.value,
+    observedAt: observedAt.value,
+    hasError: hasError.value,
+    chainUnreachable: chainUnreachable.value,
+    cordoned: cordoned.value,
+  }
+}
+
+export function applyFollowerBalanceSnapshot(
+  snapshot: PublicBalanceSnapshot,
+): void {
+  balance.value = snapshot.balance
+  parts.value = snapshot.parts
+  available.value = snapshot.available
+  availableError.value = snapshot.availableError
+  availableSupported.value = snapshot.availableSupported
+  stale.value = snapshot.stale
+  observedAt.value = snapshot.observedAt
+  hasError.value = snapshot.hasError
+  chainUnreachable.value = snapshot.chainUnreachable
+  cordoned.value = snapshot.cordoned
+}
+
+async function refreshBalance(): Promise<void> {
+  if (isFollowerTab()) {
+    if (!followerRpcClient) return
+    await followerRpcClient.call('balance.refresh')
+    return
+  }
+  await fetchBalance(true)
 }
 
 export function useBalance() {
@@ -528,9 +602,10 @@ export function useBalance() {
     isEmpty,
     hasError,
     chainUnreachable: readonly(chainUnreachable),
-    refresh: () => fetchBalance(true),
+    refresh: refreshBalance,
     /** Refreshes now and reads the profile address too, whenever it was last read. */
     refreshCordoned: () => {
+      if (isFollowerTab()) return refreshBalance()
       cordonedReadAtMs = undefined
       return fetchBalance(true)
     },

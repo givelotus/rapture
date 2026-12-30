@@ -2,16 +2,21 @@
 
 import { defineComponent, h, nextTick } from 'vue'
 import { mount as vtuMount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 
 import { walletNotReadyError } from './wallet-not-ready'
 import {
   APP_STATE_EVENT,
+  applyFollowerBalanceSnapshot,
   BALANCE_BACKOFF_MAX_MS,
   BALANCE_POLL_MS,
+  getPublicBalanceSnapshot,
   nextBalanceDelay,
+  setBalanceTabRpcClient,
   SPENDABLE_POLL_MS,
   useBalance,
 } from './useBalance'
+import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 
 const mockGetBalance = jest.fn()
 let mockSeed = 'a'
@@ -837,5 +842,62 @@ describe('useBalance', () => {
       messagingStateOwner.status = 'pending'
       messagingStateOwner.reason = null
     }
+  })
+
+  describe('follower tab mode', () => {
+    afterEach(() => {
+      setBalanceTabRpcClient(null)
+      useTabCoordinatorStore().resetForTesting()
+    })
+
+    it('skips polling and wallet access, applies snapshots, and proxies refresh via tab RPC', async () => {
+      const { useAccountWallet } = jest.requireMock(
+        'src/composables/useAccountWallet',
+      ) as { useAccountWallet: jest.Mock }
+      setActivePinia(createPinia())
+      const coordinator = useTabCoordinatorStore()
+      coordinator.role = 'follower'
+      useAccountWallet.mockClear()
+      mockGetBalance.mockClear()
+
+      const wrapper = mount(Consumer)
+      await advance(BALANCE_POLL_MS * 3)
+
+      expect(useAccountWallet).not.toHaveBeenCalled()
+      expect(mockGetBalance).not.toHaveBeenCalled()
+
+      // Applying a leader snapshot updates reactive refs immediately
+      applyFollowerBalanceSnapshot({
+        balance: 987_654n,
+        parts: null,
+        available: 500_000n,
+        availableError: false,
+        availableSupported: true,
+        stale: false,
+        observedAt: 12_345,
+        hasError: false,
+        chainUnreachable: false,
+        cordoned: 0n,
+      })
+      await nextTick()
+
+      const api = useBalance()
+      expect(api.balance.value).toBe(987_654n)
+      expect(api.available.value).toBe(500_000n)
+      expect(api.loaded.value).toBe(true)
+      expect(wrapper.text()).toBe('987654 MON')
+      expect(getPublicBalanceSnapshot().balance).toBe(987_654n)
+
+      // refresh() no-ops gracefully when no RPC client is registered
+      await expect(refresh()).resolves.toBeUndefined()
+      expect(useAccountWallet).not.toHaveBeenCalled()
+
+      // refresh() proxies balance.refresh via RPC when a client is registered
+      const rpcCall = jest.fn().mockResolvedValue(undefined)
+      setBalanceTabRpcClient({ call: rpcCall })
+      await refresh()
+      expect(rpcCall).toHaveBeenCalledWith('balance.refresh')
+      expect(useAccountWallet).not.toHaveBeenCalled()
+    })
   })
 })
