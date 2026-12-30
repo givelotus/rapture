@@ -129,6 +129,11 @@ pub(crate) async fn handle_put(
         let Some(recipient_current) =
             deliverable_recipient(owner, network, &principals.recipient).await?
         else {
+            tracing::warn!(
+                network = effective_network,
+                reason = "undeliverable",
+                "Canonical direct-message submission returned dead phase"
+            );
             return dead_response(&request, effective_network, &principals, "undeliverable");
         };
         // The sender is whoever the message says. The relay does not look the sender up:
@@ -344,7 +349,14 @@ pub(crate) async fn admit_and_claim_canonical_dm(
     if let Some(lotus_adapter) = lotus_adapter {
         match admit_lotus_payments(lotus_adapter, &input).await {
             LotusDmBroadcastDecision::Accepted => {}
-            LotusDmBroadcastDecision::Refused { reason, .. } => {
+            LotusDmBroadcastDecision::Refused { reason, detail } => {
+                let detail = sanitize_log_detail(&detail);
+                tracing::warn!(
+                    network = effective_network,
+                    reason,
+                    detail = %detail,
+                    "Lotus direct-message payment refused by Chronik"
+                );
                 return Ok(DmAdmissionOutcome::Dead(dead_response(
                     &input.request,
                     effective_network,
@@ -352,17 +364,29 @@ pub(crate) async fn admit_and_claim_canonical_dm(
                     reason,
                 )?));
             }
-            LotusDmBroadcastDecision::Unavailable(_) => {
+            LotusDmBroadcastDecision::Unavailable(detail) => {
+                let detail = sanitize_log_detail(&detail);
+                tracing::warn!(
+                    network = effective_network,
+                    detail = %detail,
+                    "Lotus direct-message payment admission unavailable"
+                );
                 return Err(CanonicalError::Unavailable);
             }
         }
     } else if let Some(runtime) = evm_runtime {
         if let Some(dead) = precheck_payments(runtime, &input.evm_payments()).await {
+            let reason = dead.reason();
+            tracing::warn!(
+                network = effective_network,
+                reason,
+                "Canonical direct-message submission returned dead phase"
+            );
             return Ok(DmAdmissionOutcome::Dead(dead_response(
                 &input.request,
                 effective_network,
                 principals,
-                dead.reason(),
+                reason,
             )?));
         }
     } else {
@@ -401,6 +425,37 @@ fn delivery_frame_network(request: &ExactRequest) -> Option<String> {
 
 /// Longest the relay waits on the event bus to announce a delivered message.
 const EVENT_BUS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Maximum UTF-8 byte length of upstream refusal/unavailability detail logged per DM event.
+const MAX_LOG_DETAIL_BYTES: usize = 256;
+
+/// Sanitize and bound upstream error detail before logging so control characters cannot forge log
+/// lines and oversized upstream bodies cannot bloat operator logs.
+fn sanitize_log_detail(detail: &str) -> String {
+    let mut sanitized = String::with_capacity(detail.len().min(MAX_LOG_DETAIL_BYTES));
+    let mut prev_space = false;
+    let mut truncated = false;
+    for ch in detail.trim().chars() {
+        let out = if ch.is_control() { ' ' } else { ch };
+        if out == ' ' {
+            if prev_space {
+                continue;
+            }
+            prev_space = true;
+        } else {
+            prev_space = false;
+        }
+        if sanitized.len() + out.len_utf8() > MAX_LOG_DETAIL_BYTES {
+            truncated = true;
+            break;
+        }
+        sanitized.push(out);
+    }
+    if truncated {
+        sanitized.push_str("...");
+    }
+    sanitized
+}
 
 /// Run a call of the message store on a blocking worker. The store's calls block (on
 /// FoundationDB's network thread or on RocksDB), and must not hold up the async runtime.
