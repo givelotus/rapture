@@ -1,9 +1,11 @@
 /** @jest-environment node */
 import { createHash, webcrypto } from 'node:crypto'
+import vm from 'node:vm'
 import {
   PASSKEY_PRF_SALT_DOMAIN,
   PasskeyAccountError,
   addPasskeyKekSlot,
+  bytesToBase64Url,
   createPasskeyWrappedVault,
   generateIndependentCodex32Root,
   getPasskeyAccountRoot,
@@ -16,6 +18,9 @@ function prepareBrowser(
   credentialsGet?: (
     options?: CredentialRequestOptions,
   ) => Promise<Credential | null>,
+  credentialsCreate?: (
+    options?: CredentialCreationOptions,
+  ) => Promise<Credential | null>,
 ) {
   Object.defineProperties(globalThis, {
     crypto: { configurable: true, value: webcrypto },
@@ -25,7 +30,7 @@ function prepareBrowser(
       configurable: true,
       value: {
         credentials: {
-          create: () => Promise.resolve(null),
+          create: credentialsCreate ?? (() => Promise.resolve(null)),
           get: credentialsGet ?? (() => Promise.resolve(null)),
         },
       },
@@ -261,5 +266,289 @@ describe('getPasskeyAccountRoot login allowCredentials', () => {
       getPasskeyAccountRoot('login', { vaultStore: store }),
     ).rejects.toBeInstanceOf(PasskeyAccountError)
     expect(capturedPublicKey?.allowCredentials).toBeUndefined()
+  })
+})
+
+describe('browserWebAuthnAdapter PRF and credentialId extraction', () => {
+  beforeEach(() => {
+    prepareBrowser()
+  })
+
+  it('accepts plain 32-byte JS array PRF results on createCredential and getCredential and unlocks the vault', async () => {
+    const credId = Uint8Array.of(12, 34, 56, 78, 90)
+    const prfBytes = deterministicPrf(
+      credId,
+      'app.rapture.test',
+      new Uint8Array(
+        createHash('sha256').update(PASSKEY_PRF_SALT_DOMAIN).digest(),
+      ),
+    )
+    const prfArray = Array.from(prfBytes)
+
+    const credentialsCreate = jest.fn(async () => ({
+      rawId: credId.buffer.slice(
+        credId.byteOffset,
+        credId.byteOffset + credId.byteLength,
+      ),
+      getClientExtensionResults: () => ({
+        prf: {
+          enabled: true,
+          results: {
+            first: [...prfArray],
+          },
+        },
+      }),
+    })) as unknown as (
+      options?: CredentialCreationOptions,
+    ) => Promise<Credential | null>
+
+    const credentialsGet = jest.fn(async () => ({
+      rawId: credId.buffer.slice(
+        credId.byteOffset,
+        credId.byteOffset + credId.byteLength,
+      ),
+      getClientExtensionResults: () => ({
+        prf: {
+          results: {
+            first: [...prfArray],
+          },
+        },
+      }),
+    })) as unknown as (
+      options?: CredentialRequestOptions,
+    ) => Promise<Credential | null>
+
+    prepareBrowser(credentialsGet, credentialsCreate)
+
+    const { store } = memoryVaultStore([])
+    const createdSeed = await getPasskeyAccountRoot('create', {
+      vaultStore: store,
+    })
+    const unlockedSeed = await getPasskeyAccountRoot('login', {
+      vaultStore: store,
+    })
+
+    expect(Buffer.from(unlockedSeed)).toEqual(Buffer.from(createdSeed))
+    expect(credentialsCreate).toHaveBeenCalledTimes(1)
+    expect(credentialsGet).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects sparse, inherited-index, non-integer, out-of-range, and wrong-length PRF arrays with PasskeyAccountError("prf")', async () => {
+    const credId = Uint8Array.of(1, 2, 3, 4)
+    const seed = generateIndependentCodex32Root()
+    const validPrf = new Uint8Array(32).fill(0x55)
+    const vault = await createPasskeyWrappedVault({
+      seed,
+      credentialId: credId,
+      prfOutput: validPrf,
+      vaultId: 'vault-invalid-prf',
+    })
+    const { store } = memoryVaultStore([vault])
+
+    const sparse = new Array<number>(32)
+    for (let i = 0; i < 32; i++) {
+      if (i !== 7) sparse[i] = 1
+    }
+
+    const inheritedProto = Object.create(Array.prototype) as Record<
+      number,
+      number
+    >
+    inheritedProto[3] = 42
+    const withInherited = new Array<number>(32)
+    for (let i = 0; i < 32; i++) {
+      if (i !== 3) withInherited[i] = 1
+    }
+    Object.setPrototypeOf(withInherited, inheritedProto)
+
+    const nonInteger = Array.from({ length: 32 }, (_, i) => (i === 5 ? 1.5 : 1))
+    const negative = Array.from({ length: 32 }, (_, i) => (i === 0 ? -1 : 1))
+    const overflow = Array.from({ length: 32 }, (_, i) => (i === 31 ? 256 : 1))
+    const tooShort = Array.from({ length: 31 }, () => 1)
+    const tooLong = Array.from({ length: 33 }, () => 1)
+
+    const invalidInputs: unknown[] = [
+      sparse,
+      withInherited,
+      nonInteger,
+      negative,
+      overflow,
+      tooShort,
+      tooLong,
+    ]
+
+    for (const first of invalidInputs) {
+      const credentialsGet = jest.fn(async () => ({
+        rawId: credId.buffer.slice(
+          credId.byteOffset,
+          credId.byteOffset + credId.byteLength,
+        ),
+        getClientExtensionResults: () => ({
+          prf: {
+            results: { first },
+          },
+        }),
+      })) as unknown as (
+        options?: CredentialRequestOptions,
+      ) => Promise<Credential | null>
+      prepareBrowser(credentialsGet)
+
+      await expect(
+        getPasskeyAccountRoot('login', { vaultStore: store }),
+      ).rejects.toMatchObject({
+        name: 'PasskeyAccountError',
+        code: 'prf',
+      })
+    }
+  })
+
+  it('accepts cross-realm ArrayBuffer and non-zero byteOffset Uint8Array subarray PRF outputs', async () => {
+    const credId = Uint8Array.of(15, 25, 35, 45)
+    const seed = generateIndependentCodex32Root()
+    const prfBytes = Uint8Array.from(
+      { length: 32 },
+      (_, i) => (i * 7 + 3) & 0xff,
+    )
+    const vault = await createPasskeyWrappedVault({
+      seed,
+      credentialId: credId,
+      prfOutput: prfBytes,
+      vaultId: 'vault-cross-realm',
+    })
+    const { store } = memoryVaultStore([vault])
+
+    // Cross-realm ArrayBuffer created in a separate vm context
+    const crossRealmBuffer = vm.runInNewContext(
+      `(() => {
+        const buf = new ArrayBuffer(32);
+        const view = new Uint8Array(buf);
+        const src = ${JSON.stringify(Array.from(prfBytes))};
+        for (let i = 0; i < 32; i++) view[i] = src[i];
+        return buf;
+      })()`,
+    ) as ArrayBuffer
+    expect(crossRealmBuffer instanceof ArrayBuffer).toBe(false)
+
+    prepareBrowser(
+      jest.fn(async () => ({
+        rawId: credId.buffer.slice(
+          credId.byteOffset,
+          credId.byteOffset + credId.byteLength,
+        ),
+        getClientExtensionResults: () => ({
+          prf: {
+            results: { first: crossRealmBuffer },
+          },
+        }),
+      })) as unknown as (
+        options?: CredentialRequestOptions,
+      ) => Promise<Credential | null>,
+    )
+
+    const unlockedFromCrossRealm = await getPasskeyAccountRoot('login', {
+      vaultStore: store,
+    })
+    expect(Buffer.from(unlockedFromCrossRealm)).toEqual(Buffer.from(seed))
+
+    // Uint8Array subarray with non-zero byteOffset
+    const padded = new Uint8Array(48).fill(0xee)
+    padded.set(prfBytes, 8)
+    const subarray = padded.subarray(8, 40)
+    expect(subarray.byteOffset).toBe(8)
+
+    prepareBrowser(
+      jest.fn(async () => ({
+        rawId: credId.buffer.slice(
+          credId.byteOffset,
+          credId.byteOffset + credId.byteLength,
+        ),
+        getClientExtensionResults: () => ({
+          prf: {
+            results: { first: subarray },
+          },
+        }),
+      })) as unknown as (
+        options?: CredentialRequestOptions,
+      ) => Promise<Credential | null>,
+    )
+
+    const unlockedFromSubarray = await getPasskeyAccountRoot('login', {
+      vaultStore: store,
+    })
+    expect(Buffer.from(unlockedFromSubarray)).toEqual(Buffer.from(seed))
+  })
+
+  it('extracts credentialId from plain byte array rawId and falls back to base64url credential.id', async () => {
+    const credId = Uint8Array.of(99, 100, 101, 102, 103)
+    const seed = generateIndependentCodex32Root()
+    const prfBytes = new Uint8Array(32).fill(0x7a)
+    const vault = await createPasskeyWrappedVault({
+      seed,
+      credentialId: credId,
+      prfOutput: prfBytes,
+      vaultId: 'vault-cred-id',
+    })
+    const { store } = memoryVaultStore([vault])
+
+    // 1. Plain byte array rawId
+    prepareBrowser(
+      jest.fn(async () => ({
+        rawId: Array.from(credId),
+        getClientExtensionResults: () => ({
+          prf: {
+            results: { first: Array.from(prfBytes) },
+          },
+        }),
+      })) as unknown as (
+        options?: CredentialRequestOptions,
+      ) => Promise<Credential | null>,
+    )
+
+    const unlockedFromArrayRawId = await getPasskeyAccountRoot('login', {
+      vaultStore: store,
+    })
+    expect(Buffer.from(unlockedFromArrayRawId)).toEqual(Buffer.from(seed))
+
+    // 2. Missing rawId with base64url credential.id fallback
+    prepareBrowser(
+      jest.fn(async () => ({
+        id: bytesToBase64Url(credId),
+        rawId: undefined,
+        getClientExtensionResults: () => ({
+          prf: {
+            results: { first: Array.from(prfBytes) },
+          },
+        }),
+      })) as unknown as (
+        options?: CredentialRequestOptions,
+      ) => Promise<Credential | null>,
+    )
+
+    const unlockedFromIdFallback = await getPasskeyAccountRoot('login', {
+      vaultStore: store,
+    })
+    expect(Buffer.from(unlockedFromIdFallback)).toEqual(Buffer.from(seed))
+
+    // 3. Both rawId and id missing/unusable -> PasskeyAccountError('failed')
+    prepareBrowser(
+      jest.fn(async () => ({
+        id: '',
+        rawId: [],
+        getClientExtensionResults: () => ({
+          prf: {
+            results: { first: Array.from(prfBytes) },
+          },
+        }),
+      })) as unknown as (
+        options?: CredentialRequestOptions,
+      ) => Promise<Credential | null>,
+    )
+
+    await expect(
+      getPasskeyAccountRoot('login', { vaultStore: store }),
+    ).rejects.toMatchObject({
+      name: 'PasskeyAccountError',
+      code: 'failed',
+    })
   })
 })
