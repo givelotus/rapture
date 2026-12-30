@@ -243,6 +243,8 @@ interface PendingSend {
    * (`markRelaySubmitted`) or definitively refused (`releaseIfUnknown`).
    */
   readonly relayManaged?: boolean
+  /** Epoch milliseconds when this pending send was recorded locally. */
+  readonly createdAt?: number
 }
 
 /**
@@ -425,7 +427,8 @@ function parseState(
           (Array.isArray(send.changeOutputs) &&
             send.changeOutputs.every(validPendingChangeOutput))) &&
         (send.relayManaged === undefined ||
-          typeof send.relayManaged === 'boolean'),
+          typeof send.relayManaged === 'boolean') &&
+        (send.createdAt === undefined || Number.isSafeInteger(send.createdAt)),
     ) ||
     !Array.isArray(state.consumedInputs) ||
     !state.consumedInputs.every(validOutpoint) ||
@@ -1565,6 +1568,7 @@ export class LotusWallet implements NativeWalletHandle {
               raw: tx.raw,
               inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
               ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
+              createdAt: Date.now(),
             },
           ],
           sends: [
@@ -1799,6 +1803,7 @@ export class LotusWallet implements NativeWalletHandle {
             inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
             ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
             ...(!params.broadcast ? { relayManaged: true } : {}),
+            createdAt: Date.now(),
           },
         ],
         sends: [
@@ -1891,6 +1896,7 @@ export class LotusWallet implements NativeWalletHandle {
               )
             : this.state.pending,
       })
+      if (update.outcome === 'delivered') this.rebuildCoinList()
     })
   }
 
@@ -1908,6 +1914,7 @@ export class LotusWallet implements NativeWalletHandle {
           row.txid === txid ? { ...row, relayManaged: false } : row,
         ),
       })
+      this.rebuildCoinList()
     })
   }
 
@@ -2280,8 +2287,29 @@ export class LotusWallet implements NativeWalletHandle {
         }
         if (state === 'pending') continue
         // Relay-managed transactions (`broadcast: false`) must NOT be directly broadcast or
-        // dropped by `finishPending()` while the relay flow owns exposure/refusal.
-        if (send.relayManaged) continue
+        // dropped by `finishPending()` while the relay flow actively owns exposure/refusal,
+        // unless their relay stamp record is already settled or the pending entry is orphaned.
+        if (send.relayManaged) {
+          const relayStamp = Object.values(this.state.relayStamps ?? {}).find(
+            row => row.txid === send.txid,
+          )
+          if (relayStamp?.outcome === 'dead') {
+            await this.exclusive(async () => this.dropPending(send.txid, false))
+            continue
+          }
+          if (relayStamp?.outcome === 'delivered') {
+            await this.markRelaySubmitted(send.txid)
+            // Fall through to rebroadcast + LotusBroadcastRefused rollback logic.
+          } else if (
+            !relayStamp &&
+            Date.now() - (send.createdAt ?? 0) > 60_000
+          ) {
+            await this.exclusive(async () => this.dropPending(send.txid, false))
+            continue
+          } else {
+            continue
+          }
+        }
         try {
           await this.indexer.broadcast(send.raw, send.txid)
         } catch (reason) {
@@ -2396,6 +2424,7 @@ export class LotusWallet implements NativeWalletHandle {
       })
     }
     for (const send of this.state.pending) {
+      if (send.relayManaged) continue
       for (const ch of send.changeOutputs ?? []) {
         const key = outpointKey({ txid: send.txid, outIdx: ch.outIdx })
         if (byKey.has(key)) continue
