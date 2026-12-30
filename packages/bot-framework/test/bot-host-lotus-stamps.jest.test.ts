@@ -298,6 +298,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       childIndex: 0,
       valueAtoms: 3_500n,
     })
+    await senderPayer.markRelaySubmitted(incomingPaid.txid)
 
     let incomingSpent = false
     const confirmedIndexer = () => ({
@@ -349,6 +350,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
             valueAtoms: params.stampValue,
             skipSync: true,
           })
+          await params.lotusStampPayer.markRelaySubmitted(replyPaid.txid)
           signedReplyTxid = replyPaid.txid
         }
         const digest = 'dd'.repeat(32)
@@ -1245,6 +1247,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
             childIndex: 0,
             valueAtoms: params.stampValue,
           })
+          await params.lotusStampPayer.markRelaySubmitted(replyPaid.txid)
           signedReplyTxids.push(replyPaid.txid)
           stampSpentInMempool = true
         }

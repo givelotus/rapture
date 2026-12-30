@@ -632,6 +632,7 @@ describe('custody multi-identity slot derivation', () => {
         childIndex: 0,
         valueAtoms: 50_000n,
       })
+      await payer.markRelaySubmitted(stampForSlot1.txid)
       const walletOnSlot1 = await LotusWallet.create({
         chainIdentifier: 'lotus-regtest',
         seed: sharedBtcRoot.bytes,
