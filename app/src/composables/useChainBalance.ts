@@ -50,6 +50,31 @@ import { walletSupport } from '../utils/wallet-support'
 import { WALLET_CONFIGS } from '../utils/wallet-configs'
 import { useStampChain } from './useStampChain'
 import { messagingState } from '../utils/messaging-state'
+import { useTabCoordinatorStore } from '../stores/tab-coordinator'
+import type { TabRpcClientHandle } from '../utils/tab-rpc'
+
+export interface PublicChainBalanceSnapshot {
+  secondaryStates: Record<string, ChainBalanceState & { revision: number }>
+  solanaState: ChainBalanceState
+  solanaTokenObservation: TokenObservation
+  solanaScope: { revision: number; networkId: string } | undefined
+}
+
+let followerChainRpcClient: Pick<TabRpcClientHandle, 'call'> | null = null
+
+export function setChainBalanceTabRpcClient(
+  client: Pick<TabRpcClientHandle, 'call'> | null,
+): void {
+  followerChainRpcClient = client
+}
+
+function isFollowerTab(): boolean {
+  try {
+    return useTabCoordinatorStore().isFollower
+  } catch {
+    return false
+  }
+}
 
 export interface TokenItem {
   id: string
@@ -485,6 +510,7 @@ function secondaryRows(includeAllConfigs = true): string[] {
 /** One background pass. `ignoreDue` (account change) reads every row now; otherwise a row is
  * read only once its success interval or failure backoff has passed. */
 function fetchSecondaryBalances(force: boolean, ignoreDue = false) {
+  if (isFollowerTab()) return
   const batchGen = ++secondaryBatchGeneration
   const due = (chain: string) => ignoreDue || backgroundReadDue(chain)
   const requested = [...new Set([...requestedChains].map(c => c.value))]
@@ -589,6 +615,7 @@ function scheduleLotusPolling() {
   if (lotusPollTimer !== undefined) clearTimeout(lotusPollTimer)
   lotusPollTimer = undefined
   if (
+    isFollowerTab() ||
     multichainConsumers === 0 ||
     typeof document === 'undefined' ||
     !document ||
@@ -612,6 +639,7 @@ function scheduleLotusPolling() {
 function schedulePolling() {
   clearPollingTimer()
   if (
+    isFollowerTab() ||
     multichainConsumers === 0 ||
     typeof document === 'undefined' ||
     !document ||
@@ -631,6 +659,7 @@ export async function fetchChainBalance(
   chain: string,
   force = false,
 ): Promise<void> {
+  if (isFollowerTab()) return
   if (isPrimaryChain(chain)) return
   if (!isSolanaChain(chain)) {
     const chainIdentifier = secondaryChainIdentifier(chain)
@@ -932,6 +961,7 @@ function onAppState(event: Event) {
 
 function acquireMultichain() {
   multichainConsumers++
+  if (isFollowerTab()) return
   if (multichainConsumers === 1) {
     stopStatusWatch = watch(
       () => [
@@ -1008,6 +1038,84 @@ function releaseMultichain() {
   multichainBackgrounded = false
 }
 
+export function getPublicChainBalanceSnapshot(): PublicChainBalanceSnapshot {
+  const nextSecondary: Record<
+    string,
+    ChainBalanceState & { revision: number }
+  > = {}
+  for (const [chainId, entry] of Object.entries(secondaryStates)) {
+    nextSecondary[chainId] = { ...entry }
+  }
+  return {
+    secondaryStates: nextSecondary,
+    solanaState: { ...solanaState.value },
+    solanaTokenObservation:
+      solanaTokenObservation.value.status === 'available'
+        ? {
+            status: 'available',
+            tokens: solanaTokenObservation.value.tokens.map(token => ({
+              ...token,
+            })),
+          }
+        : {
+            status: solanaTokenObservation.value.status,
+            ...(solanaTokenObservation.value.lastKnown !== undefined
+              ? {
+                  lastKnown: solanaTokenObservation.value.lastKnown.map(
+                    token => ({ ...token }),
+                  ),
+                }
+              : {}),
+          },
+    solanaScope: solanaScope.value ? { ...solanaScope.value } : undefined,
+  }
+}
+
+export function applyFollowerChainBalanceSnapshot(
+  snapshot: PublicChainBalanceSnapshot,
+): void {
+  const incomingKeys = new Set(Object.keys(snapshot.secondaryStates))
+  for (const existingKey of Object.keys(secondaryStates)) {
+    if (!incomingKeys.has(existingKey)) {
+      delete secondaryStates[existingKey]
+    }
+  }
+  for (const [chainId, entry] of Object.entries(snapshot.secondaryStates)) {
+    secondaryStates[chainId] = { ...entry }
+  }
+  solanaState.value = { ...snapshot.solanaState }
+  solanaTokenObservation.value =
+    snapshot.solanaTokenObservation.status === 'available'
+      ? {
+          status: 'available',
+          tokens: snapshot.solanaTokenObservation.tokens.map(token => ({
+            ...token,
+          })),
+        }
+      : {
+          status: snapshot.solanaTokenObservation.status,
+          ...(snapshot.solanaTokenObservation.lastKnown !== undefined
+            ? {
+                lastKnown: snapshot.solanaTokenObservation.lastKnown.map(
+                  token => ({ ...token }),
+                ),
+              }
+            : {}),
+        }
+  solanaScope.value = snapshot.solanaScope
+    ? { ...snapshot.solanaScope }
+    : undefined
+}
+
+async function refreshChain(chain: string): Promise<void> {
+  if (isFollowerTab()) {
+    if (!followerChainRpcClient) return
+    await followerChainRpcClient.call('balance.refreshChain', { chain })
+    return
+  }
+  await fetchChainBalance(chain, true)
+}
+
 /**
  * Accesses balance state for any chain ('monad', 'ecash', 'solana', etc.).
  */
@@ -1021,10 +1129,12 @@ export function useChainBalance(chainRef: Ref<string> | string) {
     onMounted(() => {
       requestedChains.add(chain)
       acquireMultichain()
-      void fetchChainBalance(chain.value)
-      stopChainWatch = watch(chain, value => {
-        void fetchChainBalance(value)
-      })
+      if (!isFollowerTab()) {
+        void fetchChainBalance(chain.value)
+        stopChainWatch = watch(chain, value => {
+          void fetchChainBalance(value)
+        })
+      }
     })
     onUnmounted(() => {
       requestedChains.delete(chain)
@@ -1091,7 +1201,7 @@ export function useChainBalance(chainRef: Ref<string> | string) {
       isPrimaryChain(chain.value) ? monad.refreshCordoned?.() : undefined,
     refresh: () => {
       if (isPrimaryChain(chain.value)) return monad.refresh()
-      return fetchChainBalance(chain.value, true)
+      return refreshChain(chain.value)
     },
   }
 }
@@ -1241,6 +1351,17 @@ export function useMultichainBalance(
       return secondaryState(chain).hasError
     },
     refreshAll: async () => {
+      if (isFollowerTab()) {
+        await monad.refresh()
+        if (!followerChainRpcClient) return
+        await followerChainRpcClient.call('balance.refreshChain', {
+          chain: 'solana',
+        })
+        for (const chain of secondaryRows()) {
+          await followerChainRpcClient.call('balance.refreshChain', { chain })
+        }
+        return
+      }
       await Promise.all([monad.refresh(), fetchChainBalance('solana', true)])
       for (const chain of secondaryRows()) {
         await fetchChainBalance(chain, true)

@@ -3,12 +3,15 @@
 import { setActivePinia, createPinia } from 'pinia'
 import { activeChain, type WalletHandle } from '@frank/wallet/chain'
 import {
+  attachFollowerActivityForwarder,
   CLAIM_RETRY_MS,
+  FOLLOWER_ACTIVITY_THROTTLE_MS,
   generateInstanceId,
   laterClaim,
   startActiveDeviceClaims,
   useLeaderStore,
 } from './leader'
+import { useTabCoordinatorStore } from './tab-coordinator'
 
 const ME = '0x1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a'
 const WALLET = { identity: { address: { raw: ME } } } as unknown as WalletHandle
@@ -395,6 +398,64 @@ describe('useLeaderStore', () => {
       expect(store.hasRecentFocusedRemoteDevice).toBe(true)
       store.clearRemotePresences()
       expect(store.hasRecentFocusedRemoteDevice).toBe(false)
+    })
+  })
+
+  describe('multi-tab follower behavior', () => {
+    afterEach(() => {
+      useTabCoordinatorStore().resetForTesting()
+      jest.useRealTimers()
+    })
+
+    it('startActiveDeviceClaims is a no-op when this tab is a follower', async () => {
+      const coordinator = useTabCoordinatorStore()
+      coordinator.role = 'follower'
+      const store = useLeaderStore()
+      const noteSpy = jest.spyOn(store, 'noteUserActivity')
+
+      const handle = startActiveDeviceClaims({
+        wallet: WALLET,
+        firstRead: Promise.resolve(),
+      })
+      await Promise.resolve()
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('pointerdown'))
+      document.dispatchEvent(new Event('keydown'))
+
+      expect(noteSpy).not.toHaveBeenCalled()
+      expect(store.accountKey).toBeNull()
+      handle.stop()
+      noteSpy.mockRestore()
+    })
+
+    it('attachFollowerActivityForwarder throttles pointerdown/keydown/focus to 5000ms and cleans up on stop', () => {
+      jest.useFakeTimers()
+      const onActivity = jest.fn()
+      const handle = attachFollowerActivityForwarder(onActivity)
+
+      // First activity fires immediately
+      document.dispatchEvent(new Event('pointerdown'))
+      expect(onActivity).toHaveBeenCalledTimes(1)
+
+      // Subsequent events within 5000ms are throttled
+      jest.advanceTimersByTime(1000)
+      document.dispatchEvent(new Event('keydown'))
+      jest.advanceTimersByTime(3999)
+      window.dispatchEvent(new Event('focus'))
+      expect(onActivity).toHaveBeenCalledTimes(1)
+
+      // Once 5000ms have elapsed, the next event forwards again
+      jest.advanceTimersByTime(1)
+      window.dispatchEvent(new Event('focus'))
+      expect(onActivity).toHaveBeenCalledTimes(2)
+
+      // After stop(), no further events are forwarded
+      handle.stop()
+      jest.advanceTimersByTime(FOLLOWER_ACTIVITY_THROTTLE_MS + 100)
+      document.dispatchEvent(new Event('pointerdown'))
+      document.dispatchEvent(new Event('keydown'))
+      window.dispatchEvent(new Event('focus'))
+      expect(onActivity).toHaveBeenCalledTimes(2)
     })
   })
 })
