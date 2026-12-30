@@ -490,3 +490,30 @@ test('uses opaque non-overlapping tab panels and ellipsized identity address inp
   )
   wrapper.unmount()
 })
+
+test('groups identity fields alongside the avatar and spans bio, account type, and links full width below', () => {
+  const wrapper = mount(ProfileComponent, {
+    props: { avatar: 'data:image/webp;base64,EXISTING' },
+    global: { mocks: { $t: (key: string) => key }, stubs: defaultStubs },
+  })
+  const topRow = wrapper.get('[data-test="profile-edit-top"]')
+  expect(topRow.find('[data-test="profile-input-name"]').exists()).toBe(true)
+  expect(topRow.find('[data-test="profile-input-username"]').exists()).toBe(
+    true,
+  )
+  expect(topRow.find('[data-test="profile-input-location"]').exists()).toBe(
+    true,
+  )
+  expect(topRow.find('[data-test="profile-choose-avatar-btn"]').exists()).toBe(
+    true,
+  )
+  expect(topRow.find('[data-test="profile-input-bio"]').exists()).toBe(false)
+
+  const details = wrapper.get('[data-test="profile-edit-details"]')
+  expect(details.find('[data-test="profile-input-bio"]').exists()).toBe(true)
+  expect(
+    details.find('[data-test="profile-select-account-type"]').exists(),
+  ).toBe(true)
+  expect(details.find('[data-test="profile-add-link"]').exists()).toBe(true)
+  wrapper.unmount()
+})
