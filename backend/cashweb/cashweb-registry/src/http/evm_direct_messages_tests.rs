@@ -2071,3 +2071,22 @@ async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
     rpc_task.await.unwrap();
     fixture.stop().await;
 }
+
+#[test]
+fn sanitize_log_detail_strips_control_chars_and_bounds_length() {
+    assert_eq!(
+        sanitize_log_detail("  min relay fee not met\r\nforged=1\t\x1b[31mred  "),
+        "min relay fee not met forged=1 [31mred"
+    );
+
+    let long = "a".repeat(MAX_LOG_DETAIL_BYTES + 40);
+    let bounded = sanitize_log_detail(&long);
+    assert_eq!(bounded.len(), MAX_LOG_DETAIL_BYTES + 3);
+    assert!(bounded.ends_with("..."));
+    assert!(bounded.starts_with(&"a".repeat(MAX_LOG_DETAIL_BYTES)));
+
+    let utf8_boundary = format!("{}\u{2026}", "x".repeat(MAX_LOG_DETAIL_BYTES - 1));
+    let bounded_utf8 = sanitize_log_detail(&utf8_boundary);
+    assert_eq!(bounded_utf8.len(), MAX_LOG_DETAIL_BYTES - 1 + 3);
+    assert!(bounded_utf8.ends_with("..."));
+}

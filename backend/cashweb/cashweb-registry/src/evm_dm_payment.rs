@@ -503,7 +503,6 @@ pub(crate) enum LotusDmBroadcastDecision {
         /// Stable machine-readable dead-response reason.
         reason: &'static str,
         /// Human-readable Chronik refusal detail.
-        #[allow(dead_code)]
         detail: String,
     },
     /// Chronik was unavailable or timed out. Retryable; the DM must not be stored or delivered.
