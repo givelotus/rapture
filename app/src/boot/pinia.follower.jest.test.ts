@@ -24,6 +24,7 @@ import type { Router } from 'vue-router'
 import bootPinia, {
   activateLeaderPiniaStorage,
   isPiniaFollowerMode,
+  rehydratePromotedPiniaStores,
   setPiniaFollowerMode,
 } from './pinia'
 
@@ -209,5 +210,67 @@ describe('Pinia zero-IDB follower mode and leader promotion', () => {
     await expect(postStore.restored).resolves.toBe(true)
     expect(postRestore).toHaveBeenCalledTimes(1)
     expect(postStore.label).toBe('hydrated-post')
+  })
+
+  it('pauses LevelDB writes when a leader demotes to follower mode and resumes on re-promotion', async () => {
+    const app = createApp({})
+    bootPinia({ app, router: fakeRouter, followerMode: false })
+
+    const save = jest.fn(async () => undefined)
+    const restore = jest.fn(async () => ({ count: 1 }))
+    const useLeaderStore = defineStore(`demote-leader-${storeSeq++}`, {
+      state: () => ({ count: 0 }),
+      storage: { save, restore },
+    })
+
+    const store = useLeaderStore()
+    await store.restored
+
+    // Active leader persists mutations.
+    store.$patch({ count: 2 })
+    await nextTick()
+    await store.flushPersistence()
+    expect(save).toHaveBeenCalledTimes(1)
+
+    // Demote to follower: incoming follower snapshots must NOT write to LevelDB.
+    setPiniaFollowerMode(true)
+    store.$patch({ count: 3 })
+    store.count = 4
+    await nextTick()
+    await store.flushPersistence()
+    expect(save).toHaveBeenCalledTimes(1)
+
+    // Re-promote: persistence writes resume cleanly.
+    setPiniaFollowerMode(false)
+    store.$patch({ count: 5 })
+    await nextTick()
+    await store.flushPersistence()
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('rehydratePromotedPiniaStores hydrates pre-existing follower stores once after promotion', async () => {
+    const app = createApp({})
+    bootPinia({ app, router: fakeRouter, followerMode: true })
+
+    const save = jest.fn(async () => undefined)
+    const restore = jest.fn(async () => ({ value: 'restored-after-timeout' }))
+    const useUnloadedStore = defineStore(`rehydrate-promote-${storeSeq++}`, {
+      state: () => ({ value: 'empty' }),
+      storage: { save, restore },
+    })
+
+    const store = useUnloadedStore()
+    await store.restored
+    expect(store.value).toBe('empty')
+    expect(restore).not.toHaveBeenCalled()
+
+    activateLeaderPiniaStorage()
+    await rehydratePromotedPiniaStores()
+    expect(restore).toHaveBeenCalledTimes(1)
+    expect(store.value).toBe('restored-after-timeout')
+
+    // Calling again is a no-op because the store was already hydrated.
+    await rehydratePromotedPiniaStores()
+    expect(restore).toHaveBeenCalledTimes(1)
   })
 })

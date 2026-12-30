@@ -3,6 +3,7 @@ import { openExternalUrl } from './external-url'
 import { transactionExplorerUrl } from './explorer'
 import { previewOf } from './markdown-plain-text'
 import { translateMessage } from 'src/i18n'
+import { isFollowerTab } from './tab-rpc-client'
 
 const $t = (key: string) => translateMessage(key)
 
@@ -100,8 +101,6 @@ export function sentTransactionNotify(
     actions,
   })
 }
-import { isFollowerTab } from './tab-rpc-client'
-
 const activeNotifications = new Map<string, Notification>()
 const notificationCallbacksByTag = new Map<string, () => void>()
 let lastNotificationCallback: (() => void) | null = null

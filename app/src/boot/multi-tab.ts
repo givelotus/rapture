@@ -26,7 +26,11 @@ import {
   type FollowerStateSyncHandle,
   type LeaderStateSyncHandle,
 } from '../utils/tab-state-sync'
-import { activateLeaderPiniaStorage } from './pinia'
+import {
+  activateLeaderPiniaStorage,
+  rehydratePromotedPiniaStores,
+  setPiniaFollowerMode,
+} from './pinia'
 
 type TabCoordinatorStore = ReturnType<typeof useTabCoordinatorStore>
 
@@ -128,7 +132,9 @@ export async function handlePromoteToLeader(
   tabCoordinator: TabCoordinatorStore,
 ): Promise<void> {
   stopFollowerRuntime()
+  setPiniaFollowerMode(false)
   await Promise.resolve(activateLeaderPiniaStorage())
+  await rehydratePromotedPiniaStores()
   await accountSession.promoteFromFollower()
   resumeLeaderBalancePolling()
   resumeLeaderChainBalancePolling()
@@ -139,6 +145,7 @@ export async function handlePromoteToLeader(
 export async function handleDemoteToFollower(
   tabCoordinator: TabCoordinatorStore,
 ): Promise<void> {
+  setPiniaFollowerMode(true)
   stopLeaderRuntime()
   await closeMessageStore()
   accountSession.enterFollowerMode()
@@ -155,8 +162,10 @@ export function handleLeaderChange(
 export async function initMultiTabBoot(
   tabCoordinator: TabCoordinatorStore,
 ): Promise<void> {
+  let initialElectionSettled = false
   await tabCoordinator.initMultiTab({
     onPromote: async () => {
+      if (!initialElectionSettled) return
       await handlePromoteToLeader(tabCoordinator)
     },
     onDemote: async () => {
@@ -166,6 +175,7 @@ export async function initMultiTabBoot(
       handleLeaderChange(leaderTabId, epoch)
     },
   })
+  initialElectionSettled = true
 }
 
 export function resetMultiTabRuntimeForTesting(): void {

@@ -216,7 +216,7 @@ export function createStoragePlugin(
     let processedMutation = 0
     store.$subscribe(
       () => {
-        if (isRehydrating) return
+        if (isRehydrating || piniaFollowerMode) return
         issuedMutation += 1
       },
       { flush: 'sync' },
@@ -229,7 +229,7 @@ export function createStoragePlugin(
     let hasPersistenceError = false
     let persistenceError: unknown
     store.$subscribe((mutation, state) => {
-      if (isRehydrating) return
+      if (isRehydrating || piniaFollowerMode) return
       processedMutation = issuedMutation
       let write: Promise<void>
       try {
@@ -337,6 +337,7 @@ interface LeaderStorageBackend {
 interface FollowerBootState {
   backendRef: { current: LeaderStorageBackend | null }
   onPromoteCallbacks: Array<(backend: LeaderStorageBackend) => void>
+  rehydrateUnloadedCallbacks: Array<() => Promise<void>>
 }
 
 let piniaFollowerMode = false
@@ -376,6 +377,7 @@ function createFollowerAwareStoragePlugin(
     const { save, restore } = options.storage
     let activeBackend: LeaderStorageBackend | null = null
     let isRehydrating = false
+    let hasHydratedFromStorage = false
     let issuedMutation = 0
     let processedMutation = 0
     let writeDrain = Promise.resolve()
@@ -405,6 +407,7 @@ function createFollowerAwareStoragePlugin(
       try {
         store.$patch(partialState)
         await nextTick()
+        hasHydratedFromStorage = true
       } finally {
         isRehydrating = false
       }
@@ -425,6 +428,7 @@ function createFollowerAwareStoragePlugin(
         )
         store.$patch(partialState)
         await nextTick()
+        hasHydratedFromStorage = true
       } finally {
         isRehydrating = false
       }
@@ -432,14 +436,14 @@ function createFollowerAwareStoragePlugin(
 
     store.$subscribe(
       () => {
-        if (!activeBackend || isRehydrating) return
+        if (!activeBackend || isRehydrating || piniaFollowerMode) return
         issuedMutation += 1
       },
       { flush: 'sync' },
     )
 
     store.$subscribe((mutation, state) => {
-      if (!activeBackend || isRehydrating) return
+      if (!activeBackend || isRehydrating || piniaFollowerMode) return
       processedMutation = issuedMutation
       let write: Promise<void>
       try {
@@ -468,6 +472,12 @@ function createFollowerAwareStoragePlugin(
       if (hasPersistenceError) throw persistenceError
     }
 
+    async function rehydrate() {
+      if (!activeBackend) return
+      const metadata = await activeMetadataPromise(activeBackend)
+      await hydrate(activeBackend, metadata)
+    }
+
     followerState.onPromoteCallbacks.push(backend => {
       activeBackend = backend
       if (isIdentityScoped()) {
@@ -479,14 +489,15 @@ function createFollowerAwareStoragePlugin(
       }
     })
 
+    followerState.rehydrateUnloadedCallbacks.push(async () => {
+      if (!activeBackend || hasHydratedFromStorage) return
+      await rehydrate()
+    })
+
     return {
       restored: Promise.resolve(true),
       flushPersistence,
-      async rehydrate() {
-        if (!activeBackend) return
-        const metadata = await activeMetadataPromise(activeBackend)
-        await hydrate(activeBackend, metadata)
-      },
+      rehydrate,
     }
   }
 }
@@ -522,6 +533,13 @@ export function activateLeaderPiniaStorage(options?: {
   }
 }
 
+export async function rehydratePromotedPiniaStores(): Promise<void> {
+  const followerState = activeFollowerBootState
+  if (!followerState || !followerState.backendRef.current) return
+  const callbacks = followerState.rehydrateUnloadedCallbacks.splice(0)
+  await Promise.allSettled(callbacks.map(rehydrate => rehydrate()))
+}
+
 export interface PiniaBootContext extends BootContext {
   pinia?: Pinia
   followerMode?: boolean
@@ -546,6 +564,7 @@ export default function bootPinia({
     const followerState: FollowerBootState = {
       backendRef: { current: null },
       onPromoteCallbacks: [],
+      rehydrateUnloadedCallbacks: [],
     }
     activeFollowerBootState = followerState
     pinia.use(createFollowerAwareStoragePlugin(followerState))
