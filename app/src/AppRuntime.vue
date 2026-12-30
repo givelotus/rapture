@@ -42,7 +42,7 @@
 
   <!-- Yielded Standby Overlay -->
   <UiDialog :open="tabCoordinator.isYielded" persistent hide-header>
-    <UiCard style="min-width: 320px; max-width: 480px" class="q-pa-md">
+    <UiCard class="full-width q-pa-md">
       <UiCardSection class="row items-center q-pb-none">
         <UiAvatar icon="tab" color="primary" text-color="white" />
         <div class="text-h6 q-ml-md">

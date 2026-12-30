@@ -3486,6 +3486,10 @@ export const rawFrFR = {
     passwordPlaceholder: 'Saisissez votre mot de passe',
     wrongPassword: 'Mot de passe incorrect. Veuillez réessayer.',
     unlockCancelled: 'Déverrouillage annulé. Réessayez lorsque vous êtes prêt.',
+    passkeyNotFound:
+      'Cette clé d’accès ne correspond pas à ce compte local. Essayez de sélectionner la clé d’accès créée pour ce compte.',
+    passkeyPrfFailed:
+      'Votre navigateur n’a pas renvoyé de clé de déverrouillage pour cette clé d’accès. Veuillez réessayer.',
     unlockFailed:
       'Impossible de déverrouiller pour le moment. Veuillez réessayer.',
   },

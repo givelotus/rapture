@@ -145,6 +145,27 @@ describe('SessionLockOverlay.vue', () => {
     )
   })
 
+  it('shows clear plain-English errors for Passkey not_found and prf failures', async () => {
+    mockSupportsPasskeyPrf.mockReturnValue(true)
+    mockListPasskeyVaults.mockReturnValue([{ vaultId: 'v1' }])
+    mockUnlock
+      .mockRejectedValueOnce(new PasskeyAccountError('not_found'))
+      .mockRejectedValueOnce(new PasskeyAccountError('prf'))
+
+    const wrapper = mountOverlay()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-test="session-unlock-error"]').text()).toBe(
+      en.sessionLock.passkeyNotFound,
+    )
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-test="session-unlock-error"]').text()).toBe(
+      en.sessionLock.passkeyPrfFailed,
+    )
+  })
+
   it('allows unlocking with either Password or Passkey when both vaults exist', async () => {
     mockHasPasswordVault.mockReturnValue(true)
     mockSupportsPasskeyPrf.mockReturnValue(true)

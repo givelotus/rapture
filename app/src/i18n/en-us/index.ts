@@ -3371,6 +3371,10 @@ export const rawEnUS = {
     passwordPlaceholder: 'Enter your password',
     wrongPassword: 'Incorrect password. Please try again.',
     unlockCancelled: 'Unlock was cancelled. Try again when ready.',
+    passkeyNotFound:
+      'That Passkey does not match this local account. Try selecting the Passkey you created for this account.',
+    passkeyPrfFailed:
+      'Your browser did not return a Passkey unlock key. Please try again.',
     unlockFailed: 'Could not unlock right now. Please try again.',
   },
   vaultProtection: {
