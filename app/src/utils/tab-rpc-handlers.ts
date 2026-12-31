@@ -251,6 +251,21 @@ export function startLeaderRpcServer(
       return useChatStore().deleteConversation(conversationId)
     },
 
+    'chats.setConversationPinned': params => {
+      const input = asRecord(params)
+      const conversationId = requireString(
+        input.conversationId,
+        'conversationId',
+      )
+      if (typeof input.pinned !== 'boolean') {
+        throw new TabRpcError('INVALID_PARAMS', 'pinned must be a boolean')
+      }
+      return useChatStore().setConversationPinned({
+        conversationId,
+        pinned: input.pinned,
+      })
+    },
+
     'chats.markConversationRead': params => {
       const target = extractStringParam(params, [
         'addressOrId',

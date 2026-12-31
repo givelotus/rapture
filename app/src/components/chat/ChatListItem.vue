@@ -75,6 +75,14 @@
                   {{ titleName }}
                 </div>
                 <UiIcon
+                  v-if="isPinned"
+                  name="tag"
+                  size="xs"
+                  class="q-ml-xs text-muted chat-pinned-icon"
+                  :title="$t('chatListMenu.pinnedLabel')"
+                  data-testid="chat-pinned-icon"
+                />
+                <UiIcon
                   v-if="isMuted"
                   name="notifications_off"
                   size="xs"
@@ -222,6 +230,24 @@
             <UiIcon name="content_copy" size="xs" />
           </template>
           {{ $t('chatListMenu.copyAddress') }}
+        </UiListItem>
+        <UiListItem
+          v-if="effectiveId"
+          clickable
+          :data-testid="isPinned ? 'chat-menu-unpin' : 'chat-menu-pin'"
+          @click="
+            () => {
+              close()
+              togglePin()
+            }
+          "
+        >
+          <template #avatar>
+            <UiIcon name="tag" size="xs" />
+          </template>
+          {{
+            isPinned ? $t('chatListMenu.unpinChat') : $t('chatListMenu.pinChat')
+          }}
         </UiListItem>
         <UiSeparator v-if="hasNotifyToggle" />
         <UiListItem
@@ -427,6 +453,10 @@ export default defineComponent({
         duration,
       })
     },
+    togglePin() {
+      if (!this.effectiveId) return
+      this.chats.togglePinConversation?.(this.effectiveId)
+    },
     onChatDeleted(conversationId: string) {
       this.deleteDialogOpen = false
       if (this.$router) {
@@ -448,6 +478,19 @@ export default defineComponent({
       }
       if (this.effectiveId && this.chats.isMuted) {
         return this.chats.isMuted(this.effectiveId)
+      }
+      return false
+    },
+    isPinned(): boolean {
+      if (this.conversation) {
+        return Boolean(
+          this.conversation.pinned ||
+          (this.conversation.pinnedAt !== undefined &&
+            this.conversation.pinnedAt > 0),
+        )
+      }
+      if (this.effectiveId && this.chats.isPinned) {
+        return this.chats.isPinned(this.effectiveId)
       }
       return false
     },

@@ -398,3 +398,78 @@ describe('stored chat accounting', () => {
     },
   )
 })
+
+describe('pinned conversation ordering', () => {
+  const value = {
+    stampChainIdentifier: 'monad-testnet',
+    verifiedReceipts: noReceipts,
+    toAvu,
+  }
+
+  function conv(
+    id: string,
+    overrides: Partial<Conversation> = {},
+  ): Conversation {
+    return {
+      id,
+      address: '0x' + id.padEnd(40, '0').slice(0, 40),
+      participants: ['0x' + id.padEnd(40, '0').slice(0, 40)],
+      messages: [],
+      totalUnreadMessages: 0,
+      totalUnreadValue: 0,
+      totalValue: 0,
+      lastReceived: 0,
+      lastRead: 0,
+      ...overrides,
+    }
+  }
+
+  it('sorts pinned conversations above newer unpinned conversations and preserves recency within each group', () => {
+    const olderPinned = conv('older-pinned', {
+      lastReceived: 100,
+      pinned: true,
+      pinnedAt: 500,
+    })
+    const newerPinned = conv('newer-pinned', {
+      lastReceived: 200,
+      pinned: true,
+      pinnedAt: 400,
+    })
+    const newerUnpinned = conv('newer-unpinned', {
+      lastReceived: 900,
+      totalUnreadMessages: 3,
+    })
+    const olderUnpinned = conv('older-unpinned', {
+      lastReceived: 300,
+    })
+
+    const sorted = sortConversationsByReceivedValue(
+      [olderUnpinned, olderPinned, newerUnpinned, newerPinned],
+      null,
+      value,
+    )
+    expect(sorted.map(c => c.id)).toEqual([
+      'newer-pinned',
+      'older-pinned',
+      'newer-unpinned',
+      'older-unpinned',
+    ])
+
+    // Unpinning restores recency/unread order.
+    newerPinned.pinned = undefined
+    newerPinned.pinnedAt = undefined
+    olderPinned.pinned = undefined
+    olderPinned.pinnedAt = undefined
+    const restored = sortConversationsByReceivedValue(
+      [olderUnpinned, olderPinned, newerUnpinned, newerPinned],
+      null,
+      value,
+    )
+    expect(restored.map(c => c.id)).toEqual([
+      'newer-unpinned',
+      'older-unpinned',
+      'newer-pinned',
+      'older-pinned',
+    ])
+  })
+})

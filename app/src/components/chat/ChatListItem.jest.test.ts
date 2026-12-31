@@ -24,10 +24,12 @@ const mockNames: Record<string, string> = {}
 const mockCurated = new Set<string>()
 const mockRoles: Record<string, { accountType: number; botRole: number }> = {}
 const mockUnreadMentions = new Set<string>()
+const mockTogglePinConversation = jest.fn()
 jest.mock('src/stores/chats', () => ({
   useChatStore: () => ({
     getLatestMessage: () => latest,
     hasUnreadMention: (id: string) => mockUnreadMentions.has(id),
+    togglePinConversation: mockTogglePinConversation,
   }),
 }))
 jest.mock('src/stores/contacts', () => ({
@@ -863,5 +865,88 @@ describe('ChatListItem unread @self mention badge (Wave 5 C7)', () => {
     const badge = withMention.get('[data-testid="chat-unread-mention-badge"]')
     expect(badge.text()).toBe('@')
     expect(badge.attributes('aria-label')).toBe('Unread mention')
+  })
+})
+
+describe('ChatListItem pin / unpin conversation context menu and indicator', () => {
+  const PEER = '0x2b2B2b2B2b2b2b2b2b2b2b2b2b2b2b2B2B2b2b2b'
+
+  beforeEach(() => {
+    mockOwnAddress.value = OWN_ADDRESS
+    mockTogglePinConversation.mockReset()
+    latest = { text: 'Hello', outbound: false }
+  })
+
+  it('shows Pin Conversation in context menu when unpinned and triggers togglePinConversation', async () => {
+    const wrapper = shallowMount(ChatListItem, {
+      props: {
+        conversation: {
+          id: 'conv-pin-1',
+          address: PEER,
+          participants: [PEER],
+          messages: [],
+          totalUnreadMessages: 0,
+          totalUnreadValue: 0,
+          totalValue: 0,
+          lastReceived: 1_000,
+          lastRead: 1_000,
+        },
+        compact: false,
+      },
+      global: {
+        mocks: {
+          $t: translator('en-us'),
+          $status: { setup: true },
+          $route: { params: {} },
+        },
+      },
+    })
+
+    expect(wrapper.find('[data-testid="chat-pinned-icon"]').exists()).toBe(
+      false,
+    )
+    const pinItem = wrapper.get('[data-testid="chat-menu-pin"]')
+    expect(pinItem.text()).toContain('Pin Conversation')
+    expect(wrapper.find('[data-testid="chat-menu-unpin"]').exists()).toBe(false)
+
+    await pinItem.trigger('click')
+    expect(mockTogglePinConversation).toHaveBeenCalledWith('conv-pin-1')
+  })
+
+  it('shows pin icon and Unpin Conversation when pinned and supports fr-fr locale', async () => {
+    const wrapper = shallowMount(ChatListItem, {
+      props: {
+        conversation: {
+          id: 'conv-pin-2',
+          address: PEER,
+          participants: [PEER],
+          messages: [],
+          totalUnreadMessages: 0,
+          totalUnreadValue: 0,
+          totalValue: 0,
+          lastReceived: 1_000,
+          lastRead: 1_000,
+          pinned: true,
+          pinnedAt: 2_000,
+        },
+        compact: false,
+      },
+      global: {
+        mocks: {
+          $t: translator('fr-fr'),
+          $status: { setup: true },
+          $route: { params: {} },
+        },
+      },
+    })
+
+    const pinIcon = wrapper.get('[data-testid="chat-pinned-icon"]')
+    expect(pinIcon.attributes('title')).toBe('Épinglée')
+    const unpinItem = wrapper.get('[data-testid="chat-menu-unpin"]')
+    expect(unpinItem.text()).toContain('Désépingler la conversation')
+    expect(wrapper.find('[data-testid="chat-menu-pin"]').exists()).toBe(false)
+
+    await unpinItem.trigger('click')
+    expect(mockTogglePinConversation).toHaveBeenCalledWith('conv-pin-2')
   })
 })

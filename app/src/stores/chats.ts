@@ -520,6 +520,10 @@ export interface Conversation {
   mutedToNote?: boolean
   /** Whether `@self` mentions in this conversation override local mute suppression (default `true`). */
   notifyOnMentionWhenMuted?: boolean
+  /** Whether the user pinned this conversation to the top of the sidebar list. */
+  pinned?: boolean
+  /** Epoch ms when the conversation was pinned (unset when unpinned). */
+  pinnedAt?: number
   /** Timestamp (ms) when `membershipStatus` was last changed locally (LWW for group sync). */
   membershipStatusSetAt?: number
   /** Group membership status changed locally and has not yet been noted to the self-mailbox. */
@@ -542,6 +546,14 @@ export function isConversationMuted(
   now = Date.now(),
 ): boolean {
   return Boolean(conv?.mutedUntil && conv.mutedUntil > now)
+}
+
+export function isConversationPinned(
+  conv: Pick<Conversation, 'pinned' | 'pinnedAt'> | null | undefined,
+): boolean {
+  return Boolean(
+    conv?.pinned || (conv?.pinnedAt !== undefined && conv.pinnedAt > 0),
+  )
 }
 
 export function isMentionMuteOverrideEnabled(
@@ -3494,6 +3506,9 @@ export const useChatStore = defineStore('chats', {
     isMuted: state => (conversationId: string) => {
       return isConversationMuted(state.conversations[conversationId])
     },
+    isPinned: state => (conversationId: string) => {
+      return isConversationPinned(state.conversations[conversationId])
+    },
     getMutedUntil: state => (conversationId: string) => {
       return state.conversations[conversationId]?.mutedUntil ?? 0
     },
@@ -5999,6 +6014,46 @@ export const useChatStore = defineStore('chats', {
       const conv = this.conversations[conversationId]
       if (!conv) return
       conv.notifyOnMentionWhenMuted = enabled
+    },
+    setConversationPinned({
+      conversationId,
+      pinned,
+      now = Date.now(),
+    }: {
+      conversationId: string
+      pinned: boolean
+      now?: number
+    }): void {
+      if (isFollowerTab()) {
+        void getFollowerRpcClient()
+          ?.call('chats.setConversationPinned', { conversationId, pinned })
+          .catch(() => undefined)
+        return
+      }
+      const conv = this.conversations[conversationId]
+      if (!conv) return
+      if (pinned) {
+        conv.pinned = true
+        conv.pinnedAt = now
+      } else {
+        conv.pinned = undefined
+        conv.pinnedAt = undefined
+      }
+    },
+    pinConversation(conversationId: string, now = Date.now()): void {
+      this.setConversationPinned({ conversationId, pinned: true, now })
+    },
+    unpinConversation(conversationId: string): void {
+      this.setConversationPinned({ conversationId, pinned: false })
+    },
+    togglePinConversation(conversationId: string, now = Date.now()): void {
+      const conv = this.conversations[conversationId]
+      if (!conv) return
+      this.setConversationPinned({
+        conversationId,
+        pinned: !isConversationPinned(conv),
+        now,
+      })
     },
     /**
      * The conversation was deleted, on another device of this account, with everything up to
