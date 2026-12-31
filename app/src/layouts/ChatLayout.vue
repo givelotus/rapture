@@ -102,74 +102,86 @@
             :aria-label="$t('a11y.openNavigation')"
             :aria-expanded="myDrawerOpen"
           />
-          <!-- Several people: no one person's picture or key colour stands for all of them. -->
-          <UiAvatar
-            v-if="isGroup"
-            rounded
-            class="chat-header-group-avatar"
-            :text-color="groupAvatarSrc ? undefined : 'primary'"
-            :icon="groupAvatarSrc ? undefined : 'group'"
-            data-testid="chat-header-group-avatar"
+          <button
+            type="button"
+            class="chat-header-identity"
+            :disabled="!canOpenHeaderInfo"
+            :aria-label="headerIdentityAriaLabel"
+            data-testid="chat-header-identity"
+            @click="openHeaderInfo"
           >
-            <img
-              v-if="groupAvatarSrc"
-              :src="groupAvatarSrc"
-              data-testid="chat-header-group-avatar-img"
-            />
-          </UiAvatar>
-          <UiAvatar v-else rounded :style="contactColorStyle">
-            <img
-              :src="profileAvatar(presentedAvatar, effectiveAddress || address)"
-            />
-          </UiAvatar>
-          <div class="ui-toolbar__title h6 chat-header-title">
-            <!-- The name is in the header's own text colour: the per-key colour is a ring on
-            the avatar, where it does not have to be read against the header bar. -->
-            <div class="row items-center no-wrap">
-              <span class="ellipsis" data-testid="chat-header-name">{{
-                contactName
-              }}</span>
-              <account-badge
-                v-if="
-                  effectiveAddress && !activeConversation?.topic && !isGroup
-                "
-                :address="effectiveAddress"
-                :account-type="targetProfile?.accountType"
-                :bot-role="targetProfile?.botRole"
-                :is-bot="targetProfile?.isBot"
-              />
-            </div>
-            <!-- Under the name: how many people (only when more than two) and the subject of
-            this conversation. Neither, no line. -->
-            <div
-              v-if="subject || isGroup"
-              class="text-caption ellipsis chat-header-subject"
+            <!-- Several people: no one person's picture or key colour stands for all of them. -->
+            <UiAvatar
+              v-if="isGroup"
+              rounded
+              class="chat-header-group-avatar"
+              :text-color="groupAvatarSrc ? undefined : 'primary'"
+              :icon="groupAvatarSrc ? undefined : 'group'"
+              data-testid="chat-header-group-avatar"
             >
-              <span
-                v-if="
-                  isGroup && activeConversation?.membershipStatus === 'removed'
+              <img
+                v-if="groupAvatarSrc"
+                :src="groupAvatarSrc"
+                data-testid="chat-header-group-avatar-img"
+              />
+            </UiAvatar>
+            <UiAvatar v-else rounded :style="contactColorStyle">
+              <img
+                :src="
+                  profileAvatar(presentedAvatar, effectiveAddress || address)
                 "
-                data-testid="chat-header-removed"
-                >{{ $t('groupChat.removedHeader') }}</span
+              />
+            </UiAvatar>
+            <div class="ui-toolbar__title h6 chat-header-title">
+              <!-- The name is in the header's own text colour: the per-key colour is a ring on
+              the avatar, where it does not have to be read against the header bar. -->
+              <div class="row items-center no-wrap">
+                <span class="ellipsis" data-testid="chat-header-name">{{
+                  contactName
+                }}</span>
+                <account-badge
+                  v-if="
+                    effectiveAddress && !activeConversation?.topic && !isGroup
+                  "
+                  :address="effectiveAddress"
+                  :account-type="targetProfile?.accountType"
+                  :bot-role="targetProfile?.botRole"
+                  :is-bot="targetProfile?.isBot"
+                />
+              </div>
+              <!-- Under the name: how many people (only when more than two) and the subject of
+              this conversation. Neither, no line. -->
+              <div
+                v-if="subject || isGroup"
+                class="text-caption ellipsis chat-header-subject"
               >
-              <span
-                v-else-if="isGroup"
-                data-testid="chat-header-participants"
-                >{{
-                  $t(
-                    participantCount === 1
-                      ? 'chatLayout.participantCountOne'
-                      : 'chatLayout.participantCount',
-                    { count: participantCount },
-                  )
-                }}</span
-              >
-              <span v-if="isGroup && subject"> · </span>
-              <span v-if="subject" data-testid="chat-header-subject">{{
-                subject
-              }}</span>
+                <span
+                  v-if="
+                    isGroup &&
+                    activeConversation?.membershipStatus === 'removed'
+                  "
+                  data-testid="chat-header-removed"
+                  >{{ $t('groupChat.removedHeader') }}</span
+                >
+                <span
+                  v-else-if="isGroup"
+                  data-testid="chat-header-participants"
+                  >{{
+                    $t(
+                      participantCount === 1
+                        ? 'chatLayout.participantCountOne'
+                        : 'chatLayout.participantCount',
+                      { count: participantCount },
+                    )
+                  }}</span
+                >
+                <span v-if="isGroup && subject"> · </span>
+                <span v-if="subject" data-testid="chat-header-subject">{{
+                  subject
+                }}</span>
+              </div>
             </div>
-          </div>
+          </button>
           <!-- No spacer here: the title already takes the free width (flex 1 1 0%), and a
           space beside it would split that width in half, cutting a group's name and member
           count short on a phone. -->
@@ -723,8 +735,13 @@ export default defineComponent({
         errorNotify(error, { fallbackKey: 'chatLayout.invalidSubject' })
       }
     },
+    openHeaderInfo() {
+      if (!this.canOpenHeaderInfo) return
+      this.openInfo()
+    },
     openInfo() {
       if (this.isGroup) {
+        if (this.isGroupInfoPage) return
         const conversationId = this.activeConversation?.id
         if (conversationId)
           void this.$router
@@ -779,6 +796,19 @@ export default defineComponent({
   computed: {
     isGroupInfoPage(): boolean {
       return this.$route.name === 'group-info'
+    },
+    canOpenHeaderInfo(): boolean {
+      if (this.isGroup) {
+        return Boolean(this.activeConversation?.id) && !this.isGroupInfoPage
+      }
+      if (this.activeConversation?.kind === 'email') return false
+      return Boolean(this.effectiveAddress || this.address)
+    },
+    headerIdentityAriaLabel(): string | undefined {
+      if (!this.canOpenHeaderInfo) return undefined
+      return this.isGroup
+        ? this.$t('groupChat.groupInfoTitle')
+        : this.$t('chatListMenu.viewProfile')
     },
     canRenderChatView(): boolean {
       if (!this.isGroupInfoPage) return true
@@ -1033,7 +1063,44 @@ export default defineComponent({
   overflow: hidden;
 }
 
+.chat-header-identity {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 4px 6px;
+  margin: 0 4px 0 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+
+  &:active:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 16%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
 .chat-header-title {
+  flex: 1 1 0%;
+  min-width: 0;
   line-height: 1.2;
 }
 .chat-header-group-avatar {
