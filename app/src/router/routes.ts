@@ -134,6 +134,10 @@ export function createRoutes(): RouteRecordRaw[] {
           component: () => import('pages/IdentityQrPage.vue'),
         },
         {
+          path: 'invites',
+          component: () => import('pages/InvitesPage.vue'),
+        },
+        {
           path: 'add-topic',
           component: () => import('pages/AddTopic.vue'),
         },

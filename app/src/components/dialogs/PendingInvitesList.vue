@@ -1,12 +1,12 @@
 <template>
   <div
     v-if="invites.length > 0"
-    class="q-mt-sm q-pa-sm identity-qr-panel pending-invites-section"
+    class="pending-invites-section"
     data-test="pending-invites-section"
   >
-    <div class="row items-center justify-between q-mb-xs">
+    <div class="row items-center justify-between pending-invites-header">
       <div
-        class="text-caption text-weight-bold"
+        class="text-subtitle2 text-weight-bold"
         data-test="pending-invites-title"
       >
         {{ $t('identityQr.pendingInvitesTitle') }}
@@ -20,7 +20,7 @@
       v-if="feedbackMessage"
       role="status"
       aria-live="polite"
-      class="text-caption pending-invites-feedback q-mb-xs"
+      class="text-caption pending-invites-feedback"
       :class="feedbackTone === 'error' ? 'text-negative' : 'text-positive'"
       :data-test="
         feedbackTone === 'error'
@@ -31,19 +31,19 @@
       {{ feedbackMessage }}
     </div>
 
-    <div class="column q-gutter-xs">
+    <div class="pending-invites-list">
       <div
         v-for="invite in invites"
         :key="invite.id"
-        class="pending-invite-item q-pa-xs rounded-borders"
+        class="pending-invite-item rounded-borders"
         :data-invite-id="invite.id"
         data-test="pending-invite-item"
       >
         <div class="row items-center justify-between no-wrap q-gutter-xs">
-          <div class="col ellipsis">
-            <div class="row items-center no-wrap q-gutter-xs">
+          <div class="col ellipsis pending-invite-summary">
+            <div class="row items-center no-wrap pending-invite-heading">
               <span
-                class="text-caption text-weight-bold"
+                class="text-body2 text-weight-bold"
                 data-test="pending-invite-amount"
               >
                 {{ invite.amountDisplay }}
@@ -72,15 +72,16 @@
           </div>
         </div>
 
-        <div class="row items-center q-gutter-xs q-mt-xs">
+        <div class="pending-invite-actions">
           <template v-if="invite.status === 'pending'">
             <UiButton
               outline
               dense
               no-caps
-              size="xs"
+              size="sm"
               icon="content_copy"
               color="primary"
+              class="pending-invite-action-btn"
               :label="$t('identityQr.copyInviteAction')"
               :aria-label="$t('identityQr.copyInviteAction')"
               data-test="pending-invite-copy-btn"
@@ -90,9 +91,10 @@
               outline
               dense
               no-caps
-              size="xs"
+              size="sm"
               icon="qr_code_2"
               color="primary"
+              class="pending-invite-action-btn"
               :label="
                 expandedQrId === invite.id
                   ? $t('identityQr.hideQrAction')
@@ -110,9 +112,10 @@
               unelevated
               dense
               no-caps
-              size="xs"
+              size="sm"
               icon="replay"
               color="primary"
+              class="pending-invite-action-btn"
               :disable="reclaimingId !== null"
               :label="
                 reclaimingId === invite.id
@@ -139,9 +142,10 @@
             flat
             dense
             no-caps
-            size="xs"
+            size="sm"
             icon="close"
             color="primary"
+            class="pending-invite-action-btn"
             :label="$t('identityQr.dismissAction')"
             :aria-label="$t('identityQr.dismissAction')"
             data-test="pending-invite-dismiss-btn"
@@ -151,19 +155,19 @@
 
         <div
           v-if="expandedQrId === invite.id && invite.status === 'pending'"
-          class="q-mt-xs column items-center"
+          class="pending-invite-qr-wrapper column items-center"
           data-test="pending-invite-qr-container"
         >
           <div
-            class="q-pa-xs bg-white rounded-borders shadow-1 text-center identity-qr-frame"
+            class="pending-invite-qr-frame bg-white rounded-borders shadow-1 text-center"
           >
             <qrcode-vue
               :value="invite.url"
-              :size="152"
+              :size="168"
               level="M"
               data-test="pending-invite-qr"
             />
-            <div class="text-caption identity-qr-caption q-mt-xs">
+            <div class="text-caption pending-invite-qr-caption">
               {{ $t('identityQr.scanClaimLinkPrompt') }}
             </div>
           </div>
@@ -332,7 +336,34 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.pending-invites-section {
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.04);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+body.body--dark .pending-invites-section {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.pending-invites-header {
+  gap: 8px;
+}
+
+.pending-invites-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .pending-invite-item {
+  padding: 12px 14px;
+  border-radius: 10px;
   border: 1px solid rgba(15, 23, 42, 0.08);
   background: rgba(255, 255, 255, 0.65);
 }
@@ -342,9 +373,52 @@ body.body--dark .pending-invite-item {
   background: rgba(15, 23, 42, 0.35);
 }
 
+.pending-invite-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pending-invite-heading {
+  gap: 8px;
+}
+
+.pending-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pending-invite-action-btn {
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+}
+
+.pending-invite-qr-wrapper {
+  margin-top: 14px;
+  padding: 8px 0 4px;
+}
+
+.pending-invite-qr-frame {
+  padding: 14px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.pending-invite-qr-caption {
+  margin-top: 8px;
+  color: #1f2937 !important;
+}
+
 .pending-invite-badge {
   display: inline-block;
-  padding: 1px 6px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
