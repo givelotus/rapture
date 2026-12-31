@@ -11,6 +11,7 @@ import {
 } from '@frank/wallet/message-item-plugins/webrtc-call'
 import {
   WebRtcCallSessionController,
+  fetchTurnIceServers,
   registerCallSessionController,
   unregisterCallSessionController,
   type MinimalDataChannel,
@@ -784,6 +785,13 @@ describe('ChatMessageWebRtcCall & WebRtcCallSessionController (#464, #466, #468)
       const caller = new WebRtcCallSessionController({
         callId: 'call_relay_468_002',
         icePolicy: 'relay-only',
+        turnServers: [
+          {
+            urls: 'turn:turn.cloudflare.com:3478?transport=udp',
+            username: 'ephemeral-user',
+            credential: 'ephemeral-pass',
+          },
+        ],
         gatherTimeoutMs: 10,
         peerConnectionFactory: cfg => {
           harness.callerConfig = cfg
@@ -1185,6 +1193,199 @@ describe('ChatMessageWebRtcCall & WebRtcCallSessionController (#464, #466, #468)
 
       inviteWrapper.unmount()
       acceptWrapper.unmount()
+    })
+
+    it('fetchTurnIceServers returns ICE servers from relay and falls back to [] on error or timeout', async () => {
+      const mockFetch = jest.fn(async (url: string, init?: RequestInit) => {
+        expect(url).toBe('https://relay.example.com/api/v1/turn/credentials')
+        expect(init?.method).toBe('POST')
+        expect((init?.headers as Record<string, string>)?.['X-Test-Auth']).toBe(
+          'token-1',
+        )
+        return {
+          ok: true,
+          json: async () => ({
+            iceServers: [
+              {
+                urls: ['turn:turn.cloudflare.com:3478?transport=udp'],
+                username: 'u1',
+                credential: 'p1',
+              },
+            ],
+          }),
+        } as unknown as Response
+      })
+
+      const servers = await fetchTurnIceServers(
+        'https://relay.example.com/',
+        { 'X-Test-Auth': 'token-1' },
+        { fetchImpl: mockFetch as unknown as typeof globalThis.fetch },
+      )
+      expect(servers).toEqual([
+        {
+          urls: ['turn:turn.cloudflare.com:3478?transport=udp'],
+          username: 'u1',
+          credential: 'p1',
+        },
+      ])
+
+      const errorFetch = jest.fn(async () => ({
+        ok: false,
+        status: 502,
+      }))
+      const fallbackOnHttpError = await fetchTurnIceServers(
+        'https://relay.example.com',
+        undefined,
+        { fetchImpl: errorFetch as unknown as typeof globalThis.fetch },
+      )
+      expect(fallbackOnHttpError).toEqual([])
+
+      const networkErrorFetch = jest.fn(async () => {
+        throw new Error('network down')
+      })
+      const fallbackOnNetworkError = await fetchTurnIceServers(
+        'https://relay.example.com',
+        undefined,
+        { fetchImpl: networkErrorFetch as unknown as typeof globalThis.fetch },
+      )
+      expect(fallbackOnNetworkError).toEqual([])
+    })
+
+    it('fetches TURN servers automatically in direct-preferred mode while keeping iceTransportPolicy="all", and fails with a clear message in relay-only mode when no TURN servers are available', async () => {
+      const harness = createLinkedPeerHarness()
+      const fetchedTurn = [
+        {
+          urls: 'turn:turn.cloudflare.com:3478?transport=udp',
+          username: 'cf-user',
+          credential: 'cf-pass',
+        },
+      ]
+      const caller = new WebRtcCallSessionController({
+        callId: 'call_turn_fetch_direct_01',
+        gatherTimeoutMs: 5,
+        fetchTurnIceServersFn: async () => fetchedTurn,
+        peerConnectionFactory: cfg => {
+          harness.callerConfig = cfg
+          return harness.callerPc
+        },
+        mediaDevices: harness.callerMediaDevices,
+      })
+
+      await caller.startOutgoingCall({ withVideo: false })
+      expect(harness.callerConfig?.iceTransportPolicy).toBe('all')
+      expect(harness.callerConfig?.iceServers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            urls: 'turn:turn.cloudflare.com:3478?transport=udp',
+            username: 'cf-user',
+          }),
+        ]),
+      )
+      caller.cleanup()
+
+      const relayOnlyNoTurn = new WebRtcCallSessionController({
+        callId: 'call_turn_fetch_relay_only_fail',
+        icePolicy: 'relay-only',
+        gatherTimeoutMs: 5,
+        fetchTurnIceServersFn: async () => [],
+        peerConnectionFactory: () => harness.calleePc,
+        mediaDevices: harness.calleeMediaDevices,
+      })
+
+      await expect(
+        relayOnlyNoTurn.startOutgoingCall({ withVideo: false }),
+      ).rejects.toThrow(/Relay-only calling is unavailable/i)
+      expect(relayOnlyNoTurn.getSnapshot().lastError).toMatch(
+        /Relay-only calling is unavailable/i,
+      )
+    })
+
+    it('surfaces a plain-English error banner in ChatMessageWebRtcCall when answering fails due to microphone denial or when ICE fails', async () => {
+      const harness = createLinkedPeerHarness()
+      const caller = new WebRtcCallSessionController({
+        callId: 'call_error_banner_01',
+        gatherTimeoutMs: 5,
+        peerConnectionFactory: () => harness.callerPc,
+        mediaDevices: harness.callerMediaDevices,
+      })
+      const { payload: invite } = await caller.startOutgoingCall({
+        withVideo: false,
+      })
+
+      const deniedCallee = new WebRtcCallSessionController({
+        callId: 'call_error_banner_01',
+        gatherTimeoutMs: 5,
+        peerConnectionFactory: () => harness.calleePc,
+        mediaDevices: {
+          getUserMedia: async () => {
+            const err = new Error('Permission denied')
+            err.name = 'NotAllowedError'
+            throw err
+          },
+        },
+      })
+      deniedCallee.receiveIncomingInvite(invite)
+
+      const consoleErrorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined)
+      const wrapper = mountCallCard({
+        payload: invite,
+        controller: deniedCallee,
+        outbound: false,
+      })
+
+      await wrapper.find('[data-testid="webrtc-answer-audio"]').trigger('click')
+      await Promise.resolve()
+      await wrapper.vm.$nextTick()
+
+      const errorBanner = wrapper.find('[data-testid="webrtc-error-banner"]')
+      expect(errorBanner.exists()).toBe(true)
+      expect(errorBanner.text()).toMatch(/Microphone or camera permission/i)
+
+      wrapper.unmount()
+      consoleErrorSpy.mockRestore()
+      caller.cleanup()
+
+      // Now verify ICE failure surfaces error banner on an active call
+      const iceHarness = createLinkedPeerHarness()
+      const iceCaller = new WebRtcCallSessionController({
+        callId: 'call_ice_fail_banner_01',
+        gatherTimeoutMs: 5,
+        peerConnectionFactory: () => iceHarness.callerPc,
+        mediaDevices: iceHarness.callerMediaDevices,
+      })
+      const iceCallee = new WebRtcCallSessionController({
+        callId: 'call_ice_fail_banner_01',
+        gatherTimeoutMs: 5,
+        peerConnectionFactory: () => iceHarness.calleePc,
+        mediaDevices: iceHarness.calleeMediaDevices,
+      })
+      const { payload: iceInvite } = await iceCaller.startOutgoingCall({
+        withVideo: false,
+      })
+      iceCallee.receiveIncomingInvite(iceInvite)
+      const { payload: iceAccept } = await iceCallee.acceptIncomingCall({
+        withVideo: false,
+      })
+      await iceCaller.handleIncomingAccept(iceAccept)
+
+      const iceWrapper = mountCallCard({
+        payload: iceInvite,
+        controller: iceCaller,
+        outbound: true,
+      })
+
+      iceHarness.failIceConnection()
+      await iceWrapper.vm.$nextTick()
+
+      expect(iceCaller.getSnapshot().connectionFailed).toBe(true)
+      const iceBanner = iceWrapper.find('[data-testid="webrtc-error-banner"]')
+      expect(iceBanner.exists()).toBe(true)
+      expect(iceBanner.text()).toMatch(/Call connection failed/i)
+
+      iceWrapper.unmount()
+      iceCallee.cleanup()
     })
   })
 })
