@@ -2457,6 +2457,7 @@ export const rawEnUS = {
     backingTransactions: 'Backing Transactions',
     totalStampPayment: 'Total stamp payment',
     totalBurnPayment: 'Total burned',
+    totalBackingPayment: 'Total paid',
     stampPaymentN: 'Stamp payment {n}',
     burnPaymentN: 'Burn transaction {n}',
     burnedOnNetwork: 'Burned on network (no recipient)',

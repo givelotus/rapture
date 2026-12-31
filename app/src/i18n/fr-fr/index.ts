@@ -2527,6 +2527,7 @@ export const rawFrFR = {
     backingTransactions: 'Transactions',
     totalStampPayment: 'Paiement total du timbre',
     totalBurnPayment: 'Total brûlé',
+    totalBackingPayment: 'Total payé',
     stampPaymentN: 'Paiement du timbre {n}',
     burnPaymentN: 'Transaction de destruction {n}',
     burnedOnNetwork: 'Détruit sur le réseau (aucun destinataire)',

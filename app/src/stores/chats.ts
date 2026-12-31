@@ -8224,6 +8224,7 @@ export const useChatStore = defineStore('chats', {
             message.groupWritePayment = next
             if (
               next.released ||
+              next.releasing ||
               next.discarded ||
               (next.fundedElsewhere && !next.spent)
             ) {
@@ -8393,7 +8394,7 @@ export const useChatStore = defineStore('chats', {
           persist: async next => {
             checkGroup()
             message.groupWritePayment = next
-            if (next.released || next.discarded) {
+            if (next.released || next.releasing || next.discarded) {
               delete message.stampPayments
             }
             await this.saveOutgoing(conv.address, payloadDigest, {

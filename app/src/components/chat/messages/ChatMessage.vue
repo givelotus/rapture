@@ -1441,16 +1441,16 @@ export default defineComponent({
       const groupPayment = this.groupWritePaymentAmount
       return groupPayment ? formatRawAmount(...groupPayment) : ''
     },
-    /** What this device's own group write pays its hosting relay, in the unit of the network
-     * the payment names; undefined when there is no such payment, it was released (nothing was
-     * paid), another device's payment funded the write and this one is not shown spent, or its
-     * network is unknown here. */
     backingStampPayments() {
       if (this.message.stampPayments?.length) return this.message.stampPayments
       return (
         stampPaymentsFromGroupWritePayment(this.message.groupWritePayment) ?? []
       )
     },
+    /** What this device's own group write pays its hosting relay, in the unit of the network
+     * the payment names; undefined when there is no such payment, it was released (nothing was
+     * paid), another device's payment funded the write and this one is not shown spent, or its
+     * network is unknown here. */
     groupWritePaymentAmount():
       | [NonNullable<ReturnType<typeof registryAmountAdapter>>, bigint]
       | undefined {

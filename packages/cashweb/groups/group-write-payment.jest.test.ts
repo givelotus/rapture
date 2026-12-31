@@ -19,6 +19,7 @@ import {
   groupWriteRelayStampCommitment,
   parseGroupWritePolicy,
   signGroupWritePrice,
+  stampPaymentsFromGroupWritePayment,
   verifyGroupWritePriceRecord,
 } from './group-write-payment'
 
@@ -481,5 +482,89 @@ describe('group write payment', () => {
         GROUP,
       ),
     ).toThrow()
+  })
+
+  it('derives backing transactions from StoredGroupWritePayment for Lotus burns, optional relay stamps, and EVM payments', () => {
+    const burnTxid = 'ab'.repeat(32)
+    const stampTxid = 'cd'.repeat(32)
+    const payeeRoot = '91'.repeat(32)
+
+    const lotusBase = {
+      network: 'lotus-mainnet',
+      destination: BURN,
+      amountWei: '100000',
+      calldata: '00'.repeat(32),
+      operationId: 'op-lotus',
+      rawTransaction: '0700deadbeef',
+      txHash: burnTxid,
+    }
+
+    expect(stampPaymentsFromGroupWritePayment(lotusBase)).toEqual([
+      {
+        network: 'lotus-mainnet',
+        txHash: burnTxid,
+        destinationAddress: '',
+        valueWei: 100_000n,
+        kind: 'burn',
+      },
+    ])
+
+    expect(
+      stampPaymentsFromGroupWritePayment({
+        ...lotusBase,
+        relayStampRawTransaction: '0700cafe',
+        relayStampTxHash: stampTxid,
+        relayStampAmountWei: '546',
+        relayStampDestination: payeeRoot,
+      }),
+    ).toEqual([
+      {
+        network: 'lotus-mainnet',
+        txHash: burnTxid,
+        destinationAddress: '',
+        valueWei: 100_000n,
+        kind: 'burn',
+      },
+      {
+        network: 'lotus-mainnet',
+        txHash: stampTxid,
+        destinationAddress: payeeRoot,
+        valueWei: 546n,
+        kind: 'stamp',
+      },
+    ])
+
+    expect(
+      stampPaymentsFromGroupWritePayment({ ...lotusBase, released: true }),
+    ).toBeUndefined()
+    expect(
+      stampPaymentsFromGroupWritePayment({ ...lotusBase, releasing: true }),
+    ).toBeUndefined()
+    expect(
+      stampPaymentsFromGroupWritePayment({ ...lotusBase, discarded: true }),
+    ).toBeUndefined()
+    expect(
+      stampPaymentsFromGroupWritePayment({
+        ...lotusBase,
+        fundedElsewhere: true,
+      }),
+    ).toBeUndefined()
+
+    const evmBacking = stampPaymentsFromGroupWritePayment({
+      network: 'monad-testnet',
+      destination: BURN,
+      amountWei: '1000000000000',
+      calldata: COMMITMENT,
+      operationId: 'op-evm',
+      rawTransaction: ETHERS_BURN_TX,
+    })
+    expect(evmBacking).toHaveLength(1)
+    expect(evmBacking?.[0]).toMatchObject({
+      network: 'monad-testnet',
+      destinationAddress: BURN,
+      valueWei: 1_000_000_000_000n,
+      kind: 'stamp',
+    })
+    expect(evmBacking?.[0]?.txHash).toMatch(/^0x[0-9a-f]{64}$/)
   })
 })

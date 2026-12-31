@@ -248,6 +248,50 @@ describe('TransactionDialog', () => {
     expect(copyToClipboard).toHaveBeenCalledWith(txHash)
   })
 
+  it('renders mixed burn and relay stamp payments with combined total and per-kind numbering', () => {
+    jest.restoreAllMocks()
+    const burnTxHash = 'cd'.repeat(32)
+    const stampTxHash = 'ef'.repeat(32)
+    const wrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Backing Transactions',
+        stampPayments: [
+          {
+            txHash: burnTxHash,
+            network: 'lotus-mainnet',
+            destinationAddress: '',
+            valueWei: 100_000n,
+            kind: 'burn',
+          },
+          {
+            txHash: stampTxHash,
+            network: 'lotus-mainnet',
+            destinationAddress: '91'.repeat(32),
+            valueWei: 50_000n,
+            kind: 'stamp',
+          },
+        ],
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    expect(wrapper.get('.stamp-summary-card').text()).toContain('Total paid')
+    expect(wrapper.get('.stamp-summary-card').text()).not.toContain(
+      'Total stamp payment',
+    )
+    expect(wrapper.get('.stamp-summary-card').text()).toContain('0.15 XPI')
+    expect(wrapper.text()).toContain('Burn transaction 1')
+    expect(wrapper.text()).toContain('Stamp payment 1')
+    expect(wrapper.text()).not.toContain('Stamp payment 2')
+    expect(wrapper.get('[data-testid="burn-payment-label"]').text()).toBe(
+      'Burned on network (no recipient)',
+    )
+    expect(wrapper.text()).toContain(`To ${'91'.repeat(32)}`)
+  })
+
   it('renders a localized empty state when no backing transactions are recorded', () => {
     const enWrapper = mount(TransactionDialog, {
       props: {

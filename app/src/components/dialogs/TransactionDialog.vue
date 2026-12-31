@@ -91,11 +91,7 @@
     <div v-if="stampPayments.length" class="q-pt-xs q-pb-xs">
       <div class="q-pa-md stamp-summary-card rounded-borders">
         <div class="text-caption tx-muted">
-          {{
-            allBurnPayments
-              ? $t('transactionDialog.totalBurnPayment')
-              : $t('transactionDialog.totalStampPayment')
-          }}
+          {{ $t(stampSummaryLabelKey) }}
           <span v-if="stampStatus" data-testid="stamp-transaction-status">
             — {{ $t(`transactionDialog.stampState.${stampStatus}`) }}</span
           >
@@ -109,16 +105,16 @@
     <div v-if="stampPayments.length" class="q-pt-xs">
       <UiList separator class="rounded-borders">
         <UiListItem
-          v-for="(payment, idx) in stampPayments"
-          :key="payment.txHash"
+          v-for="({ payment, kindIndex }, idx) in numberedStampPayments"
+          :key="`${payment.txHash}:${payment.vout ?? idx}`"
           class="q-px-none q-py-sm"
         >
           <div class="row items-center justify-between no-wrap">
             <div class="text-caption text-weight-bold text-uppercase">
               {{
                 payment.kind === 'burn'
-                  ? $t('transactionDialog.burnPaymentN', { n: idx + 1 })
-                  : $t('transactionDialog.stampPaymentN', { n: idx + 1 })
+                  ? $t('transactionDialog.burnPaymentN', { n: kindIndex })
+                  : $t('transactionDialog.stampPaymentN', { n: kindIndex })
               }}
             </div>
             <span class="text-weight-bold text-body2">{{
@@ -398,6 +394,22 @@ export default defineComponent({
         this.stampPayments.length > 0 &&
         this.stampPayments.every(payment => payment.kind === 'burn')
       )
+    },
+    hasBurnPayments(): boolean {
+      return this.stampPayments.some(payment => payment.kind === 'burn')
+    },
+    stampSummaryLabelKey(): string {
+      if (this.allBurnPayments) return 'transactionDialog.totalBurnPayment'
+      if (this.hasBurnPayments) return 'transactionDialog.totalBackingPayment'
+      return 'transactionDialog.totalStampPayment'
+    },
+    numberedStampPayments() {
+      let burnCount = 0
+      let stampCount = 0
+      return this.stampPayments.map(payment => ({
+        payment,
+        kindIndex: payment.kind === 'burn' ? ++burnCount : ++stampCount,
+      }))
     },
     outpointTabItems() {
       return this.outpoints.map((_outpoint, idx) => ({
