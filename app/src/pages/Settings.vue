@@ -86,6 +86,20 @@
                 />
               </div>
             </div>
+            <UiSeparator inset />
+            <UiListItem
+              clickable
+              data-test="settings-row-funded-invites"
+              @click="openRoute('/invites?from=/settings')"
+            >
+              <template #avatar>
+                <UiIcon name="card_giftcard" color="primary" />
+              </template>
+              <div>{{ $t('identityQr.fundedInvitesTitle') }}</div>
+              <template #side>
+                <UiIcon name="chevron_right" />
+              </template>
+            </UiListItem>
           </UiList>
 
           <UiList

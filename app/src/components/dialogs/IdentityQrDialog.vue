@@ -132,9 +132,11 @@
       </UiCardSection>
 
       <!-- Own QR Code Below Scanner -->
-      <UiCardSection class="row justify-center items-center q-py-xs q-px-sm">
+      <UiCardSection
+        class="row justify-center items-center q-py-sm q-px-sm identity-qr-section"
+      >
         <div
-          class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
+          class="q-pa-md bg-white rounded-borders shadow-1 text-center identity-qr-frame"
           data-test="identity-qr-container"
         >
           <qrcode-vue
@@ -146,7 +148,7 @@
           />
           <UiSkeleton v-else size="172px" square />
           <div
-            class="text-caption identity-qr-caption q-mt-xs"
+            class="text-caption identity-qr-caption q-mt-sm"
             data-test="identity-qr-caption"
           >
             {{ $t('profileDialog.scanPrompt') }}
@@ -154,7 +156,7 @@
         </div>
       </UiCardSection>
 
-      <UiCardSection class="q-py-xs q-px-sm">
+      <UiCardSection class="q-py-sm q-px-sm identity-qr-footer-section">
         <UiInput
           dense
           outlined
@@ -177,7 +179,7 @@
             />
           </template>
         </UiInput>
-        <div class="identity-qr-action-grid q-mt-sm">
+        <div class="identity-qr-action-grid">
           <UiButton
             outline
             dense
@@ -200,128 +202,17 @@
             icon="card_giftcard"
             color="primary"
             class="identity-qr-secondary-btn"
-            :label="claimUiLabels.toggleClaimCreator"
-            :aria-label="claimUiLabels.toggleClaimCreator"
+            :label="claimUiLabels.fundedInvites"
+            :aria-label="claimUiLabels.fundedInvites"
             :disable="!resolvedAddress"
-            data-test="toggle-claim-link-creator-btn"
-            @click="toggleClaimLinkCreator"
+            data-test="open-funded-invites-btn"
+            @click="openFundedInvites"
           />
         </div>
-        <div
-          v-if="showClaimLinkCreator"
-          class="q-mt-sm q-pa-sm identity-qr-panel"
-          data-test="claim-link-creator-panel"
-        >
-          <UiInput
-            dense
-            outlined
-            v-model="claimLinkAmount"
-            :label="claimUiLabels.giftAmountLabel"
-            class="q-mb-xs"
-            data-test="claim-link-amount-input"
-          />
-          <UiInput
-            dense
-            outlined
-            v-model="claimLinkNote"
-            :label="claimUiLabels.welcomeNoteLabel"
-            class="q-mb-xs"
-            data-test="claim-link-note-input"
-          />
-          <div
-            v-if="claimEnrollmentFeeHint"
-            class="text-caption q-mb-xs"
-            data-test="claim-link-enrollment-hint"
-          >
-            {{ claimEnrollmentFeeHint }}
-          </div>
-          <div
-            v-if="claimFundingBreakdownSummary"
-            class="text-caption q-mb-xs"
-            data-test="claim-link-funding-summary"
-          >
-            {{ claimFundingBreakdownSummary }}
-          </div>
-          <div
-            v-if="claimFundingError"
-            role="alert"
-            class="text-caption text-negative q-mb-xs"
-            data-test="claim-link-funding-error"
-          >
-            {{ claimFundingError }}
-          </div>
-          <div class="identity-qr-action-grid q-mt-xs">
-            <UiButton
-              unelevated
-              dense
-              no-caps
-              size="sm"
-              color="primary"
-              class="identity-qr-primary-btn"
-              :label="
-                fundingClaimLink
-                  ? claimUiLabels.sendingClaimLink
-                  : claimUiLabels.generateClaimLink
-              "
-              :disable="!resolvedAddress || fundingClaimLink"
-              data-test="generate-claim-link-btn"
-              @click="generateFundedClaimLink"
-            />
-            <UiButton
-              v-if="generatedClaimLinkUrl"
-              outline
-              dense
-              no-caps
-              size="sm"
-              icon="content_copy"
-              color="primary"
-              class="identity-qr-secondary-btn"
-              :label="claimUiLabels.copyClaimLink"
-              data-test="copy-claim-link-btn"
-              @click="copyGeneratedClaimLink"
-            />
-          </div>
-          <div
-            v-if="generatedClaimLinkUrl"
-            class="q-mt-sm column items-center"
-            data-test="generated-claim-link-qr-container"
-          >
-            <div
-              class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
-            >
-              <qrcode-vue
-                :value="generatedClaimLinkUrl"
-                :size="164"
-                level="M"
-                data-test="generated-claim-link-qr"
-              />
-              <div
-                class="text-caption identity-qr-caption q-mt-xs"
-                data-test="generated-claim-link-qr-caption"
-              >
-                {{ claimUiLabels.scanClaimLinkPrompt }}
-              </div>
-            </div>
-          </div>
-          <div
-            v-if="generatedClaimLinkUrl"
-            class="text-caption q-mt-xs ellipsis"
-            :data-value="generatedClaimLinkUrl"
-            data-test="generated-claim-link-output"
-          >
-            {{ generatedClaimLinkUrl }}
-          </div>
-        </div>
-
-        <pending-invites-list
-          :invites="pendingInvites"
-          :scope="activeInviteScope"
-          :claim-sweep-runner="claimSweepRunner"
-        />
 
         <!-- 1-Click Web App <-> Browser Extension Account Sync -->
         <div
-          class="q-mt-sm q-pa-sm identity-qr-panel"
+          class="q-pa-sm identity-qr-panel"
           data-test="identity-qr-sync-section"
         >
           <div class="identity-qr-sync-grid">
@@ -490,9 +381,11 @@
       </UiCardSection>
 
       <!-- Own QR Code Below Scanner -->
-      <UiCardSection class="row justify-center items-center q-py-xs q-px-sm">
+      <UiCardSection
+        class="row justify-center items-center q-py-sm q-px-sm identity-qr-section"
+      >
         <div
-          class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
+          class="q-pa-md bg-white rounded-borders shadow-1 text-center identity-qr-frame"
           data-test="identity-qr-container"
         >
           <qrcode-vue
@@ -504,7 +397,7 @@
           />
           <UiSkeleton v-else size="172px" square />
           <div
-            class="text-caption identity-qr-caption q-mt-xs"
+            class="text-caption identity-qr-caption q-mt-sm"
             data-test="identity-qr-caption"
           >
             {{ $t('profileDialog.scanPrompt') }}
@@ -512,7 +405,7 @@
         </div>
       </UiCardSection>
 
-      <UiCardSection class="q-py-xs q-px-sm">
+      <UiCardSection class="q-py-sm q-px-sm identity-qr-footer-section">
         <UiInput
           dense
           outlined
@@ -535,7 +428,7 @@
             />
           </template>
         </UiInput>
-        <div class="identity-qr-action-grid q-mt-sm">
+        <div class="identity-qr-action-grid">
           <UiButton
             outline
             dense
@@ -558,128 +451,17 @@
             icon="card_giftcard"
             color="primary"
             class="identity-qr-secondary-btn"
-            :label="claimUiLabels.toggleClaimCreator"
-            :aria-label="claimUiLabels.toggleClaimCreator"
+            :label="claimUiLabels.fundedInvites"
+            :aria-label="claimUiLabels.fundedInvites"
             :disable="!resolvedAddress"
-            data-test="toggle-claim-link-creator-btn"
-            @click="toggleClaimLinkCreator"
+            data-test="open-funded-invites-btn"
+            @click="openFundedInvites"
           />
         </div>
-        <div
-          v-if="showClaimLinkCreator"
-          class="q-mt-sm q-pa-sm identity-qr-panel"
-          data-test="claim-link-creator-panel"
-        >
-          <UiInput
-            dense
-            outlined
-            v-model="claimLinkAmount"
-            :label="claimUiLabels.giftAmountLabel"
-            class="q-mb-xs"
-            data-test="claim-link-amount-input"
-          />
-          <UiInput
-            dense
-            outlined
-            v-model="claimLinkNote"
-            :label="claimUiLabels.welcomeNoteLabel"
-            class="q-mb-xs"
-            data-test="claim-link-note-input"
-          />
-          <div
-            v-if="claimEnrollmentFeeHint"
-            class="text-caption q-mb-xs"
-            data-test="claim-link-enrollment-hint"
-          >
-            {{ claimEnrollmentFeeHint }}
-          </div>
-          <div
-            v-if="claimFundingBreakdownSummary"
-            class="text-caption q-mb-xs"
-            data-test="claim-link-funding-summary"
-          >
-            {{ claimFundingBreakdownSummary }}
-          </div>
-          <div
-            v-if="claimFundingError"
-            role="alert"
-            class="text-caption text-negative q-mb-xs"
-            data-test="claim-link-funding-error"
-          >
-            {{ claimFundingError }}
-          </div>
-          <div class="identity-qr-action-grid q-mt-xs">
-            <UiButton
-              unelevated
-              dense
-              no-caps
-              size="sm"
-              color="primary"
-              class="identity-qr-primary-btn"
-              :label="
-                fundingClaimLink
-                  ? claimUiLabels.sendingClaimLink
-                  : claimUiLabels.generateClaimLink
-              "
-              :disable="!resolvedAddress || fundingClaimLink"
-              data-test="generate-claim-link-btn"
-              @click="generateFundedClaimLink"
-            />
-            <UiButton
-              v-if="generatedClaimLinkUrl"
-              outline
-              dense
-              no-caps
-              size="sm"
-              icon="content_copy"
-              color="primary"
-              class="identity-qr-secondary-btn"
-              :label="claimUiLabels.copyClaimLink"
-              data-test="copy-claim-link-btn"
-              @click="copyGeneratedClaimLink"
-            />
-          </div>
-          <div
-            v-if="generatedClaimLinkUrl"
-            class="q-mt-sm column items-center"
-            data-test="generated-claim-link-qr-container"
-          >
-            <div
-              class="q-pa-sm bg-white rounded-borders shadow-1 text-center identity-qr-frame"
-            >
-              <qrcode-vue
-                :value="generatedClaimLinkUrl"
-                :size="164"
-                level="M"
-                data-test="generated-claim-link-qr"
-              />
-              <div
-                class="text-caption identity-qr-caption q-mt-xs"
-                data-test="generated-claim-link-qr-caption"
-              >
-                {{ claimUiLabels.scanClaimLinkPrompt }}
-              </div>
-            </div>
-          </div>
-          <div
-            v-if="generatedClaimLinkUrl"
-            class="text-caption q-mt-xs ellipsis"
-            :data-value="generatedClaimLinkUrl"
-            data-test="generated-claim-link-output"
-          >
-            {{ generatedClaimLinkUrl }}
-          </div>
-        </div>
-
-        <pending-invites-list
-          :invites="pendingInvites"
-          :scope="activeInviteScope"
-          :claim-sweep-runner="claimSweepRunner"
-        />
 
         <!-- 1-Click Web App <-> Browser Extension Account Sync -->
         <div
-          class="q-mt-sm q-pa-sm identity-qr-panel"
+          class="q-pa-sm identity-qr-panel"
           data-test="identity-qr-sync-section"
         >
           <div class="identity-qr-sync-grid">
@@ -756,30 +538,7 @@ import UsernameHandle from 'src/components/contacts/UsernameHandle.vue'
 import { isRawQrAddress } from 'src/components/dialogs/QrScannerDialog.vue'
 import { extractClaimLinkRouteTarget } from 'src/utils/claim-link-target'
 import { isDevicePairingUri } from '@frank/wallet/device-pairing'
-import { getActiveBrand } from 'src/config/brand'
-import { createNativeTransferContext } from 'src/accounts/native-transfer'
-import {
-  getChainRegistryEntry,
-  loadMonadChainConfigFromEnv,
-} from '@frank/wallet/chain'
-import {
-  chronikLotusIndexer,
-  type LotusFeeRate,
-} from '@frank/wallet/lotus/chronik'
-import { lotusChain, lotusChainBinding } from '@frank/wallet/lotus/network'
-import { formatBaseUnit, parseBaseUnit } from '@frank/wallet/chain/base-unit'
-import { defaultStaticStampForChain } from '@frank/wallet/oracle/stamp-policy'
-import type { RelayEnrollmentPolicy } from '@frank/wallet/lotus/enrollment'
-import {
-  DEFAULT_INVITE_STARTER_COINS_ATOMS,
-  getRelayEnrollmentPolicy,
-} from 'src/accounts/lotus-enrollment'
-import {
-  calculateFamilyClaimFundingBreakdown,
-  createClaimLink,
-  resolveClaimChain,
-  validateClaimFundingHeadroom,
-} from '../../../../packages/wallet/claim-link'
+import { resolveActiveBrandOrigin } from 'src/utils/funded-invite'
 import {
   getExtensionRuntime,
   isAccountSyncAvailable,
@@ -790,47 +549,8 @@ import {
   RuntimeEnvironmentKind,
 } from '../../../src-bex/runtime-adapter'
 
-export interface ClaimLinkFundingExecutor {
-  getBalance(): Promise<bigint>
-  /**
-   * Lotus only: the network's fee rate now (atoms per 1,000 cost units), which prices the
-   * later claim transaction's reserve. `undefined` when the network reports none.
-   */
-  sweepFeeRate?(): Promise<LotusFeeRate | undefined>
-  estimateFundingFee?(recipient: string, amountAtomic: bigint): Promise<bigint>
-  fundBearer(
-    recipient: string,
-    amountAtomic: bigint,
-  ): Promise<{ txHash: string }>
-}
-
-function tryParseChainAmountAtomic(
-  raw: string,
-  decimals: number,
-): bigint | null {
-  const trimmed = String(raw ?? '').trim()
-  if (!trimmed) return null
-  try {
-    return parseBaseUnit(trimmed, decimals)
-  } catch {
-    return null
-  }
-}
-
-export function resolveActiveBrandOrigin(): string {
-  const configured = getActiveBrand().accountSyncOrigin?.trim()
-  if (configured) {
-    return configured.replace(/\/+$/, '')
-  }
-  if (
-    typeof window !== 'undefined' &&
-    window.location?.origin &&
-    /^https?:\/\//i.test(window.location.origin)
-  ) {
-    return window.location.origin.replace(/\/+$/, '')
-  }
-  return 'https://app.rapture.im'
-}
+export { resolveActiveBrandOrigin } from 'src/utils/funded-invite'
+export type { ClaimLinkFundingExecutor } from 'src/utils/funded-invite'
 
 export function extractScannablePeerTarget(raw: string): string | null {
   const trimmed = raw.trim()
@@ -856,15 +576,6 @@ function detectExtensionProtocol(): boolean {
 }
 
 import ExtensionPopoutBtn from 'src/components/navigation/ExtensionPopoutBtn.vue'
-import PendingInvitesList from 'src/components/dialogs/PendingInvitesList.vue'
-import { identityProfilesVersion } from 'src/accounts/identity-hotswap'
-import {
-  getActivePendingInviteScope,
-  listPendingInvites,
-  pendingInvitesVersion,
-  recordPendingInvite,
-} from 'src/accounts/pending-invites'
-import type { ClaimSweepRunner } from 'src/utils/claim-sweep'
 import {
   UiAvatar,
   UiButton,
@@ -882,7 +593,6 @@ export default defineComponent({
     QrcodeVue,
     UsernameHandle,
     ExtensionPopoutBtn,
-    PendingInvitesList,
     UiAvatar,
     UiButton,
     UiCard,
@@ -921,20 +631,6 @@ export default defineComponent({
       type: String,
       default: '',
     },
-    claimFundingExecutor: {
-      type: Object as PropType<ClaimLinkFundingExecutor | undefined>,
-      default: undefined,
-    },
-    claimSweepRunner: {
-      type: Function as PropType<ClaimSweepRunner | undefined>,
-      default: undefined,
-    },
-    enrollmentPolicyLoader: {
-      type: Function as PropType<
-        (() => Promise<RelayEnrollmentPolicy>) | undefined
-      >,
-      default: undefined,
-    },
   },
   emits: ['update:modelValue', 'go-to-wallet', 'scan'],
   setup(props, { emit }) {
@@ -950,135 +646,6 @@ export default defineComponent({
     const effectiveChainIdentifier = computed(
       () => props.chainIdentifier || stampChain.value.chainId,
     )
-
-    const activeInviteScope = computed(() => {
-      void identityProfilesVersion.value
-      return getActivePendingInviteScope()
-    })
-
-    const pendingInvites = computed(() => {
-      void pendingInvitesVersion.value
-      return listPendingInvites(activeInviteScope.value)
-    })
-
-    const showClaimLinkCreator = ref(false)
-    const claimLinkAmount = ref(
-      defaultStaticStampForChain(effectiveChainIdentifier.value),
-    )
-    const claimLinkNote = ref('')
-    const generatedClaimLinkUrl = ref('')
-    const fundingClaimLink = ref(false)
-    const claimFundingError = ref('')
-    const fundingTxHash = ref('')
-    // Lotus only: the network's fee rate (atoms per 1,000 cost units) the claim reserve is
-    // priced at, with the chain it was read for. Null until read, or when none is reported.
-    const lotusSweepFeeRate = ref<{
-      chainId: string
-      rate: LotusFeeRate
-    } | null>(null)
-    const enrollmentMinBurnAtoms = ref<bigint>(0n)
-    let claimAmountUserEdited = false
-    let settingDefaultClaimAmount = false
-
-    const isLotusChain = (chainId: string) =>
-      getChainRegistryEntry(chainId)?.kind === 'lotus'
-
-    async function refreshEnrollmentPolicy(chainId: string): Promise<void> {
-      if (!isLotusChain(chainId)) {
-        enrollmentMinBurnAtoms.value = 0n
-        return
-      }
-      try {
-        const policy = props.enrollmentPolicyLoader
-          ? await props.enrollmentPolicyLoader()
-          : await getRelayEnrollmentPolicy()
-        if (disposed || effectiveChainIdentifier.value !== chainId) return
-        enrollmentMinBurnAtoms.value = policy.minEnrollmentBurnAtoms
-        if (policy.minEnrollmentBurnAtoms > 0n && !claimAmountUserEdited) {
-          const entry = getChainRegistryEntry(chainId)
-          const decimals = entry?.nativeDecimals ?? 6
-          const recommendedAtoms =
-            policy.minEnrollmentBurnAtoms + DEFAULT_INVITE_STARTER_COINS_ATOMS
-          settingDefaultClaimAmount = true
-          try {
-            claimLinkAmount.value = formatBaseUnit(recommendedAtoms, decimals)
-          } finally {
-            settingDefaultClaimAmount = false
-          }
-        }
-      } catch {
-        if (!disposed && effectiveChainIdentifier.value === chainId) {
-          enrollmentMinBurnAtoms.value = 0n
-        }
-      }
-    }
-
-    /** Reads the fee rate from the network now. Never throws; null when there is none. */
-    async function refreshLotusSweepFeeRate(
-      chainId: string,
-    ): Promise<LotusFeeRate | null> {
-      if (!isLotusChain(chainId)) return null
-      let rate: LotusFeeRate | undefined
-      try {
-        if (props.claimFundingExecutor?.sweepFeeRate) {
-          rate = await props.claimFundingExecutor.sweepFeeRate()
-        } else if (!props.claimFundingExecutor) {
-          const chain = resolveClaimChain(chainId)
-          const relayBaseUrl = loadMonadChainConfigFromEnv()
-            .relayBaseUrl.trim()
-            .replace(/\/+$/, '')
-          if (relayBaseUrl && chain.family === 'bitcoin') {
-            rate = await chronikLotusIndexer({
-              url: `${relayBaseUrl}/api/v1/chain-rpc/${encodeURIComponent(
-                chainId,
-              )}/chronik`,
-            }).feeRate(lotusChainBinding(lotusChain(chain.network)))
-          }
-        }
-      } catch {
-        rate = undefined
-      }
-      const next = rate ?? null
-      if (!disposed && effectiveChainIdentifier.value === chainId) {
-        lotusSweepFeeRate.value = next === null ? null : { chainId, rate: next }
-      }
-      return next
-    }
-
-    watch(effectiveChainIdentifier, nextChainId => {
-      claimAmountUserEdited = false
-      settingDefaultClaimAmount = true
-      try {
-        claimLinkAmount.value = defaultStaticStampForChain(nextChainId)
-      } finally {
-        settingDefaultClaimAmount = false
-      }
-      generatedClaimLinkUrl.value = ''
-      claimFundingError.value = ''
-      fundingTxHash.value = ''
-      lotusSweepFeeRate.value = null
-      enrollmentMinBurnAtoms.value = 0n
-      if (showClaimLinkCreator.value) {
-        void refreshLotusSweepFeeRate(nextChainId)
-        void refreshEnrollmentPolicy(nextChainId)
-      }
-    })
-
-    watch(
-      claimLinkAmount,
-      () => {
-        if (!settingDefaultClaimAmount) {
-          claimAmountUserEdited = true
-        }
-      },
-      { flush: 'sync' },
-    )
-
-    watch([claimLinkAmount, claimLinkNote], () => {
-      generatedClaimLinkUrl.value = ''
-      claimFundingError.value = ''
-      fundingTxHash.value = ''
-    })
 
     const detectedRuntimeKind = computed<RuntimeEnvironmentKind>(() => {
       if (props.runtimeKindOverride) {
@@ -1106,13 +673,7 @@ export default defineComponent({
 
     const claimUiLabels = computed(() => ({
       copyInviteLink: t('identityQr.copyInviteLink'),
-      toggleClaimCreator: t('identityQr.toggleClaimCreator'),
-      giftAmountLabel: t('identityQr.giftAmountLabel'),
-      welcomeNoteLabel: t('identityQr.welcomeNoteLabel'),
-      generateClaimLink: t('identityQr.generateClaimLink'),
-      sendingClaimLink: t('sendContactDialog.sending'),
-      copyClaimLink: t('identityQr.copyClaimLink'),
-      scanClaimLinkPrompt: t('identityQr.scanClaimLinkPrompt'),
+      fundedInvites: t('identityQr.fundedInvitesTitle'),
       startCameraBtn: t('identityQr.startCameraBtn'),
       stopCameraBtn: t('identityQr.stopCameraBtn'),
       extViewLabel: t('identityQr.extViewLabel'),
@@ -1384,245 +945,6 @@ export default defineComponent({
         : `${brandOrigin.value}/#/onboard?peer=${peer}`
     })
 
-    const computedFundingBreakdown = computed(() => {
-      const chainId = effectiveChainIdentifier.value
-      const entry = getChainRegistryEntry(chainId)
-      if (!entry || entry.nativeDecimals === null) return null
-      const decimals = entry.nativeDecimals
-      const giftAtomic = tryParseChainAmountAtomic(
-        claimLinkAmount.value,
-        decimals,
-      )
-      if (giftAtomic === null) return null
-      const replyStampAtomic =
-        tryParseChainAmountAtomic(
-          defaultStaticStampForChain(chainId),
-          decimals,
-        ) ?? 0n
-      try {
-        return {
-          entry,
-          decimals,
-          breakdown: calculateFamilyClaimFundingBreakdown({
-            chainIdentifier: chainId,
-            giftAmountAtomic: giftAtomic,
-            replyStampAtomic,
-            replyCount: 1,
-            ...(lotusSweepFeeRate.value?.chainId === chainId
-              ? { lotusFeeRate: lotusSweepFeeRate.value.rate }
-              : {}),
-          }),
-        }
-      } catch {
-        return null
-      }
-    })
-
-    const claimFundingBreakdownSummary = computed(() => {
-      const current = computedFundingBreakdown.value
-      if (!current) return ''
-      const formattedTotal = formatBaseUnit(
-        current.breakdown.totalFundingRequiredAtomic,
-        current.decimals,
-      )
-      return `${t('sendContactDialog.total')}: ${formattedTotal} ${
-        current.entry.unit
-      }`
-    })
-
-    const claimEnrollmentFeeHint = computed(() => {
-      if (enrollmentMinBurnAtoms.value <= 0n) return ''
-      const chainId = effectiveChainIdentifier.value
-      if (!isLotusChain(chainId)) return ''
-      const entry = getChainRegistryEntry(chainId)
-      const decimals = entry?.nativeDecimals ?? 6
-      const unit = entry?.unit ?? 'XPI'
-      return t('identityQr.enrollmentFeeHint', {
-        fee: formatBaseUnit(enrollmentMinBurnAtoms.value, decimals),
-        unit,
-      })
-    })
-
-    const toggleClaimLinkCreator = () => {
-      showClaimLinkCreator.value = !showClaimLinkCreator.value
-      claimFundingError.value = ''
-      if (showClaimLinkCreator.value) {
-        void refreshLotusSweepFeeRate(effectiveChainIdentifier.value)
-        void refreshEnrollmentPolicy(effectiveChainIdentifier.value)
-      }
-    }
-
-    async function buildDefaultFundingExecutor(
-      chainId: string,
-    ): Promise<ClaimLinkFundingExecutor> {
-      const transferCtx = await createNativeTransferContext(chainId)
-      const binding = await transferCtx.captureWallet()
-      return {
-        async getBalance() {
-          await binding.assertCurrent()
-          return transferCtx.chain.nativeTransfers.getBalance({
-            wallet: binding.wallet,
-          })
-        },
-        async estimateFundingFee(recipient: string, amountAtomic: bigint) {
-          await binding.assertCurrent()
-          if (
-            typeof transferCtx.chain.nativeTransfers.estimateLegacyFee !==
-            'function'
-          ) {
-            return 0n
-          }
-          const quote =
-            await transferCtx.chain.nativeTransfers.estimateLegacyFee({
-              wallet: binding.wallet,
-              recipient: { raw: recipient },
-              value: amountAtomic,
-            })
-          return quote.totalFee
-        },
-        async fundBearer(recipient: string, amountAtomic: bigint) {
-          await binding.assertCurrent()
-          const sent = await transferCtx.chain.nativeTransfers.send({
-            wallet: binding.wallet,
-            recipient: { raw: recipient },
-            value: amountAtomic,
-          })
-          return { txHash: sent.txHash }
-        },
-      }
-    }
-
-    const generateFundedClaimLink = async () => {
-      if (!resolvedAddress.value || fundingClaimLink.value) return
-      generatedClaimLinkUrl.value = ''
-      claimFundingError.value = ''
-      fundingTxHash.value = ''
-
-      // The claim reserve is priced at the network's fee now, read again for this link.
-      const feeChainId = effectiveChainIdentifier.value
-      if (isLotusChain(feeChainId)) {
-        // Held while the fee is read, so a second press cannot fund a second link.
-        fundingClaimLink.value = true
-        const rate = await refreshLotusSweepFeeRate(feeChainId)
-        if (disposed) return
-        fundingClaimLink.value = false
-        if (rate === null) {
-          const msg = t('identityQr.networkFeeUnavailable')
-          claimFundingError.value = msg
-          errorNotify(new Error(msg), {
-            fallbackKey: 'identityQr.networkFeeUnavailable',
-          })
-          return
-        }
-        if (effectiveChainIdentifier.value !== feeChainId) return
-      }
-
-      const current = computedFundingBreakdown.value
-      if (!current || current.breakdown.giftAmountAtomic <= 0n) {
-        const msg = t('sendContactDialog.invalidAmount')
-        claimFundingError.value = msg
-        errorNotify(new Error(msg), {
-          fallbackKey: 'sendContactDialog.invalidAmount',
-        })
-        return
-      }
-
-      fundingClaimLink.value = true
-      try {
-        const chainId = current.entry.id
-        const trimmedNote = claimLinkNote.value.trim()
-        const created = createClaimLink({
-          baseUrl: `${brandOrigin.value}/#/onboard`,
-          chainIdentifier: chainId,
-          senderAddress: resolvedAddress.value,
-          senderName: displayName.value || undefined,
-          amountAtomic: current.breakdown.giftAmountAtomic,
-          totalFundedAtomic: current.breakdown.totalFundingRequiredAtomic,
-          ...(trimmedNote ? { note: trimmedNote } : {}),
-        })
-
-        const executor =
-          props.claimFundingExecutor ??
-          (await buildDefaultFundingExecutor(chainId))
-        const [availableBalanceAtomic, fundingTxFeeAtomic] = await Promise.all([
-          executor.getBalance(),
-          executor.estimateFundingFee
-            ? executor
-                .estimateFundingFee(
-                  created.bearerDestination.address,
-                  current.breakdown.totalFundingRequiredAtomic,
-                )
-                .catch(() => 0n)
-            : Promise.resolve(0n),
-        ])
-
-        const headroom = validateClaimFundingHeadroom({
-          breakdown: current.breakdown,
-          availableBalanceAtomic,
-          fundingTxFeeAtomic,
-        })
-
-        if (!headroom.ok) {
-          let msg: string
-          if (
-            headroom.reason === 'below_dust_floor' &&
-            headroom.minimumDeliverableAtomic !== undefined
-          ) {
-            const minFormatted = `${formatBaseUnit(
-              headroom.minimumDeliverableAtomic,
-              current.decimals,
-            )} ${current.entry.unit}`
-            msg = t('sendContactDialog.belowMinimum', { amount: minFormatted })
-          } else if (headroom.reason === 'insufficient_balance') {
-            msg = t('sendStealthDialog.insufficientFunds')
-          } else {
-            msg = t('sendContactDialog.invalidAmount')
-          }
-          claimFundingError.value = msg
-          errorNotify(new Error(msg), {
-            fallbackKey: 'sendStealthDialog.insufficientFunds',
-          })
-          return
-        }
-
-        const inviteScope = activeInviteScope.value
-        const funded = await executor.fundBearer(
-          created.bearerDestination.address,
-          current.breakdown.totalFundingRequiredAtomic,
-        )
-        const amountDisplay = `${formatBaseUnit(
-          current.breakdown.giftAmountAtomic,
-          current.decimals,
-        )} ${current.entry.unit}`
-        recordPendingInvite(inviteScope, {
-          id: created.bearerAccount.claimIdHex,
-          url: created.url,
-          chainIdentifier: chainId,
-          networkMode: inviteScope.networkMode,
-          amountDisplay,
-          ...(trimmedNote ? { note: trimmedNote } : {}),
-          createdAt: created.metadata.createdAtMs,
-        })
-        if (disposed) return
-        fundingTxHash.value = funded.txHash
-        generatedClaimLinkUrl.value = created.url
-      } catch (err) {
-        if (disposed) return
-        const msg =
-          err instanceof Error && err.message
-            ? err.message
-            : t('sendContactDialog.notSent')
-        claimFundingError.value = msg
-        errorNotify(err, {
-          fallbackKey: 'sendContactDialog.notSent',
-        })
-      } finally {
-        if (!disposed) {
-          fundingClaimLink.value = false
-        }
-      }
-    }
-
     const openInSidePanel = async () => {
       await openCompanionPanel()
     }
@@ -1646,6 +968,9 @@ export default defineComponent({
       if (!props.inline) emit('update:modelValue', false)
       void router.push(path)
     }
+
+    const openFundedInvites = () =>
+      openAccountTool(props.inline ? '/invites?from=/qr' : '/invites')
 
     const openAccountSync = () => openAccountTool('/account-sync/send')
 
@@ -1671,22 +996,10 @@ export default defineComponent({
       displayUsername,
       avatarSrc,
       inviteLinkUrl,
-      showClaimLinkCreator,
-      claimLinkAmount,
-      claimLinkNote,
-      generatedClaimLinkUrl,
-      fundingClaimLink,
-      claimFundingError,
-      fundingTxHash,
-      claimFundingBreakdownSummary,
-      claimEnrollmentFeeHint,
       claimUiLabels,
-      activeInviteScope,
-      pendingInvites,
       detectedRuntimeKind,
       isExtensionMode,
-      toggleClaimLinkCreator,
-      generateFundedClaimLink,
+      openFundedInvites,
       openInSidePanel,
       openInPopoutWindow,
       openInFullTab,
@@ -1719,17 +1032,6 @@ export default defineComponent({
         if (!inviteLinkUrl.value) return
         try {
           await copyToClipboard(inviteLinkUrl.value)
-          addressCopiedNotify()
-        } catch (err) {
-          errorNotify(err, {
-            fallbackKey: 'receiveBitcoinDialog.unableCopyAddress',
-          })
-        }
-      },
-      async copyGeneratedClaimLink() {
-        if (!generatedClaimLinkUrl.value) return
-        try {
-          await copyToClipboard(generatedClaimLinkUrl.value)
           addressCopiedNotify()
         } catch (err) {
           errorNotify(err, {
@@ -1771,6 +1073,12 @@ export default defineComponent({
   max-width: 500px;
 }
 
+.identity-qr-footer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .identity-qr-panel {
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.04);
@@ -1785,13 +1093,13 @@ body.body--dark .identity-qr-panel {
 .identity-qr-view-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .identity-qr-action-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .identity-qr-sync-pin {

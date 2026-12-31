@@ -28,7 +28,7 @@ import {
   createClaimLink,
   parseClaimLink,
 } from '../../../packages/wallet/claim-link'
-import IdentityQrDialog from '../components/dialogs/IdentityQrDialog.vue'
+import InvitesPage from './InvitesPage.vue'
 import Onboard from './Onboard.vue'
 import AccountSyncReceive from './AccountSyncReceive.vue'
 
@@ -848,12 +848,10 @@ describe('Onboard.vue & /onboard route', () => {
     }
   })
 
-  test('IdentityQrDialog creates a funded claim link with gift amount and welcome note that parses back cleanly', async () => {
+  test('InvitesPage creates a funded invite with gift amount and welcome note that parses back cleanly', async () => {
     process.env.APP_BRAND = 'rapture'
-    const dialog = mount(IdentityQrDialog, {
+    const page = mount(InvitesPage, {
       props: {
-        modelValue: true,
-        inline: true,
         address: PEER_ADDRESS,
         name: 'Alice Sender',
         chainIdentifier: 'monad-testnet',
@@ -866,68 +864,38 @@ describe('Onboard.vue & /onboard route', () => {
         mocks: {
           $t: (key: string) => key,
         },
-        directives: {
-          'close-popup': {},
-        },
         stubs: {
-          QDialog: { template: '<div><slot /></div>' },
           QrcodeVue: { template: '<div />' },
-          QCard: { template: '<div><slot /></div>' },
-          QCardSection: { template: '<div><slot /></div>' },
-          QAvatar: { template: '<div><slot /></div>' },
-          QIcon: { template: '<i />' },
-          QSpace: { template: '<div />' },
-          QSkeleton: { template: '<div />' },
-          QBtn: {
-            props: ['label', 'disable'],
-            template:
-              '<button :disabled="disable">{{ label }}<slot /></button>',
-          },
-          QInput: {
-            props: ['modelValue', 'disable', 'label'],
-            template:
-              '<input :value="modelValue" :disabled="disable" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-          },
+          ExtensionPopoutBtn: { template: '<div />' },
         },
       },
     })
 
     try {
-      expect(dialog.find('[data-test="copy-invite-link-btn"]').exists()).toBe(
+      await flushPromises()
+      expect(page.find('[data-test="claim-link-creator-panel"]').exists()).toBe(
         true,
       )
-      expect(
-        dialog.find('[data-test="claim-link-creator-panel"]').exists(),
-      ).toBe(false)
 
-      await dialog
-        .get('[data-test="toggle-claim-link-creator-btn"]')
-        .trigger('click')
-      expect(
-        dialog.find('[data-test="claim-link-creator-panel"]').exists(),
-      ).toBe(true)
+      const noteInput = page.get('[data-test="claim-link-note-input"] input')
+      await noteInput.setValue('Funded invite from InvitesPage')
 
-      const noteInput = dialog.get('[data-test="claim-link-note-input"] input')
-      await noteInput.setValue('Funded invite from IdentityQrDialog')
-
-      await dialog.get('[data-test="generate-claim-link-btn"]').trigger('click')
+      await page.get('[data-test="generate-claim-link-btn"]').trigger('click')
       await flushPromises()
 
-      const output = dialog.get('[data-test="generated-claim-link-output"]')
+      const output = page.get('[data-test="generated-claim-link-output"]')
       const generatedUrl = output.text().trim()
       expect(generatedUrl).toMatch(/^https:\/\/app\.rapture\.im\/#claim=/)
-      expect(dialog.find('[data-test="copy-claim-link-btn"]').exists()).toBe(
-        true,
-      )
+      expect(page.find('[data-test="copy-claim-link-btn"]').exists()).toBe(true)
 
       const parsed = parseClaimLink(generatedUrl)
       expect(parsed).not.toBeNull()
       expect(parsed?.senderAddress).toBe(PEER_ADDRESS)
       expect(parsed?.senderName).toBe('Alice Sender')
       expect(parsed?.amountAtomic).toBe(50_000_000_000_000_000n)
-      expect(parsed?.note).toBe('Funded invite from IdentityQrDialog')
+      expect(parsed?.note).toBe('Funded invite from InvitesPage')
     } finally {
-      dialog.unmount()
+      page.unmount()
     }
   })
 

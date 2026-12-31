@@ -519,6 +519,13 @@ describe('Settings list and section navigation', () => {
     await identityQr.trigger('click')
     await settle(router)
     expect(router.currentRoute.value.fullPath).toBe('/profile?tab=identity')
+
+    await router.push('/settings')
+    await wrapper
+      .get('[data-test="settings-row-funded-invites"]')
+      .trigger('click')
+    await settle(router)
+    expect(router.currentRoute.value.fullPath).toBe('/invites?from=/settings')
   })
 
   it('omits the redundant top title bar on the narrow root settings list (bottom tab labels it)', async () => {

@@ -3,7 +3,7 @@
  * @jest-environment-options {"url": "https://app.rapture.im/"}
  */
 import { mount, flushPromises } from '@vue/test-utils'
-import IdentityQrDialog from './IdentityQrDialog.vue'
+import InvitesPage from '../../pages/InvitesPage.vue'
 import enUS from '../../i18n/en-us'
 
 jest.mock('qrcode.vue', () => ({
@@ -51,12 +51,10 @@ function translate(key: string, params?: Record<string, unknown>): string {
   return typeof value === 'string' ? value : key
 }
 
-describe('IdentityQrDialog — paid enrollment invite defaults', () => {
+describe('InvitesPage — paid enrollment invite defaults', () => {
   test('defaults funded invite amount to minEnrollmentBurnAtoms + 5 XPI starter coins and shows plain-English hint', async () => {
-    const wrapper = mount(IdentityQrDialog, {
+    const wrapper = mount(InvitesPage, {
       props: {
-        modelValue: true,
-        inline: true,
         address: '0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3',
         chainIdentifier: 'lotus-testnet',
         enrollmentPolicyLoader: async () => ({
@@ -68,11 +66,6 @@ describe('IdentityQrDialog — paid enrollment invite defaults', () => {
         mocks: { $t: translate },
       },
     })
-    await flushPromises()
-
-    await wrapper
-      .find('[data-test="toggle-claim-link-creator-btn"]')
-      .trigger('click')
     await flushPromises()
 
     const amountInput = wrapper.find(
@@ -95,10 +88,8 @@ describe('IdentityQrDialog — paid enrollment invite defaults', () => {
 
   test('P2-1: programmatic default assignment does not mark amount as user-edited', async () => {
     let feeAtoms = 10_000_000n
-    const wrapper = mount(IdentityQrDialog, {
+    const wrapper = mount(InvitesPage, {
       props: {
-        modelValue: true,
-        inline: true,
         address: '0x10239E8fbFD030Da11Df8f452984Ebfb894d0DC3',
         chainIdentifier: 'lotus-testnet',
         enrollmentPolicyLoader: async () => ({
@@ -111,11 +102,6 @@ describe('IdentityQrDialog — paid enrollment invite defaults', () => {
       },
     })
     await flushPromises()
-
-    await wrapper
-      .find('[data-test="toggle-claim-link-creator-btn"]')
-      .trigger('click')
-    await flushPromises()
     expect(
       (
         wrapper.find('[data-test="claim-link-amount-input"] input')
@@ -123,14 +109,13 @@ describe('IdentityQrDialog — paid enrollment invite defaults', () => {
       ).value,
     ).toBe('15')
 
-    // Close and reopen after policy updates (without user editing amount)
+    // Re-refresh after policy updates (without user editing amount)
     feeAtoms = 20_000_000n
-    await wrapper
-      .find('[data-test="toggle-claim-link-creator-btn"]')
-      .trigger('click')
-    await wrapper
-      .find('[data-test="toggle-claim-link-creator-btn"]')
-      .trigger('click')
+    await (
+      wrapper.vm as unknown as {
+        refreshEnrollmentPolicy: (chainId: string) => Promise<void>
+      }
+    ).refreshEnrollmentPolicy('lotus-testnet')
     await flushPromises()
     expect(
       (
