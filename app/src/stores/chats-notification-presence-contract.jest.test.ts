@@ -15,7 +15,7 @@ function notificationDiagnostics(restoreBooleanCall = false) {
   host.readFile = file => {
     const source = readFile(file)
     return file === sourcePath && restoreBooleanCall
-      ? source?.replace('&& !!stored &&', '&& Boolean(stored) &&')
+      ? source?.replace(/&&\s+!!stored\s+&&/, '&& Boolean(stored) &&')
       : source
   }
   const program = ts.createProgram(parsed.fileNames, parsed.options, host)
