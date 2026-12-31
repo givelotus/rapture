@@ -530,10 +530,10 @@ async fn lotus_group_write_payment_verifies_and_broadcasts_via_chronik() {
             .with_lotus_burn(Arc::clone(&adapter), 2_000, None)
             .unwrap();
     let policy_body = runtime.body(None);
-    let advertised = policy_body.lotus_burn.expect("lotus_burn advertised");
-    assert_eq!(advertised.network, "lotus-testnet");
-    assert_eq!(advertised.min_burn_atoms, 2_000);
-    assert!(advertised.relay_stamp.is_none());
+    assert_eq!(policy_body.network, "lotus-testnet");
+    assert_eq!(policy_body.min_price_wei, "2000");
+    assert_eq!(policy_body.price_wei, "2000");
+    assert!(policy_body.relay_stamp.is_none());
 
     let wire = GroupWritePaymentWire {
         network: "lotus-testnet".into(),
@@ -2866,9 +2866,11 @@ async fn lotus_group_write_optional_direct_put_stamp_enforced_and_bypassed_on_mi
             .with_lotus_burn(Arc::clone(&adapter), 2_000, Some((stamp_payee_root, 546)))
             .unwrap();
 
-    // Policy advertises both min_burn_atoms and optional relay_stamp
-    let advertised = runtime.body(None).lotus_burn.expect("lotus_burn");
-    let advertised_stamp = advertised.relay_stamp.expect("relay_stamp");
+    // Policy advertises the single Lotus network, minimum burn, and optional relay_stamp
+    let policy_body = runtime.body(None);
+    assert_eq!(policy_body.network, "lotus-testnet");
+    assert_eq!(policy_body.min_price_wei, "2000");
+    let advertised_stamp = policy_body.relay_stamp.expect("relay_stamp");
     assert_eq!(advertised_stamp.host_origin, host_origin);
     assert_eq!(
         advertised_stamp.payee_branch_root,
@@ -3108,10 +3110,12 @@ async fn lotus_group_write_http_router_accepts_burn_despite_high_evm_price_and_e
         .await
         .unwrap();
     let policy_body: GroupWritePolicyBody = serde_json::from_slice(&policy_bytes).unwrap();
-    let advertised = policy_body.lotus_burn.expect("lotus_burn advertised");
-    assert_eq!(advertised.network, "lotus-testnet");
-    assert_eq!(advertised.min_burn_atoms, 2_000);
-    assert!(advertised.relay_stamp.is_none());
+    assert_eq!(policy_body.network, "lotus-testnet");
+    assert_eq!(policy_body.min_price_wei, "2000");
+    assert_eq!(policy_body.price_wei, "2000");
+    assert_eq!(policy_body.price_version, 0);
+    assert!(policy_body.price_record.is_none());
+    assert!(policy_body.relay_stamp.is_none());
 
     // PUT /messages with 2_000-atom Lotus burn succeeds despite 500_000_000_000_000 wei EVM price!
     let (env_a, digest_a) = sign_envelope(1);

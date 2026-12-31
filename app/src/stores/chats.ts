@@ -34,6 +34,7 @@ import {
   discardPaidGroupWrite,
   type GroupWriteDiscard,
   type GroupWritePayer,
+  type LotusGroupWritePayer,
 } from '@frank/group-messaging/groups/write-payment'
 import { encodeItemFrames } from '@frank/wallet/message-item-plugins/wire'
 import {
@@ -41,7 +42,10 @@ import {
   decodeGroupItems,
 } from '../utils/group-message-items'
 import { fetchContactProfile } from '../utils/directory-peer'
-import { wrapDirectMessagesWithLotusPayer } from '../accounts/lotus-payments'
+import {
+  resolveLotusGroupWritePayer,
+  wrapDirectMessagesWithLotusPayer,
+} from '../accounts/lotus-payments'
 import { directoryAddress } from '@frank/cashweb/relay/open-directory'
 import assert from 'assert'
 import { defineStore } from 'pinia'
@@ -1557,11 +1561,30 @@ export function hasConversationIdSalt(): boolean {
 /** The wallet a group write pays through when its caller names none: the messaging wallet. */
 let groupWritePayer: () => GroupWritePayer | undefined = messagingWallet
 
+/** The Lotus wallet resolver a Lotus-denominated group write pays through. */
+let lotusGroupWritePayer: (
+  network: string,
+) =>
+  Promise<LotusGroupWritePayer | undefined> | LotusGroupWritePayer | undefined =
+  resolveLotusGroupWritePayer
+
 /** Test seam: pay group writes through `payer`; with none, the messaging wallet again. */
 export function setGroupWritePayerForTest(
   payer: () => GroupWritePayer | undefined = messagingWallet,
 ): void {
   groupWritePayer = payer
+}
+
+/** Test seam: pay Lotus group writes through `resolver`; with none, the active Lotus wallet again. */
+export function setLotusGroupWritePayerForTest(
+  resolver: (
+    network: string,
+  ) =>
+    | Promise<LotusGroupWritePayer | undefined>
+    | LotusGroupWritePayer
+    | undefined = resolveLotusGroupWritePayer,
+): void {
+  lotusGroupWritePayer = resolver
 }
 
 /** Installs (or, with nothing, removes) the active account's conversation-ID salt. */
@@ -8145,8 +8168,14 @@ export const useChatStore = defineStore('chats', {
             await this.flushPersistence?.()
           },
           wallet: wallet ?? groupWritePayer(),
-          submit: payment =>
-            client.sendGroupMessage(state.groupIdHex, envelope, payment),
+          lotusWallet: lotusGroupWritePayer,
+          submit: (payment, relayStamp) =>
+            client.sendGroupMessage(
+              state.groupIdHex,
+              envelope,
+              payment,
+              relayStamp,
+            ),
         })
         checkGroup()
         if (delivery.state === 'discarded') {
@@ -8295,6 +8324,7 @@ export const useChatStore = defineStore('chats', {
             await this.flushPersistence?.()
           },
           wallet: wallet ?? groupWritePayer(),
+          lotusWallet: lotusGroupWritePayer,
         })
         checkGroup()
         if (outcome.state === 'discarded')

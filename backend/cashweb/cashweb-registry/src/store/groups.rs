@@ -1666,7 +1666,7 @@ impl GroupStore {
                 if current == record {
                     return Ok(current);
                 }
-                if current.version >= record.version {
+                if current.network == record.network && current.version >= record.version {
                     return Err(GroupError::WritePriceConflict {
                         current: Box::new(current),
                     });

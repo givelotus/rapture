@@ -850,3 +850,164 @@ describe('discardPaidGroupWrite', () => {
     )
   })
 })
+
+describe('deliverPaidGroupWrite (Lotus burn payments)', () => {
+  const lotusPolicy: GroupWritePolicy = {
+    network: 'lotus-mainnet',
+    priceWei: 1_000n,
+    priceVersion: 0,
+    minPriceWei: 1_000n,
+    hostOrigin: 'https://relay.rapture.im',
+    payee: '0x000000000000000000000000000000000000dEaD',
+  }
+
+  test('pays via Lotus burn payer and submits { network: lotus-mainnet, raw_transaction } without touching EVM wallet', async () => {
+    const message = record()
+    const burnTxid = 'ab'.repeat(32)
+    const burnRaw = '0700deadbeef'
+    const evmWallet = groupWriteTestPayer('monad-testnet')
+    const markSubmitted = jest.fn(async () => undefined)
+    const releaseIfUnknown = jest.fn(async () => true)
+    const buildBurn = jest.fn(async () => ({
+      network: 'lotus-mainnet',
+      txid: burnTxid,
+      raw: burnRaw,
+    }))
+    const submit = jest.fn(async () => ({
+      payment_tx_hash: `0x${burnTxid}`,
+    }))
+
+    const outcome = await deliverPaidGroupWrite({
+      groupIdHex: GROUP,
+      envelope: ENVELOPE,
+      stored: message.stored,
+      policy: async () => lotusPolicy,
+      maxPriceWei: 1_000n,
+      persist: message.persist,
+      wallet: evmWallet.wallet,
+      lotusWallet: async network => {
+        expect(network).toBe('lotus-mainnet')
+        return {
+          chainIdentifier: 'lotus-mainnet',
+          buildBurn,
+          markSubmitted,
+          releaseIfUnknown,
+        }
+      },
+      submit,
+    })
+
+    expect(outcome).toEqual({
+      state: 'delivered',
+      receipt: { payment_tx_hash: `0x${burnTxid}` },
+      settled: true,
+    })
+    expect(evmWallet.events).toEqual([])
+    expect(buildBurn).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(
+      { network: 'lotus-mainnet', raw_transaction: burnRaw },
+      undefined,
+    )
+    expect(markSubmitted).toHaveBeenCalledWith(burnTxid)
+    expect(releaseIfUnknown).not.toHaveBeenCalled()
+    expect(message.stored).toMatchObject({
+      network: 'lotus-mainnet',
+      amountWei: '1000',
+      rawTransaction: burnRaw,
+      txHash: burnTxid,
+      submitted: true,
+    })
+  })
+
+  test('releases Lotus burn tx cleanly when relay definitively refuses before admission', async () => {
+    const message = record()
+    const burnTxid = 'cd'.repeat(32)
+    const burnRaw = '0700cafe'
+    const releaseIfUnknown = jest.fn(async () => true)
+    const markSubmitted = jest.fn(async () => undefined)
+    const refusal = new GroupWriteRefusedError(
+      'underpaid',
+      402,
+      'group_payment_invalid',
+      'underpaid',
+    )
+
+    const outcome = await deliverPaidGroupWrite({
+      groupIdHex: GROUP,
+      envelope: ENVELOPE,
+      stored: message.stored,
+      policy: async () => lotusPolicy,
+      maxPriceWei: 1_000n,
+      persist: message.persist,
+      wallet: undefined,
+      lotusWallet: async () => ({
+        chainIdentifier: 'lotus-mainnet',
+        buildBurn: async () => ({
+          network: 'lotus-mainnet',
+          txid: burnTxid,
+          raw: burnRaw,
+        }),
+        markSubmitted,
+        releaseIfUnknown,
+      }),
+      submit: async () => {
+        throw refusal
+      },
+    })
+
+    expect(outcome).toEqual({
+      state: 'refused',
+      outcome: 'released',
+      error: refusal,
+    })
+    expect(releaseIfUnknown).toHaveBeenCalledWith(burnTxid)
+    expect(markSubmitted).not.toHaveBeenCalled()
+    expect(message.stored).toMatchObject({ released: true })
+  })
+
+  test('releases Lotus burn UTXO when buildRelayStamp throws so no coin leaks', async () => {
+    const message = record()
+    const burnTxid = 'ef'.repeat(32)
+    const burnRaw = '0700beef'
+    const releaseIfUnknown = jest.fn(async () => true)
+    const markSubmitted = jest.fn(async () => undefined)
+    const policyWithStamp: GroupWritePolicy = {
+      ...lotusPolicy,
+      relayStamp: {
+        hostOrigin: 'https://relay.rapture.im',
+        payeeBranchRoot: '91'.repeat(32),
+        minStampAtoms: 546n,
+      },
+    }
+
+    await expect(
+      deliverPaidGroupWrite({
+        groupIdHex: GROUP,
+        envelope: ENVELOPE,
+        stored: message.stored,
+        policy: async () => policyWithStamp,
+        maxPriceWei: 1_000n,
+        persist: message.persist,
+        wallet: undefined,
+        lotusWallet: async () => ({
+          chainIdentifier: 'lotus-mainnet',
+          buildBurn: async () => ({
+            network: 'lotus-mainnet',
+            txid: burnTxid,
+            raw: burnRaw,
+          }),
+          buildRelayStamp: async () => {
+            throw new Error('stamp build failed')
+          },
+          markSubmitted,
+          releaseIfUnknown,
+        }),
+        submit: jest.fn(),
+      }),
+    ).rejects.toThrow('stamp build failed')
+
+    expect(releaseIfUnknown).toHaveBeenCalledWith(burnTxid)
+    expect(markSubmitted).not.toHaveBeenCalled()
+    expect(message.stored?.rawTransaction).toBeUndefined()
+  })
+})

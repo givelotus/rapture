@@ -11,7 +11,26 @@ const CANONICAL_CHAIN_IDENTIFIERS: ReadonlySet<string> = new Set(
   ),
 )
 
+const LOTUS_CHAIN_IDENTIFIERS: ReadonlySet<string> = new Set(
+  (
+    protocolChains as {
+      chains: Array<{ id: string; lotus_signing_chain_id?: string }>
+    }
+  ).chains
+    .filter(
+      chain =>
+        chain.lotus_signing_chain_id !== undefined ||
+        chain.id === 'lotus-regtest',
+    )
+    .map(chain => chain.id),
+)
+
 /** Whether `value` is exactly one of the registry's `id` values. No alias is accepted. */
 export function isCanonicalChainIdentifier(value: unknown): value is string {
   return typeof value === 'string' && CANONICAL_CHAIN_IDENTIFIERS.has(value)
+}
+
+/** Whether `value` is a canonical Lotus chain identifier from the shared protocol registry. */
+export function isLotusChainIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && LOTUS_CHAIN_IDENTIFIERS.has(value)
 }
