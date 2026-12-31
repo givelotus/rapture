@@ -323,9 +323,11 @@ describe('a closed direct conversation referenced by a third party', () => {
       (chat.wrapper.vm as unknown as { recipientAddress: string })
         .recipientAddress,
     ).toBe(ALICE)
-    expect(
-      chat.wrapper.get('[data-testid="participant-request-banner"]').text(),
-    ).toContain('0x3333')
+    const bannerText = chat.wrapper
+      .get('[data-testid="participant-request-banner"]')
+      .text()
+    expect(bannerText).toMatch(/(?:t|r)?xpi1p/)
+    expect(bannerText).not.toContain('0x3333')
     for (const action of ['view', 'group', 'dismiss'])
       expect(
         chat.wrapper
@@ -533,9 +535,9 @@ describe('a shared group invitation', () => {
 })
 
 describe('a membership change another device superseded', () => {
-  for (const [locale, table, text] of [
-    ['en-us', en, "Removing 0x3333...3333 didn't apply"],
-    ['fr-fr', fr, "Le retrait de 0x3333...3333 n'a pas été appliqué"],
+  for (const [locale, table, pattern] of [
+    ['en-us', en, /Removing (?:t|r)?xpi1p.*\.\.\..+ didn't apply/],
+    ['fr-fr', fr, /Le retrait de (?:t|r)?xpi1p.*\.\.\..+ n'a pas été appliqué/],
   ] as const)
     it(`says so in ${locale} and retries or dismisses it only when asked`, async () => {
       const { wrapper, chats } = await openConversation(table)
@@ -554,7 +556,8 @@ describe('a membership change another device superseded', () => {
       const banner = wrapper.get(
         '[data-testid="group-member-change-superseded"]',
       )
-      expect(banner.text()).toContain(text)
+      expect(banner.text()).toMatch(pattern)
+      expect(banner.text()).not.toContain('0x3333')
       expect(retry).not.toHaveBeenCalled()
       await wrapper
         .get('[data-testid="retry-group-member-change"]')

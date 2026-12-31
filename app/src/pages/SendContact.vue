@@ -453,6 +453,7 @@ import { useBalance } from 'src/composables/useBalance'
 import { useStampChain } from 'src/composables/useStampChain'
 import { useContactStore } from 'src/stores/contacts'
 import { useTranslate } from 'src/composables/useTranslate'
+import { profilePubKey, shortDisplayAddress } from 'src/utils/short-address'
 import {
   formStart,
   formStep,
@@ -611,7 +612,8 @@ export default defineComponent({
 
     function shortAddress(addr: string): string {
       if (!addr) return ''
-      return addr.length > 14 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr
+      const pubKey = profilePubKey(contactStore.getContactProfile?.(addr))
+      return shortDisplayAddress(addr, pubKey)
     }
 
     const parsedValue = computed(() => {

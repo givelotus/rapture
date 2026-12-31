@@ -211,7 +211,7 @@ import {
   getOwnCanonicalAddress,
   sameCanonicalAddress,
 } from '../utils/own-address'
-import { shortAddress } from '../utils/short-address'
+import { shortDisplayAddress } from '../utils/short-address'
 import {
   mentionsSelf,
   stripCanonicalMentionMarkup,
@@ -3699,7 +3699,10 @@ export const useChatStore = defineStore('chats', {
       let lastMessage: ChatMessage | undefined
       for (let i = chat.messages.length - 1; i >= 0; i--) {
         const candidate = chat.messages[i]
-        if (!actions.hiddenActionDigests.has(candidate.payloadDigest)) {
+        if (
+          !actions.hiddenActionDigests.has(candidate.payloadDigest) &&
+          !isSilentActionOnlyMessage(candidate.items)
+        ) {
           lastMessage = candidate
           break
         }
@@ -9197,7 +9200,12 @@ export const useChatStore = defineStore('chats', {
               (
                 rosterSender as { displayName?: string } | undefined
               )?.displayName?.trim() ||
-              shortAddress(targetMsg.senderAddress)
+              shortDisplayAddress(
+                targetMsg.senderAddress,
+                rosterSender?.identityPubKeyHex ??
+                  senderContact?.profile?.pubKey,
+                'Member',
+              )
             const groupTitle = conv.name?.trim() || 'Group'
             const digestLower = (targetMsg.payloadDigest || '').toLowerCase()
             const edits = actions.edits.get(digestLower)
@@ -9415,7 +9423,7 @@ export const useChatStore = defineStore('chats', {
         targetAddress: canonicalNewMember,
         authoritySigHex: rotated.epochFrame.authority_sig,
       }
-      return this.publishGroupRotation({
+      const updated = await this.publishGroupRotation({
         conv,
         state,
         client,
@@ -9428,6 +9436,14 @@ export const useChatStore = defineStore('chats', {
             : control,
         memberChange: { action: 'add-member', address: canonicalNewMember },
       })
+      void this.emitGroupSystemEvent({
+        conversationId,
+        kind: 'member-joined',
+        targetAddress: canonicalNewMember,
+        epoch: rotated.epoch,
+        wallet: resolvedWallet,
+      })
+      return updated
     },
     /** Rotations start from the epoch the relay holds: whatever another device of this
      * administrator account already published is adopted first. */
@@ -9686,7 +9702,7 @@ export const useChatStore = defineStore('chats', {
         targetAddress: removedAddress,
         authoritySigHex: controlItem.authoritySigHex,
       }
-      return this.publishGroupRotation({
+      const updated = await this.publishGroupRotation({
         conv,
         state,
         client,
@@ -9700,6 +9716,14 @@ export const useChatStore = defineStore('chats', {
             : controlItem,
         memberChange: { action: 'remove-member', address: removedAddress },
       })
+      void this.emitGroupSystemEvent({
+        conversationId,
+        kind: 'member-removed',
+        targetAddress: removedAddress,
+        epoch: rotated.epoch,
+        wallet: wallet || messagingWallet(),
+      })
+      return updated
     },
     /** Applies the user's superseded membership change again, on top of the current epoch. */
     async retrySupersededMemberChange(
@@ -10400,7 +10424,8 @@ export const useChatStore = defineStore('chats', {
         if (
           stampValue < acceptancePrice ||
           this.lastRead(stored.conversationId!) > newMsg.serverTime ||
-          notifiableInboundCount !== 1
+          notifiableInboundCount !== 1 ||
+          isSilentActionOnlyMessage(newMsg.items)
         ) {
           continue
         }
@@ -10408,7 +10433,7 @@ export const useChatStore = defineStore('chats', {
         const contact = contacts.getContact(copartyAddress)
         const senderName = contacts.isContact(copartyAddress)
           ? (contact.profile.name ?? 'Unknown')
-          : shortAddress(copartyAddress)
+          : shortDisplayAddress(copartyAddress, contact?.profile?.pubKey)
         const textItem: TextItem = (joinConsecutiveTextItems(newMsg.items).find(
           item => item.type === 'text',
         ) as TextItem) ?? { text: '' }

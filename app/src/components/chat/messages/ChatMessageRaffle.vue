@@ -167,6 +167,11 @@ import {
 import { verifyRaffleDrawAgainstThread } from '@frank/wallet/message-item-plugins/raffle/draw'
 
 import { useChatStore } from '../../../stores/chats'
+import { useContactStore } from '../../../stores/contacts'
+import {
+  profilePubKey,
+  shortDisplayAddress,
+} from '../../../utils/short-address'
 import { useAccountWallet } from '../../../composables/useAccountWallet'
 import { useBalance } from '../../../composables/useBalance'
 import { errorNotify } from '../../../utils/notifications'
@@ -309,7 +314,13 @@ export default defineComponent({
     },
     shortAddress(addr?: string): string {
       if (!addr) return '?'
-      return `${addr.slice(0, 6)}...${addr.slice(-4)}`
+      let pubKey: ReturnType<typeof profilePubKey>
+      try {
+        pubKey = profilePubKey(useContactStore().getContactProfile?.(addr))
+      } catch {
+        pubKey = undefined
+      }
+      return shortDisplayAddress(addr, pubKey)
     },
     // The control that had focus is removed when the confirmation opens or closes, so focus
     // moves to the new place explicitly instead of dropping to the page.

@@ -177,8 +177,8 @@ describe('a conversation with more than two people', () => {
     expect(wrapper.classes()).not.toContain('chat-message--in-run')
   })
 
-  it('marks someone who is not a contact, with a generated avatar and no colour when no key is known', () => {
-    const wrapper = mountBubble({
+  it('marks someone who is not a contact, never rendering raw 0x... and showing short Lotus address when provided', () => {
+    const rawWrapper = mountBubble({
       sender: {
         address: ALICE,
         label: '0x2222...2222',
@@ -187,15 +187,41 @@ describe('a conversation with more than two people', () => {
       showName: true,
       showAvatar: true,
     })
-    expect(wrapper.get('[data-testid="chat-sender-name"] button').text()).toBe(
-      '0x2222...2222',
-    )
-    expect(wrapper.get('[data-testid="chat-sender-unknown"]').text()).toBe(
+    expect(
+      rawWrapper.get('[data-testid="chat-sender-name"] button').text(),
+    ).toBe('Member')
+    expect(rawWrapper.get('[data-testid="chat-sender-unknown"]').text()).toBe(
       'Not in your contacts',
     )
-    const avatar = wrapper.get('[data-testid="chat-sender-avatar"]')
+    const avatar = rawWrapper.get('[data-testid="chat-sender-avatar"]')
     expect(avatar.get('img').attributes('src')).toBe(`generated:${ALICE}`)
     expect(avatar.get('span').attributes('style')).toBeUndefined()
+
+    const lotusWrapper = mountBubble({
+      sender: {
+        address: ALICE,
+        label: 'xpi1p0...abcd',
+        inContacts: false,
+      },
+      showName: true,
+      showAvatar: true,
+    })
+    expect(
+      lotusWrapper.get('[data-testid="chat-sender-name"] button').text(),
+    ).toBe('xpi1p0...abcd')
+
+    expect(
+      mountBubble(
+        {
+          sender: { address: ALICE, label: '0x2222...2222', inContacts: false },
+          showName: true,
+          showAvatar: true,
+        },
+        { table: frFR },
+      )
+        .get('[data-testid="chat-sender-name"] button')
+        .text(),
+    ).toBe('Membre')
     expect(
       mountBubble(
         {

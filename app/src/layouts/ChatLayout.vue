@@ -890,6 +890,8 @@ export default defineComponent({
             conv,
             this.ownAddress,
             this.contactStore,
+            [],
+            this.$t('groupChat.unnamedMember'),
           ).values(),
         ).map(sender => sender.label)
         if (sameCanonicalAddress(this.effectiveAddress, this.ownAddress))

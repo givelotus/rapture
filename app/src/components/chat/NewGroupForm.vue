@@ -222,7 +222,7 @@ import {
   groupWritePriceLabel,
   parseGroupWritePriceInput,
 } from '../../utils/group-write-price'
-import { shortAddress } from '../../utils/short-address'
+import { profilePubKey, shortDisplayAddress } from '../../utils/short-address'
 import { isNarrowWidth } from '../../utils/layout'
 import {
   UiBanner,
@@ -526,13 +526,8 @@ export default defineComponent({
     })
 
     const formatShort = (addr: string) => {
-      try {
-        return shortAddress(addr)
-      } catch {
-        return addr.length > 12
-          ? `${addr.slice(0, 6)}...${addr.slice(-4)}`
-          : addr
-      }
+      const pubKey = profilePubKey(contactStore?.getContactProfile?.(addr))
+      return shortDisplayAddress(addr, pubKey)
     }
 
     const displayMemberLabel = (addr: string) => {

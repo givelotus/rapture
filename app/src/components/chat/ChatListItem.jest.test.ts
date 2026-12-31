@@ -21,6 +21,8 @@ let latest: {
 // Addresses (lower case) that are not contacts, and names of those that are.
 const mockStrangers = new Set<string>()
 const mockNames: Record<string, string> = {}
+const mockPubKeys: Record<string, string> = {}
+const mockRefreshContact = jest.fn()
 const mockCurated = new Set<string>()
 const mockRoles: Record<string, { accountType: number; botRole: number }> = {}
 const mockUnreadMentions = new Set<string>()
@@ -36,11 +38,17 @@ jest.mock('src/stores/contacts', () => ({
   useContactStore: () => ({
     isContact: (address: string) => !mockStrangers.has(address.toLowerCase()),
     isCurated: (address: string) => mockCurated.has(address.toLowerCase()),
-    getContactProfile: (address: string) => ({
-      name: mockNames[address?.toLowerCase()] ?? 'Alice Profile',
-      avatar: undefined,
-      ...mockRoles[address?.toLowerCase()],
-    }),
+    refresh: mockRefreshContact,
+    getContactProfile: (address: string) => {
+      const lower = address?.toLowerCase()
+      const isStranger = mockStrangers.has(lower)
+      return {
+        name: mockNames[lower] ?? (isStranger ? '' : 'Alice Profile'),
+        avatar: undefined,
+        pubKey: mockPubKeys[lower],
+        ...mockRoles[lower],
+      }
+    },
   }),
 }))
 jest.mock('src/stores/my-profile', () => ({
@@ -50,11 +58,15 @@ jest.mock('src/utils/avatar', () => ({
   profileAvatar: (avatar: string | undefined) => avatar ?? 'fallback.png',
 }))
 const mockOwnAddress = ref<string | null>(null)
-jest.mock('src/utils/own-address', () => ({
-  useReactiveOwnCanonicalAddress: () => mockOwnAddress,
-  sameCanonicalAddress: (first: string | null, second: string | null) =>
-    Boolean(first && second && first.toLowerCase() === second.toLowerCase()),
-}))
+jest.mock('src/utils/own-address', () => {
+  const actual = jest.requireActual('src/utils/own-address')
+  return {
+    ...actual,
+    useReactiveOwnCanonicalAddress: () => mockOwnAddress,
+    sameCanonicalAddress: (first: string | null, second: string | null) =>
+      Boolean(first && second && first.toLowerCase() === second.toLowerCase()),
+  }
+})
 
 const OWN_ADDRESS = '0x1a1A1A1A1a1A1A1a1A1a1a1a1a1a1a1A1A1a1a1a'
 
@@ -264,13 +276,16 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
   beforeEach(() => {
     mockOwnAddress.value = OWN_ADDRESS
     mockStrangers.clear()
+    mockRefreshContact.mockReset()
     for (const name of Object.keys(mockNames)) delete mockNames[name]
+    for (const key of Object.keys(mockPubKeys)) delete mockPubKeys[key]
     mockNames[BOB.toLowerCase()] = 'Bob'
     mockNames[CAROL.toLowerCase()] = 'Carol'
   })
   afterEach(() => {
     latest = null
     for (const name of Object.keys(mockNames)) delete mockNames[name]
+    for (const key of Object.keys(mockPubKeys)) delete mockPubKeys[key]
   })
 
   it('renders conversation topic/name when provided', () => {
@@ -308,7 +323,7 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
     expect(wrapper.find('img').exists()).toBe(true)
   })
 
-  it('names everyone in a conversation with more than two people, and whoever wrote the last message', () => {
+  it('names everyone in a conversation with more than two people, and whoever wrote the last message without leaking raw 0x...', () => {
     mockStrangers.add(STRANGER.toLowerCase())
     latest = { text: 'count me in', outbound: false, senderAddress: STRANGER }
     const wrapper = mountConversation({
@@ -318,11 +333,45 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
     })
     const vm = wrapper.vm as any
     expect(vm.isGroup).toBe(true)
-    // This user is not listed; someone who is not a contact is shown by address.
+    // Stranger without name or pubKey falls back to localized Member (never raw 0x...) and triggers refresh.
     expect(wrapper.get('[data-testid="chat-list-title"]').text()).toBe(
-      'Bob, Carol, 0x5555...5555',
+      'Bob, Carol, Member',
     )
-    expect(vm.latestMessageBody).toBe('0x5555...5555: count me in')
+    expect(vm.latestMessageBody).toBe('Member: count me in')
+    expect(vm.latestMessageBody).not.toContain('0x')
+    expect(mockRefreshContact).toHaveBeenCalledWith(STRANGER)
+
+    // With groupState.roster identityPubKeyHex, falls back to short Lotus xpi1... address (never 0x...)
+    const lotusWrapper = mountConversation({
+      id: 'conv-group-lotus',
+      address: 'group:' + 'ab'.repeat(32),
+      name: 'XPI Kyngz',
+      participants: [OWN_ADDRESS, BOB, STRANGER],
+      groupState: {
+        roster: [
+          {
+            address: STRANGER,
+            identityPubKeyHex: '02' + '55'.repeat(32),
+          },
+        ],
+      },
+    })
+    const lotusPreview = (lotusWrapper.vm as any).latestMessageBody as string
+    expect(lotusPreview).toMatch(/^(?:t|r)?xpi1p.*\.\.\..+: count me in$/)
+    expect(lotusPreview).not.toContain('0x')
+
+    // Once peer profile resolves, shows the sender's display name in the sidebar preview
+    mockNames[STRANGER.toLowerCase()] = 'Aquarians'
+    const namedWrapper = mountConversation({
+      id: 'conv-group-named',
+      address: 'group:' + 'ab'.repeat(32),
+      name: 'XPI Kyngz',
+      participants: [OWN_ADDRESS, BOB, STRANGER],
+    })
+    expect((namedWrapper.vm as any).latestMessageBody).toBe(
+      'Aquarians: count me in',
+    )
+
     latest = { text: 'welcome', outbound: false, senderAddress: CAROL }
     expect(
       (
@@ -357,25 +406,29 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
     })
     expect((wrapper.vm as any).isGroup).toBe(true)
     expect(wrapper.get('[data-testid="chat-list-title"]').text()).toBe(
-      'You, 0x5555...5555',
+      'You, Member',
     )
-    expect((wrapper.vm as any).latestMessageBody).toBe('0x5555...5555: boo')
+    expect((wrapper.vm as any).latestMessageBody).toBe('Member: boo')
   })
 
-  it('tells two participants with the same display name apart by address', () => {
+  it('tells two participants with the same display name apart by short Lotus address', () => {
     mockNames[CAROL.toLowerCase()] = 'Bob'
+    mockPubKeys[BOB.toLowerCase()] = '02' + '22'.repeat(32)
+    mockPubKeys[CAROL.toLowerCase()] = '02' + '33'.repeat(32)
     latest = { text: 'really me', outbound: false, senderAddress: CAROL }
     const wrapper = mountConversation({
       id: 'conv-twins',
       address: BOB,
       participants: [OWN_ADDRESS, BOB, CAROL],
     })
-    expect(wrapper.get('[data-testid="chat-list-title"]').text()).toBe(
-      'Bob (0x2222...2222), Bob (0x3333...3333)',
+    const titleText = wrapper.get('[data-testid="chat-list-title"]').text()
+    expect(titleText).toMatch(
+      /^Bob \((?:t|r)?xpi1p.*\), Bob \((?:t|r)?xpi1p.*\)$/,
     )
-    expect((wrapper.vm as any).latestMessageBody).toBe(
-      'Bob (0x3333...3333): really me',
-    )
+    expect(titleText).not.toContain('0x')
+    const previewText = (wrapper.vm as any).latestMessageBody as string
+    expect(previewText).toMatch(/^Bob \((?:t|r)?xpi1p.*\): really me$/)
+    expect(previewText).not.toContain('0x')
   })
 
   it('formats conversation timestamp properly', () => {

@@ -359,10 +359,17 @@ import { defineComponent, ref, type PropType } from 'vue'
 import { copyToClipboard } from 'src/utils/clipboard'
 import { profileAvatar } from 'src/utils/avatar'
 import {
+  formatContactDisplayAddress,
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
+  type PubKeyInput,
 } from 'src/utils/own-address'
 import { isChainAddress, toChainDisplayAddress } from 'src/utils/chain-address'
+import {
+  isRawEvmAddress,
+  isShortenedRawEvmAddress,
+  shortAddress,
+} from 'src/utils/short-address'
 import { openChat, openContactProfile } from 'src/utils/routes'
 import { addressCopiedNotify } from 'src/utils/notifications'
 import AccountBadge from 'src/components/contacts/AccountBadge.vue'
@@ -469,6 +476,43 @@ export default defineComponent({
     },
   },
   computed: {
+    latestMessageInfo() {
+      const target =
+        this.effectiveId || this.effectiveAddress || this.chatAddress
+      return target ? this.getLatestMessage(target) : null
+    },
+    unknownGroupSenderAddresses(): string[] {
+      if (!this.isGroup) return []
+      const candidates = new Set<string>()
+      for (const participant of this.conversation?.participants ??
+        this.participants) {
+        if (
+          participant &&
+          !sameCanonicalAddress(participant, this.ownAddress)
+        ) {
+          candidates.add(participant)
+        }
+      }
+      const latest = this.latestMessageInfo
+      if (
+        latest &&
+        !latest.outbound &&
+        latest.senderAddress &&
+        !sameCanonicalAddress(latest.senderAddress, this.ownAddress)
+      ) {
+        candidates.add(latest.senderAddress)
+      }
+      return Array.from(candidates).filter(addr => {
+        if (this.contacts.isContact(addr)) return false
+        const name = this.getContactProfile(addr)?.name?.trim()
+        return (
+          !name ||
+          name === 'Loading...' ||
+          isRawEvmAddress(name) ||
+          isShortenedRawEvmAddress(name)
+        )
+      })
+    },
     isMuted(): boolean {
       if (this.conversation) {
         return Boolean(
@@ -548,10 +592,17 @@ export default defineComponent({
     /** Everyone but this user, as they are named in the chat itself. */
     senders(): Map<string, SenderIdentity> {
       if (!this.isGroup) return new Map()
+      const latest = this.latestMessageInfo
+      const latestMessages =
+        latest && !latest.outbound && latest.senderAddress
+          ? [{ outbound: false, senderAddress: latest.senderAddress }]
+          : []
       return conversationSenders(
         this.conversation ?? { participants: this.participants },
         this.ownAddress,
         this.contacts,
+        latestMessages,
+        this.$t('groupChat.unnamedMember'),
       )
     },
     effectiveNumUnread(): number {
@@ -628,9 +679,7 @@ export default defineComponent({
         : this.titleName
     },
     latestMessageBody(): string {
-      const target =
-        this.effectiveId || this.effectiveAddress || this.chatAddress
-      const info = target ? this.getLatestMessage(target) : null
+      const info = this.latestMessageInfo
       if (info === null || !info) {
         return ''
       }
@@ -690,18 +739,32 @@ export default defineComponent({
         return this.$t('selfChat.you')
       }
       const rawName = this.contact?.name
-      if (!rawName || rawName === 'Loading...' || rawName.trim() === '') {
+      if (
+        !rawName ||
+        rawName === 'Loading...' ||
+        rawName.trim() === '' ||
+        isRawEvmAddress(rawName) ||
+        isShortenedRawEvmAddress(rawName)
+      ) {
         const target = this.effectiveAddress || this.effectiveId
+        const pubKey = (this.contact as { pubKey?: PubKeyInput } | undefined)
+          ?.pubKey
+        const formatted =
+          typeof formatContactDisplayAddress === 'function'
+            ? formatContactDisplayAddress(target, pubKey)
+            : target
+        if (formatted && !isRawEvmAddress(formatted)) {
+          return shortAddress(formatted)
+        }
         try {
           const display = toChainDisplayAddress(target)
-          return display.length > 12
-            ? `${display.slice(0, 6)}...${display.slice(-4)}`
-            : display
+          if (display && !isRawEvmAddress(display)) {
+            return shortAddress(display)
+          }
         } catch {
-          return target.length > 12
-            ? `${target.slice(0, 6)}...${target.slice(-4)}`
-            : target
+          // Fall through to localized fallback below
         }
+        return this.$t('groupChat.unnamedMember')
       }
       return rawName
     },
@@ -720,6 +783,19 @@ export default defineComponent({
       const activeId = this.chatStore.activeConversationId
       if (activeId) return activeId === this.effectiveId
       return this.$route?.params?.address === this.effectiveId
+    },
+  },
+  watch: {
+    unknownGroupSenderAddresses: {
+      immediate: true,
+      handler(addresses: string[]) {
+        if (!addresses.length || typeof this.contacts.refresh !== 'function') {
+          return
+        }
+        for (const addr of addresses) {
+          void this.contacts.refresh(addr)
+        }
+      },
     },
   },
   props: {

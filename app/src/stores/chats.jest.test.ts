@@ -6427,14 +6427,25 @@ describe('stores/chats.ts (ticket #42)', () => {
       expect(latest?.text).not.toContain('remove-member')
     })
 
-    it('a membership change sent to a member who stays', () => {
+    it('suppresses internal membership-change group-control envelopes from DM previews without overwriting prior messages', () => {
       const convId = directWith(
-        [{ ...control, epochSecretHex: '22'.repeat(32) }],
+        [{ ...control, action: 'add-member', epochSecretHex: '22'.repeat(32) }],
         true,
       )
-      expect(useChatStore().getLatestMessage(convId)?.systemLine).toEqual({
-        key: 'groupChat.systemMembershipUpdate',
-        params: { group: 'Core' },
+      // When only a silent group-control envelope exists, preview stays empty
+      expect(useChatStore().getLatestMessage(convId)).toBeNull()
+
+      // When preceded by a real DM message, the DM preview stays on the real message
+      const conv = useChatStore().conversations[convId]
+      conv.messages.unshift({
+        payloadDigest: 'real-dm-digest',
+        outbound: false,
+        senderAddress: RECIPIENT_ADDRESS,
+        items: [{ type: 'text', text: 'hey there' }],
+      } as any)
+      expect(useChatStore().getLatestMessage(convId)).toMatchObject({
+        text: 'hey there',
+        systemLine: undefined,
       })
     })
 
