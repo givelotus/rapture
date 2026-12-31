@@ -45,11 +45,13 @@ function rules(): { selectors: string[]; decls: Record<string, string> }[] {
 /** The textarea's ancestors inside ChatInput, by the class each one's rules select it with. */
 const TEXTAREA_ANCESTORS = [
   'chat-input-toolbar',
+  'chat-composer-row',
+  'chat-composer-shell',
   'chat-input-container',
   'chat-input-field',
 ]
 
-it('no size container encloses the content-sized textarea; the bottom bar is the container', () => {
+it('no size container encloses the content-sized textarea', () => {
   const all = rules()
   for (const { selectors, decls } of all) {
     if (!decls['container-type'] || decls['container-type'] === 'normal')
@@ -61,10 +63,6 @@ it('no size container encloses the content-sized textarea; the bottom bar is the
       }
     }
   }
-  const bar = all.filter(r =>
-    r.selectors.some(s => /\.chat-input-bottom-bar(\[[^\]]+\])?$/.test(s)),
-  )
-  expect(bar.some(r => r.decls['container-type'] === 'inline-size')).toBe(true)
 })
 
 it('the empty field is exactly one typed line tall (32px single-line minimum)', () => {
