@@ -31,9 +31,7 @@ import {
  * (half of what the bank has available: a win pays twice the stake), so a player knows it before
  * a stake is refused for it. */
 export function rpsHelp(tableLimit: string): string {
-  return `Rock-Paper-Scissors. I pick my move first and send you its hash; you pick yours; I reveal my move and the salt, and the app checks they match the hash.
-
-Your stake is what your move message pays me, up to ${tableLimit}: a win pays twice the stake, a tie returns it. Amounts typed in chat are not bets. Use the card below, or type rock, paper or scissors to play for nothing.`
+  return `Your stake is what your move message pays me, up to ${tableLimit}: a win pays 2x and a tie returns it. Use the card below to bet, or type rock, paper, or scissors to play free.`
 }
 
 interface Match {
