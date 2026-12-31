@@ -30,28 +30,40 @@ import { DEFAULT_CATALOG_DIR, loadVendorCatalog } from '../vendor-catalog'
 const optionalWei = (name: string): bigint | undefined =>
   process.env[name] ? BigInt(process.env[name] as string) : undefined
 
-/** Sensible 6-decimal Lotus (`tXPI` / `rXPI`) atom defaults for hosted Rapture bots. */
+/** Sensible 6-decimal Lotus (`XPI` / `tXPI` / `rXPI`) atom defaults for hosted Rapture bots.
+ * Ceilings (`RPS_BOT_MAX_WAGER_WEI`, `DICE_BOT_MAX_PAYOUT_WEI`) are left unset by default so
+ * each table's limit tracks its live bankroll unless an operator configures an explicit cap. */
 export const LOTUS_BOT_DEFAULTS = {
-  raffleEntryPriceAtoms: 100_000n, // 0.1 tXPI
-  rpsMinWagerAtoms: 10_000n, // 0.01 tXPI
-  rpsMaxWagerAtoms: 10_000_000n, // 10 tXPI
-  diceMinWagerAtoms: 10_000n, // 0.01 tXPI
-  diceMaxPayoutAtoms: 20_000_000n, // 20 tXPI
-  vendorMinPriceAtoms: 10_000n, // 0.01 tXPI
+  raffleEntryPriceAtoms: 1_000_000n, // 1 XPI
+  rpsMinWagerAtoms: 10_000n, // 0.01 XPI
+  diceMinWagerAtoms: 10_000n, // 0.01 XPI
+  vendorMinPriceAtoms: 1_000_000n, // 1 XPI
 } as const
 
-/** Scale the bundled 18-decimal demo catalog prices to 6-decimal Lotus atoms. */
-function lotusDemoCatalogItems() {
-  return loadVendorCatalog(DEFAULT_CATALOG_DIR).map(item => {
-    const scaled = item.priceWei / 10n ** 12n
-    return {
-      ...item,
-      priceWei:
-        scaled >= LOTUS_BOT_DEFAULTS.vendorMinPriceAtoms
-          ? scaled
-          : LOTUS_BOT_DEFAULTS.vendorMinPriceAtoms,
-    }
-  })
+/** Scale the bundled 18-decimal demo catalog prices to 6-decimal Lotus atoms, preserving relative
+ * item ratios when `minPriceAtoms` (or `VENDOR_BOT_MIN_PRICE_WEI`) lifts the cheapest item. */
+export function lotusDemoCatalogItems(minPriceAtoms?: bigint) {
+  const floorAtoms =
+    minPriceAtoms ??
+    optionalWei('VENDOR_BOT_MIN_PRICE_WEI') ??
+    LOTUS_BOT_DEFAULTS.vendorMinPriceAtoms
+  const items = loadVendorCatalog(DEFAULT_CATALOG_DIR).map(item => ({
+    ...item,
+    priceWei: item.priceWei / 10n ** 12n,
+  }))
+  const minScaled = items.reduce(
+    (min, item) => (item.priceWei < min ? item.priceWei : min),
+    items[0]?.priceWei ?? 0n,
+  )
+  return items.map(item => ({
+    ...item,
+    priceWei:
+      minScaled > 0n && floorAtoms > minScaled
+        ? (item.priceWei * floorAtoms) / minScaled
+        : item.priceWei >= floorAtoms
+          ? item.priceWei
+          : floorAtoms,
+  }))
 }
 
 /** Every bot, by id, in start order, configured for either 6-decimal Lotus (`tXPI`) or
@@ -87,18 +99,14 @@ export function createBotFactories(
         minWagerWei:
           optionalWei('RPS_BOT_MIN_WAGER_WEI') ??
           (lotus ? LOTUS_BOT_DEFAULTS.rpsMinWagerAtoms : undefined),
-        maxWagerWei:
-          optionalWei('RPS_BOT_MAX_WAGER_WEI') ??
-          (lotus ? LOTUS_BOT_DEFAULTS.rpsMaxWagerAtoms : undefined),
+        maxWagerWei: optionalWei('RPS_BOT_MAX_WAGER_WEI'),
       }),
     'dice': () =>
       new SatoshiDiceBot({
         minWagerWei:
           optionalWei('DICE_BOT_MIN_WAGER_WEI') ??
           (lotus ? LOTUS_BOT_DEFAULTS.diceMinWagerAtoms : undefined),
-        maxPayoutWei:
-          optionalWei('DICE_BOT_MAX_PAYOUT_WEI') ??
-          (lotus ? LOTUS_BOT_DEFAULTS.diceMaxPayoutAtoms : undefined),
+        maxPayoutWei: optionalWei('DICE_BOT_MAX_PAYOUT_WEI'),
       }),
     'poker': () =>
       new PokerBot({

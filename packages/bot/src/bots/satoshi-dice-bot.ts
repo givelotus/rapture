@@ -39,11 +39,7 @@ export { BANK_RESERVE_WEI }
 /** What the bot says to anything that is not a bet. It names the most a roll can pay right
  * now (what the bank has available), so a player knows it before a bet is refused for it. */
 export function diceHelp(tableLimit: string): string {
-  return `Satoshi Dice: pick a target, and you win if the number rolled (0 to 65,535) is below it. 1.9% house edge. The most one roll pays is ${tableLimit}.
-
-How a roll is fair: I publish the hash of a secret before you bet. Your bet adds a random value of your own. The number is derived from both, and I reveal the secret with the result, so the app can check that the secret matches the hash and that the number, outcome and payout follow from it.
-
-Your stake is what your bet message pays me. Amounts typed in chat are not bets. Use the game controls to place a bet.`
+  return `Pick a target below 65,535 and roll under it to win (1.9% house edge). The most one roll pays is ${tableLimit}. Your stake is what your bet message pays me—use the card below to bet.`
 }
 
 interface OfferedRoll {
