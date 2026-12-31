@@ -29,10 +29,16 @@ import {
   type WebRtcIceTransportPolicy,
   type WebRtcMediaIntent,
 } from '@frank/wallet/message-item-plugins/webrtc-call'
+import {
+  buildVaultBackupAuthHeaders,
+  type VaultBackupAuthSigner,
+} from '../accounts/relay-vault-backup'
+import { accountSession } from '../accounts/session'
 
 export const WEBRTC_CONTROL_DATA_CHANNEL_LABEL = WEBRTC_DATA_CHANNEL_LABEL
 export const DEFAULT_CALL_INVITE_TTL_MS = 120_000
 export const DEFAULT_ICE_GATHER_TIMEOUT_MS = 1_500
+export const DEFAULT_TURN_FETCH_TIMEOUT_MS = 3_000
 
 export type WebRtcCallControllerPhase =
   | 'idle'
@@ -164,6 +170,8 @@ export interface WebRtcCallControllerSnapshot {
   dataChannelOpen: boolean
   relayMessagesSentCount: number
   dataChannelMessagesSentCount: number
+  lastError: string | null
+  connectionFailed: boolean
 }
 
 export interface WebRtcCallControllerListener {
@@ -182,6 +190,11 @@ export interface WebRtcCallControllerOptions extends WebRtcCallControllerListene
   icePolicy?: WebRtcIceTransportPolicy
   stunUrls?: string[]
   turnServers?: RTCIceServer[]
+  relayBaseUrl?: string
+  turnAuthHeaders?:
+    | Record<string, string>
+    | (() => Promise<Record<string, string> | null | undefined>)
+  fetchTurnIceServersFn?: () => Promise<RTCIceServer[]>
   gatherTimeoutMs?: number
   inviteTtlMs?: number
   nowMs?: () => number
@@ -194,13 +207,200 @@ export interface WebRtcCallControllerOptions extends WebRtcCallControllerListene
 
 export type WebRtcCallSessionControllerOptions = WebRtcCallControllerOptions
 
-const DEFAULT_FALLBACK_TURN_SERVERS: RTCIceServer[] = [
-  {
-    urls: 'turn:turn.frank.local:3478',
-    username: 'ephemeral',
-    credential: 'ephemeral',
+const RELAY_ONLY_NO_TURN_ERROR =
+  'Relay-only calling is unavailable right now because no relay server is configured. Switch to Direct calling or try again later.'
+
+const TURN_CREDENTIALS_PATH = '/api/v1/turn/credentials'
+
+/**
+ * Builds signed `x-cashweb-auth-{pubkey,timestamp,signature}` headers for
+ * `POST /api/v1/turn/credentials` using the active Rapture account session.
+ * Returns `null` when the account is locked/unavailable so callers can gracefully
+ * fall back to STUN without sending an unauthenticated request.
+ */
+export async function buildTurnCredentialAuthHeaders(): Promise<Record<
+  string,
+  string
+> | null> {
+  try {
+    if (accountSession.state.status !== 'ready') {
+      return null
+    }
+    const wallet = await accountSession.getWallet()
+    const identity = wallet.identity as unknown as {
+      signHash?: (digest: Uint8Array) => Uint8Array
+    }
+    if (!identity || typeof identity.signHash !== 'function') {
+      return null
+    }
+    const pubkey = await accountSession.getCurvePublicKey('secp256k1')
+    const signer: VaultBackupAuthSigner = {
+      compressedPubKey: pubkey,
+      signDigest: digest => Uint8Array.from(identity.signHash!(digest)),
+    }
+    return await buildVaultBackupAuthHeaders({
+      method: 'POST',
+      path: TURN_CREDENTIALS_PATH,
+      signer,
+    })
+  } catch {
+    return null
+  }
+}
+
+const ICE_CONNECTION_FAILED_ERROR =
+  'Call connection failed. Your network or firewall may be blocking the call.'
+
+function isValidIceServer(entry: unknown): entry is RTCIceServer {
+  if (!entry || typeof entry !== 'object') return false
+  const candidate = entry as { urls?: unknown }
+  if (typeof candidate.urls === 'string') {
+    return candidate.urls.trim().length > 0
+  }
+  if (Array.isArray(candidate.urls)) {
+    return candidate.urls.some(
+      u => typeof u === 'string' && u.trim().length > 0,
+    )
+  }
+  return false
+}
+
+/**
+ * Fetches ephemeral TURN/STUN ICE servers from the relay's `POST /api/v1/turn/credentials`
+ * endpoint with a short timeout. Returns `[]` on any error or timeout so callers gracefully
+ * fall back to STUN without console error noise. Never logs returned credentials.
+ */
+export async function fetchTurnIceServers(
+  relayBaseUrl: string,
+  authHeaders?: Record<string, string>,
+  options?: {
+    timeoutMs?: number
+    fetchImpl?: typeof globalThis.fetch
   },
-]
+): Promise<RTCIceServer[]> {
+  const base = relayBaseUrl.trim().replace(/\/+$/, '')
+  if (!base) {
+    return []
+  }
+
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch
+  if (typeof fetchFn !== 'function') {
+    return []
+  }
+
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TURN_FETCH_TIMEOUT_MS
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer =
+    controller && timeoutMs > 0
+      ? setTimeout(() => {
+          controller.abort()
+        }, timeoutMs)
+      : null
+  ;(timer as unknown as { unref?: () => void })?.unref?.()
+
+  try {
+    const response = await fetchFn(`${base}/api/v1/turn/credentials`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        ...(authHeaders ?? {}),
+      },
+      ...(controller ? { signal: controller.signal } : {}),
+    })
+    if (!response || !response.ok) {
+      return []
+    }
+    const body = (await response.json()) as { iceServers?: unknown } | null
+    if (!body || !Array.isArray(body.iceServers)) {
+      return []
+    }
+    const valid: RTCIceServer[] = []
+    for (const item of body.iceServers) {
+      if (!isValidIceServer(item)) continue
+      const normalized: RTCIceServer = {
+        urls: Array.isArray(item.urls) ? [...item.urls] : item.urls,
+        ...(typeof item.username === 'string'
+          ? { username: item.username }
+          : {}),
+        ...(typeof item.credential === 'string'
+          ? { credential: item.credential }
+          : {}),
+      }
+      valid.push(normalized)
+    }
+    return valid
+  } catch {
+    return []
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer)
+    }
+  }
+}
+
+/**
+ * Converts a WebRTC / media / relay error into a concise plain-English message
+ * suitable for displaying directly to the user.
+ */
+export function formatCallErrorMessage(err: unknown): string {
+  const name =
+    err && typeof err === 'object' && 'name' in err
+      ? String((err as { name?: unknown }).name ?? '')
+      : ''
+  const rawMessage =
+    err instanceof Error ? err.message : typeof err === 'string' ? err : ''
+  const lowerName = name.toLowerCase()
+  const lowerMsg = rawMessage.toLowerCase()
+
+  if (
+    lowerName === 'notallowederror' ||
+    lowerName === 'permissiondeniederror' ||
+    lowerMsg.includes('permission denied') ||
+    lowerMsg.includes('not allowed')
+  ) {
+    return 'Microphone or camera permission was blocked. Allow access in your browser settings and try again.'
+  }
+  if (
+    lowerName === 'notfounderror' ||
+    lowerName === 'devicesnotfounderror' ||
+    lowerMsg.includes('requested device not found') ||
+    lowerMsg.includes('no microphone')
+  ) {
+    return 'No microphone or camera was found on this device.'
+  }
+  if (
+    lowerName === 'notreadableerror' ||
+    lowerName === 'trackstarterror' ||
+    lowerMsg.includes('could not start audio source') ||
+    lowerMsg.includes('could not start video source')
+  ) {
+    return 'Your microphone or camera is already in use by another app.'
+  }
+  if (lowerMsg.includes('getusermedia is not available')) {
+    return 'Voice and video calls require a browser with microphone access over a secure connection.'
+  }
+  if (lowerMsg.includes('rtcpeerconnection is not available')) {
+    return 'Voice and video calls are not supported in this browser.'
+  }
+  if (
+    lowerMsg.includes('relay-only') ||
+    lowerMsg.includes('turn server') ||
+    lowerMsg.includes('no relay server')
+  ) {
+    return RELAY_ONLY_NO_TURN_ERROR
+  }
+  if (lowerMsg.includes('expired')) {
+    return 'This call invite has expired.'
+  }
+  if (lowerMsg.includes('fingerprint')) {
+    return 'Call security verification failed. The call was ended for your safety.'
+  }
+  if (lowerMsg.includes('connection failed') || lowerMsg.includes('firewall')) {
+    return ICE_CONNECTION_FAILED_ERROR
+  }
+  return 'Could not connect the call. Check your microphone and network connection and try again.'
+}
 
 function generateEphemeralFingerprintSha256(): string {
   const bytes = new Uint8Array(32)
@@ -264,6 +464,12 @@ export class WebRtcCallSessionController {
   private icePolicy: WebRtcIceTransportPolicy
   private readonly stunUrls: string[]
   private readonly turnServers: RTCIceServer[]
+  private readonly hasExplicitTurnServers: boolean
+  private readonly relayBaseUrl?: string
+  private readonly turnAuthHeaders?:
+    | Record<string, string>
+    | (() => Promise<Record<string, string> | null | undefined>)
+  private readonly fetchTurnIceServersFn?: () => Promise<RTCIceServer[]>
   private readonly gatherTimeoutMs: number
   private readonly inviteTtlMs: number
   private readonly nowMs: () => number
@@ -295,6 +501,8 @@ export class WebRtcCallSessionController {
   private answeredElsewhere = false
   private dtlsVerified = false
   private securityViolationReason: string | null = null
+  private lastError: string | null = null
+  private connectionFailed = false
   private localFingerprintSha256: string | null = null
   private expectedRemoteFingerprintSha256: string | null = null
   private pendingIncomingInvite: WebRtcCallPayload | null = null
@@ -320,9 +528,11 @@ export class WebRtcCallSessionController {
     this.remotePeerId = options.remotePeerId ?? '0xremote'
     this.icePolicy = options.icePolicy ?? 'direct-preferred'
     this.stunUrls = options.stunUrls ?? ['stun:stun.l.google.com:19302']
-    this.turnServers =
-      options.turnServers ??
-      (this.icePolicy === 'relay-only' ? DEFAULT_FALLBACK_TURN_SERVERS : [])
+    this.hasExplicitTurnServers = options.turnServers !== undefined
+    this.turnServers = options.turnServers ?? []
+    this.relayBaseUrl = options.relayBaseUrl
+    this.turnAuthHeaders = options.turnAuthHeaders
+    this.fetchTurnIceServersFn = options.fetchTurnIceServersFn
     this.gatherTimeoutMs =
       options.gatherTimeoutMs ?? DEFAULT_ICE_GATHER_TIMEOUT_MS
     this.inviteTtlMs = options.inviteTtlMs ?? DEFAULT_CALL_INVITE_TTL_MS
@@ -407,6 +617,8 @@ export class WebRtcCallSessionController {
       dataChannelOpen: this.controlChannel?.readyState === 'open',
       relayMessagesSentCount: this.relayMessagesSentCount,
       dataChannelMessagesSentCount: this.dataChannelMessagesSentCount,
+      lastError: this.lastError,
+      connectionFailed: this.connectionFailed,
     }
   }
 
@@ -515,13 +727,46 @@ export class WebRtcCallSessionController {
     }
   }
 
+  private async resolveTurnServers(): Promise<RTCIceServer[]> {
+    if (this.hasExplicitTurnServers) {
+      return this.turnServers
+    }
+    if (this.icePolicy === 'direct-only') {
+      return []
+    }
+    if (this.fetchTurnIceServersFn) {
+      try {
+        const fetched = await this.fetchTurnIceServersFn()
+        return Array.isArray(fetched) ? fetched.filter(isValidIceServer) : []
+      } catch {
+        return []
+      }
+    }
+    if (this.relayBaseUrl) {
+      let authHeaders: Record<string, string> | null | undefined
+      try {
+        authHeaders =
+          typeof this.turnAuthHeaders === 'function'
+            ? await this.turnAuthHeaders()
+            : this.turnAuthHeaders !== undefined
+              ? this.turnAuthHeaders
+              : await buildTurnCredentialAuthHeaders()
+      } catch {
+        authHeaders = null
+      }
+      if (!authHeaders || Object.keys(authHeaders).length === 0) {
+        return []
+      }
+      return fetchTurnIceServers(this.relayBaseUrl, authHeaders)
+    }
+    return []
+  }
+
   private async createConfiguredPeerConnection(): Promise<MinimalPeerConnection> {
-    const turnServersToUse =
-      this.turnServers.length > 0
-        ? this.turnServers
-        : this.icePolicy === 'relay-only'
-          ? DEFAULT_FALLBACK_TURN_SERVERS
-          : []
+    const turnServersToUse = await this.resolveTurnServers()
+    if (this.icePolicy === 'relay-only' && turnServersToUse.length === 0) {
+      throw new Error(RELAY_ONLY_NO_TURN_ERROR)
+    }
     const rtcConfig = buildRtcConfiguration({
       policy: this.icePolicy,
       stunUrls: this.stunUrls,
@@ -584,6 +829,10 @@ export class WebRtcCallSessionController {
           this.phase !== 'rejected' &&
           this.phase !== 'cancelled'
         ) {
+          if (state === 'failed') {
+            this.connectionFailed = true
+            this.lastError = ICE_CONNECTION_FAILED_ERROR
+          }
           this.cleanup()
           this.setPhase('ended')
         }
@@ -910,6 +1159,8 @@ export class WebRtcCallSessionController {
     }
     const withVideo = Boolean(options?.withVideo)
     this.mediaMode = withVideo ? 'video' : 'audio'
+    this.lastError = null
+    this.connectionFailed = false
 
     try {
       const stream = await this.acquireInitialMedia({ withVideo })
@@ -961,6 +1212,7 @@ export class WebRtcCallSessionController {
         item: toWebRtcCallApplicationItem(payload),
       }
     } catch (err) {
+      this.lastError = formatCallErrorMessage(err)
       this.cleanup()
       this.setPhase('ended')
       throw err
@@ -1106,6 +1358,8 @@ export class WebRtcCallSessionController {
     this.dtlsVerified = true
 
     const withVideo = options?.withVideo ?? invite.mediaIntent === 'video'
+    this.lastError = null
+    this.connectionFailed = false
 
     try {
       const stream = await this.acquireInitialMedia({ withVideo })
@@ -1164,6 +1418,7 @@ export class WebRtcCallSessionController {
     } catch (err) {
       this.cleanup()
       if ((this.phase as string) !== 'security_abort') {
+        this.lastError = formatCallErrorMessage(err)
         this.setPhase('ended')
       }
       throw err

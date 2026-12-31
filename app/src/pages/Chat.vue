@@ -695,6 +695,7 @@ import { extractWebRtcCallPayload } from '@frank/wallet/message-item-plugins/web
 import ChatMessageWebRtcCall from '../components/chat/messages/ChatMessageWebRtcCall.vue'
 import {
   WebRtcCallSessionController,
+  formatCallErrorMessage,
   getActiveCallSessionControllers,
   registerCallSessionController,
   subscribeActiveCallControllers,
@@ -3081,9 +3082,12 @@ export default defineComponent({
         peer !== (this.recipientAddress || this.address)
       )
         return
+      const relayBaseUrl =
+        loadMonadChainConfigFromEnv().relayBaseUrl?.trim() || undefined
       const controller = new WebRtcCallSessionController({
         localPeerId: own,
         remotePeerId: peer,
+        relayBaseUrl,
       })
       let registeredCallId: string | null = null
       try {
@@ -3098,7 +3102,10 @@ export default defineComponent({
           unregisterCallSessionController(registeredCallId, controller)
         }
         controller.cleanup()
-        errorNotify(err instanceof Error ? err : new Error(String(err)))
+        const safeMessage = formatCallErrorMessage(err)
+        errorNotify(err instanceof Error ? err : new Error(String(err)), {
+          safeMessage,
+        })
       }
     },
     async sendDetachedCallFollowUp({

@@ -525,6 +525,7 @@ fn safe_log_path(path: &str) -> Cow<'_, str> {
         }
         _ if segments.contains(&"vault") => Cow::Borrowed("/api/v1/vault/*redacted"),
         ["api", "v1", "push", "vapid-public-key"] => Cow::Borrowed("/api/v1/push/vapid-public-key"),
+        ["api", "v1", "turn", "credentials"] => Cow::Borrowed("/api/v1/turn/credentials"),
         ["api", "v1", "topics"] => Cow::Borrowed("/api/v1/topics"),
         ["api", "v1", "topics", "vote"] => Cow::Borrowed("/api/v1/topics/vote"),
         ["api", "v1", "topics", "discover"] => Cow::Borrowed("/api/v1/topics/discover"),
@@ -913,7 +914,8 @@ impl RegistryServer {
             .merge(crate::http::groups::router())
             .merge(crate::http::pairing::router_with_quota_backend(
                 &self.quota_backend,
-            ));
+            ))
+            .merge(crate::http::turn::router());
         if canonical_enabled {
             use crate::http::evm_direct_messages::{
                 handle_challenge, handle_inbox, handle_mailbox, handle_mailbox_ws, handle_put,
