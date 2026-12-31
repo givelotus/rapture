@@ -14,15 +14,15 @@
             <div class="row items-center q-gutter-sm">
               <UiAvatar
                 rounded
-                :color="groupAvatarSrc ? undefined : 'primary'"
-                :text-color="groupAvatarSrc ? undefined : 'white'"
-                :icon="groupAvatarSrc ? undefined : 'group'"
+                :color="displayedAvatarSrc ? undefined : 'primary'"
+                :text-color="displayedAvatarSrc ? undefined : 'white'"
+                :icon="displayedAvatarSrc ? undefined : 'group'"
                 size="44px"
                 data-test="group-info-avatar"
               >
                 <img
-                  v-if="groupAvatarSrc"
-                  :src="groupAvatarSrc"
+                  v-if="displayedAvatarSrc"
+                  :src="displayedAvatarSrc"
                   data-test="group-info-avatar-img"
                 />
               </UiAvatar>
@@ -61,7 +61,7 @@
 
           <UiCardSection
             v-if="editingProfile && isSelfAdmin"
-            class="q-gutter-sm"
+            class="group-info-section"
             data-test="group-edit-profile-section"
           >
             <UiInput
@@ -121,7 +121,7 @@
                 size="sm"
                 :label="$t('groupChat.cancel')"
                 data-test="group-edit-profile-cancel"
-                @click="editingProfile = false"
+                @click="cancelEditProfile"
               />
               <UiButton
                 color="primary"
@@ -161,43 +161,51 @@
                 : $t('groupChat.syncFailed')
             }}
           </UiBanner>
-          <UiCardSection class="q-gutter-xs">
-            <div class="text-caption group-info-muted">
-              {{ $t('groupChat.groupIdLabel') }}
-            </div>
-            <div
-              class="font-mono text-caption break-word"
-              data-test="group-info-id"
-            >
-              {{ groupIdDisplay }}
-            </div>
-
-            <div class="text-caption group-info-muted q-mt-sm">
-              {{ $t('groupChat.hostingRelayLabel') }}
-            </div>
-            <div
-              class="font-mono text-caption break-word"
-              data-test="group-info-relay"
-            >
-              {{ hostingRelayDisplay }}
+          <UiCardSection class="group-info-meta">
+            <div class="group-info-field">
+              <div class="text-caption group-info-muted">
+                {{ $t('groupChat.groupIdLabel') }}
+              </div>
+              <div
+                class="font-mono text-caption break-word"
+                data-test="group-info-id"
+              >
+                {{ groupIdDisplay }}
+              </div>
             </div>
 
-            <div class="text-caption group-info-muted q-mt-sm">
-              {{ $t('groupChat.writePriceLabel') }}
+            <div class="group-info-field">
+              <div class="text-caption group-info-muted">
+                {{ $t('groupChat.hostingRelayLabel') }}
+              </div>
+              <div
+                class="font-mono text-caption break-word"
+                data-test="group-info-relay"
+              >
+                {{ hostingRelayDisplay }}
+              </div>
             </div>
-            <div class="text-caption" data-test="group-info-write-price">
-              {{ writePriceDisplay || $t('groupChat.writePriceUnknown') }}
+
+            <div class="group-info-field">
+              <div class="text-caption group-info-muted">
+                {{ $t('groupChat.writePriceLabel') }}
+              </div>
+              <div class="text-caption" data-test="group-info-write-price">
+                {{ writePriceDisplay || $t('groupChat.writePriceUnknown') }}
+              </div>
             </div>
+
             <div
               v-if="canSetPrice"
-              class="row items-start no-wrap q-gutter-xs q-mt-xs"
+              class="group-info-inline-action items-end"
+              data-test="group-write-price-row"
             >
               <UiInput
                 v-model="newPrice"
                 :disable="confirmingRaise"
                 filled
                 dense
-                class="col"
+                class="group-info-inline-action__input"
                 inputmode="decimal"
                 :label="
                   $t('groupChat.changeWritePriceLabel', { unit: priceUnit })
@@ -213,6 +221,7 @@
                 color="primary"
                 unelevated
                 no-caps
+                class="group-info-inline-action__btn"
                 :disable="newPriceWei === undefined || busy"
                 :loading="busy"
                 :label="$t('groupChat.changeWritePriceBtn')"
@@ -223,7 +232,7 @@
             <!-- The typed price, read back in the network's unit with what it is now. -->
             <div
               v-if="canSetPrice && newPriceWei !== undefined"
-              class="text-caption q-mt-xs"
+              class="text-caption"
               data-test="group-write-price-preview"
             >
               {{
@@ -235,7 +244,7 @@
             </div>
             <div
               v-if="refusalText"
-              class="text-caption text-negative q-mt-xs"
+              class="text-caption text-negative"
               role="alert"
               data-test="group-info-price-refused"
             >
@@ -280,7 +289,7 @@
           <UiSeparator />
 
           <UiCardSection data-test="group-notifications-section">
-            <div class="row items-center justify-between q-mb-xs">
+            <div class="row items-center justify-between q-mb-sm">
               <div class="text-subtitle2">
                 {{ $t('groupChat.notificationsLabel') }}
               </div>
@@ -295,7 +304,7 @@
                 data-test="group-mute-status"
               />
             </div>
-            <div class="row q-gutter-xs">
+            <div class="group-info-btn-row">
               <UiButton
                 v-if="isMuted"
                 flat
@@ -346,7 +355,7 @@
           <UiSeparator />
 
           <UiCardSection>
-            <div class="row items-center justify-between q-mb-xs">
+            <div class="row items-center justify-between q-mb-sm">
               <div class="text-subtitle2" data-test="group-members-heading">
                 {{
                   $t('groupChat.membersHeading', { count: memberRows.length })
@@ -374,7 +383,9 @@
               >
                 <div>
                   <div class="row items-center q-gutter-xs">
-                    <span class="text-weight-medium">{{ member.label }}</span>
+                    <span class="text-weight-medium">{{
+                      member.label || $t('groupChat.unnamedMember')
+                    }}</span>
                     <span
                       v-if="member.isSelf"
                       class="text-caption group-info-muted"
@@ -388,7 +399,11 @@
                       data-test="group-member-admin-badge"
                     />
                   </div>
-                  <div class="text-caption font-mono">
+                  <div
+                    v-if="member.shortAddr"
+                    class="text-caption font-mono group-info-muted"
+                    data-test="group-member-address"
+                  >
                     {{ member.shortAddr }}
                   </div>
                 </div>
@@ -454,7 +469,8 @@
                 <UiCardSection class="q-pt-none">
                   {{
                     $t('groupChat.removeMemberConfirmBody', {
-                      member: pendingRemoval?.label ?? '',
+                      member:
+                        pendingRemoval?.label || $t('groupChat.unnamedMember'),
                       group: conversation.name || $t('groupChat.unnamedGroup'),
                     })
                   }}
@@ -481,13 +497,14 @@
 
             <div
               v-if="conversation.membershipStatus === 'joined' && isSelfAdmin"
-              class="row items-center no-wrap q-gutter-xs q-mt-md"
+              class="group-info-inline-action items-end q-mt-md"
+              data-test="group-invite-member-row"
             >
               <UiInput
                 v-model="inviteeAddress"
                 filled
                 dense
-                class="col"
+                class="group-info-inline-action__input"
                 :label="$t('groupChat.inviteMemberLabel')"
                 :placeholder="$t('groupChat.inviteMemberPlaceholder')"
                 data-test="invite-group-member-input"
@@ -497,6 +514,7 @@
                 color="primary"
                 unelevated
                 no-caps
+                class="group-info-inline-action__btn"
                 :disable="!canInvite || busy"
                 :loading="busy"
                 :label="$t('groupChat.inviteMemberBtn')"
@@ -512,7 +530,7 @@
             <UiSeparator />
 
             <UiCardSection
-              class="q-gutter-sm"
+              class="group-info-section"
               data-test="group-invite-link-section"
             >
               <div class="row items-center justify-between">
@@ -534,7 +552,7 @@
                 />
               </div>
 
-              <div v-if="activeInvite" class="q-gutter-sm">
+              <div v-if="activeInvite" class="group-info-subsection">
                 <div class="row justify-center q-py-xs">
                   <qrcode-vue
                     :value="activeInvite.url"
@@ -549,7 +567,7 @@
                 >
                   {{ activeInvite.url }}
                 </div>
-                <div class="row q-gutter-xs">
+                <div class="group-info-btn-row">
                   <UiButton
                     flat
                     dense
@@ -576,7 +594,7 @@
                 </div>
               </div>
 
-              <div class="row items-center justify-between q-mt-sm">
+              <div class="row items-center justify-between">
                 <div class="text-subtitle2">
                   {{
                     $t('groupChat.pendingJoinRequestsHeading', {
@@ -712,8 +730,10 @@ import {
   safeToChainDisplayAddress,
 } from '../utils/chain-address'
 import {
+  formatContactDisplayAddress,
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
+  useReactiveOwnLotusIdentityAddress,
 } from '../utils/own-address'
 import { shortAddress } from '../utils/short-address'
 import { errorNotify } from '../utils/notifications'
@@ -730,6 +750,9 @@ import {
   groupWritePriceViewLabel,
   parseGroupWritePriceInput,
 } from '../utils/group-write-price'
+
+const isRawEvmAddress = (value: string): boolean =>
+  /^0x[0-9a-f]{40}$/i.test(value.trim())
 
 /** A new price this many times the current one or more is confirmed before it is set. */
 const LARGE_RAISE_FACTOR = 10n
@@ -782,9 +805,18 @@ export default defineComponent({
       profileStore = null
     }
     const ownAddress = useReactiveOwnCanonicalAddress()
+    const ownLotusAddress =
+      typeof useReactiveOwnLotusIdentityAddress === 'function'
+        ? useReactiveOwnLotusIdentityAddress()
+        : ref<string | null>(null)
     const inviteeAddress = ref('')
     const busy = ref(false)
     const pendingRemoval = ref<MemberRow | null>(null)
+    const editingProfile = ref(false)
+    const editName = ref('')
+    const editDescription = ref('')
+    const pendingAvatar = ref<GroupAvatar | null | undefined>(undefined)
+    const avatarFileInput = ref<HTMLInputElement | null>(null)
 
     const conversation = computed<Conversation | null>(() => {
       const candidate = chatStore.conversations[props.conversationId]
@@ -865,30 +897,49 @@ export default defineComponent({
         const rosterEntry = roster.find(member =>
           sameCanonicalAddress(member.address, address),
         )
+        const contact = isSelf ? undefined : contactStore?.getContact?.(address)
         // This user's own name is their profile's; a contact entry for a member is a
         // placeholder ("Loading...") until its profile arrives, and never named the member.
         const name = isSelf
           ? profileStore?.profile?.name
-          : contactStore?.getContact?.(address)?.profile?.name
-        // Shown in the network's display form (checksummed on EVM), as everywhere else: the
-        // roster of a new epoch carries members' addresses in lower case.
-        const display = safeToChainDisplayAddress(address) ?? address
-        let shortAddr = display
-        try {
-          shortAddr = shortAddress(display)
-        } catch {
-          shortAddr = display
+          : contact?.profile?.name
+        const pubKey =
+          rosterEntry?.identityPubKeyHex ?? contact?.profile?.pubKey
+        let display = ''
+        if (
+          isSelf &&
+          ownLotusAddress.value &&
+          !isRawEvmAddress(ownLotusAddress.value)
+        ) {
+          display = ownLotusAddress.value
+        } else if (
+          pubKey &&
+          typeof formatContactDisplayAddress === 'function'
+        ) {
+          display = formatContactDisplayAddress(address, pubKey)
+        } else {
+          display = safeToChainDisplayAddress(address) ?? address
         }
+        // Never leak raw 0x... EVM addresses in the member list.
+        let shortAddr = ''
+        if (display && !isRawEvmAddress(display)) {
+          try {
+            shortAddr = shortAddress(display)
+          } catch {
+            shortAddr = display
+          }
+        }
+        const resolvedName =
+          name &&
+          !isBlankName(name) &&
+          // The name a contact entry carries while its profile is being fetched.
+          name !== pendingRelayData?.profile?.name
+            ? name
+            : ''
         return {
           address,
-          label:
-            name &&
-            !isBlankName(name) &&
-            // The name a contact entry carries while its profile is being fetched.
-            name !== pendingRelayData?.profile?.name
-              ? name
-              : shortAddr,
-          shortAddr,
+          label: resolvedName || shortAddr,
+          shortAddr: resolvedName ? shortAddr : '',
           isAdmin:
             rosterEntry?.role === 'admin' ||
             Boolean(
@@ -1044,6 +1095,8 @@ export default defineComponent({
         priceError.value = undefined
         pendingRemoval.value = null
         confirmingRaise.value = false
+        editingProfile.value = false
+        pendingAvatar.value = undefined
         busy.value = false
         const conv = conversation.value
         // The existing price read belongs to this exact group; opening Info never selects it.
@@ -1127,17 +1180,15 @@ export default defineComponent({
       }
     }
 
-    const editingProfile = ref(false)
-    const editName = ref('')
-    const editDescription = ref('')
-    const pendingAvatar = ref<GroupAvatar | null | undefined>(undefined)
-    const avatarFileInput = ref<HTMLInputElement | null>(null)
     const pendingAvatarSrc = computed<string | null>(() => {
       if (pendingAvatar.value === null) return null
       if (pendingAvatar.value !== undefined)
         return groupAvatarDataUrl(pendingAvatar.value)
       return groupAvatarSrc.value
     })
+    const displayedAvatarSrc = computed<string | null>(() =>
+      editingProfile.value ? pendingAvatarSrc.value : groupAvatarSrc.value,
+    )
     const toggleEditProfile = () => {
       editingProfile.value = !editingProfile.value
       if (editingProfile.value) {
@@ -1145,7 +1196,13 @@ export default defineComponent({
         editDescription.value =
           conversation.value?.groupState?.description || ''
         pendingAvatar.value = undefined
+      } else {
+        pendingAvatar.value = undefined
       }
+    }
+    const cancelEditProfile = () => {
+      editingProfile.value = false
+      pendingAvatar.value = undefined
     }
     const triggerAvatarPicker = () => {
       avatarFileInput.value?.click()
@@ -1233,12 +1290,17 @@ export default defineComponent({
     const formatJoinRequestAddress = (identityPubKeyHex: string): string => {
       try {
         const addr = directoryAddress(identityPubKeyHex)
-        if (!addr) return identityPubKeyHex.slice(0, 14)
-        const display = safeToChainDisplayAddress(addr) ?? addr
-        return shortAddress(display)
+        const display =
+          typeof formatContactDisplayAddress === 'function'
+            ? formatContactDisplayAddress(addr ?? '', identityPubKeyHex)
+            : ''
+        if (display && !isRawEvmAddress(display)) {
+          return shortAddress(display)
+        }
       } catch {
-        return identityPubKeyHex.slice(0, 14)
+        // fall through to truncated key
       }
+      return identityPubKeyHex.slice(0, 14)
     }
     const createInviteLink = async () => {
       if (!conversation.value || busy.value) return
@@ -1344,6 +1406,7 @@ export default defineComponent({
     return {
       conversation,
       groupAvatarSrc,
+      displayedAvatarSrc,
       isSelfAdmin,
       isSelfFounder,
       editingProfile,
@@ -1352,6 +1415,7 @@ export default defineComponent({
       pendingAvatarSrc,
       avatarFileInput,
       toggleEditProfile,
+      cancelEditProfile,
       triggerAvatarPicker,
       onAvatarFileSelected,
       removePendingAvatar,
@@ -1417,5 +1481,54 @@ export default defineComponent({
 
 .break-word {
   word-break: break-all;
+}
+
+.group-info-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group-info-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group-info-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group-info-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-info-inline-action {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.group-info-inline-action__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.group-info-inline-action__btn {
+  flex: 0 0 auto;
+  height: 34px;
+  min-height: 34px;
+}
+
+.group-info-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 </style>

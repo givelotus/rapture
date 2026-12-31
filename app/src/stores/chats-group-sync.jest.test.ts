@@ -35,6 +35,7 @@ import {
   type WalletHandle,
 } from '@frank/wallet/chain'
 import { fetchContactProfile } from '../utils/directory-peer'
+import { identityLotusAddress } from '@frank/wallet/lotus/network'
 import { createPinia, setActivePinia } from 'pinia'
 import type { AxiosInstance } from 'axios'
 import { keccak256 } from 'ethers'
@@ -592,6 +593,58 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
     await chats.leaveGroupConversation(groupConv.id)
     expect(groupConv.membershipStatus).toBe('left')
     expect(chats.shouldPollGroupMailbox(groupConv.id)).toBe(false)
+  })
+
+  it('invites a new member by Lotus xpi1... address end-to-end', async () => {
+    const relayClient = createSharedMockGroupRelay()
+    const chats = useChatStore()
+    chats.setGroupRelayClient('https://relay.frank.test', relayClient)
+
+    const daveAccount = GROUP_TEST_ACCOUNTS[3]!
+    const daveLotusAddress = identityLotusAddress(
+      daveAccount.publicKey,
+      'lotus-mainnet',
+    )
+    jest.mocked(fetchContactProfile).mockImplementation(async address => {
+      if (address.raw.toLowerCase() === daveLotusAddress.toLowerCase()) {
+        return {
+          address: { raw: daveAccount.address },
+          pubKey: daveAccount.publicKey,
+        }
+      }
+      const account = GROUP_TEST_ACCOUNTS.find(
+        account => account.address === address.raw.toLowerCase(),
+      )!
+      return { address, pubKey: account.publicKey }
+    })
+
+    const groupConv = await chats.createGroupConversation({
+      groupName: 'Lotus Invite Group',
+      memberAddresses: [BOB],
+      relayUrl: 'https://relay.frank.test',
+      relayClient,
+      creatorAddress: ALICE,
+    })
+    expect(groupConv.groupState?.epoch).toBe(0)
+
+    await chats.inviteMemberToGroup({
+      conversationId: groupConv.id,
+      memberAddress: daveLotusAddress,
+      relayClient,
+    })
+
+    expect(fetchContactProfile).toHaveBeenCalledWith({
+      raw: daveLotusAddress,
+    })
+    expect(groupConv.groupState?.epoch).toBe(1)
+    expect(
+      groupConv.participants.some(p => p.toLowerCase() === DAVE.toLowerCase()),
+    ).toBe(true)
+    expect(
+      groupConv.groupState?.roster.some(
+        m => m.address.toLowerCase() === DAVE.toLowerCase(),
+      ),
+    ).toBe(true)
   })
   async function makeGroup(client = createSharedMockGroupRelay()) {
     currentOwnAddress = ALICE
