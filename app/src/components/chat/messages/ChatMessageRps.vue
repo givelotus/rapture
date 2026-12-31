@@ -83,7 +83,11 @@
             </div>
             <div class="rps-muted q-my-xs" data-testid="rps-stake-minimum">
               <template v-if="minimumStake > 0n">
-                Min {{ displayWager(minimumStake.toString()) }} ·
+                {{
+                  $t('gameFairness.stakeMinimum', {
+                    amount: displayWager(minimumStake.toString()),
+                  })
+                }}
               </template>
               Win pays 2× · Tie refunds
             </div>

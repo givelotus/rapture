@@ -406,7 +406,7 @@ export const rawFrFR = {
       'payment-not-confirmed': 'Le paiement de la mise n’a pas été confirmé.',
     },
     dicePractice: 'Entraînement',
-    stakeMinimum: 'Min {amount}.',
+    stakeMinimum: 'Minimum : {amount}.',
     stakeBelowMinimum:
       'Cette mise est inférieure à la mise minimale de {amount}. Misez au moins {amount}, ou jouez gratuitement.',
     diceAboveTableLimit:

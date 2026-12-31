@@ -253,7 +253,11 @@
           >
             {{ $t('gameFairness.dicePracticeDescription') }}
             <span v-if="minimumStake > 0n" data-testid="dice-stake-minimum">
-              · Min {{ displayMon(minimumStake.toString()) }}
+              {{
+                $t('gameFairness.stakeMinimum', {
+                  amount: displayMon(minimumStake.toString()),
+                })
+              }}
             </span>
           </div>
           <div
@@ -262,7 +266,11 @@
             data-testid="dice-stake-minimum"
           >
             <template v-if="minimumStake > 0n">
-              Min {{ displayMon(minimumStake.toString()) }} ·
+              {{
+                $t('gameFairness.stakeMinimum', {
+                  amount: displayMon(minimumStake.toString()),
+                })
+              }}
             </template>
             Win pays
             <strong class="text-positive">{{ estimatedPayout }}</strong>
