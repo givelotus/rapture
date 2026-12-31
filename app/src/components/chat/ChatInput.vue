@@ -146,6 +146,7 @@
         data-testid="chat-composer-row"
       >
         <div
+          v-if="!voiceRecording"
           class="chat-input-leading row no-wrap items-center"
           data-testid="chat-input-leading"
         >
@@ -2184,8 +2185,8 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
     box-shadow 0.2s ease,
     background-color 0.2s ease;
 
-  &:focus-within,
-  &.chat-composer-shell--focused {
+  &:not(.chat-composer-shell--recording):focus-within,
+  &.chat-composer-shell--focused:not(.chat-composer-shell--recording) {
     border-color: color-mix(in srgb, var(--q-primary) 55%, transparent);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-primary) 14%, transparent);
   }
@@ -2296,7 +2297,7 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .chat-composer-row {
     gap: 4px;
   }
@@ -2315,7 +2316,7 @@ html.frank-keyboard-open .chat-input-root .chat-input-toolbar {
   }
 
   .chat-input-container {
-    flex: 1 1 120px;
+    flex: 1 1 140px;
   }
 
   .chat-input-actions {
@@ -2373,7 +2374,7 @@ body.body--dark {
     color: var(--q-theme-primary-text, var(--q-primary)) !important;
   }
 
-  .chat-composer-shell {
+  .chat-composer-shell:not(.chat-composer-shell--recording) {
     background-color: rgba(255, 255, 255, 0.055);
     border-color: rgba(255, 255, 255, 0.11);
 

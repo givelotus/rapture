@@ -8,8 +8,8 @@
 // extension window: footer 101px empty, 120/161/202/207px after 1-4 keystrokes; 103px after this fix.
 //
 // jsdom cannot lay out, so this pins the CSS that decides it: no size container wraps the textarea
-// (the narrow-composer stamp-pill query uses the bottom bar beside it), and the empty field is as
-// tall as one typed line, so the first keystroke does not move the composer.
+// in the single-row composer, and the empty field is as tall as one typed line, so the first
+// keystroke does not move the composer.
 import fs from 'fs'
 import path from 'path'
 import * as sass from 'sass'
