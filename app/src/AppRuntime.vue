@@ -40,8 +40,30 @@
   <!-- Session Lock Overlay -->
   <session-lock-overlay />
 
+  <UiBanner
+    v-if="tabCoordinator.isMultiTabEnabled && tabCoordinator.isPromoting"
+    role="status"
+    aria-live="polite"
+    class="bg-primary text-white"
+    style="
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 9998;
+      text-align: center;
+    "
+    data-test="tab-promoting-banner"
+  >
+    {{ $t('accountRecovery.offline_reconnecting') }}
+  </UiBanner>
+
   <!-- Yielded Standby Overlay -->
-  <UiDialog :open="tabCoordinator.isYielded" persistent hide-header>
+  <UiDialog
+    :open="!tabCoordinator.isMultiTabEnabled && tabCoordinator.isYielded"
+    persistent
+    hide-header
+  >
     <UiCard class="full-width q-pa-md">
       <UiCardSection class="row items-center q-pb-none">
         <UiAvatar icon="tab" color="primary" text-color="white" />
@@ -914,7 +936,7 @@ export default defineComponent({
         if (
           accountStatus.status !== 'ready' ||
           contactBookOpen.value ||
-          tabCoordinator.isYielded ||
+          (!tabCoordinator.isMultiTabEnabled && tabCoordinator.isYielded) ||
           hasOpenOverlay()
         )
           return

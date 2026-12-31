@@ -540,4 +540,17 @@ describe('Chat history anchor restoration lifetime', () => {
       } else expect(moved).not.toHaveBeenCalled()
     },
   )
+
+  it('offsets the bottom-right scroll-to-latest button inward above the composer', async () => {
+    const wrapper = await mountChat()
+    const sticky = wrapper.findComponent({ name: 'UiPageSticky' })
+    const el = sticky.exists()
+      ? sticky
+      : wrapper.find('[position="bottom-right"]')
+    expect(el.exists()).toBe(true)
+    const offsetAttr = sticky.exists()
+      ? sticky.props('offset')
+      : el.attributes('offset')
+    expect(offsetAttr).toEqual(sticky.exists() ? [-18, -18] : '-18,-18')
+  })
 })

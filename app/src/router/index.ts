@@ -4,6 +4,7 @@ import {
   createWebHashHistory,
 } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
+import { getActivePinia } from 'pinia'
 import { createRoutes } from './routes'
 import { NOT_FOUND_ROUTE } from './not-found'
 import { startupRestoration } from '../boot/startup-state'
@@ -112,6 +113,14 @@ function setupRedirectLocation(to: RouteLocationNormalized) {
   return '/setup'
 }
 
+function isMultiTabActive(): boolean {
+  const pinia = getActivePinia()
+  if (!pinia) return false
+  const tabCoordinatorState = pinia.state.value?.tabCoordinator as
+    { readonly isMultiTabEnabled?: boolean } | undefined
+  return tabCoordinatorState?.isMultiTabEnabled === true
+}
+
 // Note: ssrContext is also available
 export default () => {
   // Ticket-adjacent fix (console noise found live throughout tonight's testing): rewritten from
@@ -128,6 +137,7 @@ export default () => {
     // Show the takeover screen before public routes can present signup controls.
     if (
       accountStatus.status === 'standby' &&
+      !isMultiTabActive() &&
       to.path !== '/setup' &&
       to.path !== '/changelog' &&
       to.path !== '/about' &&

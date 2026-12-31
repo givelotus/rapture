@@ -105,6 +105,8 @@ jest.mock(
       return db
     },
 )
+const mockEnterFollowerMode = jest.fn()
+const mockPromoteFromFollower = jest.fn(async () => undefined)
 const mockInitialize = jest.fn(async () => undefined)
 jest.mock('./accounts/session', () => {
   // Profile refresh captures the same stable session state as the startup view.
@@ -115,6 +117,9 @@ jest.mock('./accounts/session', () => {
     accountSession: {
       state,
       initialize: (...args: unknown[]) => mockInitialize(...args),
+      enterFollowerMode: (...args: unknown[]) => mockEnterFollowerMode(...args),
+      promoteFromFollower: (...args: unknown[]) =>
+        mockPromoteFromFollower(...args),
       getWallet: async () => {
         await mockInitialize()
         throw new Error('custody must stay closed')
@@ -129,12 +134,20 @@ jest.mock('./utils/identity-session', () => ({
   messagingWallet: () => undefined,
 }))
 const mockTabInit = jest.fn(async () => undefined)
+const mockRequestLeadership = jest.fn(async () => false)
+const mockTabCoordinatorState = {
+  tabId: 'startup-test-tab',
+  init: mockTabInit,
+  requestLeadership: mockRequestLeadership,
+  isYielded: false,
+  otherTabActive: false,
+  isMultiTabEnabled: false,
+  isFollower: false,
+  isLeader: false,
+  leaderEpoch: 1,
+}
 jest.mock('./stores/tab-coordinator', () => ({
-  useTabCoordinatorStore: () => ({
-    init: mockTabInit,
-    isYielded: false,
-    otherTabActive: false,
-  }),
+  useTabCoordinatorStore: () => mockTabCoordinatorState,
 }))
 const mockPersistent = jest.fn(async () => undefined)
 jest.mock('./stores/persistent-storage', () => ({
@@ -1069,6 +1082,44 @@ describe('visible read-only startup failure', () => {
       globalThis.fetch = priorFetch
       if (priorRelay === undefined) delete process.env.MONAD_RELAY_BASE_URL
       else process.env.MONAD_RELAY_BASE_URL = priorRelay
+    }
+  })
+
+  it('follower startup marks restored without opening IDB stores, custody, or identity messaging', async () => {
+    const bootPinia = require('./boot/pinia').default
+    const { setPiniaFollowerMode } = require('./boot/pinia')
+    const app = createApp({}).use(i18n)
+    const pinia = createPinia()
+    app.use(pinia)
+    setActivePinia(pinia)
+    bootPinia({ app, router: {} as never, pinia, followerMode: true })
+
+    for (const db of mockDatabases.values()) db.get.mockClear()
+    const snapshot = [...mockDatabases.values()].map(db => new Map(db.data))
+    mockTabCoordinatorState.isMultiTabEnabled = true
+    mockTabCoordinatorState.isFollower = true
+    mockTabCoordinatorState.isLeader = false
+
+    const { resetMultiTabRuntimeForTesting } = require('./boot/multi-tab')
+    try {
+      await setupApis({ app })
+      await messagingBoot({ app })
+
+      expect(startupRestoration.value.phase).toBe('restored')
+      expect(mockEnterFollowerMode).toHaveBeenCalledTimes(1)
+      expect(mockInitialize).not.toHaveBeenCalled()
+      expect(mockIdentity).not.toHaveBeenCalled()
+      expect(mockTabInit).not.toHaveBeenCalled()
+      for (const db of mockDatabases.values()) {
+        expect(db.get).not.toHaveBeenCalled()
+      }
+      assertNoWrites(snapshot)
+    } finally {
+      resetMultiTabRuntimeForTesting()
+      setPiniaFollowerMode(false)
+      mockTabCoordinatorState.isMultiTabEnabled = false
+      mockTabCoordinatorState.isFollower = false
+      mockTabCoordinatorState.isLeader = false
     }
   })
 })

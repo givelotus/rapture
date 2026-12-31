@@ -28,8 +28,7 @@
             ref="heading"
             tabindex="-1"
             :class="
-              tabCoordinator.otherTabActive ||
-              account.status === 'standby' ||
+              showMultiTabLockout ||
               mode === 'legacy' ||
               mode === 'restore' ||
               mode === 'restore-shares' ||
@@ -39,7 +38,7 @@
             "
           >
             {{
-              tabCoordinator.otherTabActive || account.status === 'standby'
+              showMultiTabLockout
                 ? $t('accountRecovery.frank_is_open_in_another_tab')
                 : mode === 'legacy'
                   ? $t('accountRecovery.identify_legacy_account_locally')
@@ -60,11 +59,7 @@
             {{ statusText }}
           </p>
           <p
-            v-if="
-              error &&
-              !tabCoordinator.otherTabActive &&
-              account.status !== 'standby'
-            "
+            v-if="error && !showMultiTabLockout"
             role="alert"
             class="text-negative"
             data-test="account-error"
@@ -72,11 +67,7 @@
             {{ error }}
           </p>
           <UiCard
-            v-if="
-              passkeyNotFound &&
-              !tabCoordinator.otherTabActive &&
-              account.status !== 'standby'
-            "
+            v-if="passkeyNotFound && !showMultiTabLockout"
             flat
             bordered
             class="q-mb-md"
@@ -138,9 +129,7 @@
           >
             {{ $t('accountRecovery.insufficient_share_set', set) }}
           </p>
-          <template
-            v-if="tabCoordinator.otherTabActive || account.status === 'standby'"
-          >
+          <template v-if="showMultiTabLockout">
             <div class="q-my-md" data-test="multi-tab-locked-container">
               <UiCard flat bordered class="q-pa-md">
                 <UiCardSection class="row items-center q-pb-none">
@@ -1894,6 +1883,11 @@ const showPasskeyOptions = computed(() => {
   return passkeysSupported && (protocol === 'https:' || protocol === 'http:')
 })
 const tabCoordinator = useTabCoordinatorStore()
+const showMultiTabLockout = computed(
+  () =>
+    !tabCoordinator.isMultiTabEnabled &&
+    (tabCoordinator.otherTabActive || account.status === 'standby'),
+)
 const showManualTabHint = ref(false)
 const offerExtensionDownload = computed(
   () =>
@@ -2434,7 +2428,7 @@ const mayBegin = computed(
 const statusText = computed(() =>
   busy.value
     ? 'Account operation in progress.'
-    : tabCoordinator.otherTabActive || account.status === 'standby'
+    : showMultiTabLockout.value
       ? t('accountRecovery.frank_is_open_in_another_tab')
       : account.status === 'ready'
         ? t('setup.localAccountReady')

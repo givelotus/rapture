@@ -386,7 +386,7 @@
         </div>
         <UiPageSticky
           position="bottom-right"
-          :offset="[18, 18]"
+          :offset="[-18, -18]"
           v-show="!bottom"
         >
           <UiButton
@@ -1139,7 +1139,10 @@ export default defineComponent({
   setup() {
     const tabCoordinator = useTabCoordinatorStore()
     const notificationOfferReady = computed(
-      () => accountStatus.status === 'ready' && !tabCoordinator.isYielded,
+      () =>
+        accountStatus.status === 'ready' &&
+        !tabCoordinator.isYielded &&
+        (!tabCoordinator.isMultiTabEnabled || tabCoordinator.isLeader),
     )
     const oracle = useSafeOracleStore()
     const releaseOracle = oracle.acquire()

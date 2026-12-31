@@ -48,6 +48,7 @@ import { defineStore } from 'pinia'
 import { shallowRef, toRaw, watch } from 'vue'
 import {
   generateRpcIdempotencyKey,
+  getFollowerRpcClient,
   isFollowerTab,
   requireFollowerRpcClient,
 } from '../utils/tab-rpc-client'
@@ -4214,6 +4215,15 @@ export const useChatStore = defineStore('chats', {
       }
     },
     readAll(addressOrId: string) {
+      if (isFollowerTab()) {
+        void getFollowerRpcClient()
+          ?.call('chats.markConversationRead', {
+            address: addressOrId,
+            addressOrId,
+          })
+          .catch(() => undefined)
+        return
+      }
       let chat: Conversation | undefined
       if (this.conversations && addressOrId in this.conversations) {
         chat = this.conversations[addressOrId]
