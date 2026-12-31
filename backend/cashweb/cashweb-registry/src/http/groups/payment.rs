@@ -38,7 +38,7 @@ pub struct GroupWriteRequest {
     #[serde(default)]
     pub payment: Option<GroupWritePaymentWire>,
     /// Optional relay-level direct-`PUT` admission stamp (Lotus only). Required only when the
-    /// hosting relay explicitly advertises `lotus_burn.relay_stamp`; never required on mirrored
+    /// hosting relay explicitly advertises `relay_stamp`; never required on mirrored
     /// writes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_stamp: Option<GroupWritePaymentWire>,
@@ -101,42 +101,30 @@ pub struct LotusRelayStampPolicyBody {
     pub min_stamp_atoms: u64,
 }
 
-/// Lotus burn-based paid group write policy advertised in `GET /groups/:id/write-policy`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LotusGroupWritePolicyBody {
-    /// Canonical Lotus chain identifier (`lotus-testnet` or `lotus-regtest`).
-    pub network: String,
-    /// Minimum protocol-level on-chain burn in Lotus atoms.
-    pub min_burn_atoms: u64,
-    /// Optional direct-`PUT` relay admission stamp terms. Absent when not required.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relay_stamp: Option<LotusRelayStampPolicyBody>,
-}
-
 /// Body of `GET /groups/:group_id/write-policy`: what a write to a group this relay hosts must
 /// pay. Every value is the hosting relay's; a home relay proxies the request to the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupWritePolicyBody {
-    /// Canonical chain identifier payments are made on.
+    /// Canonical chain identifier payments are made on (the relay's configured payment/stamp
+    /// network: Lotus when `[registry.lotus_payment]` is configured, otherwise `registry.network`).
     pub network: String,
     /// The origin every payment's commitment names.
     pub host_origin: String,
-    /// The relay's own `0x`-prefixed lowercase address: every write pays it.
+    /// The relay's own `0x`-prefixed lowercase address: every EVM write pays it.
     pub payee: String,
-    /// What one write to this group pays now, decimal wei: its creator's price, or
-    /// `min_price_wei` while the creator has set none.
+    /// What one write to this group pays now, in the network's base unit (atoms on Lotus, wei on
+    /// EVM): its creator's price, or `min_price_wei` while the creator has set none.
     pub price_wei: String,
     /// Version of the creator's price record `price_wei` comes from; `0` while there is none.
     pub price_version: u64,
-    /// The least price a creator may set on this relay, decimal wei.
+    /// The least price a creator may set on this relay, in the network's base unit.
     pub min_price_wei: String,
     /// The creator's signed price record `price_wei` comes from, so a member checks it against
     /// the group's root key; `null` while there is none.
     pub price_record: Option<GroupWritePrice>,
-    /// Burn-based Lotus group write policy (`#1842`), present when `[registry.lotus_payment]` is
-    /// configured on this relay.
+    /// Optional direct-`PUT` relay admission stamp terms (Lotus only). Absent when not required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lotus_burn: Option<LotusGroupWritePolicyBody>,
+    pub relay_stamp: Option<LotusRelayStampPolicyBody>,
 }
 
 /// Verified Lotus v7 group write proof: the relay-agnostic protocol burn plus any optional
@@ -323,6 +311,35 @@ impl GroupWriteRuntime {
         self.lotus.as_ref().map(|lotus| &lotus.policy)
     }
 
+    /// The single effective payment network advertised and used for group write pricing on this
+    /// relay: the configured Lotus payment network when `[registry.lotus_payment]` is enabled,
+    /// otherwise the EVM `registry.network`.
+    pub fn effective_network(&self) -> &str {
+        self.lotus
+            .as_ref()
+            .map_or(self.policy.network.as_str(), |lotus| {
+                lotus.policy.network.as_str()
+            })
+    }
+
+    /// The operator minimum write price in the base unit of [`Self::effective_network`] (atoms on
+    /// Lotus, wei on EVM).
+    pub fn effective_min_price(&self) -> u128 {
+        self.lotus
+            .as_ref()
+            .map_or(self.policy.min_price_wei, |lotus| {
+                u128::from(lotus.policy.min_burn_atoms)
+            })
+    }
+
+    /// The effective write price for a group on [`Self::effective_network`], ignoring any stale
+    /// creator price record belonging to a different network.
+    pub fn effective_price(&self, creator: Option<&GroupWritePrice>) -> u128 {
+        let network = self.effective_network();
+        let matching = creator.filter(|record| record.network == network);
+        crate::group_write_payment::effective_price_wei(matching, self.effective_min_price())
+    }
+
     /// The minimum price in the unit of `payment` (wei for EVM, atoms for Lotus burn).
     pub fn min_price_for(&self, payment: &VerifiedGroupWritePayment) -> u128 {
         match payment {
@@ -337,27 +354,30 @@ impl GroupWriteRuntime {
     /// The policy of a group whose creator price record is `creator`, as
     /// `GET /groups/:group_id/write-policy` reports it.
     pub fn body(&self, creator: Option<&GroupWritePrice>) -> GroupWritePolicyBody {
-        let lotus_burn =
-            self.lotus.as_ref().map(|lotus| LotusGroupWritePolicyBody {
-                network: lotus.policy.network.clone(),
-                min_burn_atoms: lotus.policy.min_burn_atoms,
-                relay_stamp: lotus.policy.relay_stamp.as_ref().map(|stamp| {
-                    LotusRelayStampPolicyBody {
-                        host_origin: stamp.host_origin.clone(),
-                        payee_branch_root: hex::encode(stamp.payee_branch_root),
-                        min_stamp_atoms: stamp.min_stamp_atoms,
-                    }
-                }),
-            });
+        let network = self.effective_network();
+        let matching_creator = creator.filter(|record| record.network == network);
+        let min_price = self.effective_min_price();
+        let price = crate::group_write_payment::effective_price_wei(matching_creator, min_price);
+        let relay_stamp = self.lotus.as_ref().and_then(|lotus| {
+            lotus
+                .policy
+                .relay_stamp
+                .as_ref()
+                .map(|stamp| LotusRelayStampPolicyBody {
+                    host_origin: stamp.host_origin.clone(),
+                    payee_branch_root: hex::encode(stamp.payee_branch_root),
+                    min_stamp_atoms: stamp.min_stamp_atoms,
+                })
+        });
         GroupWritePolicyBody {
-            network: self.policy.network.clone(),
+            network: network.to_owned(),
             host_origin: self.policy.host_origin.clone(),
             payee: format!("0x{}", hex::encode(self.policy.payee)),
-            price_wei: self.policy.price_wei(creator).to_string(),
-            price_version: creator.map_or(0, |record| record.version),
-            min_price_wei: self.policy.min_price_wei.to_string(),
-            price_record: creator.cloned(),
-            lotus_burn,
+            price_wei: price.to_string(),
+            price_version: matching_creator.map_or(0, |record| record.version),
+            min_price_wei: min_price.to_string(),
+            price_record: matching_creator.cloned(),
+            relay_stamp,
         }
     }
 
@@ -386,9 +406,11 @@ impl GroupWriteRuntime {
             .map_err(|_| GroupWriteRefusal::Payment(GroupPaymentError::Malformed))?;
         if let Some(lotus) = &self.lotus {
             if payment.network == lotus.policy.network {
+                let required_burn =
+                    u64::try_from(self.effective_price(creator)).unwrap_or(u64::MAX);
                 let burn = verify_lotus_group_write_burn(
                     &lotus.policy,
-                    lotus.policy.min_burn_atoms,
+                    required_burn,
                     &target,
                     &payment.network,
                     &raw,

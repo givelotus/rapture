@@ -111,6 +111,20 @@ it("shows its own write's payment in the unit of the network it names", () => {
   expect(vm.stampAmountExact).toBe('0.0015 MONT')
 })
 
+it('shows a Lotus group write burn in XPI (not MONT)', () => {
+  const vm = shown(
+    mountGroupMessage({
+      groupWritePayment: {
+        ...payment,
+        network: 'lotus-mainnet',
+        amountWei: '1000',
+      },
+    }),
+  )
+  expect(vm.stampAmount).toBe('0.001 XPI')
+  expect(vm.stampAmountExact).toBe('0.001 XPI')
+})
+
 it('shows no amount once the payment was released (nothing was paid)', () => {
   const vm = shown(
     mountGroupMessage({ groupWritePayment: { ...payment, released: true } }),

@@ -64,10 +64,12 @@ import {
   groupWritePaymentPlan,
   groupWritePaymentTxHash,
   groupWriteSigningDigest,
+  isLotusChainIdentifier,
   storedGroupWritePlan,
   type GroupWritePaymentPlan,
   type GroupWritePaymentWire,
   type GroupWritePolicy,
+  type LotusRelayStampPolicy,
   type StoredGroupWritePayment,
 } from '@frank/cashweb/groups/group-write-payment'
 import {
@@ -96,6 +98,34 @@ export interface GroupWritePreparedPayment {
   readonly chainIdentifier: string
   readonly bundle: readonly { readonly rawTransaction: Uint8Array }[]
   readonly otherTransactions: readonly { readonly rawTransaction: Uint8Array }[]
+}
+
+/** A signed Lotus burn or direct-`PUT` relay admission stamp transaction for a group write. */
+export interface LotusGroupWriteBurnPayment {
+  readonly network: string
+  readonly txid: string
+  readonly raw: string
+}
+
+/** The Lotus wallet capability a Lotus-denominated group write pays through. */
+export interface LotusGroupWritePayer {
+  readonly chainIdentifier: string
+  buildBurn(params: {
+    readonly groupIdHex: string
+    readonly epoch: number
+    readonly signingDigest: Uint8Array
+    readonly burnAtoms: bigint
+  }): Promise<LotusGroupWriteBurnPayment>
+  buildRelayStamp?(params: {
+    readonly hostOrigin: string
+    readonly groupIdHex: string
+    readonly epoch: number
+    readonly signingDigest: Uint8Array
+    readonly payeeBranchRoot: string
+    readonly stampAtoms: bigint
+  }): Promise<LotusGroupWriteBurnPayment>
+  markSubmitted(txid: string): Promise<void>
+  releaseIfUnknown(txid: string): Promise<boolean>
 }
 
 /** This wallet cannot pay the host this write is addressed to. Nothing was signed for it. */
@@ -167,9 +197,17 @@ export interface DeliverPaidGroupWriteParams<
   /** Persist `next` on this write's message, durably, before returning. */
   readonly persist: (next: StoredGroupWritePayment) => Promise<void>
   readonly wallet: GroupWritePayer | undefined
+  /** Optional resolver for a Lotus wallet when the host's payment network is Lotus. */
+  readonly lotusWallet?: (
+    network: string,
+  ) =>
+    Promise<LotusGroupWritePayer | undefined> | LotusGroupWritePayer | undefined
   /** Hand the write and its payment to the hosting relay. Resolves when the relay holds the
    * write; rejects with `GroupWriteRefusedError` for a definitive refusal. */
-  readonly submit: (payment: GroupWritePaymentWire) => Promise<Receipt>
+  readonly submit: (
+    payment: GroupWritePaymentWire,
+    relayStamp?: GroupWritePaymentWire,
+  ) => Promise<Receipt>
 }
 
 export type GroupWriteDelivery<Receipt> =
@@ -210,6 +248,11 @@ export interface DiscardPaidGroupWriteParams {
   /** Persist `next` on this write's message, durably, before returning. */
   readonly persist: (next: StoredGroupWritePayment) => Promise<void>
   readonly wallet: GroupWritePayer | undefined
+  /** Optional resolver for a Lotus wallet when the stored payment is on a Lotus network. */
+  readonly lotusWallet?: (
+    network: string,
+  ) =>
+    Promise<LotusGroupWritePayer | undefined> | LotusGroupWritePayer | undefined
 }
 
 /**
@@ -234,6 +277,29 @@ export async function discardPaidGroupWrite(
   }
   if (stored.spent) return { state: 'kept', reason: 'paid' }
   if (stored.uncertain) return { state: 'kept', reason: 'uncertain' }
+  if (isLotusChainIdentifier(stored.network)) {
+    const lotusPayer = await params.lotusWallet?.(stored.network)
+    if (!lotusPayer || lotusPayer.chainIdentifier !== stored.network)
+      return { state: 'kept', reason: 'unavailable' }
+    const discarding: StoredGroupWritePayment = stored.discarding
+      ? stored
+      : { ...stored, discarding: true }
+    if (discarding !== stored) await params.persist(discarding)
+    const { discarding: _, ...rest } = discarding
+    const burnReleased =
+      stored.rawTransaction === undefined ||
+      (stored.txHash !== undefined &&
+        (await lotusPayer.releaseIfUnknown(stored.txHash)))
+    const stampReleased =
+      !stored.relayStampTxHash ||
+      (await lotusPayer.releaseIfUnknown(stored.relayStampTxHash))
+    if (burnReleased && stampReleased) {
+      await params.persist({ ...rest, released: true, discarded: true })
+      return { state: 'discarded' }
+    }
+    await params.persist(rest)
+    return { state: 'kept', reason: 'paid' }
+  }
   const wallet = params.wallet
   if (
     !wallet?.releaseTransactionSet ||
@@ -317,11 +383,20 @@ export async function deliverPaidGroupWrite<Receipt extends GroupWriteReceipt>(
       stored,
       persist,
       wallet,
+      lotusWallet: params.lotusWallet,
     })
     if (discard.state === 'discarded') return { state: 'discarded' }
   }
   // A restart between a refusal and its recorded outcome finishes the release.
   if (stored?.releasing) {
+    if (isLotusChainIdentifier(stored.network)) {
+      const lotusPayer = await params.lotusWallet?.(stored.network)
+      if (!lotusPayer || lotusPayer.chainIdentifier !== stored.network)
+        throw new GroupWritePaymentUnavailableError(
+          `This wallet cannot pay for group writes on ${stored.network}`,
+        )
+      return finishLotusRefusal(lotusPayer, stored, persist, undefined)
+    }
     if (!payer)
       throw new GroupWritePaymentUnavailableError(
         'This wallet cannot pay for group writes',
@@ -329,8 +404,10 @@ export async function deliverPaidGroupWrite<Receipt extends GroupWriteReceipt>(
     return finishRefusal(payer, stored, persist, undefined)
   }
   const digest = groupWriteSigningDigest(params.groupIdHex, params.envelope)
+  let resolvedRelayStamp: LotusRelayStampPolicy | undefined
   if (!stored?.submitted) {
     const policy = await params.policy()
+    resolvedRelayStamp = policy.relayStamp
     // Never more than the writer saw: refused before any plan, claim or release.
     if (
       params.maxPriceWei !== undefined &&
@@ -342,23 +419,37 @@ export async function deliverPaidGroupWrite<Receipt extends GroupWriteReceipt>(
       params.groupIdHex,
       params.envelope,
     )
-    if (stored && !samePlan(stored, plan) && !payer)
-      // Its coin may be claimed under the old plan; only the wallet can give it back.
-      throw new GroupWritePaymentUnavailableError(
-        'This wallet cannot pay for group writes',
-      )
-    if (!stored || !samePlan(stored, plan)) {
-      // Never submitted, so nothing of an earlier plan is out: give its coin back, if it was
-      // ever claimed, and plan the write again under the host's current terms.
-      if (
-        stored &&
-        payer &&
+    if (stored && !samePlan(stored, plan)) {
+      if (isLotusChainIdentifier(stored.network)) {
+        if (stored.rawTransaction !== undefined) {
+          const oldLotus = await params.lotusWallet?.(stored.network)
+          if (
+            !oldLotus ||
+            oldLotus.chainIdentifier !== stored.network ||
+            !stored.txHash ||
+            !(await oldLotus.releaseIfUnknown(stored.txHash))
+          )
+            throw new Error(
+              'The earlier group write payment could not be released',
+            )
+          if (stored.relayStampTxHash)
+            await oldLotus.releaseIfUnknown(stored.relayStampTxHash)
+        }
+      } else if (!payer) {
+        // Its coin may be claimed under the old plan; only the wallet can give it back.
+        throw new GroupWritePaymentUnavailableError(
+          'This wallet cannot pay for group writes',
+        )
+      } else if (
         !(await payer.releaseTransactionSet(stored.operationId)) &&
         stored.rawTransaction !== undefined
-      )
+      ) {
         // The wallet keeps a set whose bytes were stored: it is not released, so it is not
         // replaced. `false` with no stored bytes is a plan whose set was never constructed.
         throw new Error('The earlier group write payment could not be released')
+      }
+    }
+    if (!stored || !samePlan(stored, plan)) {
       const generation = stored ? (stored.generation ?? 0) + 1 : 0
       await persist({
         network: plan.network,
@@ -371,6 +462,23 @@ export async function deliverPaidGroupWrite<Receipt extends GroupWriteReceipt>(
     }
   }
   if (!stored) throw new Error('Group write payment plan missing')
+  if (isLotusChainIdentifier(stored.network)) {
+    const lotusPayer = await params.lotusWallet?.(stored.network)
+    if (!lotusPayer || lotusPayer.chainIdentifier !== stored.network)
+      throw new GroupWritePaymentUnavailableError(
+        `This wallet cannot pay for group writes on ${stored.network}`,
+      )
+    return deliverLotusPaidGroupWrite({
+      groupIdHex: params.groupIdHex,
+      envelope: params.envelope,
+      digest,
+      stored,
+      relayStampPolicy: resolvedRelayStamp,
+      lotusPayer,
+      persist,
+      submit: params.submit,
+    })
+  }
   if (!payer)
     throw new GroupWritePaymentUnavailableError(
       'This wallet cannot pay for group writes',
@@ -511,6 +619,166 @@ async function finishRefusal(
       maxRecipientTransactions: 1,
     }))
   return trackSpent(payer, set, stored, persist, error)
+}
+
+async function deliverLotusPaidGroupWrite<
+  Receipt extends GroupWriteReceipt,
+>(params: {
+  readonly groupIdHex: string
+  readonly envelope: SealedGroupMessageEnvelope
+  readonly digest: Uint8Array
+  readonly stored: StoredGroupWritePayment
+  readonly relayStampPolicy: LotusRelayStampPolicy | undefined
+  readonly lotusPayer: LotusGroupWritePayer
+  readonly persist: (next: StoredGroupWritePayment) => Promise<void>
+  readonly submit: (
+    payment: GroupWritePaymentWire,
+    relayStamp?: GroupWritePaymentWire,
+  ) => Promise<Receipt>
+}): Promise<GroupWriteDelivery<Receipt>> {
+  let stored = params.stored
+  const persist = async (next: StoredGroupWritePayment) => {
+    stored = next
+    await params.persist(next)
+  }
+  if (stored.rawTransaction === undefined) {
+    const burn = await params.lotusPayer.buildBurn({
+      groupIdHex: params.groupIdHex,
+      epoch: params.envelope.epoch,
+      signingDigest: params.digest,
+      burnAtoms: BigInt(stored.amountWei),
+    })
+    if (burn.network !== stored.network)
+      throw new Error(
+        `Lotus group write burn network ${burn.network} differs from ${stored.network}`,
+      )
+    let stamp: LotusGroupWriteBurnPayment | undefined
+    if (params.relayStampPolicy) {
+      if (!params.lotusPayer.buildRelayStamp)
+        throw new GroupWritePaymentUnavailableError(
+          `This wallet cannot build a Lotus relay admission stamp on ${stored.network}`,
+        )
+      stamp = await params.lotusPayer.buildRelayStamp({
+        hostOrigin: params.relayStampPolicy.hostOrigin,
+        groupIdHex: params.groupIdHex,
+        epoch: params.envelope.epoch,
+        signingDigest: params.digest,
+        payeeBranchRoot: params.relayStampPolicy.payeeBranchRoot,
+        stampAtoms: params.relayStampPolicy.minStampAtoms,
+      })
+    }
+    await persist({
+      ...stored,
+      rawTransaction: burn.raw,
+      txHash: burn.txid.toLowerCase(),
+      ...(stamp
+        ? {
+            relayStampRawTransaction: stamp.raw,
+            relayStampTxHash: stamp.txid.toLowerCase(),
+          }
+        : {}),
+    })
+  }
+  if (!stored.submitted) await persist({ ...stored, submitted: true })
+
+  const wire: GroupWritePaymentWire = {
+    network: stored.network,
+    raw_transaction: stored.rawTransaction!,
+  }
+  const relayStampWire: GroupWritePaymentWire | undefined =
+    stored.relayStampRawTransaction
+      ? {
+          network: stored.network,
+          raw_transaction: stored.relayStampRawTransaction,
+        }
+      : undefined
+
+  let receipt: Receipt
+  try {
+    receipt = await params.submit(wire, relayStampWire)
+  } catch (error) {
+    if (error instanceof GroupWriteDeferredError) throw error
+    if (!(error instanceof GroupWriteRefusedError)) {
+      if (!stored.uncertain) await persist({ ...stored, uncertain: true })
+      throw error
+    }
+    if (stored.spent) throw new GroupWritePaidRefusalError(error)
+    const neverAccepted =
+      error.status === 402 &&
+      error.code === 'group_payment_invalid' &&
+      error.reason === 'underpaid'
+    if (stored.uncertain && !neverAccepted) {
+      throw new GroupWritePaymentUnresolvedError(error)
+    }
+    await persist({ ...stored, releasing: true })
+    return finishLotusRefusal(params.lotusPayer, stored, persist, error)
+  }
+
+  const expectedTxHash = stored.txHash
+    ? `0x${stored.txHash.toLowerCase()}`
+    : undefined
+  if (
+    expectedTxHash &&
+    receipt.payment_tx_hash.toLowerCase() !== expectedTxHash
+  ) {
+    if (!stored.fundedElsewhere)
+      await persist({ ...stored, fundedElsewhere: true })
+    const burnReleased = await params.lotusPayer.releaseIfUnknown(
+      stored.txHash!,
+    )
+    const stampReleased =
+      !stored.relayStampTxHash ||
+      (await params.lotusPayer.releaseIfUnknown(stored.relayStampTxHash))
+    if (burnReleased && stampReleased) {
+      await persist({ ...stored, fundedElsewhere: true, released: true })
+      return { state: 'delivered', receipt, settled: true }
+    }
+    await params.lotusPayer.markSubmitted(stored.txHash!).catch(() => undefined)
+    if (stored.relayStampTxHash)
+      await params.lotusPayer
+        .markSubmitted(stored.relayStampTxHash)
+        .catch(() => undefined)
+    await persist({ ...stored, fundedElsewhere: true, spent: true })
+    return { state: 'delivered', receipt, settled: true }
+  }
+
+  try {
+    if (stored.txHash) await params.lotusPayer.markSubmitted(stored.txHash)
+    if (stored.relayStampTxHash)
+      await params.lotusPayer.markSubmitted(stored.relayStampTxHash)
+    return { state: 'delivered', receipt, settled: true }
+  } catch {
+    return { state: 'delivered', receipt, settled: false }
+  }
+}
+
+async function finishLotusRefusal(
+  lotusPayer: LotusGroupWritePayer,
+  stored: StoredGroupWritePayment,
+  persist: (next: StoredGroupWritePayment) => Promise<void>,
+  error: GroupWriteRefusedError | undefined,
+): Promise<GroupWriteDelivery<never>> {
+  const burnReleased =
+    !stored.txHash || (await lotusPayer.releaseIfUnknown(stored.txHash))
+  const stampReleased =
+    !stored.relayStampTxHash ||
+    (await lotusPayer.releaseIfUnknown(stored.relayStampTxHash))
+  if (burnReleased && stampReleased) {
+    const { releasing: _, ...rest } = stored
+    await persist({ ...rest, released: true })
+    return error
+      ? { state: 'refused', outcome: 'released', error }
+      : { state: 'refused', outcome: 'released' }
+  }
+  if (stored.txHash)
+    await lotusPayer.markSubmitted(stored.txHash).catch(() => undefined)
+  if (stored.relayStampTxHash)
+    await lotusPayer
+      .markSubmitted(stored.relayStampTxHash)
+      .catch(() => undefined)
+  const { releasing: _, ...rest } = stored
+  await persist({ ...rest, spent: true })
+  throw new GroupWritePaidRefusalError(error)
 }
 
 /** The chain shows a refused write's payment: authorize the set so the wallet reconciles it

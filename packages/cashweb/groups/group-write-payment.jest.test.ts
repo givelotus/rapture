@@ -379,8 +379,51 @@ describe('group write payment', () => {
     expect(bytesToHex(stampA)).not.toBe(bytesToHex(stampB))
   })
 
-  test('parseGroupWritePolicy parses optional lotus_burn with and without relay_stamp', () => {
-    const burnOnly = parseGroupWritePolicy(
+  test('parseGroupWritePolicy parses unified Lotus policy (and normalizes legacy lotus_burn)', () => {
+    const unified = parseGroupWritePolicy(
+      {
+        ...policyBody,
+        network: 'lotus-mainnet',
+        price_wei: '1000',
+        min_price_wei: '1000',
+        price_version: 0,
+        price_record: null,
+      },
+      'https://relay.example',
+      GROUP,
+    )
+    expect(unified.network).toBe('lotus-mainnet')
+    expect(unified.priceWei).toBe(1000n)
+    expect(unified.minPriceWei).toBe(1000n)
+    expect(unified.relayStamp).toBeUndefined()
+
+    const unifiedWithStamp = parseGroupWritePolicy(
+      {
+        ...policyBody,
+        network: 'lotus-testnet',
+        price_wei: '2000',
+        min_price_wei: '2000',
+        price_version: 0,
+        price_record: null,
+        relay_stamp: {
+          host_origin: 'https://relay.example',
+          payee_branch_root: '91'.repeat(32),
+          min_stamp_atoms: 546,
+        },
+      },
+      'https://relay.example',
+      GROUP,
+    )
+    expect(unifiedWithStamp.network).toBe('lotus-testnet')
+    expect(unifiedWithStamp.priceWei).toBe(2000n)
+    expect(unifiedWithStamp.relayStamp).toEqual({
+      hostOrigin: 'https://relay.example',
+      payeeBranchRoot: '91'.repeat(32),
+      minStampAtoms: 546n,
+    })
+
+    // Legacy rollover fallback: older relay advertising lotus_burn alongside monad-testnet
+    const legacyBurnOnly = parseGroupWritePolicy(
       {
         ...policyBody,
         lotus_burn: {
@@ -391,12 +434,12 @@ describe('group write payment', () => {
       'https://relay.example',
       GROUP,
     )
-    expect(burnOnly.lotusBurn).toEqual({
-      network: 'lotus-testnet',
-      minBurnAtoms: 2000n,
-    })
+    expect(legacyBurnOnly.network).toBe('lotus-testnet')
+    expect(legacyBurnOnly.priceWei).toBe(2000n)
+    expect(legacyBurnOnly.minPriceWei).toBe(2000n)
+    expect(legacyBurnOnly.relayStamp).toBeUndefined()
 
-    const withStamp = parseGroupWritePolicy(
+    const legacyWithStamp = parseGroupWritePolicy(
       {
         ...policyBody,
         lotus_burn: {
@@ -412,14 +455,12 @@ describe('group write payment', () => {
       'https://relay.example',
       GROUP,
     )
-    expect(withStamp.lotusBurn).toEqual({
-      network: 'lotus-testnet',
-      minBurnAtoms: 2000n,
-      relayStamp: {
-        hostOrigin: 'https://relay.example',
-        payeeBranchRoot: '91'.repeat(32),
-        minStampAtoms: 546n,
-      },
+    expect(legacyWithStamp.network).toBe('lotus-testnet')
+    expect(legacyWithStamp.priceWei).toBe(2000n)
+    expect(legacyWithStamp.relayStamp).toEqual({
+      hostOrigin: 'https://relay.example',
+      payeeBranchRoot: '91'.repeat(32),
+      minStampAtoms: 546n,
     })
 
     // Rejects mismatched relay_stamp host_origin
@@ -427,14 +468,13 @@ describe('group write payment', () => {
       parseGroupWritePolicy(
         {
           ...policyBody,
-          lotus_burn: {
-            network: 'lotus-testnet',
-            min_burn_atoms: 2000,
-            relay_stamp: {
-              host_origin: 'https://other-relay.example',
-              payee_branch_root: '91'.repeat(32),
-              min_stamp_atoms: 546,
-            },
+          network: 'lotus-testnet',
+          price_wei: '2000',
+          min_price_wei: '2000',
+          relay_stamp: {
+            host_origin: 'https://other-relay.example',
+            payee_branch_root: '91'.repeat(32),
+            min_stamp_atoms: 546,
           },
         },
         'https://relay.example',

@@ -20,6 +20,11 @@ import type {
 import { TopicPostOutcomeUnknownError } from '@frank/wallet/chain/active-chain'
 import type { ForumMessageEntry } from '@frank/wallet/forum-model'
 import {
+  buildLotusGroupRelayStamp,
+  buildLotusGroupWriteBurn,
+} from '@frank/wallet/lotus/group-write-payer'
+import type { LotusGroupWritePayer } from '@frank/group-messaging/groups/write-payment'
+import {
   fromHex,
   lotusKeyhashBranchRootFromCompressed,
   toHex,
@@ -197,6 +202,72 @@ function peekLotusWallet(
       opened.wallet instanceof LotusWallet,
   )
   return match?.wallet instanceof LotusWallet ? match.wallet : undefined
+}
+
+/**
+ * Resolve a `LotusGroupWritePayer` backed by the active account's `LotusWallet` for `network`.
+ * Opens the UTXO wallet on demand when an account session is ready; returns `undefined` when
+ * `network` is not a Lotus payment network or the wallet cannot be opened.
+ */
+export async function resolveLotusGroupWritePayer(
+  network: string,
+): Promise<LotusGroupWritePayer | undefined> {
+  if (!isLotusPaymentNetwork(network)) return undefined
+  let wallet = peekLotusWallet(network)
+  if (!wallet) {
+    if (
+      accountSession.state.status !== 'ready' ||
+      !accountSession.state.account
+    ) {
+      return undefined
+    }
+    try {
+      const opened = await openUtxoWallet(network)
+      wallet = opened.wallet instanceof LotusWallet ? opened.wallet : undefined
+    } catch {
+      return undefined
+    }
+  }
+  if (!wallet) return undefined
+  const activeWallet = wallet
+  return {
+    chainIdentifier: activeWallet.chainIdentifier,
+    async buildBurn(params) {
+      const built = await buildLotusGroupWriteBurn({
+        wallet: activeWallet,
+        groupIdHex: params.groupIdHex,
+        epoch: params.epoch,
+        signingDigest: params.signingDigest,
+        burnAtoms: params.burnAtoms,
+        broadcast: false,
+      })
+      return {
+        network: built.network,
+        txid: built.txid,
+        raw: built.raw,
+      }
+    },
+    async buildRelayStamp(params) {
+      const built = await buildLotusGroupRelayStamp({
+        wallet: activeWallet,
+        hostOrigin: params.hostOrigin,
+        groupIdHex: params.groupIdHex,
+        epoch: params.epoch,
+        signingDigest: params.signingDigest,
+        payeeBranchRoot: params.payeeBranchRoot,
+        stampAtoms: params.stampAtoms,
+        broadcast: false,
+        skipSync: true,
+      })
+      return {
+        network: built.network,
+        txid: built.txid,
+        raw: built.raw,
+      }
+    },
+    markSubmitted: txid => activeWallet.markRelaySubmitted(txid),
+    releaseIfUnknown: txid => activeWallet.releaseIfUnknown(txid),
+  }
 }
 
 /**

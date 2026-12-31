@@ -567,3 +567,33 @@ it('does not render a redundant inline back/cancel button when unavailable', asy
     wrapper.unmount()
   }
 })
+
+it('shows Lotus XPI terms (not MONT) when the relay advertises lotus-mainnet', async () => {
+  mockTerms.mockResolvedValueOnce({
+    network: 'lotus-mainnet',
+    minPriceWei: 1_000n,
+  })
+  mockCreate.mockResolvedValueOnce({ id: 'lotus-group' })
+  const { wrapper } = await start('/new-group')
+  try {
+    const priceInput = wrapper.get(
+      '[data-testid="group-write-price-input"] input',
+    )
+    expect((priceInput.element as HTMLInputElement).value).toBe('0.001')
+    expect(wrapper.text()).not.toContain('MONT')
+    await wrapper
+      .get('[data-test="group-name-input"] input')
+      .setValue('Lotus Group')
+    await flushPromises()
+    await wrapper.get('[data-test="create-group-submit"]').trigger('click')
+    await flushPromises()
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupName: 'Lotus Group',
+        writePriceWei: 1_000n,
+      }),
+    )
+  } finally {
+    wrapper.unmount()
+  }
+})

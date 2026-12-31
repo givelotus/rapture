@@ -1830,8 +1830,8 @@ async fn put_write_price_impl(
         return group_writes_unavailable_response();
     };
     let (network, min_price_wei) = (
-        writes.policy().network.clone(),
-        writes.policy().min_price_wei,
+        writes.effective_network().to_owned(),
+        writes.effective_min_price(),
     );
     match on_store(&store, move |store| {
         store.put_write_price(&group_id, record, &network, min_price_wei)
