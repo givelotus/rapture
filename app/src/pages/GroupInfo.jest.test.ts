@@ -232,72 +232,6 @@ it.each(['route', 'session', 'chain', 'remount'])(
   },
 )
 
-it('auto-refreshes join requests on mount and conversation change for admins without toast on error, and skips non-admins', async () => {
-  mockStore.refreshGroupJoinRequests.mockRejectedValueOnce(
-    new Error('network error'),
-  )
-  const wrapper = open(FIRST)
-  await flushPromises()
-  expect(mockStore.refreshGroupJoinRequests).toHaveBeenCalledWith({
-    conversationId: FIRST,
-  })
-  expect(errorNotify).not.toHaveBeenCalled()
-
-  await wrapper.setProps({ conversationId: SECOND })
-  await flushPromises()
-  expect(mockStore.refreshGroupJoinRequests).toHaveBeenCalledWith({
-    conversationId: SECOND,
-  })
-  wrapper.unmount()
-
-  // Non-admin should not trigger refreshGroupJoinRequests.
-  mockStore.refreshGroupJoinRequests.mockClear()
-  mockStore.conversations[FIRST].groupState.groupSecretKeyHex = ''
-  mockStore.conversations[FIRST].groupState.roster = [
-    { address: MEMBER, role: 'admin' },
-  ]
-  const nonAdminWrapper = open(FIRST)
-  await flushPromises()
-  expect(mockStore.refreshGroupJoinRequests).not.toHaveBeenCalled()
-  nonAdminWrapper.unmount()
-})
-
-it('shows requester display name alongside Lotus address (never raw 0x) on pending join requests', async () => {
-  const { directoryAddress } = require('@frank/cashweb/relay/open-directory')
-  const pubKeyHex =
-    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
-  const requesterAddr = directoryAddress(pubKeyHex) as string
-  mockContacts[requesterAddr.toLowerCase()] = {
-    profile: { name: 'Charlie' },
-  }
-  ;(
-    mockStore.conversations[FIRST].groupState as Record<string, unknown>
-  ).pendingJoinRequests = [
-    {
-      requestId: 'req-1',
-      inviteId: 'inv-1',
-      pkInvite: pubKeyHex,
-      identityPubKey: pubKeyHex,
-      requestNonce: '00'.repeat(16),
-      inviteProof: '00'.repeat(64),
-      joinerSig: '00'.repeat(64),
-      createdAtMs: Date.now(),
-    },
-  ]
-
-  const wrapper = open(FIRST)
-  await flushPromises()
-  expect(wrapper.get('[data-test="group-join-request-name"]').text()).toBe(
-    'Charlie',
-  )
-  const addrText = wrapper
-    .get('[data-test="group-join-request-address"]')
-    .text()
-  expect(addrText).toContain('xpi1p')
-  expect(addrText).not.toMatch(/^0x/i)
-  wrapper.unmount()
-})
-
 it.each([true, false])(
   'a stale price completion (%s) cannot clear a replacement input or show its error',
   async succeeds => {
@@ -381,6 +315,7 @@ it('shows requester display name alongside Lotus address (never raw 0x) on pendi
 
   const wrapper = open(FIRST)
   await flushPromises()
+  expect(mockContactRefresh).toHaveBeenCalledWith(requesterAddr)
   expect(wrapper.get('[data-test="group-join-request-name"]').text()).toBe(
     'Charlie',
   )

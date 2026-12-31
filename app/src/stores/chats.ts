@@ -10136,6 +10136,7 @@ export const useChatStore = defineStore('chats', {
         async () => {
           const conv = this.conversations[input.conversationId]
           if (!conv || conv.kind !== 'group' || !conv.groupState) return []
+          const checkContext = captureGroupContext(this, conv)
           const expectedGroupId = conv.groupState.groupIdHex
           const ownAddress = await getOwnCanonicalAddress()
           const adminKey = resolveGroupAdminAuthorityKey(
@@ -10153,8 +10154,17 @@ export const useChatStore = defineStore('chats', {
             adminKey,
           )
           const current = this.conversations[input.conversationId]
+          let contextStillCurrent = false
+          try {
+            checkContext()
+            contextStillCurrent = true
+          } catch {
+            contextStillCurrent = false
+          }
           if (
-            current?.kind === 'group' &&
+            contextStillCurrent &&
+            current === conv &&
+            current.kind === 'group' &&
             current.groupState?.groupIdHex === expectedGroupId
           ) {
             current.groupState.pendingJoinRequests = requests
