@@ -617,7 +617,7 @@ fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// Verify wallet secp256k1 signature in `x-cashweb-auth-{pubkey,timestamp,signature}` headers.
 /// Returns the normalized 66-char lowercase hex compressed public key on success.
-fn verify_wallet_signature(
+pub(crate) fn verify_wallet_signature(
     headers: &HeaderMap,
     method: &str,
     path: &str,

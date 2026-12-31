@@ -1294,10 +1294,87 @@ describe('ChatMessageWebRtcCall & WebRtcCallSessionController (#464, #466, #468)
 
       await expect(
         relayOnlyNoTurn.startOutgoingCall({ withVideo: false }),
-      ).rejects.toThrow(/Relay-only calling is unavailable/i)
+      ).rejects.toThrow(/Switch to Direct calling/i)
       expect(relayOnlyNoTurn.getSnapshot().lastError).toMatch(
-        /Relay-only calling is unavailable/i,
+        /Switch to Direct calling/i,
       )
+    })
+
+    it('sends account auth headers to /api/v1/turn/credentials when authenticated and gracefully skips when unauthenticated', async () => {
+      const harness = createLinkedPeerHarness()
+      const origFetch = globalThis.fetch
+      const mockFetch = jest.fn(async (url: string, init?: RequestInit) => {
+        expect(url).toBe('https://relay.example.com/api/v1/turn/credentials')
+        expect(init?.method).toBe('POST')
+        const hdrs = init?.headers as Record<string, string>
+        expect(hdrs['x-cashweb-auth-pubkey']).toBe('02' + 'aa'.repeat(32))
+        expect(hdrs['x-cashweb-auth-timestamp']).toBe('1700000000000')
+        expect(hdrs['x-cashweb-auth-signature']).toBe('bb'.repeat(64))
+        return {
+          ok: true,
+          json: async () => ({
+            iceServers: [
+              {
+                urls: 'turn:turn.cloudflare.com:3478?transport=udp',
+                username: 'auth-user',
+                credential: 'auth-pass',
+              },
+            ],
+          }),
+        } as unknown as Response
+      })
+      globalThis.fetch = mockFetch as unknown as typeof globalThis.fetch
+
+      try {
+        const authedCaller = new WebRtcCallSessionController({
+          callId: 'call_turn_authed_01',
+          relayBaseUrl: 'https://relay.example.com',
+          turnAuthHeaders: async () => ({
+            'x-cashweb-auth-pubkey': '02' + 'aa'.repeat(32),
+            'x-cashweb-auth-timestamp': '1700000000000',
+            'x-cashweb-auth-signature': 'bb'.repeat(64),
+          }),
+          gatherTimeoutMs: 5,
+          peerConnectionFactory: cfg => {
+            harness.callerConfig = cfg
+            return harness.callerPc
+          },
+          mediaDevices: harness.callerMediaDevices,
+        })
+
+        await authedCaller.startOutgoingCall({ withVideo: false })
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+        expect(harness.callerConfig?.iceServers).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              urls: 'turn:turn.cloudflare.com:3478?transport=udp',
+              username: 'auth-user',
+            }),
+          ]),
+        )
+        authedCaller.cleanup()
+
+        // When unauthenticated (provider returns null), skips fetch and falls back to STUN
+        mockFetch.mockClear()
+        const unauthedCaller = new WebRtcCallSessionController({
+          callId: 'call_turn_unauthed_01',
+          relayBaseUrl: 'https://relay.example.com',
+          turnAuthHeaders: async () => null,
+          gatherTimeoutMs: 5,
+          peerConnectionFactory: cfg => {
+            harness.calleeConfig = cfg
+            return harness.calleePc
+          },
+          mediaDevices: harness.calleeMediaDevices,
+        })
+
+        await unauthedCaller.startOutgoingCall({ withVideo: false })
+        expect(mockFetch).not.toHaveBeenCalled()
+        expect(harness.calleeConfig?.iceTransportPolicy).toBe('all')
+        unauthedCaller.cleanup()
+      } finally {
+        globalThis.fetch = origFetch
+      }
     })
 
     it('surfaces a plain-English error banner in ChatMessageWebRtcCall when answering fails due to microphone denial or when ICE fails', async () => {

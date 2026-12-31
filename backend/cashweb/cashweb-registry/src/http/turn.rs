@@ -1,44 +1,39 @@
 //! `POST /api/v1/turn/credentials`: issues short-lived Cloudflare Realtime TURN ICE server
-//! credentials for WebRTC calls, with per-IP rate limiting and an unconfigured empty-list fallback.
+//! credentials for WebRTC calls, authenticated via Rapture account wallet signatures
+//! (`x-cashweb-auth-{pubkey,timestamp,signature}`).
 //!
 //! Security and privacy invariants:
+//! - Requires a valid secp256k1 wallet signature (`verify_wallet_signature`), returning
+//!   `401 Unauthorized` when missing, expired, or invalid.
 //! - `CLOUDFLARE_TURN_API_TOKEN` and returned TURN credentials are NEVER logged.
-//! - Per-IP sliding-window rate limiting bounds upstream credential issuance against abuse.
 //! - Responses carry `Cache-Control: no-store`.
 //! - When `CLOUDFLARE_TURN_KEY_ID` or `CLOUDFLARE_TURN_API_TOKEN` is unset, returns `200 OK`
 //!   with `{ "iceServers": [] }` so local dev/test environments gracefully use STUN.
 
 use axum::{
-    extract::ConnectInfo,
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing, Extension, Json, Router,
 };
 use serde_json::Value;
 use std::{
-    collections::{HashMap, VecDeque},
     fmt,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use super::hourly_quota::normalize_quota_ip;
+use super::vault_backup::verify_wallet_signature;
 
 /// Default Cloudflare Realtime TURN API origin.
 pub const DEFAULT_CLOUDFLARE_TURN_API_BASE: &str = "https://rtc.live.cloudflare.com";
 /// Default credential TTL in seconds when `CLOUDFLARE_TURN_TTL_SECS` is unset.
 pub const DEFAULT_TURN_TTL_SECS: u64 = 3600;
+/// Route path bound into the wallet auth preimage.
+pub const TURN_CREDENTIALS_PATH: &str = "/api/v1/turn/credentials";
 /// Upstream HTTP timeout for Cloudflare Realtime TURN API calls.
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(5);
 /// Maximum accepted upstream JSON response body size (64 KiB).
 const MAX_UPSTREAM_RESPONSE_BYTES: usize = 64 * 1024;
-/// Sliding-window duration for per-IP rate limiting.
-const RATE_WINDOW: Duration = Duration::from_secs(60);
-/// Maximum credential requests per normalized IP per [`RATE_WINDOW`].
-const MAX_REQUESTS_PER_WINDOW: usize = 30;
-/// Maximum tracked IP buckets in memory before pruning expired/oldest entries.
-const MAX_RATE_BUCKETS: usize = 4096;
 
 /// Cloudflare Realtime TURN API configuration.
 #[derive(Clone)]
@@ -99,71 +94,10 @@ impl TurnConfig {
     }
 }
 
-struct IpRateLimiter {
-    buckets: HashMap<IpAddr, VecDeque<Instant>>,
-    max_requests: usize,
-    window: Duration,
-}
-
-impl IpRateLimiter {
-    fn new(max_requests: usize, window: Duration) -> Self {
-        Self {
-            buckets: HashMap::new(),
-            max_requests,
-            window,
-        }
-    }
-
-    /// Returns `Ok(())` when the request is admitted, or `Err(retry_after_secs)` when limited.
-    fn check(&mut self, ip: IpAddr, now: Instant) -> Result<(), u64> {
-        if self.buckets.len() >= MAX_RATE_BUCKETS && !self.buckets.contains_key(&ip) {
-            let cutoff = now.checked_sub(self.window);
-            self.buckets.retain(|_, q| {
-                if let Some(c) = cutoff {
-                    while matches!(q.front(), Some(&ts) if ts < c) {
-                        q.pop_front();
-                    }
-                }
-                !q.is_empty()
-            });
-            if self.buckets.len() >= MAX_RATE_BUCKETS {
-                if let Some(oldest_ip) = self
-                    .buckets
-                    .iter()
-                    .min_by_key(|(_, q)| q.back().copied())
-                    .map(|(&k, _)| k)
-                {
-                    self.buckets.remove(&oldest_ip);
-                }
-            }
-        }
-
-        let entries = self.buckets.entry(ip).or_default();
-        if let Some(cutoff) = now.checked_sub(self.window) {
-            while matches!(entries.front(), Some(&ts) if ts < cutoff) {
-                entries.pop_front();
-            }
-        }
-        if entries.len() >= self.max_requests {
-            let retry_after = entries
-                .front()
-                .map(|&oldest| {
-                    let elapsed = now.saturating_duration_since(oldest);
-                    self.window.saturating_sub(elapsed).as_secs().max(1)
-                })
-                .unwrap_or(1);
-            return Err(retry_after);
-        }
-        entries.push_back(now);
-        Ok(())
-    }
-}
-
 /// Runtime state for `POST /api/v1/turn/credentials`.
 pub struct TurnRuntime {
     config: Option<TurnConfig>,
     client: reqwest::Client,
-    rate_limiter: Mutex<IpRateLimiter>,
 }
 
 impl fmt::Debug for TurnRuntime {
@@ -182,37 +116,20 @@ impl TurnRuntime {
 
     /// Constructs a runtime with explicit configuration (useful for tests).
     pub fn new(config: Option<TurnConfig>) -> Self {
-        Self::with_rate_limit(config, MAX_REQUESTS_PER_WINDOW, RATE_WINDOW)
-    }
-
-    fn with_rate_limit(config: Option<TurnConfig>, max_requests: usize, window: Duration) -> Self {
         let client = reqwest::Client::builder()
             .timeout(UPSTREAM_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("reqwest client build for TURN credentials");
-        Self {
-            config,
-            client,
-            rate_limiter: Mutex::new(IpRateLimiter::new(max_requests, window)),
-        }
+        Self { config, client }
     }
 }
 
-fn client_ip(peer: Option<ConnectInfo<SocketAddr>>, headers: &HeaderMap) -> IpAddr {
-    let fallback = peer.map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |p| p.0.ip());
-    // Only trust X-Forwarded-For when running behind a local reverse proxy, and use the
-    // proxy-appended rightmost IP rather than an attacker-spoofable leftmost entry.
-    let forwarded = if fallback.is_loopback() {
-        headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next())
-            .and_then(|v| v.trim().parse::<IpAddr>().ok())
-    } else {
-        None
-    };
-    normalize_quota_ip(forwarded.unwrap_or(fallback))
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn no_store_json(status: StatusCode, body: Value) -> Response {
@@ -234,26 +151,16 @@ fn extract_ice_servers(body: &[u8]) -> Option<Vec<Value>> {
 }
 
 async fn handle_post_turn_credentials(
-    peer: Option<ConnectInfo<SocketAddr>>,
     headers: HeaderMap,
     Extension(runtime): Extension<Arc<TurnRuntime>>,
 ) -> Response {
-    let ip = client_ip(peer, &headers);
+    if let Err((status, code)) =
+        verify_wallet_signature(&headers, "POST", TURN_CREDENTIALS_PATH, &[], now_ms())
     {
-        let mut limiter = runtime
-            .rate_limiter
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Err(retry_after) = limiter.check(ip, Instant::now()) {
-            let mut response = no_store_json(
-                StatusCode::TOO_MANY_REQUESTS,
-                serde_json::json!({ "error": "rate_limited", "iceServers": [] }),
-            );
-            if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
-                response.headers_mut().insert(header::RETRY_AFTER, value);
-            }
-            return response;
-        }
+        return no_store_json(
+            status,
+            serde_json::json!({ "error": code, "iceServers": [] }),
+        );
     }
 
     let Some(cfg) = runtime.config.as_ref() else {
@@ -346,7 +253,7 @@ pub fn router() -> Router {
 pub fn router_with_runtime(runtime: Arc<TurnRuntime>) -> Router {
     Router::new()
         .route(
-            "/api/v1/turn/credentials",
+            TURN_CREDENTIALS_PATH,
             routing::post(handle_post_turn_credentials),
         )
         .layer(Extension(runtime))
@@ -355,10 +262,35 @@ pub fn router_with_runtime(runtime: Arc<TurnRuntime>) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::vault_backup::vault_backup_auth_preimage;
     use axum::body::Body;
     use axum::http::Request;
+    use bitcoinsuite_core::{Hashed, Sha256};
     use std::net::TcpListener;
     use tower::ServiceExt;
+
+    fn signed_turn_request() -> Request<Body> {
+        let secp = secp256k1_abc::Secp256k1::new();
+        let sk = secp256k1_abc::SecretKey::from_slice(&[0x42; 32]).unwrap();
+        let pk = secp256k1_abc::PublicKey::from_secret_key(&secp, &sk);
+        let ts_ms = now_ms();
+        let preimage = vault_backup_auth_preimage("POST", TURN_CREDENTIALS_PATH, ts_ms, &[]);
+        let digest = Sha256::digest(preimage.into());
+        let msg = secp256k1_abc::Message::from_slice(digest.as_slice()).unwrap();
+        let sig = secp.sign(&msg, &sk);
+
+        Request::builder()
+            .method("POST")
+            .uri(TURN_CREDENTIALS_PATH)
+            .header("x-cashweb-auth-pubkey", hex::encode(pk.serialize()))
+            .header("x-cashweb-auth-timestamp", ts_ms.to_string())
+            .header(
+                "x-cashweb-auth-signature",
+                hex::encode(sig.serialize_compact()),
+            )
+            .body(Body::empty())
+            .unwrap()
+    }
 
     async fn spawn_mock_cloudflare(app: Router) -> (String, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cloudflare");
@@ -417,18 +349,54 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unconfigured_returns_200_with_empty_ice_servers() {
+    async fn missing_auth_returns_401() {
         let app = router_with_runtime(Arc::new(TurnRuntime::new(None)));
         let response = app
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/v1/turn/credentials")
+                    .uri(TURN_CREDENTIALS_PATH)
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-store"
+        );
+    }
+
+    #[tokio::test]
+    async fn invalid_signature_returns_401() {
+        let secp = secp256k1_abc::Secp256k1::new();
+        let sk = secp256k1_abc::SecretKey::from_slice(&[0x42; 32]).unwrap();
+        let pk = secp256k1_abc::PublicKey::from_secret_key(&secp, &sk);
+
+        let app = router_with_runtime(Arc::new(TurnRuntime::new(None)));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(TURN_CREDENTIALS_PATH)
+                    .header("x-cashweb-auth-pubkey", hex::encode(pk.serialize()))
+                    .header("x-cashweb-auth-timestamp", now_ms().to_string())
+                    .header("x-cashweb-auth-signature", "00".repeat(64))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn unconfigured_with_valid_auth_returns_200_with_empty_ice_servers() {
+        let app = router_with_runtime(Arc::new(TurnRuntime::new(None)));
+        let response = app.oneshot(signed_turn_request()).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
@@ -483,16 +451,7 @@ mod tests {
         })));
         let app = router_with_runtime(runtime);
 
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/turn/credentials")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let response = app.oneshot(signed_turn_request()).await.unwrap();
 
         server_handle.abort();
 
@@ -532,16 +491,7 @@ mod tests {
         })));
         let app = router_with_runtime(runtime);
 
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/turn/credentials")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let response = app.oneshot(signed_turn_request()).await.unwrap();
 
         server_handle.abort();
 
@@ -550,43 +500,5 @@ mod tests {
         let json: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(json["error"], "turn_upstream_error");
         assert_eq!(json["iceServers"], serde_json::json!([]));
-    }
-
-    #[tokio::test]
-    async fn rate_limiter_rejects_excessive_requests_with_429() {
-        let runtime = Arc::new(TurnRuntime::with_rate_limit(
-            None,
-            2,
-            Duration::from_secs(60),
-        ));
-        let app = router_with_runtime(runtime);
-
-        for _ in 0..2 {
-            let res = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method("POST")
-                        .uri("/api/v1/turn/credentials")
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(res.status(), StatusCode::OK);
-        }
-
-        let limited = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/turn/credentials")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert!(limited.headers().contains_key(header::RETRY_AFTER));
     }
 }

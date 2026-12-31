@@ -29,6 +29,11 @@ import {
   type WebRtcIceTransportPolicy,
   type WebRtcMediaIntent,
 } from '@frank/wallet/message-item-plugins/webrtc-call'
+import {
+  buildVaultBackupAuthHeaders,
+  type VaultBackupAuthSigner,
+} from '../accounts/relay-vault-backup'
+import { accountSession } from '../accounts/session'
 
 export const WEBRTC_CONTROL_DATA_CHANNEL_LABEL = WEBRTC_DATA_CHANNEL_LABEL
 export const DEFAULT_CALL_INVITE_TTL_MS = 120_000
@@ -186,7 +191,9 @@ export interface WebRtcCallControllerOptions extends WebRtcCallControllerListene
   stunUrls?: string[]
   turnServers?: RTCIceServer[]
   relayBaseUrl?: string
-  turnAuthHeaders?: Record<string, string>
+  turnAuthHeaders?:
+    | Record<string, string>
+    | (() => Promise<Record<string, string> | null | undefined>)
   fetchTurnIceServersFn?: () => Promise<RTCIceServer[]>
   gatherTimeoutMs?: number
   inviteTtlMs?: number
@@ -201,7 +208,45 @@ export interface WebRtcCallControllerOptions extends WebRtcCallControllerListene
 export type WebRtcCallSessionControllerOptions = WebRtcCallControllerOptions
 
 const RELAY_ONLY_NO_TURN_ERROR =
-  'Relay-only calling is unavailable right now because no relay server is configured. Switch to Direct P2P or try again later.'
+  'Relay-only calling is unavailable right now because no relay server is configured. Switch to Direct calling or try again later.'
+
+const TURN_CREDENTIALS_PATH = '/api/v1/turn/credentials'
+
+/**
+ * Builds signed `x-cashweb-auth-{pubkey,timestamp,signature}` headers for
+ * `POST /api/v1/turn/credentials` using the active Rapture account session.
+ * Returns `null` when the account is locked/unavailable so callers can gracefully
+ * fall back to STUN without sending an unauthenticated request.
+ */
+export async function buildTurnCredentialAuthHeaders(): Promise<Record<
+  string,
+  string
+> | null> {
+  try {
+    if (accountSession.state.status !== 'ready') {
+      return null
+    }
+    const wallet = await accountSession.getWallet()
+    const identity = wallet.identity as unknown as {
+      signHash?: (digest: Uint8Array) => Uint8Array
+    }
+    if (!identity || typeof identity.signHash !== 'function') {
+      return null
+    }
+    const pubkey = await accountSession.getCurvePublicKey('secp256k1')
+    const signer: VaultBackupAuthSigner = {
+      compressedPubKey: pubkey,
+      signDigest: digest => Uint8Array.from(identity.signHash!(digest)),
+    }
+    return await buildVaultBackupAuthHeaders({
+      method: 'POST',
+      path: TURN_CREDENTIALS_PATH,
+      signer,
+    })
+  } catch {
+    return null
+  }
+}
 
 const ICE_CONNECTION_FAILED_ERROR =
   'Call connection failed. Your network or firewall may be blocking the call.'
@@ -421,7 +466,9 @@ export class WebRtcCallSessionController {
   private readonly turnServers: RTCIceServer[]
   private readonly hasExplicitTurnServers: boolean
   private readonly relayBaseUrl?: string
-  private readonly turnAuthHeaders?: Record<string, string>
+  private readonly turnAuthHeaders?:
+    | Record<string, string>
+    | (() => Promise<Record<string, string> | null | undefined>)
   private readonly fetchTurnIceServersFn?: () => Promise<RTCIceServer[]>
   private readonly gatherTimeoutMs: number
   private readonly inviteTtlMs: number
@@ -696,7 +743,21 @@ export class WebRtcCallSessionController {
       }
     }
     if (this.relayBaseUrl) {
-      return fetchTurnIceServers(this.relayBaseUrl, this.turnAuthHeaders)
+      let authHeaders: Record<string, string> | null | undefined
+      try {
+        authHeaders =
+          typeof this.turnAuthHeaders === 'function'
+            ? await this.turnAuthHeaders()
+            : this.turnAuthHeaders !== undefined
+              ? this.turnAuthHeaders
+              : await buildTurnCredentialAuthHeaders()
+      } catch {
+        authHeaders = null
+      }
+      if (!authHeaders || Object.keys(authHeaders).length === 0) {
+        return []
+      }
+      return fetchTurnIceServers(this.relayBaseUrl, authHeaders)
     }
     return []
   }
