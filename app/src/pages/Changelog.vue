@@ -26,6 +26,46 @@
           class="changelog-scroll q-px-sm absolute-full"
           data-scroll-key="changelog"
         >
+          <div class="text-h6">v0.4.6 — 2026-12-30</div>
+          <div class="text-body1">
+            <ul>
+              <li>
+                <strong>Seamless Multi-Tab &amp; Multi-Window Use</strong>: Keep
+                Rapture open in multiple browser tabs or windows at the same
+                time without locking each other out — balances, chats, and
+                activity stay in sync and switch over smoothly if you close your
+                main tab.
+              </li>
+              <li>
+                <strong>Pin Favorite Conversations</strong>: Pin and unpin
+                conversations right from your chat sidebar so your most
+                important chats always stay at the top of the list.
+              </li>
+              <li>
+                <strong>Lotus (XPI) Group Chats</strong>: Group chats now work
+                seamlessly with Lotus (XPI) payments alongside your direct
+                messages.
+              </li>
+              <li>
+                <strong>Call Ringtones &amp; Clearer Call Feedback</strong>:
+                Incoming and outgoing voice/video calls now play an audible
+                ringtone, connect more reliably across restrictive networks, and
+                show clear error messages if a call cannot connect.
+              </li>
+              <li>
+                <strong>Cleaner Game Cards &amp; Flexible Stakes</strong>:
+                In-chat game cards are faster and cleaner to read, with updated
+                Lotus stake options and no artificial stake caps.
+              </li>
+              <li>
+                <strong>Smoother Sign-In &amp; Message Retries</strong>: Passkey
+                sign-in works reliably across more password managers and
+                browsers, notifications stay clickable above dialogs, and failed
+                messages recover and retry cleanly with a single click.
+              </li>
+            </ul>
+          </div>
+
           <div class="text-h6">v0.4.5 — 2026-12-29</div>
           <div class="text-body1">
             <ul>
