@@ -1,7 +1,10 @@
 /** @jest-environment jsdom */
 
 import { mount } from '@vue/test-utils'
-import TransactionDialog from './TransactionDialog.vue'
+import TransactionDialog, {
+  formatDestinationAddress,
+} from './TransactionDialog.vue'
+import { encodeLotusRawAddress } from '@frank/nakamoto/lotus'
 import { activeChain } from '@frank/wallet/chain'
 import enUS from '../../i18n/en-us'
 import frFR from '../../i18n/fr-fr'
@@ -60,12 +63,16 @@ describe('TransactionDialog', () => {
     expect(wrapper.get('.stamp-summary-card').text()).toContain('0.05 tXPI')
     expect(wrapper.text().match(/0\.05 tXPI/g)).toHaveLength(2)
     expect(
-      wrapper
-        .get(
-          `a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`,
-        )
-        .text(),
+      wrapper.get(`a[href="https://explorer.lotus.net/tx/${txHash}"]`).text(),
     ).toBe(txHash)
+    const explorerBtn = wrapper.get(
+      'a[aria-label="Open transaction in block explorer"]',
+    )
+    expect(explorerBtn.attributes('href')).toBe(
+      `https://explorer.lotus.net/tx/${txHash}`,
+    )
+    expect(explorerBtn.attributes('target')).toBe('_blank')
+    expect(explorerBtn.attributes('rel')).toBe('noopener noreferrer')
   })
 
   it('renders external explorer link when explorer is available', () => {
@@ -236,11 +243,7 @@ describe('TransactionDialog', () => {
     )
     expect(wrapper.text()).not.toContain('To ')
     expect(
-      wrapper
-        .get(
-          `a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`,
-        )
-        .text(),
+      wrapper.get(`a[href="https://explorer.lotus.net/tx/${txHash}"]`).text(),
     ).toBe(txHash)
 
     const copyBtn = wrapper.get('button[aria-label="Copy transaction hash"]')
@@ -289,7 +292,99 @@ describe('TransactionDialog', () => {
     expect(wrapper.get('[data-testid="burn-payment-label"]').text()).toBe(
       'Burned on network (no recipient)',
     )
-    expect(wrapper.text()).toContain(`To ${'91'.repeat(32)}`)
+    const expectedLotusAddress = encodeLotusRawAddress(
+      'xpi',
+      0,
+      new Uint8Array(32).fill(0x91),
+    )
+    expect(wrapper.text()).toContain(`To ${expectedLotusAddress}`)
+    expect(wrapper.text()).not.toContain('91'.repeat(32))
+  })
+
+  it('separates payment label and amount in a spaced flex header row', () => {
+    const txHash = '12'.repeat(32)
+    const wrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Backing Transactions',
+        stampPayments: [
+          {
+            txHash,
+            network: 'lotus-mainnet',
+            destinationAddress: 'ab'.repeat(32),
+            valueWei: 1_000_000n,
+            kind: 'stamp',
+          },
+        ],
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    const header = wrapper.get('.transaction-dialog__payment-header')
+    expect(header.get('.transaction-dialog__payment-label').text()).toBe(
+      'Stamp payment 1',
+    )
+    expect(header.get('.transaction-dialog__payment-amount').text()).toBe(
+      '1 XPI',
+    )
+  })
+
+  it('encodes raw Lotus hex destination addresses to Lotus address format', () => {
+    const txHash = '34'.repeat(32)
+    const branchRootHex = '8a96fc071587df3880'.padEnd(64, 'a')
+    const legacyKeyhashHex = 'b50b86a893d80c9e2ee72b199612374b7b4c1cd8'
+
+    const wrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Backing Transactions',
+        stampPayments: [
+          {
+            txHash,
+            network: 'lotus-mainnet',
+            destinationAddress: branchRootHex,
+            valueWei: 1_000_000n,
+            kind: 'stamp',
+          },
+          {
+            txHash: '56'.repeat(32),
+            network: 'lotus-mainnet',
+            destinationAddress: `0x${legacyKeyhashHex}`,
+            valueWei: 500_000n,
+            kind: 'stamp',
+          },
+        ],
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    const destinations = wrapper.findAll(
+      '[data-testid="stamp-payment-destination"]',
+    )
+    expect(destinations).toHaveLength(2)
+    expect(destinations[0]?.text()).toMatch(/^To xpi1q[0-9a-z]+$/)
+    expect(destinations[0]?.text()).not.toContain(branchRootHex)
+    expect(destinations[1]?.text()).toBe(
+      'To lotus_16PSJNf1EDEfGvaYzaXJCJZrXH4pgiTo7kyW61iGi',
+    )
+    expect(destinations[1]?.text()).not.toContain(legacyKeyhashHex)
+
+    expect(formatDestinationAddress(branchRootHex, 'lotus-testnet')).toMatch(
+      /^txpi1q[0-9a-z]+$/,
+    )
+    expect(formatDestinationAddress(branchRootHex, 'lotus-regtest')).toMatch(
+      /^rxpi1q[0-9a-z]+$/,
+    )
+    expect(
+      formatDestinationAddress('0x' + legacyKeyhashHex, 'monad-testnet'),
+    ).toBe('0x' + legacyKeyhashHex)
+    expect(formatDestinationAddress('txpi1recipient', 'lotus-testnet')).toBe(
+      'txpi1recipient',
+    )
   })
 
   it('renders a localized empty state when no backing transactions are recorded', () => {

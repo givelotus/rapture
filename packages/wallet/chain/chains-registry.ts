@@ -341,8 +341,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     topicVotePresets: Object.freeze(['1', '10', '100']),
     unit: 'XPI',
     nativeDecimals: 6,
-    transactionExplorerUrl:
-      'https://explorer.lotus.net/#/transactions/by-id/{transaction}',
+    transactionExplorerUrl: 'https://explorer.lotus.net/tx/{transaction}',
     addressPrefix: 'xpi',
     networkTag: 'XP2M',
   }),
@@ -359,8 +358,7 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     topicVotePresets: Object.freeze(['1', '10', '100']),
     unit: 'tXPI',
     nativeDecimals: 6,
-    transactionExplorerUrl:
-      'https://explorer.lotus.net/#/transactions/by-id/{transaction}',
+    transactionExplorerUrl: 'https://explorer.lotus.net/tx/{transaction}',
     addressPrefix: 'txpi',
     networkTag: 'XP2T',
   }),
