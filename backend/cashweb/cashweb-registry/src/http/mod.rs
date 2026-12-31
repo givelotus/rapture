@@ -18,6 +18,7 @@ pub mod pairing;
 pub mod pop_protection;
 pub mod server;
 pub mod solana_proxy;
+pub mod turn;
 pub(crate) mod upstream_cooldown;
 pub mod usernames;
 pub mod vault_backup;

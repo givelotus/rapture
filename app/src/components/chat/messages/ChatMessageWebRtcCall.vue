@@ -129,6 +129,16 @@
       {{ uiLabels.audioOnlyFallback }}
     </div>
 
+    <div
+      v-if="callErrorMessage"
+      role="alert"
+      class="webrtc-meta-banner webrtc-meta-banner--danger text-caption q-mb-xs"
+      data-testid="webrtc-error-banner"
+    >
+      <UiIcon name="error_outline" size="14px" class="q-mr-xs" />
+      <span>{{ callErrorMessage }}</span>
+    </div>
+
     <audio
       ref="remoteAudioEl"
       data-testid="webrtc-remote-audio"
@@ -333,9 +343,13 @@ import {
   type WebRtcIceTransportPolicy,
   type WebRtcMediaIntent,
 } from '@frank/wallet/message-item-plugins/webrtc-call'
+import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { useChatStore } from '../../../stores/chats'
+import { createCallRingtone } from '../../../utils/call-ringtone'
+import { errorNotify } from '../../../utils/notifications'
 import {
   WebRtcCallSessionController,
+  formatCallErrorMessage,
   getCallSessionController,
   getOrCreateCallSessionController,
   type CameraFacingMode,
@@ -459,6 +473,17 @@ const remoteAudioEl = ref<HTMLAudioElement | null>(null)
 const snapshotVersion = ref(0)
 const isStageExpanded = ref(false)
 const isLocalPrimary = ref(false)
+const localCallError = ref<string | null>(null)
+const ringtone = createCallRingtone()
+
+function resolveDefaultRelayBaseUrl(): string | undefined {
+  try {
+    const url = loadMonadChainConfigFromEnv().relayBaseUrl?.trim()
+    return url || undefined
+  } catch {
+    return undefined
+  }
+}
 const expandedStageInsets = ref<{
   left: number
   top: number
@@ -572,6 +597,7 @@ const activeController = computed<WebRtcCallSessionController | null>(() => {
     return getOrCreateCallSessionController(callId, {
       localPeerId: props.address,
       remotePeerId: props.senderAddress,
+      relayBaseUrl: resolveDefaultRelayBaseUrl(),
       invite: current,
       outbound: false,
       senderDeviceId: props.localDeviceId,
@@ -594,6 +620,7 @@ function ensureActiveController(): WebRtcCallSessionController | null {
   return getOrCreateCallSessionController(callId, {
     localPeerId: props.outbound ? props.senderAddress : props.address,
     remotePeerId: props.outbound ? props.address : props.senderAddress,
+    relayBaseUrl: resolveDefaultRelayBaseUrl(),
     invite,
     outbound: props.outbound,
     senderDeviceId: props.localDeviceId,
@@ -895,6 +922,41 @@ const isVideoDegradedOrDenied = computed<boolean>(() => {
   return Boolean(snap?.videoDegradedOrDenied)
 })
 
+const callErrorMessage = computed<string | null>(() => {
+  void snapshotVersion.value
+  if (isSecurityAbort.value) return null
+  if (localCallError.value) return localCallError.value
+  const snap = activeController.value
+    ? activeController.value.getSnapshot()
+    : controllerSnapshot.value
+  if (snap?.lastError) return snap.lastError
+  if (snap?.connectionFailed) {
+    return 'Call connection failed. Your network or firewall may be blocking the call.'
+  }
+  return null
+})
+
+watch(
+  [isPrimaryCallCard, effectivePhase],
+  ([primary, phase]) => {
+    if (!primary) {
+      ringtone.stop()
+      return
+    }
+    if (phase === 'ringing_incoming') {
+      ringtone.startIncomingRing()
+    } else if (phase === 'ringing_outgoing') {
+      ringtone.startOutgoingRingback()
+    } else {
+      ringtone.stop()
+    }
+    if (phase === 'connecting' || phase === 'connected') {
+      localCallError.value = null
+    }
+  },
+  { immediate: true },
+)
+
 const isLocalMuted = computed<boolean>(() => {
   void snapshotVersion.value
   const snap = activeController.value
@@ -1186,35 +1248,51 @@ onMounted(() => {
 async function onAnswerAudio(): Promise<void> {
   const ctrl = ensureActiveController()
   if (!ctrl) return
+  localCallError.value = null
   const invite =
     foldedState.value?.invite ??
     (resolvedPayload.value?.action === 'invite'
       ? resolvedPayload.value
       : undefined)
-  const { item } = await ctrl.acceptIncomingCall({
-    withVideo: false,
-    invite,
-  })
-  syncControllerSnapshot(ctrl)
-  emit('answer', { item, withVideo: false })
-  emit('sendFollowUp', { items: [item] })
+  try {
+    const { item } = await ctrl.acceptIncomingCall({
+      withVideo: false,
+      invite,
+    })
+    syncControllerSnapshot(ctrl)
+    emit('answer', { item, withVideo: false })
+    emit('sendFollowUp', { items: [item] })
+  } catch (err) {
+    const message = formatCallErrorMessage(err)
+    localCallError.value = message
+    syncControllerSnapshot(ctrl)
+    errorNotify(err, { safeMessage: message })
+  }
 }
 
 async function onAnswerVideo(): Promise<void> {
   const ctrl = ensureActiveController()
   if (!ctrl) return
+  localCallError.value = null
   const invite =
     foldedState.value?.invite ??
     (resolvedPayload.value?.action === 'invite'
       ? resolvedPayload.value
       : undefined)
-  const { item } = await ctrl.acceptIncomingCall({
-    withVideo: true,
-    invite,
-  })
-  syncControllerSnapshot(ctrl)
-  emit('answer', { item, withVideo: true })
-  emit('sendFollowUp', { items: [item] })
+  try {
+    const { item } = await ctrl.acceptIncomingCall({
+      withVideo: true,
+      invite,
+    })
+    syncControllerSnapshot(ctrl)
+    emit('answer', { item, withVideo: true })
+    emit('sendFollowUp', { items: [item] })
+  } catch (err) {
+    const message = formatCallErrorMessage(err)
+    localCallError.value = message
+    syncControllerSnapshot(ctrl)
+    errorNotify(err, { safeMessage: message })
+  }
 }
 
 function onReject(): void {
@@ -1285,6 +1363,7 @@ function onHangup(): void {
 }
 
 onBeforeUnmount(() => {
+  ringtone.stop()
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', updateExpandedStageBounds)
   }
