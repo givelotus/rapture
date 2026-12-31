@@ -379,6 +379,7 @@
               <UiListItem
                 v-for="member in memberRows"
                 :key="member.address"
+                class="group-info-member-row"
                 data-test="group-member-row"
               >
                 <button
@@ -431,7 +432,7 @@
                   </div>
                 </div>
                 <template v-if="!member.isSelf" #side>
-                  <div class="row items-center justify-end q-gutter-xs">
+                  <div class="group-info-member-actions">
                     <UiButton
                       flat
                       dense
@@ -1705,6 +1706,29 @@ export default defineComponent({
   gap: 8px;
 }
 
+.group-info-member-row {
+  flex-wrap: wrap;
+}
+
+.group-info-member-row :deep(.ui-list-item__main) {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.group-info-member-row :deep(.ui-list-item__side) {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.group-info-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .group-info-member-trigger {
   appearance: none;
   background: transparent;
@@ -1714,6 +1738,8 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  max-width: 100%;
+  min-width: 0;
   text-align: left;
   padding: 4px 6px;
   margin: -4px -6px;
