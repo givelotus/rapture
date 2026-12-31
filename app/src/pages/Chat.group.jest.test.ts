@@ -877,7 +877,7 @@ describe('group info and a removed member, in mounted UI', () => {
     require('../utils/draft-storage').clearChatDraft(CONVERSATION)
   })
 
-  it("names the administrator's own row by its profile or address, never the Loading placeholder", async () => {
+  it("names the administrator's own row by its profile or fallback, never the Loading placeholder or raw 0x", async () => {
     const { wrapper: chat, chats } = await openConversation()
     makeAdminGroup(chats)
     // A contact entry for one's own address still waiting for its profile.
@@ -891,7 +891,8 @@ describe('group info and a removed member, in mounted UI', () => {
     expect(rows).toHaveLength(3)
     expect(wrapper.text()).not.toContain('Loading...')
     const own = rows.find(row => row.text().includes(en.groupChat.youSuffix))!
-    expect(own.text()).toContain('0x1a1A')
+    expect(own.text()).toContain(en.groupChat.unnamedMember)
+    expect(own.text()).not.toMatch(/0x[0-9a-f]{4}/i)
     const { useProfileStore } = require('../stores/my-profile')
     useProfileStore().profile = { name: 'Admin Me' }
     await flushPromises()
@@ -900,22 +901,32 @@ describe('group info and a removed member, in mounted UI', () => {
     chat.unmount()
   })
 
-  // QA on main 10390a333: after an epoch change the roster carries members' addresses in lower
-  // case, and the dialog showed them so, unlike the checksummed addresses everywhere else.
-  it('shows a member address from a new epoch checksummed, as everywhere else', async () => {
+  it('shows a member from a new epoch by its Lotus address when its identity key is known, never raw 0x', async () => {
     const { wrapper: chat, chats } = await openConversation()
     const conv = makeAdminGroup(chats)
     const carol = '0x4C4c4C4c4C4c4C4c4C4c4C4c4C4c4C4c4C4c4C4c'
-    const { getAddress } = jest.requireActual('ethers')
-    const checksummed: string = getAddress(carol.toLowerCase())
+    const carolPubKeyHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
     conv.participants = [mockOwn, ALICE, carol.toLowerCase()]
+    conv.groupState!.roster = [
+      ...conv.groupState!.roster,
+      {
+        address: carol.toLowerCase(),
+        role: 'member',
+        identityPubKeyHex: carolPubKeyHex,
+      },
+    ]
+    const { formatContactDisplayAddress } = require('../utils/own-address')
+    const expectedLotus: string = formatContactDisplayAddress(
+      carol.toLowerCase(),
+      carolPubKeyHex,
+    )
+    const expectedShort = `${expectedLotus.slice(0, 6)}...${expectedLotus.slice(-4)}`
     const wrapper = mountInfo()
-    const row = wrapper
-      .findAll('[data-test="group-member-row"]')
-      .find(r => r.text().toLowerCase().includes('0x4c4c'))!
-    const short = `${checksummed.slice(0, 6)}...${checksummed.slice(-4)}`
-    expect(row.text()).toContain(short)
-    expect(row.text()).not.toContain(carol.toLowerCase().slice(0, 6))
+    const rows = wrapper.findAll('[data-test="group-member-row"]')
+    expect(rows).toHaveLength(3)
+    expect(rows[2].text()).toContain(expectedShort)
+    expect(rows[2].text()).not.toMatch(/0x[0-9a-f]{4}/i)
     wrapper.unmount()
     chat.unmount()
   })

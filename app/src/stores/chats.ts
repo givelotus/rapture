@@ -47,6 +47,7 @@ import {
   wrapDirectMessagesWithLotusPayer,
 } from '../accounts/lotus-payments'
 import { directoryAddress } from '@frank/cashweb/relay/open-directory'
+import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
 import assert from 'assert'
 import { defineStore } from 'pinia'
 import { shallowRef, toRaw, watch } from 'vue'
@@ -9306,8 +9307,29 @@ export const useChatStore = defineStore('chats', {
         return conv
       const groupIdHex = state.groupIdHex
       const prevEpochHashHex = state.epochFrame.epoch_hash
-      const canonicalNewMember =
-        safeChainDisplayAddress(memberAddress.trim()) || memberAddress.trim()
+      const trimmedMember = memberAddress.trim()
+      const parsedLotus = parseLotusKeyhashAddress(trimmedMember)
+      let canonicalNewMember =
+        safeChainDisplayAddress(trimmedMember) || trimmedMember
+      let preResolvedLotusMember:
+        | { address: string; identityPubKeyHex: string; role: 'member' }
+        | undefined
+      if (parsedLotus) {
+        const profile = await fetchContactProfile({ raw: parsedLotus.address })
+        if (!profile?.pubKey)
+          throw new Error('Group member has no authenticated identity')
+        const identityPubKeyHex = bytesToHex(profile.pubKey)
+        const resolvedDirAddr = directoryAddress(identityPubKeyHex)
+        if (!resolvedDirAddr)
+          throw new Error('Group member has no authenticated identity')
+        canonicalNewMember =
+          safeChainDisplayAddress(resolvedDirAddr) || resolvedDirAddr
+        preResolvedLotusMember = {
+          address: resolvedDirAddr,
+          identityPubKeyHex,
+          role: 'member' as const,
+        }
+      }
       const updatedAddresses = Array.from(
         new Set([
           ...state.roster.map(
@@ -9322,6 +9344,12 @@ export const useChatStore = defineStore('chats', {
             sameCanonicalAddress(member.address, address),
           )
           if (existingMember) return existingMember
+          if (
+            preResolvedLotusMember &&
+            sameCanonicalAddress(preResolvedLotusMember.address, address)
+          ) {
+            return preResolvedLotusMember
+          }
           const parsed = getRelayClient().parseAddress(address)
           if (!parsed) throw new Error('Invalid group member address')
           const profile = await fetchContactProfile(parsed)

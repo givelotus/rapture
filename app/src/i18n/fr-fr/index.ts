@@ -234,8 +234,7 @@ export const rawFrFR = {
       'Solde insuffisant en {unit} pour couvrir les frais du timbre',
     emailSendStampBelowFee:
       'Le montant du timbre est inférieur aux frais minimaux du relais',
-    groupWritePrice:
-      'Chaque message à ce groupe coûte {price}, payé à son relais.',
+    groupWritePrice: 'Chaque message dans ce groupe brûle {price}.',
     giveLotusSecretly: 'Donner des Lotus secrètement',
     sendStealth: 'Envoi furtif',
     offerSwap: 'Proposer un échange atomique',
@@ -3280,7 +3279,7 @@ export const rawFrFR = {
     adminBadge: 'Administrateur',
     youSuffix: '(Vous)',
     inviteMemberLabel: 'Inviter un membre (Adresse)',
-    inviteMemberPlaceholder: 'Adresse du membre',
+    inviteMemberPlaceholder: 'Adresse du membre (xpi1...)',
     inviteMemberBtn: 'Inviter',
     removeMemberBtn: 'Retirer',
     leaveGroupBtn: 'Ne plus suivre le groupe',
@@ -3293,6 +3292,7 @@ export const rawFrFR = {
       'Retirer {member} de « {group} » ? Ce membre ne pourra plus lire ni envoyer de messages dans ce groupe.',
     removeMemberConfirmBtn: 'Retirer',
     unnamedGroup: 'Groupe',
+    unnamedMember: 'Membre',
     systemInviteSent: 'Invitation au groupe « {group} » envoyée',
     systemInviteReceived: 'Invitation au groupe « {group} »',
     openGroup: 'Ouvrir le groupe',
@@ -3322,7 +3322,7 @@ export const rawFrFR = {
     changeWritePriceBtn: 'Changer le prix',
     writePriceInputLabel: 'Prix par message ({unit})',
     writePriceHint:
-      'Les membres paient ce montant au relais du groupe pour chaque message. Le minimum du relais est {minimum}.',
+      'Les membres brûlent ce montant pour chaque message. Le minimum est de {minimum}.',
     writePriceTermsFailed:
       'Impossible de lire les conditions de prix de ce relais.',
     writePriceInvalid: 'Saisissez un prix d’au moins {minimum}.',
