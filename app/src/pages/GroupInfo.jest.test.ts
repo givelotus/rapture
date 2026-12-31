@@ -21,6 +21,7 @@ const mockStore = {
   conversations: reactive<Record<string, ReturnType<typeof group>>>({}),
   activeConversation: undefined as unknown,
   refreshGroupWritePrice: jest.fn(async (): Promise<void> => undefined),
+  refreshGroupJoinRequests: jest.fn(async (): Promise<unknown[]> => []),
   setGroupWritePrice: jest.fn(async (): Promise<void> => undefined),
   syncGroupConversation: jest.fn(async (): Promise<void> => undefined),
   inviteMemberToGroup: jest.fn(async (): Promise<void> => undefined),
@@ -28,6 +29,7 @@ const mockStore = {
   leaveGroupConversation: jest.fn(async (): Promise<void> => undefined),
   updateGroupProfile: jest.fn(async (): Promise<void> => undefined),
 }
+const mockContactRefresh = jest.fn(async (): Promise<void> => undefined)
 const mockCompressAvatar = jest.fn(async () => ({
   mimeType: 'image/webp',
   dataBase64: 'bmV3LWF2YXRhcg==',
@@ -40,7 +42,9 @@ jest.mock('../stores/contacts', () => ({
   isBlankName: (name: string) => !name.trim(),
   pendingRelayData: { profile: { name: 'Loading...' } },
   useContactStore: () => ({
-    getContact: (address: string) => mockContacts[address],
+    getContact: (address: string) =>
+      mockContacts[address] ?? mockContacts[address.toLowerCase()],
+    refresh: mockContactRefresh,
   }),
 }))
 jest.mock('../stores/my-profile', () => ({
@@ -57,7 +61,11 @@ jest.mock('../utils/own-address', () => ({
   useReactiveOwnLotusIdentityAddress: () =>
     jest.requireActual('vue').ref(mockOwnLotus),
   formatContactDisplayAddress: (address: string, pubKey?: unknown) =>
-    pubKey === MEMBER_PUBKEY ? MEMBER_LOTUS : address,
+    pubKey === MEMBER_PUBKEY
+      ? MEMBER_LOTUS
+      : typeof pubKey === 'string' && /^(02|03)[0-9a-f]{64}$/i.test(pubKey)
+        ? `xpi1p${pubKey.slice(0, 24)}`
+        : address,
   sameCanonicalAddress: (first: string, second: string) => first === second,
 }))
 jest.mock('../utils/group-avatar', () => ({
@@ -170,6 +178,7 @@ beforeEach(() => {
   mockStore.conversations[FIRST] = group(FIRST, 'First group')
   mockStore.conversations[SECOND] = group(SECOND, 'Second group')
   mockStore.activeConversation = mockStore.conversations[SECOND]
+  mockStore.refreshGroupJoinRequests.mockImplementation(async () => [])
   mockStore.leaveGroupConversation.mockImplementation(async () => undefined)
   mockStore.setGroupWritePrice.mockImplementation(async () => undefined)
   window.history.replaceState(null, '')
@@ -287,6 +296,73 @@ it.each([true, false])(
     wrapper.unmount()
   },
 )
+
+it('auto-refreshes join requests on mount and conversation change for admins without toast on error, and skips non-admins', async () => {
+  mockStore.refreshGroupJoinRequests.mockRejectedValueOnce(
+    new Error('network error'),
+  )
+  const wrapper = open(FIRST)
+  await flushPromises()
+  expect(mockStore.refreshGroupJoinRequests).toHaveBeenCalledWith({
+    conversationId: FIRST,
+  })
+  expect(errorNotify).not.toHaveBeenCalled()
+
+  await wrapper.setProps({ conversationId: SECOND })
+  await flushPromises()
+  expect(mockStore.refreshGroupJoinRequests).toHaveBeenCalledWith({
+    conversationId: SECOND,
+  })
+  wrapper.unmount()
+
+  // Non-admin should not trigger refreshGroupJoinRequests.
+  mockStore.refreshGroupJoinRequests.mockClear()
+  mockStore.conversations[FIRST].groupState.groupSecretKeyHex = ''
+  mockStore.conversations[FIRST].groupState.roster = [
+    { address: MEMBER, role: 'admin' },
+  ]
+  const nonAdminWrapper = open(FIRST)
+  await flushPromises()
+  expect(mockStore.refreshGroupJoinRequests).not.toHaveBeenCalled()
+  nonAdminWrapper.unmount()
+})
+
+it('shows requester display name alongside Lotus address (never raw 0x) on pending join requests', async () => {
+  const { directoryAddress } = require('@frank/cashweb/relay/open-directory')
+  const pubKeyHex =
+    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  const requesterAddr = directoryAddress(pubKeyHex) as string
+  mockContacts[requesterAddr.toLowerCase()] = {
+    profile: { name: 'Charlie' },
+  }
+  ;(
+    mockStore.conversations[FIRST].groupState as Record<string, unknown>
+  ).pendingJoinRequests = [
+    {
+      requestId: 'req-1',
+      inviteId: 'inv-1',
+      pkInvite: pubKeyHex,
+      identityPubKey: pubKeyHex,
+      requestNonce: '00'.repeat(16),
+      inviteProof: '00'.repeat(64),
+      joinerSig: '00'.repeat(64),
+      createdAtMs: Date.now(),
+    },
+  ]
+
+  const wrapper = open(FIRST)
+  await flushPromises()
+  expect(mockContactRefresh).toHaveBeenCalledWith(requesterAddr)
+  expect(wrapper.get('[data-test="group-join-request-name"]').text()).toBe(
+    'Charlie',
+  )
+  const addrText = wrapper
+    .get('[data-test="group-join-request-address"]')
+    .text()
+  expect(addrText).toContain('xpi1p')
+  expect(addrText).not.toMatch(/^0x/i)
+  wrapper.unmount()
+})
 
 it('renders Lotus addresses in the member list, never leaks raw 0x addresses, and aligns inline action rows', () => {
   mockContacts[MEMBER] = {

@@ -628,8 +628,20 @@
                   :key="req.requestId"
                   data-test="group-join-request-row"
                 >
-                  <div class="font-mono text-caption">
-                    {{ formatJoinRequestAddress(req.identityPubKey) }}
+                  <div>
+                    <div
+                      v-if="formatJoinRequestName(req.identityPubKey)"
+                      class="text-body2 text-weight-medium"
+                      data-test="group-join-request-name"
+                    >
+                      {{ formatJoinRequestName(req.identityPubKey) }}
+                    </div>
+                    <div
+                      class="font-mono text-caption"
+                      data-test="group-join-request-address"
+                    >
+                      {{ formatJoinRequestAddress(req.identityPubKey) }}
+                    </div>
                   </div>
                   <template #side>
                     <div class="row no-wrap q-gutter-xs">
@@ -1105,6 +1117,31 @@ export default defineComponent({
       },
       { immediate: true, flush: 'sync' },
     )
+    watch(
+      () => [
+        props.conversationId,
+        conversation.value?.id,
+        isSelfAdmin.value,
+        accountStatus.revision,
+        accountStatus.account,
+        accountStatus.status,
+        getRelayClient().chainIdentifier,
+      ],
+      () => {
+        const conv = conversation.value
+        if (
+          accountStatus.status === 'ready' &&
+          conv?.groupState &&
+          isSelfAdmin.value &&
+          typeof chatStore.refreshGroupJoinRequests === 'function'
+        ) {
+          void chatStore
+            .refreshGroupJoinRequests({ conversationId: conv.id })
+            .catch(() => undefined)
+        }
+      },
+      { immediate: true, flush: 'sync' },
+    )
     onBeforeUnmount(() => {
       generation++
     })
@@ -1287,6 +1324,45 @@ export default defineComponent({
     const pendingJoinRequests = computed(
       () => conversation.value?.groupState?.pendingJoinRequests ?? [],
     )
+    watch(
+      () => [
+        accountStatus.status,
+        pendingJoinRequests.value.map(req => req.identityPubKey).join(','),
+      ],
+      () => {
+        if (
+          accountStatus.status !== 'ready' ||
+          typeof contactStore?.refresh !== 'function'
+        )
+          return
+        for (const req of pendingJoinRequests.value) {
+          const addr = directoryAddress(req.identityPubKey)
+          if (addr) {
+            void contactStore.refresh(addr).catch(() => undefined)
+          }
+        }
+      },
+      { immediate: true },
+    )
+    const formatJoinRequestName = (
+      identityPubKeyHex: string,
+    ): string | null => {
+      try {
+        const addr = directoryAddress(identityPubKeyHex)
+        if (!addr) return null
+        const name = contactStore?.getContact?.(addr)?.profile?.name
+        if (
+          name &&
+          !isBlankName(name) &&
+          name !== pendingRelayData?.profile?.name
+        ) {
+          return name
+        }
+      } catch {
+        // fall through
+      }
+      return null
+    }
     const formatJoinRequestAddress = (identityPubKeyHex: string): string => {
       try {
         const addr = directoryAddress(identityPubKeyHex)
@@ -1426,6 +1502,7 @@ export default defineComponent({
       demoteAdmin,
       activeInvite,
       pendingJoinRequests,
+      formatJoinRequestName,
       formatJoinRequestAddress,
       createInviteLink,
       copyInviteLink,

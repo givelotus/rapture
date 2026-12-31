@@ -214,6 +214,7 @@ async function openConversation(
   const chats = useChatStore()
   // GroupInfo's automatic metadata read is synthetic unless a case supplies its price.
   jest.spyOn(chats, 'refreshGroupWritePrice').mockResolvedValue(undefined)
+  jest.spyOn(chats, 'refreshGroupJoinRequests').mockResolvedValue([])
   const contacts = useContactStore()
   jest.spyOn(contacts, 'refresh').mockResolvedValue(undefined)
   for (const [address, name, fill] of [
@@ -1360,5 +1361,85 @@ it('a replaced account session discards the retained Chat without selecting anot
   } finally {
     app.root.unmount()
     session.revision = revision
+  }
+})
+
+describe('pending group join requests banner', () => {
+  const sampleRequest = (id: string) => ({
+    requestId: id,
+    inviteId: 'inv-1',
+    pkInvite: '02' + '11'.repeat(32),
+    identityPubKey: '02' + '22'.repeat(32),
+    requestNonce: '00'.repeat(16),
+    inviteProof: '00'.repeat(64),
+    joinerSig: '00'.repeat(64),
+    createdAtMs: Date.now(),
+  })
+
+  for (const [locale, table, singleText, pluralText, reviewText] of [
+    [
+      'en-us',
+      en,
+      '1 person requested to join this group.',
+      '2 people requested to join this group.',
+      'Review',
+    ],
+    [
+      'fr-fr',
+      fr,
+      '1 personne a demandé à rejoindre ce groupe.',
+      '2 personnes ont demandé à rejoindre ce groupe.',
+      'Examiner',
+    ],
+  ] as const) {
+    it(`shows singular/plural banner for admins in ${locale}, opens group info on Review, and hides when empty or non-admin`, async () => {
+      const { wrapper, chats, push } = await openConversation(table)
+      const conversation = chats.conversations[CONVERSATION]
+      conversation.kind = 'group'
+      conversation.address = 'group:' + '11'.repeat(32)
+      conversation.membershipStatus = 'joined'
+      conversation.groupState = {
+        roster: [{ address: mockOwn, role: 'admin' }],
+        pendingJoinRequests: [],
+      } as never
+      await flushPromises()
+      expect(
+        wrapper.find('[data-testid="group-join-requests-banner"]').exists(),
+      ).toBe(false)
+
+      // 1 pending request -> singular copy
+      conversation.groupState!.pendingJoinRequests = [sampleRequest('req-1')]
+      await flushPromises()
+      const banner = wrapper.get('[data-testid="group-join-requests-banner"]')
+      expect(banner.text()).toContain(singleText)
+      const reviewBtn = wrapper.get(
+        '[data-testid="review-group-join-requests"]',
+      )
+      expect(reviewBtn.text()).toBe(reviewText)
+      await reviewBtn.trigger('click')
+      expect(push).toHaveBeenCalledWith({
+        name: 'group-info',
+        params: { address: CONVERSATION },
+      })
+
+      // 2 pending requests -> plural copy
+      conversation.groupState!.pendingJoinRequests = [
+        sampleRequest('req-1'),
+        sampleRequest('req-2'),
+      ]
+      await flushPromises()
+      expect(
+        wrapper.get('[data-testid="group-join-requests-banner"]').text(),
+      ).toContain(pluralText)
+
+      // Non-admin -> hidden even when pendingJoinRequests is non-empty
+      conversation.groupState!.roster = [{ address: ALICE, role: 'admin' }]
+      await flushPromises()
+      expect(
+        wrapper.find('[data-testid="group-join-requests-banner"]').exists(),
+      ).toBe(false)
+
+      wrapper.unmount()
+    })
   }
 })

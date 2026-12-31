@@ -1884,6 +1884,15 @@ function isRosterAdminAddress(
   )
 }
 
+function isGroupSelfAdmin(
+  state: GroupConversationState | undefined,
+  ownAddress: string | null | undefined,
+): boolean {
+  if (!state) return false
+  if (state.groupSecretKeyHex) return true
+  return isRosterAdminAddress(state.roster, ownAddress)
+}
+
 function resolveGroupAdminAuthorityKey(
   state: GroupConversationState,
   ownAddress: string | null,
@@ -8784,13 +8793,32 @@ export const useChatStore = defineStore('chats', {
             conversationId,
             options,
           )
-          if (conv?.groupState && contextCurrent())
+          if (conv?.groupState && contextCurrent()) {
             conv.groupState.syncFailed = Boolean(
               Object.keys(conv.groupState.pendingMemberDeliveries ?? {})
                 .length ||
               Object.keys(conv.groupState.pendingControls ?? {}).length ||
               Object.keys(conv.groupState.pendingMessages ?? {}).length,
             )
+            const ownAddress =
+              options.ownAddress ||
+              messagingWallet()?.identity?.displayAddress ||
+              (conv.groupState.groupSecretKeyHex
+                ? null
+                : await getOwnCanonicalAddress().catch(() => null))
+            if (isGroupSelfAdmin(conv.groupState, ownAddress)) {
+              void this.refreshGroupJoinRequests(
+                options.relayClient
+                  ? { conversationId, relayClient: options.relayClient }
+                  : { conversationId },
+              ).catch(err => {
+                console.warn(
+                  `[chats] Failed to refresh group join requests for ${conversationId}:`,
+                  err,
+                )
+              })
+            }
+          }
           return count
         } catch (error) {
           if (conv?.groupState && contextCurrent())
@@ -10130,23 +10158,48 @@ export const useChatStore = defineStore('chats', {
       relayClient?: GroupRelayClient
       wallet?: WalletHandle
     }): Promise<GroupJoinRequestWire[]> {
-      const conv = this.conversations[input.conversationId]
-      if (!conv || conv.kind !== 'group' || !conv.groupState) return []
-      const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
-        conv.groupState,
-        ownAddress,
-        input.wallet,
+      return groupRun(
+        this,
+        `join-requests:${input.conversationId}`,
+        async () => {
+          const conv = this.conversations[input.conversationId]
+          if (!conv || conv.kind !== 'group' || !conv.groupState) return []
+          const checkContext = captureGroupContext(this, conv)
+          const expectedGroupId = conv.groupState.groupIdHex
+          const ownAddress = await getOwnCanonicalAddress()
+          const adminKey = resolveGroupAdminAuthorityKey(
+            conv.groupState,
+            ownAddress,
+            input.wallet,
+          )
+          if (!adminKey) return []
+          const client =
+            input.relayClient ??
+            this.getGroupRelayClient(conv.groupState.homeRelay)
+          if (typeof client.listGroupJoinRequests !== 'function') return []
+          const requests = await client.listGroupJoinRequests(
+            expectedGroupId,
+            adminKey,
+          )
+          const current = this.conversations[input.conversationId]
+          let contextStillCurrent = false
+          try {
+            checkContext()
+            contextStillCurrent = true
+          } catch {
+            contextStillCurrent = false
+          }
+          if (
+            contextStillCurrent &&
+            current === conv &&
+            current.kind === 'group' &&
+            current.groupState?.groupIdHex === expectedGroupId
+          ) {
+            current.groupState.pendingJoinRequests = requests
+          }
+          return requests
+        },
       )
-      if (!adminKey) return []
-      const client =
-        input.relayClient ?? this.getGroupRelayClient(conv.groupState.homeRelay)
-      const requests = await client.listGroupJoinRequests(
-        conv.groupState.groupIdHex,
-        adminKey,
-      )
-      conv.groupState.pendingJoinRequests = requests
-      return requests
     },
     /** Admin-only: verify `inviteProof` + `joinerSig`, invite the joiner, and delete the request (`C3`). */
     async approveGroupJoinRequest(input: {
