@@ -12,6 +12,7 @@ import {
   uuidv5Bytes,
 } from '@frank/cashweb/relay/conversation-id'
 import { useSettingsStore } from './settings'
+import { isSilentGroupControlMessage } from '../utils/conversation-actions'
 import { sameCanonicalAddress } from '../utils/own-address'
 import type { Utxo } from '@frank/cashweb/types/utxo'
 import type { ChatMessage, Conversation, LogicalMessageRecord } from './chats'
@@ -451,6 +452,7 @@ export function isUnreadReceived(
 ): boolean {
   return (
     !isOwnMessage(message) &&
+    !isSilentGroupControlMessage(message.items) &&
     chat.id !== activeConversationId &&
     chat.lastRead < message.serverTime
   )

@@ -679,7 +679,13 @@ import {
   type BubbleAttribution,
   type SenderIdentity,
 } from '../utils/chat-attribution'
-import { shortAddress } from '../utils/short-address'
+import { isSilentActionOnlyMessage } from '../utils/conversation-actions'
+import {
+  isRawEvmAddress,
+  isShortenedRawEvmAddress,
+  profilePubKey,
+  shortDisplayAddress,
+} from '../utils/short-address'
 import { PAYMENT_FLOOR_INJECTION } from '../utils/game-stakes'
 import { withStampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-offer-network'
 import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
@@ -1185,6 +1191,8 @@ export default defineComponent({
       refresh: refreshStampChain,
     } = useStampChain()
 
+    const attemptedGroupSenderRefreshes = new Set<string>()
+
     return {
       notificationOfferReady,
       oracle,
@@ -1197,6 +1205,7 @@ export default defineComponent({
       stampMinimumAtomic,
       stampReceiveAddress,
       refreshStampChain,
+      attemptedGroupSenderRefreshes,
       getAcceptancePrice: contacts.getAcceptancePrice,
       getContactVuex: contacts.getContact,
       contactStore: contacts,
@@ -1287,7 +1296,19 @@ export default defineComponent({
     })
   },
   methods: {
-    shortAddress,
+    shortAddress(address: string): string {
+      const rosterEntry = this.conversation?.groupState?.roster?.find(member =>
+        sameCanonicalAddress(member.address, address),
+      )
+      const pubKey =
+        rosterEntry?.identityPubKeyHex ??
+        profilePubKey(this.contactStore?.getContactProfile?.(address))
+      return shortDisplayAddress(
+        address,
+        pubKey,
+        this.$t('groupChat.unnamedMember'),
+      )
+    },
     dismissParticipantRequest(senderAddress: string) {
       if (!this.conversation) return
       this.chatStore.dismissPendingParticipantRequest(
@@ -3853,10 +3874,10 @@ export default defineComponent({
     },
     visibleMessages(): ChatMessage[] {
       const hidden = this.conversationActions.hiddenActionDigests
-      const filtered =
-        hidden.size === 0
-          ? this.messages
-          : this.messages.filter(m => !hidden.has(m.payloadDigest))
+      const filtered = this.messages.filter(
+        m =>
+          !hidden.has(m.payloadDigest) && !isSilentActionOnlyMessage(m.items),
+      )
       // Keep failed/pending outgoing bubbles at their chronological timestamp so newly sent
       // messages do not jump upward above older failed bubbles when they confirm.
       return filtered.length <= 1 ? filtered : [...filtered].sort(byDisplayTime)
@@ -3889,7 +3910,39 @@ export default defineComponent({
         this.ownAddress,
         this.contactStore,
         this.chunkedMessages,
+        this.$t('groupChat.unnamedMember'),
       )
+    },
+    unknownGroupSenderAddresses(): string[] {
+      if (!this.isGroup) return []
+      const candidates = new Set<string>()
+      for (const participant of this.conversation?.participants ?? []) {
+        if (
+          participant &&
+          !sameCanonicalAddress(participant, this.ownAddress)
+        ) {
+          candidates.add(participant)
+        }
+      }
+      for (const msg of this.chunkedMessages) {
+        if (
+          !msg.outbound &&
+          msg.senderAddress &&
+          !sameCanonicalAddress(msg.senderAddress, this.ownAddress)
+        ) {
+          candidates.add(msg.senderAddress)
+        }
+      }
+      return Array.from(candidates).filter(addr => {
+        if (this.contactStore.isContact?.(addr)) return false
+        const name = this.contactStore.getContactProfile?.(addr)?.name?.trim()
+        return (
+          !name ||
+          name === 'Loading...' ||
+          isRawEvmAddress(name) ||
+          isShortenedRawEvmAddress(name)
+        )
+      })
     },
     /** One entry per shown message; all empty in a two-person chat. */
     attributions(): Array<BubbleAttribution | undefined> {
@@ -3930,7 +3983,7 @@ export default defineComponent({
     recipientName(): string {
       return (
         senderOf(this.senders, this.recipientAddress)?.label ??
-        shortAddress(this.recipientAddress)
+        this.shortAddress(this.recipientAddress)
       )
     },
     chunkedMessages() {
@@ -4057,7 +4110,18 @@ export default defineComponent({
     'conversation.id': {
       immediate: true,
       handler(_id: string | undefined, previous: string | undefined) {
-        if (previous !== undefined) this.sanitizeStaleEmailStampOverride()
+        if (previous !== undefined) {
+          this.sanitizeStaleEmailStampOverride()
+          this.attemptedGroupSenderRefreshes.clear()
+          if (typeof this.contactStore?.refresh === 'function') {
+            for (const addr of this.unknownGroupSenderAddresses) {
+              const key = addr.trim().toLowerCase()
+              if (!key || this.attemptedGroupSenderRefreshes.has(key)) continue
+              this.attemptedGroupSenderRefreshes.add(key)
+              void this.contactStore.refresh(addr)
+            }
+          }
+        }
         this.syncZeroBalanceFreeStamp()
         // Opening a group asks its host what one write costs now.
         const conv = this.conversation
@@ -4076,6 +4140,23 @@ export default defineComponent({
     },
     'contact'() {
       this.syncZeroBalanceFreeStamp()
+    },
+    'unknownGroupSenderAddresses': {
+      immediate: true,
+      handler(addresses: string[]) {
+        if (
+          !addresses.length ||
+          typeof this.contactStore?.refresh !== 'function'
+        ) {
+          return
+        }
+        for (const addr of addresses) {
+          const key = addr.trim().toLowerCase()
+          if (!key || this.attemptedGroupSenderRefreshes.has(key)) continue
+          this.attemptedGroupSenderRefreshes.add(key)
+          void this.contactStore.refresh(addr)
+        }
+      },
     },
     'recipientAddress'() {
       this.syncZeroBalanceFreeStamp()

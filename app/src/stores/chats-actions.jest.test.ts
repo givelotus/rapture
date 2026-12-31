@@ -268,4 +268,64 @@ describe('projectConversationActions (Wave 4 C4/C5/C6)', () => {
     // Message 5 carries both message-pin and group-system-event, so it renders its system event pill
     expect(projected.hiddenActionDigests.has(D(5))).toBe(false)
   })
+
+  it('suppresses internal group-control membership-change envelopes in 1:1 DMs while preserving invitations and removal notices', () => {
+    const conv = {
+      id: 'dm-group-control-cleanup',
+      kind: 'direct',
+      address: BOB,
+      participants: [ALICE, BOB],
+      messages: [
+        msg(1, BOB, 100, [{ type: 'text', text: 'hello' }]),
+        msg(2, ALICE, 110, [
+          {
+            type: 'group-control',
+            groupId: 'ab'.repeat(32),
+            action: 'add-member',
+            epoch: 2,
+            prevEpochHash: '00'.repeat(32),
+            epochSecretHex: '22'.repeat(32),
+            authoritySigHex: '11'.repeat(64),
+          } as never,
+        ]),
+        msg(3, ALICE, 120, [
+          {
+            type: 'group-control',
+            groupId: 'ab'.repeat(32),
+            action: 'rotate-epoch',
+            epoch: 3,
+            prevEpochHash: '00'.repeat(32),
+            epochSecretHex: '33'.repeat(32),
+            authoritySigHex: '11'.repeat(64),
+          } as never,
+        ]),
+        msg(4, ALICE, 130, [
+          {
+            type: 'group-welcome',
+            groupId: 'ab'.repeat(32),
+            groupName: 'XPI Kyngz',
+          } as never,
+        ]),
+        msg(5, BOB, 140, [
+          {
+            type: 'group-control',
+            groupId: 'ab'.repeat(32),
+            action: 'remove-member',
+            epoch: 4,
+            prevEpochHash: '00'.repeat(32),
+            authoritySigHex: '11'.repeat(64),
+          } as never,
+        ]),
+      ],
+    } as unknown as Conversation
+
+    const projected = projectConversationActions(conv)
+    expect(projected.hiddenActionDigests.has(D(1))).toBe(false)
+    // Membership/epoch rotation control packets are hidden from 1:1 DMs
+    expect(projected.hiddenActionDigests.has(D(2))).toBe(true)
+    expect(projected.hiddenActionDigests.has(D(3))).toBe(true)
+    // Invitations and removal notices without epochSecretHex stay visible
+    expect(projected.hiddenActionDigests.has(D(4))).toBe(false)
+    expect(projected.hiddenActionDigests.has(D(5))).toBe(false)
+  })
 })

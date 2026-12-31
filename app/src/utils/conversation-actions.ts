@@ -85,6 +85,30 @@ const ACTION_ONLY_ITEM_TYPES = new Set<string>([
   'message-recall',
 ])
 
+/**
+ * True for internal group epoch/roster rotation control items (`add-member`, `rotate-epoch`,
+ * or `remove-member` carrying the rotated epoch secret to remaining members).
+ * Removal notices without `epochSecretHex` (delivered to the removed member) remain visible.
+ */
+export function isSilentGroupControlItem(item: MessageItem): boolean {
+  return (
+    item.type === 'group-control' &&
+    !(item.action === 'remove-member' && !item.epochSecretHex)
+  )
+}
+
+/** True when a message carries only internal group membership/epoch rotation control envelopes. */
+export function isSilentGroupControlMessage(
+  items: readonly MessageItem[] | undefined,
+): boolean {
+  if (!items || items.length === 0) return false
+  const meaningful = items.filter(item => !isWakeupCapabilitySidecar(item))
+  return (
+    meaningful.length > 0 &&
+    meaningful.every(item => isSilentGroupControlItem(item))
+  )
+}
+
 export function isSilentActionOnlyMessage(
   items: readonly MessageItem[] | undefined,
 ): boolean {
@@ -92,7 +116,10 @@ export function isSilentActionOnlyMessage(
   const meaningful = items.filter(item => !isWakeupCapabilitySidecar(item))
   return (
     meaningful.length > 0 &&
-    meaningful.every(item => ACTION_ONLY_ITEM_TYPES.has(item.type))
+    meaningful.every(
+      item =>
+        ACTION_ONLY_ITEM_TYPES.has(item.type) || isSilentGroupControlItem(item),
+    )
   )
 }
 

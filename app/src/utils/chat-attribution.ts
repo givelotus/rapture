@@ -7,10 +7,19 @@
  * conversation between two people is shown without any of that.
  */
 import { isGroupIdentifier } from '@frank/cashweb/groups/group-crypto'
+import { getCachedAuthorDisplayProfile } from './author-display-profile'
 import { isChainAddress } from './chain-address'
 import { pubKeyToColor } from './formatting'
-import { sameCanonicalAddress } from './own-address'
-import { shortAddress } from './short-address'
+import {
+  formatContactDisplayAddress,
+  sameCanonicalAddress,
+  type PubKeyInput,
+} from './own-address'
+import {
+  isRawEvmAddress,
+  isShortenedRawEvmAddress,
+  shortAddress,
+} from './short-address'
 
 /** What is known about a sender: the contact, if they are one, and the key their messages in
  * this conversation were verified against. */
@@ -22,6 +31,8 @@ export interface SenderRecord {
   username?: string | null
   avatar?: string | null
   pubKey?: Uint8Array | null
+  /** Optional 33-byte compressed identity public key (hex or bytes) used to derive a Lotus address. */
+  identityPubKey?: PubKeyInput
 }
 
 export interface SenderIdentity {
@@ -79,20 +90,46 @@ export function isGroupConversation(
 /** Direction marks and overrides: invisible, and able to reorder the text that follows them. */
 const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
 
-/** A contact is shown by the name the app has for them. Someone who is not a contact is shown
- * by their address only: a name they published themselves is not shown as if it were known. */
-function baseName(record: SenderRecord): string {
-  // A name must not be able to rearrange the address shown after it.
-  const name = record.inContacts
-    ? record.name?.replace(BIDI_CONTROLS, '')
-    : undefined
-  // Nothing visible (empty, spaces, zero-width or direction marks) is not a name, and neither
-  // is the placeholder of a contact whose profile has not been fetched yet.
-  return !name ||
-    name.replace(/[\p{Cf}\s]/gu, '') === '' ||
-    name === 'Loading...'
-    ? shortAddress(record.address)
-    : name
+function cleanDisplayName(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined
+  const stripped = raw.replace(BIDI_CONTROLS, '')
+  if (
+    stripped.replace(/[\p{Cf}\s]/gu, '') === '' ||
+    stripped.trim() === 'Loading...' ||
+    isRawEvmAddress(stripped) ||
+    isShortenedRawEvmAddress(stripped)
+  ) {
+    return undefined
+  }
+  return stripped
+}
+
+function formattedShortDisplayAddress(
+  record: SenderRecord,
+): string | undefined {
+  const pubKey = record.identityPubKey ?? record.pubKey
+  const formatted =
+    typeof formatContactDisplayAddress === 'function'
+      ? formatContactDisplayAddress(record.address, pubKey)
+      : record.address.trim()
+  if (!formatted || isRawEvmAddress(formatted)) {
+    return undefined
+  }
+  return shortAddress(formatted)
+}
+
+/**
+ * Resolve a sender's display label:
+ * 1. Their resolved display name (from contacts, peer-profile cache, or author profile cache),
+ * 2. Otherwise their shortened Lotus `xpi1...` address derived via `formatContactDisplayAddress`,
+ * 3. Otherwise `fallbackLabel` (localized `'Member'`) — never a raw `0x...` EVM address.
+ */
+function baseName(record: SenderRecord, fallbackLabel = 'Member'): string {
+  const name = cleanDisplayName(record.name)
+  if (name) return name
+  const lotusShort = formattedShortDisplayAddress(record)
+  if (lotusShort) return lotusShort
+  return fallbackLabel
 }
 
 const comparable = (name: string) =>
@@ -101,25 +138,29 @@ const comparable = (name: string) =>
 /**
  * The identities of a conversation's senders. Display names are not unique, so when two of
  * them would read the same each gets a suffix that is: the username once the profile has one,
- * otherwise the shortened address.
+ * otherwise the shortened Lotus address.
  */
 export function resolveSenders(
   records: readonly SenderRecord[],
+  fallbackLabel = 'Member',
 ): Map<string, SenderIdentity> {
-  const names = records.map(baseName)
+  const names = records.map(record => baseName(record, fallbackLabel))
   const count = new Map<string, number>()
   for (const name of names)
     count.set(comparable(name), (count.get(comparable(name)) ?? 0) + 1)
   const senders = new Map<string, SenderIdentity>()
   records.forEach((record, index) => {
     const name = names[index]
-    const short = shortAddress(record.address)
-    const ambiguous = (count.get(comparable(name)) ?? 0) > 1 && name !== short
+    const short = formattedShortDisplayAddress(record)
+    const ambiguous =
+      (count.get(comparable(name)) ?? 0) > 1 &&
+      name !== short &&
+      name !== fallbackLabel
     const unique =
-      record.inContacts && record.username ? record.username : short
+      (record.username && record.username.trim()) || short || undefined
     senders.set(key(record.address), {
       address: record.address,
-      label: ambiguous ? `${name} (${unique})` : name,
+      label: ambiguous && unique ? `${name} (${unique})` : name,
       avatar: (record.inContacts && record.avatar) || undefined,
       color: record.pubKey ? pubKeyToColor(record.pubKey) : undefined,
       inContacts: record.inContacts,
@@ -168,7 +209,7 @@ export interface ContactLookup {
         name?: string | null
         username?: string | null
         avatar?: string | null
-        pubKey?: { toBuffer(): Uint8Array } | null
+        pubKey?: PubKeyInput
       }
     | undefined
 }
@@ -180,23 +221,44 @@ function bytesFromHex(hex: string | undefined): Uint8Array | undefined {
   )
 }
 
+function pubKeyToBytes(pubKey: PubKeyInput): Uint8Array | undefined {
+  if (!pubKey) return undefined
+  if (pubKey instanceof Uint8Array) return pubKey
+  if (typeof pubKey === 'string')
+    return bytesFromHex(pubKey.replace(/^0x/i, ''))
+  if (typeof pubKey === 'object' && typeof pubKey.toBuffer === 'function') {
+    try {
+      return pubKey.toBuffer()
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
+}
+
 /**
- * Everyone but this user who is in the conversation or sent one of `messages`, resolved the way
- * the rest of the app resolves a person: the contact's name, avatar and key when they are a
- * contact; otherwise their address, a generated avatar, and the key their first message here
- * was verified against.
+ * Everyone but this user who is in the conversation or sent one of `messages`, resolved via
+ * contacts, the peer-profile / author-profile cache, and the group roster's `identityPubKeyHex`.
  */
 export function conversationSenders(
   conversation:
     | {
         participants?: readonly string[]
         members?: Record<string, { address: string; pubKeyHex?: string }>
+        groupState?: {
+          roster?: readonly {
+            address: string
+            identityPubKeyHex?: string
+            displayName?: string
+          }[]
+        }
       }
     | null
     | undefined,
   ownAddress: string | null | undefined,
   contacts: ContactLookup,
   messages: ReadonlyArray<{ outbound: boolean; senderAddress: string }> = [],
+  fallbackLabel = 'Member',
 ): Map<string, SenderIdentity> {
   const addresses = new Map<string, string>()
   for (const address of otherParticipants(
@@ -208,22 +270,39 @@ export function conversationSenders(
     if (!message.outbound && !addresses.has(key(message.senderAddress)))
       addresses.set(key(message.senderAddress), message.senderAddress)
   const members = Object.values(conversation?.members ?? {})
+  const roster = conversation?.groupState?.roster ?? []
   return resolveSenders(
     Array.from(addresses.values()).map(address => {
       const inContacts = contacts.isContact(address)
-      const profile = inContacts
-        ? contacts.getContactProfile(address)
-        : undefined
+      const profile = contacts.getContactProfile(address)
+      const cachedAuthor = getCachedAuthorDisplayProfile(address)
       const member = members.find(m => sameCanonicalAddress(m.address, address))
+      const rosterEntry = roster.find(m =>
+        sameCanonicalAddress(m.address, address),
+      )
+      const name =
+        cleanDisplayName(profile?.name) ??
+        cleanDisplayName(cachedAuthor?.name) ??
+        cleanDisplayName(rosterEntry?.displayName)
+      const identityPubKey: PubKeyInput =
+        rosterEntry?.identityPubKeyHex ??
+        profile?.pubKey ??
+        cachedAuthor?.pubKey
       return {
         address,
         inContacts,
-        name: profile?.name,
-        username: profile?.username,
-        avatar: profile?.avatar,
-        pubKey: profile?.pubKey?.toBuffer() ?? bytesFromHex(member?.pubKeyHex),
+        name,
+        username: profile?.username ?? cachedAuthor?.username,
+        avatar: (inContacts && profile?.avatar) || undefined,
+        pubKey:
+          pubKeyToBytes(profile?.pubKey) ??
+          bytesFromHex(rosterEntry?.identityPubKeyHex) ??
+          pubKeyToBytes(cachedAuthor?.pubKey) ??
+          bytesFromHex(member?.pubKeyHex),
+        identityPubKey,
       }
     }),
+    fallbackLabel,
   )
 }
 

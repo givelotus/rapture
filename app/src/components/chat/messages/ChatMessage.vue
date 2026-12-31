@@ -86,9 +86,7 @@
               type="button"
               class="chat-sender-avatar"
               data-testid="chat-sender-avatar"
-              :aria-label="
-                $t('chatMessage.openSender', { name: attribution.sender.label })
-              "
+              :aria-label="$t('chatMessage.openSender', { name: senderLabel })"
               @click="senderClicked"
             >
               <UiAvatar rounded size="32px" :style="senderRingStyle">
@@ -131,7 +129,7 @@
                       :style="senderNameStyle"
                       @click="senderClicked"
                     >
-                      {{ attribution.sender.label }}
+                      {{ senderLabel }}
                     </button>
                     <span
                       v-if="!attribution.sender.inContacts"
@@ -614,6 +612,10 @@ import {
   readableKeyColor,
   type BubbleAttribution,
 } from '../../../utils/chat-attribution'
+import {
+  isRawEvmAddress,
+  isShortenedRawEvmAddress,
+} from '../../../utils/short-address'
 import {
   inlinePositions,
   shownAttachments,
@@ -1136,6 +1138,13 @@ export default defineComponent({
     senderAvatar(): string {
       const sender = this.attribution?.sender
       return sender ? profileAvatar(sender.avatar, sender.address) : ''
+    },
+    senderLabel(): string {
+      const raw = this.attribution?.sender.label ?? ''
+      if (!raw || isRawEvmAddress(raw) || isShortenedRawEvmAddress(raw)) {
+        return this.$t('groupChat.unnamedMember')
+      }
+      return raw
     },
     // The same key colour, in the same two places (ring and name), as the chat header and the
     // contact list. No key known, no colour.

@@ -124,7 +124,11 @@ import {
   MAX_RENDERED_CATALOG_ENTRIES,
   THUMBNAIL_LIMITS,
 } from '../../../utils/image-data-uri'
-import { shortAddress } from '../../../utils/short-address'
+import { useContactStore } from '../../../stores/contacts'
+import {
+  profilePubKey,
+  shortDisplayAddress,
+} from '../../../utils/short-address'
 import { errorNotify } from '../../../utils/notifications'
 import { UiButton } from '../../ui'
 
@@ -165,7 +169,15 @@ export default defineComponent({
       return this.item.paymentNetwork === this.stampChain.chainId
     },
     shortRecipient(): string {
-      return shortAddress(this.address)
+      let pubKey: ReturnType<typeof profilePubKey>
+      try {
+        pubKey = profilePubKey(
+          useContactStore().getContactProfile?.(this.address),
+        )
+      } catch {
+        pubKey = undefined
+      }
+      return shortDisplayAddress(this.address, pubKey)
     },
     recipientLabel(): string {
       return this.recipientName || this.shortRecipient

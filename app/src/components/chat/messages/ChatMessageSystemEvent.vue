@@ -14,7 +14,12 @@
 import { defineComponent, type PropType } from 'vue'
 import type { GroupSystemEventItem } from '@frank/cashweb/types/messages'
 import { useContactStore } from '../../../stores/contacts'
-import { shortAddress } from '../../../utils/short-address'
+import {
+  isRawEvmAddress,
+  isShortenedRawEvmAddress,
+  profilePubKey,
+  shortDisplayAddress,
+} from '../../../utils/short-address'
 
 export default defineComponent({
   name: 'ChatMessageSystemEvent',
@@ -83,7 +88,23 @@ export default defineComponent({
     resolveDisplayName(address: string | undefined): string {
       if (!address) return ''
       const contact = this.contacts.getContact?.(address)
-      return contact?.profile?.name || shortAddress(address)
+      const profile = this.contacts.getContactProfile?.(address)
+      const rawName = contact?.profile?.name || profile?.name
+      const trimmed = typeof rawName === 'string' ? rawName.trim() : ''
+      if (
+        trimmed &&
+        trimmed !== 'Loading...' &&
+        !isRawEvmAddress(trimmed) &&
+        !isShortenedRawEvmAddress(trimmed)
+      ) {
+        return trimmed
+      }
+      const pubKey = profilePubKey(contact?.profile) ?? profilePubKey(profile)
+      return shortDisplayAddress(
+        address,
+        pubKey,
+        this.$t('groupChat.unnamedMember'),
+      )
     },
   },
 })

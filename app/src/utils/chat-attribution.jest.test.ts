@@ -2,10 +2,14 @@
 import { TextDecoder, TextEncoder } from 'util'
 Object.assign(globalThis, { TextEncoder, TextDecoder })
 
-jest.mock('./own-address', () => ({
-  sameCanonicalAddress: (first: string | null, second: string | null) =>
-    Boolean(first && second && first.toLowerCase() === second.toLowerCase()),
-}))
+jest.mock('./own-address', () => {
+  const actual = jest.requireActual('./own-address')
+  return {
+    ...actual,
+    sameCanonicalAddress: (first: string | null, second: string | null) =>
+      Boolean(first && second && first.toLowerCase() === second.toLowerCase()),
+  }
+})
 
 const {
   attributeMessages,
@@ -25,6 +29,13 @@ const ALICE = '0x2222222222222222222222222222222222222222'
 const BOB = '0x3333333333333333333333333333333333333333'
 const STRANGER = '0x5555555555555555555555555555555555555555'
 const key = (fill: number) => new Uint8Array(33).fill(fill)
+const compressedKey = (fill: number) => {
+  const buf = new Uint8Array(33).fill(fill)
+  buf[0] = 0x02
+  return buf
+}
+const compressedKeyHex = (fill: number) =>
+  '02' + fill.toString(16).padStart(2, '0').repeat(32)
 
 describe('who is in a conversation', () => {
   it('counts the people other than this user, whatever the spelling of the own address', () => {
@@ -93,19 +104,39 @@ describe('the key colour as name text', () => {
 })
 
 describe('naming a sender', () => {
-  it('drops direction marks from a name so it cannot rearrange the address shown after it', () => {
+  it('drops direction marks from a name and disambiguates using short Lotus address when pubKey is known', () => {
     const senders = resolveSenders([
-      { address: ALICE, inContacts: true, name: 'Bob\u202e' },
-      { address: BOB, inContacts: true, name: '\u2066Bob' },
+      {
+        address: ALICE,
+        inContacts: true,
+        name: 'Bob\u202e',
+        pubKey: compressedKey(1),
+      },
+      {
+        address: BOB,
+        inContacts: true,
+        name: '\u2066Bob',
+        pubKey: compressedKey(2),
+      },
     ])
-    expect(senderOf(senders, ALICE)?.label).toBe('Bob (0x2222...2222)')
-    expect(senderOf(senders, BOB)?.label).toBe('Bob (0x3333...3333)')
+    const aliceLabel = senderOf(senders, ALICE)?.label ?? ''
+    const bobLabel = senderOf(senders, BOB)?.label ?? ''
+    expect(aliceLabel).toMatch(/^Bob \((?:t|r)?xpi1p.*\)$/)
+    expect(bobLabel).toMatch(/^Bob \((?:t|r)?xpi1p.*\)$/)
+    expect(aliceLabel).not.toBe(bobLabel)
+    expect(aliceLabel).not.toContain('0x')
+    expect(bobLabel).not.toContain('0x')
   })
 
-  it('uses the contact name, and the address for a blank or not yet loaded one', () => {
+  it('uses the contact name, and short Lotus address or Member fallback for blank/loading names (never raw 0x...)', () => {
     const senders = resolveSenders([
       { address: ALICE, inContacts: true, name: 'Alice', avatar: 'a.png' },
-      { address: BOB, inContacts: true, name: 'Loading...' },
+      {
+        address: BOB,
+        inContacts: true,
+        name: 'Loading...',
+        pubKey: compressedKey(2),
+      },
       { address: STRANGER, inContacts: true, name: '​ ‮' },
     ])
     expect(senderOf(senders, ALICE.toUpperCase().replace('0X', '0x'))).toEqual({
@@ -115,31 +146,54 @@ describe('naming a sender', () => {
       color: undefined,
       inContacts: true,
     })
-    expect(senderOf(senders, BOB)?.label).toBe('0x3333...3333')
-    expect(senderOf(senders, STRANGER)?.label).toBe('0x5555...5555')
+    const bobLabel = senderOf(senders, BOB)?.label ?? ''
+    expect(bobLabel).toMatch(/^(?:t|r)?xpi1p.*\.\.\..+$/)
+    expect(bobLabel).not.toContain('0x')
+    expect(senderOf(senders, STRANGER)?.label).toBe('Member')
   })
 
-  it('shows someone who is not a contact by address only, whatever name and picture they claim', () => {
-    const sender = senderOf(
+  it('resolves display name for a non-contact when profile name is known, and falls back to Lotus address or Member without leaking 0x...', () => {
+    const namedStranger = senderOf(
       resolveSenders([
         {
           address: STRANGER,
           inContacts: false,
-          name: 'Alice',
-          username: 'alice',
+          name: 'Aquarians',
+          username: 'aquarians',
           avatar: 'alice.png',
-          pubKey: key(5),
+          pubKey: compressedKey(5),
         },
       ]),
       STRANGER,
     )
-    expect(sender).toEqual({
+    expect(namedStranger).toEqual({
       address: STRANGER,
-      label: '0x5555...5555',
+      label: 'Aquarians',
       avatar: undefined,
-      color: pubKeyToColor(key(5)),
+      color: pubKeyToColor(compressedKey(5)),
       inContacts: false,
     })
+
+    const unnamedWithPubKey = senderOf(
+      resolveSenders([
+        {
+          address: STRANGER,
+          inContacts: false,
+          pubKey: compressedKey(5),
+        },
+      ]),
+      STRANGER,
+    )
+    expect(unnamedWithPubKey?.label).toMatch(/^(?:t|r)?xpi1p.*\.\.\..+$/)
+    expect(unnamedWithPubKey?.label).not.toContain('0x')
+    expect(unnamedWithPubKey?.inContacts).toBe(false)
+
+    const unnamedWithoutPubKey = senderOf(
+      resolveSenders([{ address: STRANGER, inContacts: false }]),
+      STRANGER,
+    )
+    expect(unnamedWithoutPubKey?.label).toBe('Member')
+    expect(unnamedWithoutPubKey?.label).not.toContain('0x')
   })
 
   it('gives each sender the colour the rest of the app derives from their key', () => {
@@ -154,20 +208,28 @@ describe('naming a sender', () => {
     )
   })
 
-  it('tells equal display names apart: by username when the profile has one, else by address', () => {
+  it('tells equal display names apart: by username when the profile has one, else by short Lotus address', () => {
     const senders = resolveSenders([
       { address: ALICE, inContacts: true, name: 'Qwen', username: 'qwen' },
-      { address: BOB, inContacts: true, name: ' qwen ' },
+      {
+        address: BOB,
+        inContacts: true,
+        name: ' qwen ',
+        pubKey: compressedKey(3),
+      },
       { address: STRANGER, inContacts: true, name: 'Carol' },
     ])
     expect(senderOf(senders, ALICE)?.label).toBe('Qwen (qwen)')
-    expect(senderOf(senders, BOB)?.label).toBe(' qwen  (0x3333...3333)')
+    const bobLabel = senderOf(senders, BOB)?.label ?? ''
+    expect(bobLabel).toMatch(/^ qwen {2}\((?:t|r)?xpi1p.*\)$/)
+    expect(bobLabel).not.toContain('0x')
     expect(senderOf(senders, STRANGER)?.label).toBe('Carol')
   })
 
-  it('resolves the participants and any other sender of the shown messages through the contacts', () => {
-    const profiles: Record<string, { name: string; pubKey?: unknown }> = {
-      [ALICE]: { name: 'Alice', pubKey: { toBuffer: () => key(1) } },
+  it('resolves participants via contacts, peer profiles, and groupState.roster identityPubKeyHex without leaking raw 0x...', () => {
+    const profiles: Record<string, { name?: string; pubKey?: unknown }> = {
+      [ALICE]: { name: 'Alice', pubKey: { toBuffer: () => compressedKey(1) } },
+      [BOB]: { name: 'Aquarians' },
     }
     const senders = conversationSenders(
       {
@@ -175,10 +237,18 @@ describe('naming a sender', () => {
         members: {
           [STRANGER]: { address: STRANGER, pubKeyHex: '05'.repeat(33) },
         },
+        groupState: {
+          roster: [
+            {
+              address: STRANGER,
+              identityPubKeyHex: compressedKeyHex(5),
+            },
+          ],
+        },
       },
       ME,
       {
-        isContact: address => address in profiles,
+        isContact: address => address === ALICE,
         getContactProfile: address => profiles[address] as never,
       },
       [
@@ -186,14 +256,19 @@ describe('naming a sender', () => {
         { outbound: false, senderAddress: BOB },
       ],
     )
-    expect(Array.from(senders.values()).map(s => s.label)).toEqual([
-      'Alice',
-      '0x5555...5555',
-      '0x3333...3333',
-    ])
-    expect(senderOf(senders, ALICE)?.color).toBe(pubKeyToColor(key(1)))
-    // Not a contact: the key their first message here was checked against.
-    expect(senderOf(senders, STRANGER)?.color).toBe(pubKeyToColor(key(5)))
+    expect(senderOf(senders, ALICE)?.label).toBe('Alice')
+    const strangerLabel = senderOf(senders, STRANGER)?.label ?? ''
+    expect(strangerLabel).toMatch(/^(?:t|r)?xpi1p.*\.\.\..+$/)
+    expect(strangerLabel).not.toContain('0x')
+    // Non-contact with resolved peer profile shows their display name while remaining inContacts: false
+    expect(senderOf(senders, BOB)?.label).toBe('Aquarians')
+    expect(senderOf(senders, BOB)?.inContacts).toBe(false)
+    expect(senderOf(senders, ALICE)?.color).toBe(
+      pubKeyToColor(compressedKey(1)),
+    )
+    expect(senderOf(senders, STRANGER)?.color).toBe(
+      pubKeyToColor(compressedKey(5)),
+    )
     expect(senderOf(senders, STRANGER)?.inContacts).toBe(false)
     expect(senderOf(senders, BOB)?.color).toBeUndefined()
   })
