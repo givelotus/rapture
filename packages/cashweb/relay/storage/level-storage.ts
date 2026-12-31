@@ -75,11 +75,14 @@ type JsonMessageWrapper = Omit<MessageWrapper, 'message'> & {
     'stampValueWei' | 'stampPayments'
   > & {
     stampValueWei?: string | number
-    stampPayments?: Array<{
-      txHash: string
-      destinationAddress: string
-      valueWei: string | number
-    }>
+    stampPayments?: Array<
+      Omit<
+        NonNullable<MessageWrapper['message']['stampPayments']>[number],
+        'valueWei'
+      > & {
+        valueWei: string | number
+      }
+    >
   }
 }
 

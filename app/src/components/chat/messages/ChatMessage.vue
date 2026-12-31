@@ -10,7 +10,7 @@
       <transaction-dialog
         :title="$t('transactionDialog.backingTransactions')"
         :outpoints="message.outpoints"
-        :stamp-payments="message.stampPayments"
+        :stamp-payments="backingStampPayments"
         :stamp-status="paymentSummary"
         :stealth-groups="stealthTransactionGroups"
       />
@@ -588,6 +588,7 @@ import {
   MessageItem,
   GroupSystemEventItem,
 } from '@frank/cashweb/types/messages'
+import { stampPaymentsFromGroupWritePayment } from '@frank/cashweb/groups/group-write-payment'
 import type { ReactionTally } from '@frank/wallet/message-item-plugins/reaction'
 import type { MessageRecall } from '@frank/wallet/message-item-plugins/message-recall'
 import { sameCanonicalAddress } from '../../../utils/own-address'
@@ -1448,6 +1449,12 @@ export default defineComponent({
           : ''
       const groupPayment = this.groupWritePaymentAmount
       return groupPayment ? formatRawAmount(...groupPayment) : ''
+    },
+    backingStampPayments() {
+      if (this.message.stampPayments?.length) return this.message.stampPayments
+      return (
+        stampPaymentsFromGroupWritePayment(this.message.groupWritePayment) ?? []
+      )
     },
     /** What this device's own group write pays its hosting relay, in the unit of the network
      * the payment names; undefined when there is no such payment, it was released (nothing was

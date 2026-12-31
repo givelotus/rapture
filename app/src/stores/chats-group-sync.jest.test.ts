@@ -110,6 +110,7 @@ const {
   rehydrateChat,
   setConversationIdSalt,
   setGroupWritePayerForTest,
+  setLotusGroupWritePayerForTest,
 } = require('./chats')
 const messageStorePromise = require('../adapters/level-message-store').store
 const { useContactStore } = require('./contacts')
@@ -274,7 +275,10 @@ function createSharedMockGroupRelay() {
 }
 
 describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70, #1365)', () => {
-  afterEach(() => setGroupWritePayerForTest())
+  afterEach(() => {
+    setGroupWritePayerForTest()
+    setLotusGroupWritePayerForTest()
+  })
   beforeEach(() => {
     groupWritePayer = groupWriteTestPayer()
     setGroupWritePayerForTest(() => groupWritePayer.wallet)
@@ -2051,6 +2055,79 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
       amountWei: '5000',
       destination: GROUP_WRITE_BURN_ADDRESS,
     })
+  })
+
+  it('persists Lotus group write burn txid into message.stampPayments', async () => {
+    const { chats, group, client } = await makeGroup()
+    const burnTxid = 'ab'.repeat(32)
+    const burnRaw = '0700deadbeef'
+    const markSubmitted = jest.fn(async () => undefined)
+    setLotusGroupWritePayerForTest(async network => {
+      expect(network).toBe('lotus-mainnet')
+      return {
+        chainIdentifier: 'lotus-mainnet',
+        buildBurn: async () => ({
+          network: 'lotus-mainnet',
+          txid: burnTxid,
+          raw: burnRaw,
+        }),
+        markSubmitted,
+        releaseIfUnknown: async () => true,
+      }
+    })
+    group.groupState.writePrice = {
+      network: 'lotus-mainnet',
+      priceWei: '100000',
+      minPriceWei: '100000',
+      version: 0,
+    }
+    jest.spyOn(chats, 'readGroupWritePolicy').mockResolvedValue({
+      network: 'lotus-mainnet',
+      priceWei: 100_000n,
+      priceVersion: 0,
+      minPriceWei: 100_000n,
+      hostOrigin: 'https://relay.frank.test',
+      payee: GROUP_WRITE_BURN_ADDRESS,
+    })
+    jest.spyOn(client, 'sendGroupMessage').mockResolvedValue({
+      server_seq: 1,
+      server_time_ms: Date.now(),
+      payment_tx_hash: `0x${burnTxid}`,
+    } as never)
+
+    const store = await messageStorePromise
+    store.saveMessage.mockClear()
+
+    const outcome = await chats.sendGroupMessage({
+      conversationId: group.id,
+      items: [{ type: 'text', text: 'Lotus burned group message' }],
+      relayClient: client,
+      senderAddress: ALICE,
+    })
+
+    expect(outcome.state).toBe('sent')
+    const digest = outcome.state === 'sent' ? outcome.payloadDigest : ''
+    const sent = chats.messages[digest]
+    expect(sent.stampPayments).toEqual([
+      {
+        network: 'lotus-mainnet',
+        txHash: burnTxid,
+        destinationAddress: '',
+        valueWei: 100_000n,
+        kind: 'burn',
+      },
+    ])
+    expect(markSubmitted).toHaveBeenCalledWith(burnTxid)
+    const savedWithBurn = store.saveMessage.mock.calls.some(
+      ([wrapper]: [
+        {
+          message?: { stampPayments?: Array<{ txHash: string; kind?: string }> }
+        },
+      ]) =>
+        wrapper?.message?.stampPayments?.[0]?.txHash === burnTxid &&
+        wrapper?.message?.stampPayments?.[0]?.kind === 'burn',
+    )
+    expect(savedWithBurn).toBe(true)
   })
 
   it("refuses a creator price below the relay's minimum before anything is created or signed", async () => {

@@ -21,6 +21,7 @@ export {
   type ConversationActionProjection,
 }
 import type { GroupEpochCertificate } from '@frank/cashweb/groups/types'
+import { stampPaymentsFromGroupWritePayment } from '@frank/cashweb/groups/group-write-payment'
 import type {
   GroupWelcomeItem,
   GroupControlItem,
@@ -241,12 +242,7 @@ export type ChatMessage = {
   stampNetwork?: string
   /** See `Message.stampIsDeliveryFee`. */
   stampIsDeliveryFee?: true
-  stampPayments?: Array<{
-    network?: string
-    txHash: string
-    destinationAddress: string
-    valueWei: bigint
-  }>
+  stampPayments?: Message['stampPayments']
   senderAddress: string
   destinationAddress?: string
   payloadDigest: string
@@ -8229,6 +8225,14 @@ export const useChatStore = defineStore('chats', {
           persist: async next => {
             checkGroup()
             message.groupWritePayment = next
+            if (
+              next.released ||
+              next.releasing ||
+              next.discarded ||
+              (next.fundedElsewhere && !next.spent)
+            ) {
+              delete message.stampPayments
+            }
             await this.saveOutgoing(conv.address, payloadDigest, {
               strict: true,
             })
@@ -8279,6 +8283,14 @@ export const useChatStore = defineStore('chats', {
         checkGroup()
         message.status = 'confirmed'
         delete message.delivery
+        const backingPayments = stampPaymentsFromGroupWritePayment(
+          message.groupWritePayment,
+        )
+        if (backingPayments) {
+          message.stampPayments = backingPayments
+        } else {
+          delete message.stampPayments
+        }
         // The relay time replaces this device's clock, as it does for every member; an
         // acknowledgement of a retried copy never moves an earlier accepted row's time.
         const relayTime = message.localTime
@@ -8385,6 +8397,9 @@ export const useChatStore = defineStore('chats', {
           persist: async next => {
             checkGroup()
             message.groupWritePayment = next
+            if (next.released || next.releasing || next.discarded) {
+              delete message.stampPayments
+            }
             await this.saveOutgoing(conv.address, payloadDigest, {
               strict: true,
             })
