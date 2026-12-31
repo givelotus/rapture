@@ -27,13 +27,28 @@ jest.mock('../components/dialogs/ClearHistoryDialog.vue', () => ({
 jest.mock('../components/dialogs/DeleteChatDialog.vue', () => ({
   template: '<i />',
 }))
+const mockChatStoreState: {
+  conversations: Record<string, unknown>
+  chats: Record<string, unknown>
+  activeConversation: unknown
+} = {
+  conversations: {},
+  chats: {},
+  activeConversation: null,
+}
 const mockSetActiveChat = jest.fn()
 const mockSetActiveConversation = jest.fn()
 jest.mock('src/stores/chats', () => ({
   useChatStore: () => ({
-    conversations: {},
-    chats: {},
-    activeConversation: null,
+    get conversations() {
+      return mockChatStoreState.conversations
+    },
+    get chats() {
+      return mockChatStoreState.chats
+    },
+    get activeConversation() {
+      return mockChatStoreState.activeConversation
+    },
     setActiveChat: mockSetActiveChat,
     setActiveConversation: mockSetActiveConversation,
   }),
@@ -329,5 +344,163 @@ describe('ChatLayout header name', () => {
       wrapper.find<HTMLElement>('[data-testid="header-avatar"]').element.style
         .boxShadow,
     ).toContain('hsl(')
+  })
+})
+
+describe('ChatLayout clickable header identity', () => {
+  afterEach(() => {
+    mockChatStoreState.conversations = {}
+    mockChatStoreState.chats = {}
+    mockChatStoreState.activeConversation = null
+  })
+
+  function mountHeader(route: {
+    name?: string
+    params: Record<string, string>
+    query: Record<string, string>
+  }) {
+    const push = jest.fn(() => Promise.resolve())
+    const replace = jest.fn(() => Promise.resolve())
+    const wrapper = mount(ChatLayout, {
+      global: {
+        mocks: {
+          $route: route,
+          $router: { push, replace },
+          $t: (key: string) => key,
+        },
+        stubs: {
+          UiHeader: passthrough,
+          UiToolbar: passthrough,
+          UiAvatar: passthrough,
+          UiButton: passthrough,
+          UiMenu: passthrough,
+          UiList: passthrough,
+          UiListItem: passthrough,
+          UiIcon: passthrough,
+          UiSeparator: passthrough,
+          UiCard: passthrough,
+          UiCardSection: passthrough,
+          UiCardActions: passthrough,
+          UiInput: passthrough,
+          UiPageContainer: passthrough,
+          UiPage: passthrough,
+          AccountBadge: true,
+          RouterView: { template: '<div data-testid="chat-view" />' },
+          ClearHistoryDialog: true,
+          DeleteChatDialog: true,
+        },
+      },
+    })
+    return { wrapper, push, replace }
+  }
+
+  it('opens contact info when clicking the header identity block in a 1:1 DM', async () => {
+    const { wrapper, push } = mountHeader({
+      params: { address: '0x1111111111111111111111111111111111111111' },
+      query: {},
+    })
+    await flushPromises()
+
+    const identityBtn = wrapper.get(
+      'button[data-testid="chat-header-identity"]',
+    )
+    expect(identityBtn.attributes('type')).toBe('button')
+    expect(identityBtn.attributes('aria-label')).toBe(
+      'chatListMenu.viewProfile',
+    )
+    expect(identityBtn.attributes('disabled')).toBeUndefined()
+
+    await identityBtn.trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith({ query: { info: 'true' } })
+  })
+
+  it('opens Group Info when clicking the header identity block in a group chat', async () => {
+    const groupId = 'group-conv-1'
+    mockChatStoreState.conversations = {
+      [groupId]: {
+        id: groupId,
+        kind: 'group',
+        name: 'Builders',
+        address: groupId,
+        participants: [
+          '0x1111111111111111111111111111111111111111',
+          '0x2222222222222222222222222222222222222222',
+          '0x9999999999999999999999999999999999999999',
+        ],
+      },
+    }
+    const { wrapper, push } = mountHeader({
+      params: { address: groupId },
+      query: {},
+    })
+    await flushPromises()
+
+    const identityBtn = wrapper.get(
+      'button[data-testid="chat-header-identity"]',
+    )
+    expect(identityBtn.attributes('aria-label')).toBe(
+      'groupChat.groupInfoTitle',
+    )
+
+    await identityBtn.trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith({
+      name: 'group-info',
+      params: { address: groupId },
+    })
+  })
+
+  it('does not push a duplicate group-info route when already on group-info', async () => {
+    const groupId = 'group-conv-1'
+    mockChatStoreState.conversations = {
+      [groupId]: {
+        id: groupId,
+        kind: 'group',
+        name: 'Builders',
+        address: groupId,
+        participants: [
+          '0x1111111111111111111111111111111111111111',
+          '0x2222222222222222222222222222222222222222',
+          '0x9999999999999999999999999999999999999999',
+        ],
+      },
+    }
+    const { wrapper, push } = mountHeader({
+      name: 'group-info',
+      params: { address: groupId },
+      query: {},
+    })
+    await flushPromises()
+
+    ;(wrapper.vm as unknown as { openInfo(): void }).openInfo()
+    await flushPromises()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('disables header identity click for email threads', async () => {
+    const emailId = 'email-conv-1'
+    mockChatStoreState.conversations = {
+      [emailId]: {
+        id: emailId,
+        kind: 'email',
+        name: 'Weekly update',
+        emailRecipient: 'alice@example.com',
+        address: emailId,
+      },
+    }
+    const { wrapper, push } = mountHeader({
+      params: { address: emailId },
+      query: {},
+    })
+    await flushPromises()
+
+    const identityBtn = wrapper.get(
+      'button[data-testid="chat-header-identity"]',
+    )
+    expect(identityBtn.attributes('disabled')).toBeDefined()
+    await identityBtn.trigger('click')
+    await flushPromises()
+    expect(push).not.toHaveBeenCalled()
   })
 })

@@ -135,9 +135,6 @@
     <div
       v-show="!$status.setup || isNarrow || !pageOwnsNavigation"
       class="column full-height col list-column"
-      :class="{
-        'list-column--with-balance-pill': $status.setup && tab !== 'wallet',
-      }"
     >
       <settings-panel
         v-if="$status.setup"
@@ -304,7 +301,7 @@
       </div>
 
       <!-- Keep the legacy-relay reconnect affordance while that runtime mode exists. The Wallet
-      panel is the primary balance surface; this floating translucent balance pill is not shown when on the wallet tab. -->
+      panel is the primary balance surface; this bottom balance pill sits in flow below the list and is not shown when on the wallet tab. -->
       <UiList
         v-if="$status.setup && tab !== 'wallet'"
         class="drawer-balance-footer"
@@ -1262,10 +1259,6 @@ export default defineComponent({
   // names/previews ellipsize instead of forcing the whole drawer wider than intended.
 }
 
-.list-column--with-balance-pill :deep(.ui-scroll-area__content) {
-  padding-bottom: 56px;
-}
-
 .list-column > div:not(.drawer-balance-footer),
 .list-column > [role='tabpanel'] {
   min-height: 0;
@@ -1281,19 +1274,13 @@ export default defineComponent({
 }
 
 .drawer-balance-footer {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 2;
-  padding: 0;
+  flex: 0 0 auto;
+  padding: 8px 12px 12px;
   margin: 0;
-  pointer-events: none;
   box-sizing: border-box;
 }
 
 .drawer-balance-item {
-  pointer-events: auto;
   width: 100%;
   max-width: 100%;
   min-height: 0;
