@@ -459,9 +459,10 @@ impl GroupWriteRuntime {
                 },
             ));
         }
+        let evm_creator = creator.filter(|record| record.network == self.policy.network);
         verify_group_write_payment(
             &self.policy,
-            self.policy.price_wei(creator),
+            self.policy.price_wei(evm_creator),
             &target,
             &payment.network,
             &raw,

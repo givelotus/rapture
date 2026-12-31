@@ -427,13 +427,13 @@ export async function deliverPaidGroupWrite<Receipt extends GroupWriteReceipt>(
             !oldLotus ||
             oldLotus.chainIdentifier !== stored.network ||
             !stored.txHash ||
-            !(await oldLotus.releaseIfUnknown(stored.txHash))
+            !(await oldLotus.releaseIfUnknown(stored.txHash)) ||
+            (stored.relayStampTxHash !== undefined &&
+              !(await oldLotus.releaseIfUnknown(stored.relayStampTxHash)))
           )
             throw new Error(
               'The earlier group write payment could not be released',
             )
-          if (stored.relayStampTxHash)
-            await oldLotus.releaseIfUnknown(stored.relayStampTxHash)
         }
       } else if (!payer) {
         // Its coin may be claimed under the old plan; only the wallet can give it back.
@@ -642,30 +642,47 @@ async function deliverLotusPaidGroupWrite<
     await params.persist(next)
   }
   if (stored.rawTransaction === undefined) {
+    if (params.relayStampPolicy && !params.lotusPayer.buildRelayStamp)
+      throw new GroupWritePaymentUnavailableError(
+        `This wallet cannot build a Lotus relay admission stamp on ${stored.network}`,
+      )
     const burn = await params.lotusPayer.buildBurn({
       groupIdHex: params.groupIdHex,
       epoch: params.envelope.epoch,
       signingDigest: params.digest,
       burnAtoms: BigInt(stored.amountWei),
     })
-    if (burn.network !== stored.network)
+    if (burn.network !== stored.network) {
+      await params.lotusPayer.releaseIfUnknown(burn.txid).catch(() => undefined)
       throw new Error(
         `Lotus group write burn network ${burn.network} differs from ${stored.network}`,
       )
+    }
     let stamp: LotusGroupWriteBurnPayment | undefined
     if (params.relayStampPolicy) {
-      if (!params.lotusPayer.buildRelayStamp)
-        throw new GroupWritePaymentUnavailableError(
-          `This wallet cannot build a Lotus relay admission stamp on ${stored.network}`,
-        )
-      stamp = await params.lotusPayer.buildRelayStamp({
-        hostOrigin: params.relayStampPolicy.hostOrigin,
-        groupIdHex: params.groupIdHex,
-        epoch: params.envelope.epoch,
-        signingDigest: params.digest,
-        payeeBranchRoot: params.relayStampPolicy.payeeBranchRoot,
-        stampAtoms: params.relayStampPolicy.minStampAtoms,
-      })
+      try {
+        stamp = await params.lotusPayer.buildRelayStamp!({
+          hostOrigin: params.relayStampPolicy.hostOrigin,
+          groupIdHex: params.groupIdHex,
+          epoch: params.envelope.epoch,
+          signingDigest: params.digest,
+          payeeBranchRoot: params.relayStampPolicy.payeeBranchRoot,
+          stampAtoms: params.relayStampPolicy.minStampAtoms,
+        })
+        if (stamp.network !== stored.network) {
+          await params.lotusPayer
+            .releaseIfUnknown(stamp.txid)
+            .catch(() => undefined)
+          throw new Error(
+            `Lotus group relay stamp network ${stamp.network} differs from ${stored.network}`,
+          )
+        }
+      } catch (error) {
+        await params.lotusPayer
+          .releaseIfUnknown(burn.txid)
+          .catch(() => undefined)
+        throw error
+      }
     }
     await persist({
       ...stored,
@@ -723,12 +740,16 @@ async function deliverLotusPaidGroupWrite<
   ) {
     if (!stored.fundedElsewhere)
       await persist({ ...stored, fundedElsewhere: true })
-    const burnReleased = await params.lotusPayer.releaseIfUnknown(
-      stored.txHash!,
-    )
-    const stampReleased =
-      !stored.relayStampTxHash ||
-      (await params.lotusPayer.releaseIfUnknown(stored.relayStampTxHash))
+    let burnReleased: boolean
+    let stampReleased: boolean
+    try {
+      burnReleased = await params.lotusPayer.releaseIfUnknown(stored.txHash!)
+      stampReleased =
+        !stored.relayStampTxHash ||
+        (await params.lotusPayer.releaseIfUnknown(stored.relayStampTxHash))
+    } catch {
+      return { state: 'delivered', receipt, settled: false }
+    }
     if (burnReleased && stampReleased) {
       await persist({ ...stored, fundedElsewhere: true, released: true })
       return { state: 'delivered', receipt, settled: true }
