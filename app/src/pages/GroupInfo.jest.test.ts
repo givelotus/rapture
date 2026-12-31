@@ -5,7 +5,7 @@ import { defineComponent, h, reactive } from 'vue'
 
 const mockSession = reactive({ status: 'ready', revision: 1 })
 const mockChain = reactive({ chainIdentifier: 'monad-testnet' })
-const mockRouter = { go: jest.fn(), replace: jest.fn() }
+const mockRouter = { go: jest.fn(), push: jest.fn(), replace: jest.fn() }
 const mockOwn = '0x1111111111111111111111111111111111111111'
 const mockOwnLotus = 'xpi1p1111111111111111111111111111111111111111'
 const MEMBER = '0x2222222222222222222222222222222222222222'
@@ -521,6 +521,119 @@ it('invites by Lotus xpi1... address, formats join requests as Lotus addresses, 
   ).toBe(false)
   expect(wrapper.find('[data-test="group-info-avatar-img"]').exists()).toBe(
     false,
+  )
+  wrapper.unmount()
+})
+
+it('opens a non-self member profile or DM for admins and non-admins, and hides member actions on self', async () => {
+  mockContacts[MEMBER] = {
+    profile: { name: 'Alice', pubKey: MEMBER_PUBKEY },
+  }
+
+  // Admin view
+  const adminWrapper = open()
+  const adminRows = adminWrapper.findAll('[data-test="group-member-row"]')
+  expect(adminRows).toHaveLength(2)
+
+  // Self row has no profile trigger or Message/Profile buttons
+  expect(
+    adminRows[0].find('[data-test="group-member-info-btn"]').exists(),
+  ).toBe(false)
+  expect(adminRows[0].find('[data-test="message-member-btn"]').exists()).toBe(
+    false,
+  )
+  expect(
+    adminRows[0].find('[data-test="view-member-profile-btn"]').exists(),
+  ).toBe(false)
+
+  // Clicking non-self member info opens their profile
+  await adminRows[1].get('[data-test="group-member-info-btn"]').trigger('click')
+  expect(mockRouter.push).toHaveBeenCalledTimes(1)
+  expect(mockRouter.push).toHaveBeenCalledWith(`/chat/${MEMBER}?info=true`)
+  expect(mockContactRefresh).toHaveBeenCalledWith(MEMBER)
+
+  // Clicking the Profile button opens their profile
+  mockRouter.push.mockClear()
+  await adminRows[1]
+    .get('[data-test="view-member-profile-btn"]')
+    .trigger('click')
+  expect(mockRouter.push).toHaveBeenCalledTimes(1)
+  expect(mockRouter.push).toHaveBeenCalledWith(`/chat/${MEMBER}?info=true`)
+
+  // Clicking the Message button opens a DM without triggering profile navigation
+  mockRouter.push.mockClear()
+  await adminRows[1].get('[data-test="message-member-btn"]').trigger('click')
+  expect(mockRouter.push).toHaveBeenCalledTimes(1)
+  expect(mockRouter.push).toHaveBeenCalledWith(`/chat/${MEMBER}`)
+  adminWrapper.unmount()
+
+  // Non-admin view: Message and Profile buttons remain visible and functional
+  mockRouter.push.mockClear()
+  mockStore.conversations[FIRST].groupState.groupSecretKeyHex = ''
+  mockStore.conversations[FIRST].groupState.roster = [
+    { address: MEMBER, role: 'admin', identityPubKeyHex: MEMBER_PUBKEY },
+  ]
+  const memberWrapper = open()
+  const memberRows = memberWrapper.findAll('[data-test="group-member-row"]')
+  expect(memberRows[1].find('[data-test="message-member-btn"]').exists()).toBe(
+    true,
+  )
+  expect(
+    memberRows[1].find('[data-test="view-member-profile-btn"]').exists(),
+  ).toBe(true)
+  expect(
+    memberRows[1].find('[data-test="remove-group-member-btn"]').exists(),
+  ).toBe(false)
+
+  await memberRows[1].get('[data-test="message-member-btn"]').trigger('click')
+  expect(mockRouter.push).toHaveBeenCalledTimes(1)
+  expect(mockRouter.push).toHaveBeenCalledWith(`/chat/${MEMBER}`)
+
+  mockRouter.push.mockClear()
+  await memberRows[1]
+    .get('[data-test="group-member-info-btn"]')
+    .trigger('click')
+  expect(mockRouter.push).toHaveBeenCalledTimes(1)
+  expect(mockRouter.push).toHaveBeenCalledWith(`/chat/${MEMBER}?info=true`)
+  memberWrapper.unmount()
+
+  // i18n keys exist and French translations are distinct from English
+  expect(enUS.groupChat.messageMemberBtn).toBe('Message')
+  expect(enUS.groupChat.viewMemberProfileBtn).toBe('Profile')
+  expect(frFR.groupChat.messageMemberBtn).not.toBe(
+    enUS.groupChat.messageMemberBtn,
+  )
+  expect(frFR.groupChat.viewMemberProfileBtn).not.toBe(
+    enUS.groupChat.viewMemberProfileBtn,
+  )
+})
+
+it('opens a pending join requester profile when clicked', async () => {
+  const { directoryAddress } = require('@frank/cashweb/relay/open-directory')
+  const pubKeyHex =
+    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  const requesterAddr = directoryAddress(pubKeyHex) as string
+  mockContacts[requesterAddr.toLowerCase()] = {
+    profile: { name: 'Charlie' },
+  }
+  mockStore.conversations[FIRST].groupState.pendingJoinRequests = [
+    {
+      requestId: 'req-1',
+      identityPubKey: pubKeyHex,
+      createdAtMs: Date.now(),
+    },
+  ]
+
+  const wrapper = open(FIRST)
+  await flushPromises()
+  mockRouter.push.mockClear()
+
+  await wrapper
+    .get('[data-test="group-join-request-info-btn"]')
+    .trigger('click')
+  expect(mockRouter.push).toHaveBeenCalledTimes(1)
+  expect(mockRouter.push).toHaveBeenCalledWith(
+    `/chat/${requesterAddr}?info=true`,
   )
   wrapper.unmount()
 })

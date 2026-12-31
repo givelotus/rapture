@@ -3345,6 +3345,8 @@ export const rawFrFR = {
     saveProfileBtn: 'Enregistrer',
     promoteAdminBtn: 'Nommer admin',
     demoteAdminBtn: 'Retirer admin',
+    messageMemberBtn: 'Discuter',
+    viewMemberProfileBtn: 'Profil',
     inviteLinkHeading: 'Lien d’invitation',
     createInviteLinkBtn: 'Créer un lien d’invitation',
     copyInviteLinkBtn: 'Copier le lien',

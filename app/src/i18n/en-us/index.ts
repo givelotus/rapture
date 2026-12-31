@@ -3233,6 +3233,8 @@ export const rawEnUS = {
     saveProfileBtn: 'Save',
     promoteAdminBtn: 'Make admin',
     demoteAdminBtn: 'Remove admin',
+    messageMemberBtn: 'Message',
+    viewMemberProfileBtn: 'Profile',
     inviteLinkHeading: 'Invite link',
     createInviteLinkBtn: 'Create invite link',
     copyInviteLinkBtn: 'Copy link',
