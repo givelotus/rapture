@@ -1,10 +1,9 @@
 <template>
   <div class="transaction-dialog full-width" data-testid="transaction-dialog">
-    <div class="row items-center q-pb-sm">
+    <div class="transaction-dialog__header">
       <div class="text-h6 text-weight-medium">
         {{ title }}
       </div>
-      <div class="col" />
       <UiButton
         icon="close"
         flat
@@ -53,12 +52,20 @@
           <div v-if="tx.state" class="text-caption tx-muted">
             {{ $t(`chatMessageStealth.outboundState.${tx.state}`) }}
           </div>
-          <div v-if="tx.destinationAddress" class="text-caption tx-muted">
+          <div
+            v-if="tx.destinationAddress"
+            class="text-caption tx-muted transaction-dialog__truncate"
+          >
             {{
-              $t('transactionDialog.sentTo', { address: tx.destinationAddress })
+              $t('transactionDialog.sentTo', {
+                address: formatDestinationAddress(
+                  tx.destinationAddress,
+                  group.chainIdentifier,
+                ),
+              })
             }}
           </div>
-          <div>
+          <div class="transaction-dialog__tx-row">
             <a
               v-if="
                 tx.txHash &&
@@ -68,9 +75,10 @@
               :href="transactionExplorerUrl(tx.txHash, group.chainIdentifier)"
               target="_blank"
               rel="noopener noreferrer"
+              class="transaction-dialog__tx-link text-primary"
               >{{ tx.txHash }}</a
             >
-            <span v-else>{{
+            <span v-else class="transaction-dialog__truncate">{{
               tx.txHash || $t('transactionDialog.transactionUnavailable')
             }}</span>
           </div>
@@ -88,8 +96,11 @@
       </UiList>
     </div>
 
-    <div v-if="stampPayments.length" class="q-pt-xs q-pb-xs">
-      <div class="q-pa-md stamp-summary-card rounded-borders">
+    <div
+      v-if="stampPayments.length"
+      class="transaction-dialog__summary-section"
+    >
+      <div class="stamp-summary-card rounded-borders">
         <div class="text-caption tx-muted">
           {{ $t(stampSummaryLabelKey) }}
           <span v-if="stampStatus" data-testid="stamp-transaction-status">
@@ -102,63 +113,72 @@
       </div>
     </div>
 
-    <div v-if="stampPayments.length" class="q-pt-xs">
+    <div v-if="stampPayments.length" class="transaction-dialog__payments">
       <UiList separator class="rounded-borders">
         <UiListItem
           v-for="({ payment, kindIndex }, idx) in numberedStampPayments"
           :key="`${payment.txHash}:${payment.vout ?? idx}`"
-          class="q-px-none q-py-sm"
+          class="transaction-dialog__payment-item q-px-none"
         >
-          <div class="row items-center justify-between no-wrap">
-            <div class="text-caption text-weight-bold text-uppercase">
+          <div class="transaction-dialog__payment-body">
+            <div class="transaction-dialog__payment-header">
+              <div
+                class="transaction-dialog__payment-label text-caption text-weight-bold text-uppercase"
+              >
+                {{
+                  payment.kind === 'burn'
+                    ? $t('transactionDialog.burnPaymentN', { n: kindIndex })
+                    : $t('transactionDialog.stampPaymentN', { n: kindIndex })
+                }}
+              </div>
+              <span
+                class="transaction-dialog__payment-amount text-weight-bold text-body2"
+                >{{ formatValue(payment.valueWei, payment.network) }}</span
+              >
+            </div>
+            <div
+              v-if="payment.kind === 'burn'"
+              class="text-caption tx-muted transaction-dialog__payment-meta"
+              data-testid="burn-payment-label"
+            >
+              {{ $t('transactionDialog.burnedOnNetwork') }}
+            </div>
+            <div
+              v-else-if="payment.destinationAddress"
+              class="text-caption tx-muted transaction-dialog__payment-meta transaction-dialog__truncate"
+              data-testid="stamp-payment-destination"
+            >
               {{
-                payment.kind === 'burn'
-                  ? $t('transactionDialog.burnPaymentN', { n: kindIndex })
-                  : $t('transactionDialog.stampPaymentN', { n: kindIndex })
+                $t('transactionDialog.sentTo', {
+                  address: formatDestinationAddress(
+                    payment.destinationAddress,
+                    payment.network,
+                  ),
+                })
               }}
             </div>
-            <span class="text-weight-bold text-body2">{{
-              formatValue(payment.valueWei, payment.network)
-            }}</span>
-          </div>
-          <div
-            v-if="payment.kind === 'burn'"
-            class="text-caption tx-muted q-mt-xs"
-            data-testid="burn-payment-label"
-          >
-            {{ $t('transactionDialog.burnedOnNetwork') }}
-          </div>
-          <div
-            v-else-if="payment.destinationAddress"
-            class="text-caption tx-muted ellipsis q-mt-xs"
-          >
-            {{
-              $t('transactionDialog.sentTo', {
-                address: payment.destinationAddress,
-              })
-            }}
-          </div>
-          <div class="q-mt-xs">
-            <a
-              v-if="stampExplorerUrl(payment.txHash, payment.network)"
-              :href="stampExplorerUrl(payment.txHash, payment.network)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="ellipsis block text-primary"
-              >{{ payment.txHash }}</a
-            >
-            <span
-              v-else
-              class="text-caption tx-muted ellipsis block"
-              data-testid="local-chain-notice"
-            >
-              {{ payment.txHash }} ({{
-                $t('transactionDialog.localChainNotice')
-              }})
-            </span>
+            <div class="transaction-dialog__tx-row">
+              <a
+                v-if="stampExplorerUrl(payment.txHash, payment.network)"
+                :href="stampExplorerUrl(payment.txHash, payment.network)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="transaction-dialog__tx-link ellipsis block text-primary"
+                >{{ payment.txHash }}</a
+              >
+              <span
+                v-else
+                class="text-caption tx-muted transaction-dialog__truncate ellipsis block"
+                data-testid="local-chain-notice"
+              >
+                {{ payment.txHash }} ({{
+                  $t('transactionDialog.localChainNotice')
+                }})
+              </span>
+            </div>
           </div>
           <template #side>
-            <div class="row items-center no-wrap q-gutter-xs q-pl-sm">
+            <div class="transaction-dialog__payment-actions">
               <UiButton
                 flat
                 round
@@ -177,6 +197,7 @@
                 :aria-label="$t('a11y.openInExplorer')"
                 :href="stampExplorerUrl(payment.txHash, payment.network)"
                 target="_blank"
+                rel="noopener noreferrer"
               />
             </div>
           </template>
@@ -231,7 +252,7 @@
       </UiTabs>
     </div>
 
-    <div class="row justify-end q-pt-md">
+    <div class="transaction-dialog__footer">
       <UiButton
         flat
         :label="$t('close')"
@@ -245,6 +266,19 @@
 
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
+import {
+  encodeAddress,
+  pubkeyHashFromBytes,
+  XPI_MAINNET,
+  XPI_REGTEST,
+  XPI_TESTNET,
+  type ChainDescriptor,
+} from '@frank/nakamoto'
+import {
+  encodeLotusRawAddress,
+  looksLikeLotusAddress,
+  type LotusAddressHrp,
+} from '@frank/nakamoto/lotus'
 import { copyToClipboard } from 'src/utils/clipboard'
 import { toDisplayAddress } from 'src/utils/address'
 import { Utxo } from '@frank/cashweb/types/utxo'
@@ -271,6 +305,65 @@ import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 // caller to rewire -- converting it now would be an untestable, false-confidence change. Revisit
 // once/if `ChatMessage.vue`'s outpoints-vs-stampValueWei display is redesigned (out of this
 // ticket's scope; see `stores/chats.ts`'s "Decision (#42)" note).
+
+const LOTUS_NETWORK_CONFIG: Readonly<
+  Record<
+    string,
+    {
+      readonly hrp: LotusAddressHrp
+      readonly legacyChain: ChainDescriptor
+    }
+  >
+> = {
+  'lotus-mainnet': { hrp: 'xpi', legacyChain: XPI_MAINNET },
+  'lotus-testnet': { hrp: 'txpi', legacyChain: XPI_TESTNET },
+  'lotus-regtest': { hrp: 'rxpi', legacyChain: XPI_REGTEST },
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  }
+  return bytes
+}
+
+export function formatDestinationAddress(
+  address: string,
+  network?: string,
+): string {
+  const trimmed = address.trim()
+  if (!trimmed) return ''
+  const resolvedNetwork = network ?? getMessagingChain().chainIdentifier
+  const lotusConfig = LOTUS_NETWORK_CONFIG[resolvedNetwork]
+  if (!lotusConfig) return address
+  if (looksLikeLotusAddress(trimmed) || /^lotus[_TR]/i.test(trimmed)) {
+    return trimmed
+  }
+  const hex = trimmed.replace(/^0x/i, '')
+  if (/^[0-9a-fA-F]{64}$/.test(hex)) {
+    try {
+      return encodeLotusRawAddress(lotusConfig.hrp, 0, hexToBytes(hex))
+    } catch {
+      return trimmed
+    }
+  }
+  if (/^[0-9a-fA-F]{40}$/.test(hex)) {
+    try {
+      const pkh = pubkeyHashFromBytes(hexToBytes(hex))
+      if (!pkh.ok) return trimmed
+      const encoded = encodeAddress(
+        { kind: 'p2pkh', hash: pkh.value },
+        lotusConfig.legacyChain,
+        'lotus-legacy',
+      )
+      return encoded.ok ? encoded.value : trimmed
+    } catch {
+      return trimmed
+    }
+  }
+  return trimmed
+}
 
 export default defineComponent({
   components: {
@@ -376,6 +469,7 @@ export default defineComponent({
           ? formatRawAmount(chain, valueWei)
           : translateMessage('transactionDialog.valueUnavailable')
       },
+      formatDestinationAddress,
       extractAddress(outpointAddress: string) {
         return toDisplayAddress(outpointAddress)
       },
@@ -441,11 +535,80 @@ export default defineComponent({
   width: 100%;
   min-width: 0;
 }
+.transaction-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+}
 .transaction-dialog__empty {
   line-height: 1.5;
 }
+.transaction-dialog__summary-section {
+  padding-bottom: 12px;
+}
 .stamp-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
   background-color: var(--ui-surface-subtle, var(--q-color-bg-surface));
+}
+.transaction-dialog__payments {
+  min-width: 0;
+}
+.transaction-dialog__payment-item {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.transaction-dialog :deep(.ui-list-item__main) {
+  min-width: 0;
+}
+.transaction-dialog__payment-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.transaction-dialog__payment-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.transaction-dialog__payment-label {
+  min-width: 0;
+}
+.transaction-dialog__payment-amount {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.transaction-dialog__payment-meta,
+.transaction-dialog__tx-row {
+  min-width: 0;
+}
+.transaction-dialog__truncate,
+.transaction-dialog__tx-link {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.transaction-dialog__payment-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding-left: 8px;
+  flex-shrink: 0;
+}
+.transaction-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
 }
 .tx-muted {
   color: var(--q-color-text-secondary, var(--q-color-text));

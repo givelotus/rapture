@@ -24,6 +24,12 @@ describe('transaction explorer links', () => {
     expect(transactionExplorerUrl('0x1', 'ethereum-sepolia')).toBe(
       'https://sepolia.etherscan.io/tx/0x1',
     )
+    expect(transactionExplorerUrl('ab'.repeat(32), 'lotus-mainnet')).toBe(
+      `https://explorer.lotus.net/tx/${'ab'.repeat(32)}`,
+    )
+    expect(transactionExplorerUrl('cd'.repeat(32), 'lotus-testnet')).toBe(
+      `https://explorer.lotus.net/tx/${'cd'.repeat(32)}`,
+    )
   })
 
   it('gives a regtest network no link, never another network explorer', () => {
