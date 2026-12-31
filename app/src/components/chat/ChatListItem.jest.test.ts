@@ -323,7 +323,7 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
     expect(wrapper.find('img').exists()).toBe(true)
   })
 
-  it('names everyone in a conversation with more than two people, and whoever wrote the last message without leaking raw 0x...', () => {
+  it('names everyone in a conversation with more than two people, and whoever wrote the last message without leaking raw 0x...', async () => {
     mockStrangers.add(STRANGER.toLowerCase())
     latest = { text: 'count me in', outbound: false, senderAddress: STRANGER }
     const wrapper = mountConversation({
@@ -339,7 +339,19 @@ describe('ChatListItem conversation-oriented display (#943)', () => {
     )
     expect(vm.latestMessageBody).toBe('Member: count me in')
     expect(vm.latestMessageBody).not.toContain('0x')
+    expect(mockRefreshContact).toHaveBeenCalledTimes(1)
     expect(mockRefreshContact).toHaveBeenCalledWith(STRANGER)
+
+    // Subsequent message updates for the same conversation do not re-trigger refresh for already-attempted unknown senders
+    await wrapper.setProps({
+      conversation: {
+        id: 'conv-group',
+        address: BOB,
+        participants: [OWN_ADDRESS, BOB, CAROL, STRANGER],
+        lastReceived: Date.now() + 1000,
+      } as never,
+    })
+    expect(mockRefreshContact).toHaveBeenCalledTimes(1)
 
     // With groupState.roster identityPubKeyHex, falls back to short Lotus xpi1... address (never 0x...)
     const lotusWrapper = mountConversation({

@@ -15,6 +15,8 @@ import { defineComponent, type PropType } from 'vue'
 import type { GroupSystemEventItem } from '@frank/cashweb/types/messages'
 import { useContactStore } from '../../../stores/contacts'
 import {
+  isRawEvmAddress,
+  isShortenedRawEvmAddress,
   profilePubKey,
   shortDisplayAddress,
 } from '../../../utils/short-address'
@@ -87,8 +89,16 @@ export default defineComponent({
       if (!address) return ''
       const contact = this.contacts.getContact?.(address)
       const profile = this.contacts.getContactProfile?.(address)
-      const name = contact?.profile?.name || profile?.name
-      if (name && name !== 'Loading...') return name
+      const rawName = contact?.profile?.name || profile?.name
+      const trimmed = typeof rawName === 'string' ? rawName.trim() : ''
+      if (
+        trimmed &&
+        trimmed !== 'Loading...' &&
+        !isRawEvmAddress(trimmed) &&
+        !isShortenedRawEvmAddress(trimmed)
+      ) {
+        return trimmed
+      }
       const pubKey = profilePubKey(contact?.profile) ?? profilePubKey(profile)
       return shortDisplayAddress(
         address,

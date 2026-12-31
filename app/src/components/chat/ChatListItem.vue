@@ -415,6 +415,7 @@ export default defineComponent({
       () => props.conversation?.id || props.conversationId || props.chatAddress,
     )
     const deleteDialogOpen = ref(false)
+    const attemptedGroupSenderRefreshes = new Set<string>()
 
     return {
       navigateAfterDeletion,
@@ -425,6 +426,7 @@ export default defineComponent({
       chats,
       myProfile,
       deleteDialogOpen,
+      attemptedGroupSenderRefreshes,
       profileAvatar,
       ownAddress: useReactiveOwnCanonicalAddress(),
     }
@@ -786,6 +788,16 @@ export default defineComponent({
     },
   },
   watch: {
+    effectiveId() {
+      this.attemptedGroupSenderRefreshes.clear()
+      if (typeof this.contacts.refresh !== 'function') return
+      for (const addr of this.unknownGroupSenderAddresses) {
+        const key = addr.trim().toLowerCase()
+        if (!key || this.attemptedGroupSenderRefreshes.has(key)) continue
+        this.attemptedGroupSenderRefreshes.add(key)
+        void this.contacts.refresh(addr)
+      }
+    },
     unknownGroupSenderAddresses: {
       immediate: true,
       handler(addresses: string[]) {
@@ -793,6 +805,9 @@ export default defineComponent({
           return
         }
         for (const addr of addresses) {
+          const key = addr.trim().toLowerCase()
+          if (!key || this.attemptedGroupSenderRefreshes.has(key)) continue
+          this.attemptedGroupSenderRefreshes.add(key)
           void this.contacts.refresh(addr)
         }
       },

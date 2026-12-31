@@ -1191,6 +1191,8 @@ export default defineComponent({
       refresh: refreshStampChain,
     } = useStampChain()
 
+    const attemptedGroupSenderRefreshes = new Set<string>()
+
     return {
       notificationOfferReady,
       oracle,
@@ -1203,6 +1205,7 @@ export default defineComponent({
       stampMinimumAtomic,
       stampReceiveAddress,
       refreshStampChain,
+      attemptedGroupSenderRefreshes,
       getAcceptancePrice: contacts.getAcceptancePrice,
       getContactVuex: contacts.getContact,
       contactStore: contacts,
@@ -4107,7 +4110,18 @@ export default defineComponent({
     'conversation.id': {
       immediate: true,
       handler(_id: string | undefined, previous: string | undefined) {
-        if (previous !== undefined) this.sanitizeStaleEmailStampOverride()
+        if (previous !== undefined) {
+          this.sanitizeStaleEmailStampOverride()
+          this.attemptedGroupSenderRefreshes.clear()
+          if (typeof this.contactStore?.refresh === 'function') {
+            for (const addr of this.unknownGroupSenderAddresses) {
+              const key = addr.trim().toLowerCase()
+              if (!key || this.attemptedGroupSenderRefreshes.has(key)) continue
+              this.attemptedGroupSenderRefreshes.add(key)
+              void this.contactStore.refresh(addr)
+            }
+          }
+        }
         this.syncZeroBalanceFreeStamp()
         // Opening a group asks its host what one write costs now.
         const conv = this.conversation
@@ -4137,6 +4151,9 @@ export default defineComponent({
           return
         }
         for (const addr of addresses) {
+          const key = addr.trim().toLowerCase()
+          if (!key || this.attemptedGroupSenderRefreshes.has(key)) continue
+          this.attemptedGroupSenderRefreshes.add(key)
           void this.contactStore.refresh(addr)
         }
       },

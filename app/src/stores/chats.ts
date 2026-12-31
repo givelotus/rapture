@@ -10375,7 +10375,12 @@ export const useChatStore = defineStore('chats', {
         messageWrappers
           .filter(wrapper => {
             const stored = this.messages[wrapper.index]
-            return toNotify.has(wrapper.index) && !!stored && !stored.outbound
+            return (
+              toNotify.has(wrapper.index) &&
+              !!stored &&
+              !stored.outbound &&
+              !isSilentActionOnlyMessage(wrapper.message.items)
+            )
           })
           .map(wrapper => wrapper.index),
       )

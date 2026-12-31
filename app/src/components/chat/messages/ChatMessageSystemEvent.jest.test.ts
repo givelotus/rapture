@@ -80,4 +80,26 @@ describe('ChatMessageSystemEvent.vue', () => {
     )
     expect(wrapper.text()).toBe('Renamed group to Core Protocol')
   })
+
+  it('rejects whitespace and raw/shortened 0x... names and falls back without leaking 0x...', () => {
+    const RAW_ADDR = '0x3333333333333333333333333333333333333333'
+    const SHORT_ADDR = '0x4444444444444444444444444444444444444444'
+    const BLANK_ADDR = '0x5555555555555555555555555555555555555555'
+    mockContacts[RAW_ADDR] = { profile: { name: RAW_ADDR } }
+    mockContacts[SHORT_ADDR] = { profile: { name: '0x4444...4444' } }
+    mockContacts[BLANK_ADDR] = { profile: { name: '   ' } }
+    try {
+      for (const addr of [RAW_ADDR, SHORT_ADDR, BLANK_ADDR]) {
+        const text = mountEvent('member-joined', addr).text()
+        expect(text).toBe(
+          'groupChat.systemEventMemberJoined:groupChat.unnamedMember:',
+        )
+        expect(text).not.toContain('0x')
+      }
+    } finally {
+      delete mockContacts[RAW_ADDR]
+      delete mockContacts[SHORT_ADDR]
+      delete mockContacts[BLANK_ADDR]
+    }
+  })
 })
