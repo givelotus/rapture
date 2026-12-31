@@ -381,15 +381,38 @@
                 :key="member.address"
                 data-test="group-member-row"
               >
-                <div>
+                <button
+                  v-if="!member.isSelf"
+                  type="button"
+                  class="group-info-member-trigger"
+                  data-test="group-member-info-btn"
+                  @click="openMemberProfile(member.address)"
+                >
                   <div class="row items-center q-gutter-xs">
                     <span class="text-weight-medium">{{
                       member.label || $t('groupChat.unnamedMember')
                     }}</span>
-                    <span
-                      v-if="member.isSelf"
-                      class="text-caption group-info-muted"
-                    >
+                    <UiBadge
+                      v-if="member.isAdmin"
+                      color="secondary"
+                      :label="$t('groupChat.adminBadge')"
+                      data-test="group-member-admin-badge"
+                    />
+                  </div>
+                  <div
+                    v-if="member.shortAddr"
+                    class="text-caption font-mono group-info-muted"
+                    data-test="group-member-address"
+                  >
+                    {{ member.shortAddr }}
+                  </div>
+                </button>
+                <div v-else>
+                  <div class="row items-center q-gutter-xs">
+                    <span class="text-weight-medium">{{
+                      member.label || $t('groupChat.unnamedMember')
+                    }}</span>
+                    <span class="text-caption group-info-muted">
                       {{ $t('groupChat.youSuffix') }}
                     </span>
                     <UiBadge
@@ -407,15 +430,29 @@
                     {{ member.shortAddr }}
                   </div>
                 </div>
-                <template
-                  v-if="
-                    canPromoteMember(member) ||
-                    canDemoteMember(member) ||
-                    canRemoveMember(member)
-                  "
-                  #side
-                >
-                  <div class="row items-center no-wrap q-gutter-xs">
+                <template v-if="!member.isSelf" #side>
+                  <div class="row items-center justify-end q-gutter-xs">
+                    <UiButton
+                      flat
+                      dense
+                      no-caps
+                      size="sm"
+                      color="primary"
+                      icon="chat"
+                      :label="$t('groupChat.messageMemberBtn')"
+                      data-test="message-member-btn"
+                      @click.stop="messageMember(member.address)"
+                    />
+                    <UiButton
+                      flat
+                      dense
+                      no-caps
+                      size="sm"
+                      icon="person"
+                      :label="$t('groupChat.viewMemberProfileBtn')"
+                      data-test="view-member-profile-btn"
+                      @click.stop="openMemberProfile(member.address)"
+                    />
                     <UiButton
                       v-if="canPromoteMember(member)"
                       flat
@@ -427,7 +464,7 @@
                       :disable="busy"
                       :label="$t('groupChat.promoteAdminBtn')"
                       data-test="promote-group-admin-btn"
-                      @click="promoteAdmin(member.address)"
+                      @click.stop="promoteAdmin(member.address)"
                     />
                     <UiButton
                       v-if="canDemoteMember(member)"
@@ -440,7 +477,7 @@
                       :disable="busy"
                       :label="$t('groupChat.demoteAdminBtn')"
                       data-test="demote-group-admin-btn"
-                      @click="demoteAdmin(member.address)"
+                      @click.stop="demoteAdmin(member.address)"
                     />
                     <UiButton
                       v-if="canRemoveMember(member)"
@@ -453,7 +490,7 @@
                       :disable="busy"
                       :label="$t('groupChat.removeMemberBtn')"
                       data-test="remove-group-member-btn"
-                      @click="pendingRemoval = member"
+                      @click.stop="pendingRemoval = member"
                     />
                   </div>
                 </template>
@@ -628,7 +665,28 @@
                   :key="req.requestId"
                   data-test="group-join-request-row"
                 >
-                  <div>
+                  <button
+                    v-if="joinRequestAddress(req.identityPubKey)"
+                    type="button"
+                    class="group-info-member-trigger"
+                    data-test="group-join-request-info-btn"
+                    @click="openJoinRequestProfile(req.identityPubKey)"
+                  >
+                    <div
+                      v-if="formatJoinRequestName(req.identityPubKey)"
+                      class="text-body2 text-weight-medium"
+                      data-test="group-join-request-name"
+                    >
+                      {{ formatJoinRequestName(req.identityPubKey) }}
+                    </div>
+                    <div
+                      class="font-mono text-caption"
+                      data-test="group-join-request-address"
+                    >
+                      {{ formatJoinRequestAddress(req.identityPubKey) }}
+                    </div>
+                  </button>
+                  <div v-else>
                     <div
                       v-if="formatJoinRequestName(req.identityPubKey)"
                       class="text-body2 text-weight-medium"
@@ -654,7 +712,7 @@
                         :disable="busy"
                         :label="$t('groupChat.approveJoinRequestBtn')"
                         data-test="approve-join-request-btn"
-                        @click="approveJoinRequest(req)"
+                        @click.stop="approveJoinRequest(req)"
                       />
                       <UiButton
                         flat
@@ -665,7 +723,7 @@
                         :disable="busy"
                         :label="$t('groupChat.rejectJoinRequestBtn')"
                         data-test="reject-join-request-btn"
-                        @click="rejectJoinRequest(req.requestId)"
+                        @click.stop="rejectJoinRequest(req.requestId)"
                       />
                     </div>
                   </template>
@@ -725,6 +783,7 @@ import {
 import { getRelayClient } from '../composables/useRelayClient'
 import { accountStatus } from '../accounts/session'
 import { goBack } from '../utils/navigation'
+import { openChat, openContactProfile } from '../utils/routes'
 import { viewportPageStyle } from '../utils/layout'
 import {
   useChatStore,
@@ -979,6 +1038,28 @@ export default defineComponent({
       // Co-admins cannot remove other admins or the founder.
       if (!isSelfFounder.value && member.isAdmin) return false
       return true
+    }
+
+    const openMemberProfile = (address: string) => {
+      if (!address) return
+      if (
+        accountStatus.status === 'ready' &&
+        typeof contactStore?.refresh === 'function'
+      ) {
+        void contactStore.refresh(address).catch(() => undefined)
+      }
+      void openContactProfile(router, address)
+    }
+
+    const messageMember = (address: string) => {
+      if (!address) return
+      if (
+        accountStatus.status === 'ready' &&
+        typeof contactStore?.refresh === 'function'
+      ) {
+        void contactStore.refresh(address).catch(() => undefined)
+      }
+      void openChat(router, address)
     }
 
     const canInvite = computed<boolean>(() => {
@@ -1344,6 +1425,17 @@ export default defineComponent({
       },
       { immediate: true },
     )
+    const joinRequestAddress = (identityPubKeyHex: string): string | null => {
+      try {
+        return directoryAddress(identityPubKeyHex) || null
+      } catch {
+        return null
+      }
+    }
+    const openJoinRequestProfile = (identityPubKeyHex: string) => {
+      const addr = joinRequestAddress(identityPubKeyHex)
+      if (addr) openMemberProfile(addr)
+    }
     const formatJoinRequestName = (
       identityPubKeyHex: string,
     ): string | null => {
@@ -1502,6 +1594,8 @@ export default defineComponent({
       demoteAdmin,
       activeInvite,
       pendingJoinRequests,
+      joinRequestAddress,
+      openJoinRequestProfile,
       formatJoinRequestName,
       formatJoinRequestAddress,
       createInviteLink,
@@ -1531,6 +1625,8 @@ export default defineComponent({
       inviteeAddress,
       busy,
       canRemoveMember,
+      openMemberProfile,
+      messageMember,
       canInvite,
       pendingRemoval,
       confirmRemoval,
@@ -1607,5 +1703,31 @@ export default defineComponent({
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.group-info-member-trigger {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: 6px;
+  font: inherit;
+  transition: background-color 120ms ease;
+}
+
+.group-info-member-trigger:hover {
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.group-info-member-trigger:focus-visible {
+  outline: 2px solid var(--q-primary, currentColor);
+  outline-offset: 2px;
 }
 </style>
