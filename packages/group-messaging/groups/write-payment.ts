@@ -692,6 +692,9 @@ async function deliverLotusPaidGroupWrite<
         ? {
             relayStampRawTransaction: stamp.raw,
             relayStampTxHash: stamp.txid.toLowerCase(),
+            relayStampAmountWei:
+              params.relayStampPolicy!.minStampAtoms.toString(),
+            relayStampDestination: params.relayStampPolicy!.payeeBranchRoot,
           }
         : {}),
     })

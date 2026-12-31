@@ -4,6 +4,7 @@ import { mount } from '@vue/test-utils'
 import TransactionDialog from './TransactionDialog.vue'
 import { activeChain } from '@frank/wallet/chain'
 import enUS from '../../i18n/en-us'
+import frFR from '../../i18n/fr-fr'
 import * as explorer from 'src/utils/explorer'
 import { copyToClipboard } from 'src/utils/clipboard'
 
@@ -184,5 +185,97 @@ describe('TransactionDialog', () => {
     const copyBtn = wrapper.get('button[aria-label="Copy transaction hash"]')
     await copyBtn.trigger('click')
     expect(copyToClipboard).toHaveBeenCalledWith('0x71f8b14d1234567890abcdef')
+  })
+
+  it('renders a single full-width frame without nested UiCard or dialog-medium shrinkage', () => {
+    const wrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Backing Transactions',
+        stampPayments,
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    const root = wrapper.get('[data-testid="transaction-dialog"]')
+    expect(root.classes()).toContain('full-width')
+    expect(root.classes()).not.toContain('dialog-medium')
+    expect(wrapper.find('.ui-card').exists()).toBe(false)
+    expect(wrapper.find('.dialog-medium').exists()).toBe(false)
+  })
+
+  it('renders a Lotus burn transaction with burn label, explorer link, and copy button', async () => {
+    jest.restoreAllMocks()
+    const txHash = 'cd'.repeat(32)
+    const wrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Backing Transactions',
+        stampPayments: [
+          {
+            txHash,
+            network: 'lotus-mainnet',
+            destinationAddress: '',
+            valueWei: 100_000n,
+            kind: 'burn',
+          },
+        ],
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    expect(wrapper.get('.stamp-summary-card').text()).toContain('Total burned')
+    expect(wrapper.get('.stamp-summary-card').text()).toContain('0.1 XPI')
+    expect(wrapper.text()).toContain('Burn transaction 1')
+    expect(wrapper.get('[data-testid="burn-payment-label"]').text()).toBe(
+      'Burned on network (no recipient)',
+    )
+    expect(wrapper.text()).not.toContain('To ')
+    expect(
+      wrapper
+        .get(
+          `a[href="https://explorer.lotus.net/#/transactions/by-id/${txHash}"]`,
+        )
+        .text(),
+    ).toBe(txHash)
+
+    const copyBtn = wrapper.get('button[aria-label="Copy transaction hash"]')
+    await copyBtn.trigger('click')
+    expect(copyToClipboard).toHaveBeenCalledWith(txHash)
+  })
+
+  it('renders a localized empty state when no backing transactions are recorded', () => {
+    const enWrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Backing Transactions',
+      },
+      global: {
+        mocks: { $t: translator(enUS) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    expect(
+      enWrapper.get('[data-testid="transaction-dialog-empty"]').text(),
+    ).toBe('No backing transactions are recorded for this message.')
+    expect(enWrapper.find('.stamp-summary-card').exists()).toBe(false)
+
+    const frWrapper = mount(TransactionDialog, {
+      props: {
+        title: 'Transactions',
+      },
+      global: {
+        mocks: { $t: translator(frFR) },
+        directives: { 'close-popup': {} },
+      },
+    })
+
+    expect(
+      frWrapper.get('[data-testid="transaction-dialog-empty"]').text(),
+    ).toBe('Aucune transaction associée n’est enregistrée pour ce message.')
   })
 })

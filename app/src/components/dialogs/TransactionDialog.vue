@@ -1,6 +1,6 @@
 <template>
-  <UiCard class="dialog-medium">
-    <UiCardSection class="row items-center q-pb-none">
+  <div class="transaction-dialog full-width" data-testid="transaction-dialog">
+    <div class="row items-center q-pb-sm">
       <div class="text-h6 text-weight-medium">
         {{ title }}
       </div>
@@ -13,11 +13,20 @@
         :aria-label="$t('close')"
         @click="closeDialog"
       />
-    </UiCardSection>
+    </div>
 
-    <UiCardSection
+    <div
+      v-if="!hasTransactions"
+      class="transaction-dialog__empty text-body2 tx-muted q-py-md"
+      data-testid="transaction-dialog-empty"
+    >
+      {{ $t('transactionDialog.noTransactions') }}
+    </div>
+
+    <div
       v-for="(group, index) in stealthGroups"
       :key="group.ephemeralPubKey || index"
+      class="q-py-sm"
       data-testid="stealth-transaction-group"
     >
       <div class="text-subtitle2">
@@ -77,12 +86,16 @@
           </template>
         </UiListItem>
       </UiList>
-    </UiCardSection>
+    </div>
 
-    <UiCardSection v-if="stampPayments.length" class="q-pt-sm q-pb-xs">
+    <div v-if="stampPayments.length" class="q-pt-xs q-pb-xs">
       <div class="q-pa-md stamp-summary-card rounded-borders">
         <div class="text-caption tx-muted">
-          {{ $t('transactionDialog.totalStampPayment') }}
+          {{
+            allBurnPayments
+              ? $t('transactionDialog.totalBurnPayment')
+              : $t('transactionDialog.totalStampPayment')
+          }}
           <span v-if="stampStatus" data-testid="stamp-transaction-status">
             — {{ $t(`transactionDialog.stampState.${stampStatus}`) }}</span
           >
@@ -91,9 +104,9 @@
           {{ formattedTotal }}
         </div>
       </div>
-    </UiCardSection>
+    </div>
 
-    <UiCardSection v-if="stampPayments.length" class="q-pt-none q-pb-none">
+    <div v-if="stampPayments.length" class="q-pt-xs">
       <UiList separator class="rounded-borders">
         <UiListItem
           v-for="(payment, idx) in stampPayments"
@@ -102,13 +115,27 @@
         >
           <div class="row items-center justify-between no-wrap">
             <div class="text-caption text-weight-bold text-uppercase">
-              {{ $t('transactionDialog.stampPaymentN', { n: idx + 1 }) }}
+              {{
+                payment.kind === 'burn'
+                  ? $t('transactionDialog.burnPaymentN', { n: idx + 1 })
+                  : $t('transactionDialog.stampPaymentN', { n: idx + 1 })
+              }}
             </div>
             <span class="text-weight-bold text-body2">{{
               formatValue(payment.valueWei, payment.network)
             }}</span>
           </div>
-          <div class="text-caption tx-muted ellipsis q-mt-xs">
+          <div
+            v-if="payment.kind === 'burn'"
+            class="text-caption tx-muted q-mt-xs"
+            data-testid="burn-payment-label"
+          >
+            {{ $t('transactionDialog.burnedOnNetwork') }}
+          </div>
+          <div
+            v-else-if="payment.destinationAddress"
+            class="text-caption tx-muted ellipsis q-mt-xs"
+          >
             {{
               $t('transactionDialog.sentTo', {
                 address: payment.destinationAddress,
@@ -159,58 +186,56 @@
           </template>
         </UiListItem>
       </UiList>
-    </UiCardSection>
+    </div>
 
     <!-- Legacy / UTXO outpoints if present -->
-    <template v-if="outpoints.length">
-      <UiCardSection class="q-pt-sm">
-        <UiTabs v-model="tab" :items="outpointTabItems">
-          <template
-            v-for="(outpoint, idx) in outpoints"
-            :key="outpoint.txId"
-            #[`panel-${idx+1}`]
-          >
-            <div class="column q-py-md q-gutter-xs">
-              <span class="text-bold">
-                {{ $t('transactionDialog.txId') }}
+    <div v-if="outpoints.length" class="q-pt-sm">
+      <UiTabs v-model="tab" :items="outpointTabItems">
+        <template
+          v-for="(outpoint, idx) in outpoints"
+          :key="outpoint.txId"
+          #[`panel-${idx+1}`]
+        >
+          <div class="column q-py-md q-gutter-xs">
+            <span class="text-bold">
+              {{ $t('transactionDialog.txId') }}
+            </span>
+            <div>
+              <a
+                v-if="stampExplorerUrl(outpoint.txId)"
+                :href="stampExplorerUrl(outpoint.txId)"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ outpoint.txId }}</a
+              >
+              <span
+                v-else
+                class="text-caption tx-muted"
+                data-testid="local-chain-notice-outpoint"
+              >
+                {{ outpoint.txId }} ({{
+                  $t('transactionDialog.localChainNotice')
+                }})
               </span>
-              <div>
-                <a
-                  v-if="stampExplorerUrl(outpoint.txId)"
-                  :href="stampExplorerUrl(outpoint.txId)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >{{ outpoint.txId }}</a
-                >
-                <span
-                  v-else
-                  class="text-caption tx-muted"
-                  data-testid="local-chain-notice-outpoint"
-                >
-                  {{ outpoint.txId }} ({{
-                    $t('transactionDialog.localChainNotice')
-                  }})
-                </span>
-              </div>
-              <span class="text-bold">
-                {{ $t('transactionDialog.txType') }}
-              </span>
-              <div>{{ outpoint.type }}</div>
-              <span class="text-bold">
-                {{ $t('transactionDialog.txAddress') }}
-              </span>
-              <div>{{ extractAddress(outpoint.address) }}</div>
-              <span class="text-bold">
-                {{ $t('transactionDialog.txAmount') }}
-              </span>
-              <div>{{ outpoint.satoshis }}</div>
             </div>
-          </template>
-        </UiTabs>
-      </UiCardSection>
-    </template>
+            <span class="text-bold">
+              {{ $t('transactionDialog.txType') }}
+            </span>
+            <div>{{ outpoint.type }}</div>
+            <span class="text-bold">
+              {{ $t('transactionDialog.txAddress') }}
+            </span>
+            <div>{{ extractAddress(outpoint.address) }}</div>
+            <span class="text-bold">
+              {{ $t('transactionDialog.txAmount') }}
+            </span>
+            <div>{{ outpoint.satoshis }}</div>
+          </div>
+        </template>
+      </UiTabs>
+    </div>
 
-    <UiCardActions align="right" class="q-pa-md">
+    <div class="row justify-end q-pt-md">
       <UiButton
         flat
         :label="$t('close')"
@@ -218,8 +243,8 @@
         no-caps
         @click="closeDialog"
       />
-    </UiCardActions>
-  </UiCard>
+    </div>
+  </div>
 </template>
 
 <script lang="ts">
@@ -235,9 +260,6 @@ import { translateMessage } from 'src/i18n'
 import { getMessagingChain } from 'src/composables/useRelayClient'
 import {
   UiButton,
-  UiCard,
-  UiCardActions,
-  UiCardSection,
   UiList,
   UiListItem,
   UiTabs,
@@ -257,9 +279,6 @@ import { dismissTopOverlay, uiOverlayShowing } from 'src/utils/navigation'
 export default defineComponent({
   components: {
     UiButton,
-    UiCard,
-    UiCardActions,
-    UiCardSection,
     UiList,
     UiListItem,
     UiTabs,
@@ -284,8 +303,10 @@ export default defineComponent({
         Array<{
           txHash: string
           network?: string
+          vout?: number
           destinationAddress: string
           valueWei: bigint
+          kind?: 'stamp' | 'burn'
         }>
       >,
       default: () => [],
@@ -365,6 +386,19 @@ export default defineComponent({
     }
   },
   computed: {
+    hasTransactions(): boolean {
+      return (
+        this.stealthGroups.length > 0 ||
+        this.stampPayments.length > 0 ||
+        this.outpoints.length > 0
+      )
+    },
+    allBurnPayments(): boolean {
+      return (
+        this.stampPayments.length > 0 &&
+        this.stampPayments.every(payment => payment.kind === 'burn')
+      )
+    },
     outpointTabItems() {
       return this.outpoints.map((_outpoint, idx) => ({
         value: String(idx + 1),
@@ -391,6 +425,13 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.transaction-dialog {
+  width: 100%;
+  min-width: 0;
+}
+.transaction-dialog__empty {
+  line-height: 1.5;
+}
 .stamp-summary-card {
   background-color: var(--ui-surface-subtle, var(--q-color-bg-surface));
 }

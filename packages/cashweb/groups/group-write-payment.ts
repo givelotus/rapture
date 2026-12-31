@@ -590,6 +590,10 @@ export interface StoredGroupWritePayment {
   readonly relayStampRawTransaction?: string
   /** 64-char hex txid of `relayStampRawTransaction`. */
   readonly relayStampTxHash?: string
+  /** Decimal atoms of `relayStampRawTransaction`, when a relay admission stamp was paid. */
+  readonly relayStampAmountWei?: string
+  /** 64-char hex branch root payee of `relayStampRawTransaction`, when present. */
+  readonly relayStampDestination?: string
   /** The bytes were handed to the relay at least once: from here they may be out, and the
    * plan is never replaced. */
   readonly submitted?: true
@@ -640,4 +644,80 @@ export function groupWriteOperationId(
 ): string {
   const base = `group-write-${bytesToHex(signingDigest)}`
   return generation === 0 ? base : `${base}-${generation}`
+}
+
+export interface GroupWriteBackingTransaction {
+  readonly network: string
+  readonly txHash: string
+  readonly destinationAddress: string
+  readonly valueWei: bigint
+  readonly kind: 'stamp' | 'burn'
+}
+
+/**
+ * Derive backing transaction entries for a stored group write payment so the message's
+ * `stampPayments` and TransactionDialog display Lotus burn transactions (and optional
+ * relay admission stamps) as well as EVM group write payments.
+ */
+export function stampPaymentsFromGroupWritePayment(
+  payment: StoredGroupWritePayment | undefined,
+): GroupWriteBackingTransaction[] | undefined {
+  if (
+    !payment ||
+    payment.released ||
+    payment.releasing ||
+    payment.discarded ||
+    (payment.fundedElsewhere && !payment.spent)
+  )
+    return undefined
+  let amountWei: bigint
+  try {
+    amountWei = BigInt(payment.amountWei)
+  } catch {
+    return undefined
+  }
+  if (isLotusChainIdentifier(payment.network)) {
+    if (!payment.txHash) return undefined
+    const entries: GroupWriteBackingTransaction[] = [
+      {
+        network: payment.network,
+        txHash: payment.txHash,
+        destinationAddress: '',
+        valueWei: amountWei,
+        kind: 'burn',
+      },
+    ]
+    if (payment.relayStampTxHash && payment.relayStampAmountWei) {
+      try {
+        entries.push({
+          network: payment.network,
+          txHash: payment.relayStampTxHash,
+          destinationAddress: payment.relayStampDestination ?? '',
+          valueWei: BigInt(payment.relayStampAmountWei),
+          kind: 'stamp',
+        })
+      } catch {
+        // Ignore malformed optional relay stamp amount; keep the burn entry.
+      }
+    }
+    return entries
+  }
+  if (!payment.rawTransaction) return undefined
+  try {
+    const txHash = groupWritePaymentTxHash({
+      network: payment.network,
+      raw_transaction: payment.rawTransaction,
+    })
+    return [
+      {
+        network: payment.network,
+        txHash,
+        destinationAddress: payment.destination,
+        valueWei: amountWei,
+        kind: 'stamp',
+      },
+    ]
+  } catch {
+    return undefined
+  }
 }

@@ -2526,7 +2526,12 @@ export const rawFrFR = {
     },
     backingTransactions: 'Transactions',
     totalStampPayment: 'Paiement total du timbre',
+    totalBurnPayment: 'Total brûlé',
     stampPaymentN: 'Paiement du timbre {n}',
+    burnPaymentN: 'Transaction de destruction {n}',
+    burnedOnNetwork: 'Détruit sur le réseau (aucun destinataire)',
+    noTransactions:
+      'Aucune transaction associée n’est enregistrée pour ce message.',
     sentTo: 'À {address}',
     txId: 'ID de la transaction',
     txType: 'Type',
