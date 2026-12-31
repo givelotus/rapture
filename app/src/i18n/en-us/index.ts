@@ -228,8 +228,7 @@ export const rawEnUS = {
       'This relay email gateway is unavailable or has changed. Review its address in Settings before sending.',
     emailSendInsufficientFunds: 'Not enough {unit} to cover the stamp fee',
     emailSendStampBelowFee: 'Stamp amount is below the minimum relay fee',
-    groupWritePrice:
-      'Each message to this group costs {price}, paid to its relay.',
+    groupWritePrice: 'Each message to this group burns {price}.',
     giveLotusSecretly: 'Give Lotus Secretly',
     sendStealth: 'Send Stealth',
     offerSwap: 'Offer Atomic Swap',
@@ -3172,7 +3171,7 @@ export const rawEnUS = {
     adminBadge: 'Admin',
     youSuffix: '(You)',
     inviteMemberLabel: 'Invite Member (Address)',
-    inviteMemberPlaceholder: '0x...',
+    inviteMemberPlaceholder: 'xpi1...',
     inviteMemberBtn: 'Invite',
     removeMemberBtn: 'Remove',
     leaveGroupBtn: 'Stop Following Group',
@@ -3185,6 +3184,7 @@ export const rawEnUS = {
       'Remove {member} from "{group}"? They will no longer read or send messages in this group.',
     removeMemberConfirmBtn: 'Remove',
     unnamedGroup: 'Group',
+    unnamedMember: 'Member',
     systemInviteSent: 'Invitation to the group "{group}" sent',
     systemInviteReceived: 'Invitation to the group "{group}"',
     openGroup: 'Open the group',
@@ -3212,7 +3212,7 @@ export const rawEnUS = {
     changeWritePriceBtn: 'Change price',
     writePriceInputLabel: 'Price per message ({unit})',
     writePriceHint:
-      "Members pay this to the group's relay for each message. The relay's minimum is {minimum}.",
+      'Members burn this amount for each message. The minimum is {minimum}.',
     writePriceTermsFailed: "Could not read this relay's price terms.",
     writePriceInvalid: 'Enter a price of at least {minimum}.',
     writePriceBelowMinimum:

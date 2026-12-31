@@ -7,9 +7,16 @@ const mockSession = reactive({ status: 'ready', revision: 1 })
 const mockChain = reactive({ chainIdentifier: 'monad-testnet' })
 const mockRouter = { go: jest.fn(), replace: jest.fn() }
 const mockOwn = '0x1111111111111111111111111111111111111111'
+const mockOwnLotus = 'xpi1p1111111111111111111111111111111111111111'
 const MEMBER = '0x2222222222222222222222222222222222222222'
+const MEMBER_PUBKEY =
+  '021111111111111111111111111111111111111111111111111111111111111111'
+const MEMBER_LOTUS = 'xpi1p2222222222222222222222222222222222222222'
 const FIRST = '11111111-1111-4111-8111-111111111111'
 const SECOND = '22222222-2222-4222-8222-222222222222'
+const mockContacts = reactive<
+  Record<string, { profile?: { name?: string; pubKey?: string } }>
+>({})
 const mockStore = {
   conversations: reactive<Record<string, ReturnType<typeof group>>>({}),
   activeConversation: undefined as unknown,
@@ -19,7 +26,12 @@ const mockStore = {
   inviteMemberToGroup: jest.fn(async (): Promise<void> => undefined),
   removeMemberFromGroup: jest.fn(async (): Promise<void> => undefined),
   leaveGroupConversation: jest.fn(async (): Promise<void> => undefined),
+  updateGroupProfile: jest.fn(async (): Promise<void> => undefined),
 }
+const mockCompressAvatar = jest.fn(async () => ({
+  mimeType: 'image/webp',
+  dataBase64: 'bmV3LWF2YXRhcg==',
+}))
 jest.mock('vue-router', () => ({ useRouter: () => mockRouter }))
 jest.mock('@frank/wallet/chain', () => ({ activeChain: mockChain }))
 jest.mock('../accounts/session', () => ({ accountStatus: mockSession }))
@@ -27,22 +39,35 @@ jest.mock('../stores/chats', () => ({ useChatStore: () => mockStore }))
 jest.mock('../stores/contacts', () => ({
   isBlankName: (name: string) => !name.trim(),
   pendingRelayData: { profile: { name: 'Loading...' } },
-  useContactStore: () => ({ getContact: () => undefined }),
+  useContactStore: () => ({
+    getContact: (address: string) => mockContacts[address],
+  }),
 }))
 jest.mock('../stores/my-profile', () => ({
   useProfileStore: () => ({ profile: {} }),
 }))
 jest.mock('../utils/chain-address', () => ({
-  isChainAddress: (address: string) => /^0x[0-9a-f]{40}$/i.test(address),
+  isChainAddress: (address: string) =>
+    /^0x[0-9a-f]{40}$/i.test(address) ||
+    /^(?:t|r)?xpi1[a-z0-9]+$/i.test(address),
   safeToChainDisplayAddress: (address: string) => address,
 }))
 jest.mock('../utils/own-address', () => ({
   useReactiveOwnCanonicalAddress: () => jest.requireActual('vue').ref(mockOwn),
+  useReactiveOwnLotusIdentityAddress: () =>
+    jest.requireActual('vue').ref(mockOwnLotus),
+  formatContactDisplayAddress: (address: string, pubKey?: unknown) =>
+    pubKey === MEMBER_PUBKEY ? MEMBER_LOTUS : address,
   sameCanonicalAddress: (first: string, second: string) => first === second,
+}))
+jest.mock('../utils/group-avatar', () => ({
+  compressGroupAvatarFile: () => mockCompressAvatar(),
 }))
 jest.mock('../utils/notifications', () => ({ errorNotify: jest.fn() }))
 
 import GroupInfo from './GroupInfo.vue'
+import enUS from '../i18n/en-us'
+import frFR from '../i18n/fr-fr'
 import { errorNotify } from '../utils/notifications'
 
 function group(id: string, name: string) {
@@ -56,7 +81,14 @@ function group(id: string, name: string) {
     groupState: {
       epoch: 1,
       groupSecretKeyHex: 'aa',
-      roster: [{ address: mockOwn, role: 'admin' }],
+      avatar: undefined as { mimeType: string; dataBase64: string } | undefined,
+      roster: [
+        {
+          address: mockOwn,
+          role: 'admin',
+          identityPubKeyHex: undefined as string | undefined,
+        },
+      ],
       writePrice: { network: 'monad-testnet', priceWei: '1000000000000000' },
     },
   }
@@ -129,6 +161,7 @@ beforeEach(() => {
   mockChain.chainIdentifier = 'monad-testnet'
   for (const id of Object.keys(mockStore.conversations))
     delete mockStore.conversations[id]
+  for (const addr of Object.keys(mockContacts)) delete mockContacts[addr]
   mockStore.conversations[FIRST] = group(FIRST, 'First group')
   mockStore.conversations[SECOND] = group(SECOND, 'Second group')
   mockStore.activeConversation = mockStore.conversations[SECOND]
@@ -249,3 +282,92 @@ it.each([true, false])(
     wrapper.unmount()
   },
 )
+
+it('renders Lotus addresses in the member list, never leaks raw 0x addresses, and aligns inline action rows', () => {
+  mockContacts[MEMBER] = {
+    profile: { name: 'Alice', pubKey: MEMBER_PUBKEY },
+  }
+  const NO_PUBKEY_MEMBER = '0x3333333333333333333333333333333333333333'
+  mockStore.conversations[FIRST].participants.push(NO_PUBKEY_MEMBER)
+
+  const wrapper = open()
+  const rows = wrapper.findAll('[data-test="group-member-row"]')
+  expect(rows).toHaveLength(3)
+
+  // Self displays Lotus address, never 0x...
+  expect(rows[0].text()).toContain('xpi1p1...1111')
+  expect(rows[0].text()).not.toMatch(/0x[0-9a-f]{4}/i)
+
+  // Known contact displays name + Lotus address, never 0x...
+  expect(rows[1].text()).toContain('Alice')
+  expect(rows[1].text()).toContain('xpi1p2...2222')
+  expect(rows[1].text()).not.toMatch(/0x[0-9a-f]{4}/i)
+
+  // Member with only an internal 0x address and no pubkey falls back cleanly without leaking 0x...
+  expect(rows[2].text()).toContain('groupChat.unnamedMember')
+  expect(rows[2].text()).not.toMatch(/0x[0-9a-f]{4}/i)
+
+  // Inline action rows align button to bottom of input
+  expect(
+    wrapper.get('[data-test="group-write-price-row"]').classes(),
+  ).toContain('items-end')
+  expect(
+    wrapper.get('[data-test="group-invite-member-row"]').classes(),
+  ).toContain('items-end')
+
+  // Invite placeholder and group burn copy do not leak 0x... or stale relay-payment copy
+  expect(enUS.groupChat.inviteMemberPlaceholder).toContain('xpi1')
+  expect(enUS.groupChat.inviteMemberPlaceholder).not.toContain('0x')
+  expect(enUS.chatInput.groupWritePrice).toBe(
+    'Each message to this group burns {price}.',
+  )
+  expect(enUS.groupChat.writePriceHint).toBe(
+    'Members burn this amount for each message. The minimum is {minimum}.',
+  )
+  expect(frFR.chatInput.groupWritePrice).not.toBe(
+    enUS.chatInput.groupWritePrice,
+  )
+  expect(frFR.groupChat.writePriceHint).not.toBe(enUS.groupChat.writePriceHint)
+  wrapper.unmount()
+})
+
+it('updates the group avatar preview live in Edit group mode before Save, and reverts on Cancel', async () => {
+  mockStore.conversations[FIRST].groupState.avatar = {
+    mimeType: 'image/png',
+    dataBase64: 'c2F2ZWQtYXZhdGFy',
+  }
+  const wrapper = open()
+  expect(
+    wrapper.get('[data-test="group-info-avatar-img"]').attributes('src'),
+  ).toBe('data:image/png;base64,c2F2ZWQtYXZhdGFy')
+
+  await wrapper.get('[data-test="group-edit-profile-toggle"]').trigger('click')
+  const fileInput = wrapper.get('[data-test="group-avatar-file-input"]')
+  const fakeFile = new File(['img'], 'avatar.png', { type: 'image/png' })
+  Object.defineProperty(fileInput.element, 'files', {
+    value: [fakeFile],
+    configurable: true,
+  })
+  await fileInput.trigger('change')
+  await flushPromises()
+
+  // Live preview updates immediately before Save is clicked
+  expect(
+    wrapper.get('[data-test="group-info-avatar-img"]').attributes('src'),
+  ).toBe('data:image/webp;base64,bmV3LWF2YXRhcg==')
+  expect(mockStore.updateGroupProfile).not.toHaveBeenCalled()
+
+  // Remove avatar clears the preview immediately before Save
+  await wrapper.get('[data-test="group-avatar-remove-btn"]').trigger('click')
+  expect(wrapper.find('[data-test="group-info-avatar-img"]').exists()).toBe(
+    false,
+  )
+
+  // Cancel reverts to the saved avatar
+  await wrapper.get('[data-test="group-edit-profile-cancel"]').trigger('click')
+  expect(
+    wrapper.get('[data-test="group-info-avatar-img"]').attributes('src'),
+  ).toBe('data:image/png;base64,c2F2ZWQtYXZhdGFy')
+  expect(mockStore.updateGroupProfile).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
