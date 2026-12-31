@@ -375,4 +375,37 @@ describe('ChatMessage shows a long text sent as several text items', () => {
       wrapper.findAllComponents({ name: 'ChatMessageReply' }),
     ).toHaveLength(1)
   })
+
+  it('orders text above interactive game cards (keeping reply first) and deduplicates digital-goods errors', async () => {
+    const { wrapper } = mountFailed()
+    await wrapper.setProps({
+      message: {
+        ...(wrapper.props('message') as object),
+        status: 'confirmed',
+        items: [
+          {
+            type: 'rps',
+            action: 'start',
+            matchId: 'm1',
+            commitHash: 'aa'.repeat(32),
+          },
+          { type: 'reply', payloadDigest: 'ab'.repeat(32) },
+          { type: 'text', text: 'Stake exceeded limit; refunded.' },
+          {
+            type: 'digital-goods',
+            action: 'error',
+            message: 'Stake exceeded limit',
+          },
+        ],
+      } as never,
+    })
+    const vm = wrapper.vm as unknown as {
+      displayedItems: { item: { type: string } }[]
+    }
+    expect(vm.displayedItems.map(entry => entry.item.type)).toEqual([
+      'reply',
+      'text',
+      'rps',
+    ])
+  })
 })

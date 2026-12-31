@@ -369,6 +369,28 @@ describe('ChatMessageRps.vue', () => {
     late.unmount()
   })
 
+  test('a move stops waiting once the bot sends a newer message (e.g. refund + new round)', () => {
+    const nextStart: RpsItem = {
+      type: 'rps',
+      action: 'start',
+      matchId: 'm2',
+      commitHash,
+    }
+    store.activeConversation = {
+      messages: [
+        { outbound: true, items: [mine], serverTime: Date.now() - 44_000 },
+        {
+          outbound: false,
+          items: [nextStart],
+          serverTime: Date.now() - 40_000,
+        },
+      ],
+    }
+    const wrapper = mountCard(store.activeConversation.messages[0].items[0])
+    expect(wrapper.find('[data-testid="rps-waiting"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   test('play again asks the bot for a new match, with no stamp', async () => {
     chat(
       { outbound: true, item: mine },

@@ -19,6 +19,44 @@ const protobuf = (bytes: Uint8Array, status = 200) =>
     headers: { 'content-type': 'application/x-protobuf' },
   })
 
+test('queries displayTxid first on standard Lotus Chronik and succeeds in 1 request with zero 404s', async () => {
+  const displayTxid = legacyChronikTxid(txid)
+  const tx = {
+    ...CoreProto.Tx.decode(new Uint8Array()),
+    txid: fromHex(txid),
+    version: 7,
+    inputs: [],
+    outputs: [],
+    lockTime: 0,
+    block: undefined,
+    timeFirstSeen: 0n,
+    size: 0,
+    isCoinbase: false,
+    tokenEntries: [],
+    tokenFailedParsings: [],
+    tokenStatus: 0,
+    isFinal: false,
+    txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+  }
+  const fetch = jest.fn(async (url: string) => {
+    if (url === `${base}/tx/${displayTxid}`) {
+      return protobuf(Tx.encode(tx).finish())
+    }
+    return protobuf(
+      ChronikError.encode({ msg: 'upstream Chronik error' }).finish(),
+      404,
+    )
+  })
+  const indexer = chronikLotusIndexer({ url: base, fetch })
+
+  await expect(indexer.transactionState(txid)).resolves.toBe('pending')
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledWith(
+    `${base}/tx/${displayTxid}`,
+    expect.objectContaining({ method: 'GET' }),
+  )
+})
+
 test("looks up the native txid and recognizes the relay's redacted 404", async () => {
   const fetch = jest.fn(() =>
     Promise.resolve(
@@ -308,10 +346,10 @@ test("reads work with a browser's fetch, which refuses to be called as another o
     globalThis.fetch = original
   }
   expect(calls).toEqual([
-    lookup,
     legacyLookup,
     lookup,
     legacyLookup,
+    lookup,
     `${base}/status`,
   ])
 })
@@ -387,8 +425,8 @@ test('a restart keeps the original input claimed when the node already knows the
   expect(wallet.pendingSends()).toEqual([pending])
   expect(JSON.parse(record)).toEqual(initial)
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    `${base}/tx/${signed.txid}`,
     `${base}/tx/${legacyChronikTxid(signed.txid)}`,
+    `${base}/tx/${signed.txid}`,
     `${base}/broadcast-tx`,
   ])
   expect(

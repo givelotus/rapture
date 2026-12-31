@@ -371,14 +371,15 @@ export function chronikLotusIndexer(params: {
     },
     hasHistory: async root => (await readCoinSnapshot(root)).hasHistory(root),
     async transactionState(txid) {
-      // Some nodes take native digests at `/tx/:id`, others take display order.
+      // Standard Lotus Chronik indexes `/tx/:id` by display order; legacy nodes
+      // may use native digests. Try display order first to avoid 404 console spam.
       const displayTxid = reverseHex32(txid)
       const lookups: ReadonlyArray<readonly [ChronikClient, string]> =
         displayTxid === txid
-          ? [[nativeClient, txid]]
+          ? [[client, displayTxid]]
           : [
-              [nativeClient, txid],
               [client, displayTxid],
+              [nativeClient, txid],
             ]
       for (const [txClient, pathTxid] of lookups) {
         try {

@@ -17,7 +17,10 @@ import basketDefinition from './historical/basket.json'
 import { PriceFeedsClient } from './client'
 import { ChainlinkProvider } from './providers/chainlink'
 import type { PriceSample } from './types'
-import { CHAIN_STATS_REFRESH_INTERVAL_MS } from './config'
+import {
+  CHAIN_STATS_REFRESH_INTERVAL_MS,
+  LOTUS_EXPLORER_PRICE_URL,
+} from './config'
 import { windowedElectricityAggregate } from './electricity-aggregate'
 import {
   ELECTRICITY_AGGREGATE,
@@ -318,14 +321,21 @@ export function bundledFeed(
   }
 }
 
+export interface LotusPriceObservation {
+  readonly priceUsd: number
+  readonly timestampMs: number
+}
+
 export interface DirectFeedOptions {
   fetchFn?: typeof fetch
   timeoutMs?: number
   now?: () => number
-  /** Stand-ins for the two direct fetches, for tests. */
+  /** Stand-ins for the direct fetches, for tests. */
   fetchPrices?: (symbols: string[]) => Promise<Record<string, number>>
   /** Dated XAU/USD observation, separate from collection-time coin sampling. */
   fetchGold?: () => Promise<PriceSample | null>
+  /** Lotus USD/XPI energy-spend reference observation from explorer.lotus.net. */
+  fetchLotusPrice?: () => Promise<LotusPriceObservation | null>
   fetchStats?: (blockchairChain: string) => Promise<MiningStats | null>
   /**
    * The time (unix seconds) of the latest point the caller already holds for a series,
@@ -354,6 +364,62 @@ async function datedGold(
       'GOLD',
       controller.signal,
     )
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function fetchLotusExplorerPrice(
+  options: Pick<DirectFeedOptions, 'fetchFn' | 'timeoutMs' | 'now'> = {},
+): Promise<LotusPriceObservation | null> {
+  const fetchFn = options.fetchFn ?? globalThis.fetch
+  if (typeof fetchFn !== 'function') return null
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 4000)
+  try {
+    const response = await fetchFn(LOTUS_EXPLORER_PRICE_URL, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
+    if (!response.ok) return null
+    const body = (await response.json()) as {
+      data?: {
+        usd_per_xpi?: unknown
+        observed_at?: unknown
+      }
+      snapshot?: {
+        time?: unknown
+      }
+    }
+    const rawUsd = body?.data?.usd_per_xpi
+    const priceUsd =
+      typeof rawUsd === 'number'
+        ? rawUsd
+        : typeof rawUsd === 'string'
+          ? Number(rawUsd)
+          : NaN
+    if (!Number.isFinite(priceUsd) || priceUsd <= 0) return null
+    const nowMs = (options.now ?? Date.now)()
+    const observedAt = body?.data?.observed_at
+    const snapshotTime = body?.snapshot?.time
+    let timestampMs = nowMs
+    if (typeof observedAt === 'string' && observedAt.trim()) {
+      const parsed = Date.parse(observedAt)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        timestampMs = Math.min(parsed, nowMs)
+      }
+    } else if (
+      typeof snapshotTime === 'number' &&
+      Number.isFinite(snapshotTime) &&
+      snapshotTime > 0
+    ) {
+      const ms = snapshotTime > 1e12 ? snapshotTime : snapshotTime * 1000
+      timestampMs = Math.min(ms, nowMs)
+    }
+    return { priceUsd, timestampMs: Math.floor(timestampMs) }
+  } catch {
+    return null
   } finally {
     clearTimeout(timer)
   }
@@ -421,9 +487,12 @@ export async function directLatestFeed(
       return [blockchair]
     },
   )
-  const [prices, gold] = await Promise.all([
+  const [prices, gold, lotus] = await Promise.all([
     (options.fetchPrices ?? (s => medianPrices(s, options)))(symbols),
     (options.fetchGold ?? (() => datedGold(options)))().catch(() => null),
+    (
+      options.fetchLotusPrice ?? (() => fetchLotusExplorerPrice(options))
+    )().catch(() => null),
     ...due.map(async chain => {
       const stats = await fetchStats(chain).catch(() => null)
       if (stats) statsCache.set(chain, stats)
@@ -466,6 +535,21 @@ export async function directLatestFeed(
       'Chainlink XAU/USD (Arbitrum)',
       Math.floor(gold.timestamp / 1000),
       gold.price,
+    )
+  }
+  if (
+    lotus &&
+    Number.isFinite(lotus.priceUsd) &&
+    lotus.priceUsd > 0 &&
+    Number.isSafeInteger(lotus.timestampMs) &&
+    lotus.timestampMs > 0 &&
+    lotus.timestampMs <= clock()
+  ) {
+    out[seriesName('price', 'lotus-mainnet')] = live(
+      'USD',
+      'Lotus Explorer energy-spend reference',
+      Math.floor(lotus.timestampMs / 1000),
+      lotus.priceUsd,
     )
   }
   for (const [asset, { symbol, blockchair }] of Object.entries(DIRECT_ASSETS)) {

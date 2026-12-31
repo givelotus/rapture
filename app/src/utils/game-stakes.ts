@@ -3,6 +3,7 @@
  * on. The rule itself is headless and shared with the bots (`stakeMinimumWei`); this is only
  * how the app reads the floor and which amounts it puts on buttons.
  */
+import { avuToRawCeil } from '@frank/wallet/oracle/stamp-policy'
 import {
   stakeAllowed,
   stakeMinimumWei,
@@ -14,12 +15,51 @@ import { formatDisplayAmount, registryAmountAdapter } from './chain-amount'
  * chain the conversation is on, as Chat.vue last read it (zero while it is not known). */
 export const PAYMENT_FLOOR_INJECTION = 'paymentFloorWei'
 
-/** The paid stakes a game card offers at `paymentFloorWei`: the smallest stake the game takes
- * (`stakeMinimumWei`, the rule the bots enforce) and two and five times it. None while the
- * floor is not known: a card never offers a stake the wallet or the table would refuse. */
-export function stakeChipsWei(paymentFloorWei: bigint): bigint[] {
+const AVU_CHIP_TARGETS = ['0.01', '0.05', '0.1'] as const
+
+export interface StakeChipsOptions {
+  readonly avuPerCoin?: number
+  readonly decimals?: number
+}
+
+function roundToSigFigs(value: bigint, sigFigs = 2): bigint {
+  if (value <= 0n) return 0n
+  const digits = value.toString()
+  if (digits.length <= sigFigs) return value
+  const factor = 10n ** BigInt(digits.length - sigFigs)
+  return ((value + factor / 2n) / factor) * factor
+}
+
+/** The paid stakes a game card offers at `paymentFloorWei`. When a positive AVU rate is known
+ * for the chain, offers 0.01, 0.05, and 0.1 AVU rounded to 2 significant digits (clamped to the
+ * minimum and deduplicated); otherwise offers `[min, 2*min, 5*min]`. None while the floor is not
+ * known: a card never offers a stake the wallet or the table would refuse. */
+export function stakeChipsWei(
+  paymentFloorWei: bigint,
+  options?: StakeChipsOptions,
+): bigint[] {
   const minimum = stakeMinimumWei(paymentFloorWei)
-  return minimum > 0n ? [minimum, 2n * minimum, 5n * minimum] : []
+  if (minimum <= 0n) return []
+  const avuPerCoin = options?.avuPerCoin
+  const decimals = options?.decimals
+  if (
+    avuPerCoin !== undefined &&
+    Number.isFinite(avuPerCoin) &&
+    avuPerCoin > 0 &&
+    decimals !== undefined &&
+    Number.isInteger(decimals) &&
+    decimals >= 0
+  ) {
+    const chips: bigint[] = []
+    for (const target of AVU_CHIP_TARGETS) {
+      const raw = avuToRawCeil(target, avuPerCoin, decimals)
+      const rounded = roundToSigFigs(raw, 2)
+      const chip = rounded < minimum ? minimum : rounded
+      if (!chips.includes(chip)) chips.push(chip)
+    }
+    return chips
+  }
+  return [minimum, 2n * minimum, 5n * minimum]
 }
 
 /** Why a stake typed on a game card cannot be sent, in the words the player is shown ('' when

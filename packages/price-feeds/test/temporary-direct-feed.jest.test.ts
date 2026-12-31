@@ -15,6 +15,7 @@ import {
   bundledFeed,
   bundledSeries,
   directLatestFeed,
+  fetchLotusExplorerPrice,
   multiplySeries,
   resetDirectFeedCache,
 } from '../src/temporary-direct-feed'
@@ -156,6 +157,7 @@ describe('the latest answer, filled directly', () => {
     const feed = await directLatestFeed({
       now: () => fetched,
       fetchPrices: everyPrice,
+      fetchLotusPrice: async () => null,
       fetchStats: async chain => ({
         ...stats(chain),
         fetchedAt: fetched,
@@ -171,6 +173,7 @@ describe('the latest answer, filled directly', () => {
     const feed = await directLatestFeed({
       now: () => fetched,
       fetchPrices: everyPrice,
+      fetchLotusPrice: async () => null,
       fetchStats: async chain => ({
         ...stats(chain),
         fetchedAt: fetched,
@@ -186,6 +189,7 @@ describe('the latest answer, filled directly', () => {
       now: () => NOW,
       fetchPrices: everyPrice,
       fetchGold: async () => null,
+      fetchLotusPrice: async () => null,
       fetchStats: async chain => ({ ...stats(chain), feeCoins24h: undefined }),
     })
     expect(parseOracleFeed(JSON.parse(JSON.stringify(feed)))).toBeDefined()
@@ -205,6 +209,7 @@ describe('the latest answer, filled directly', () => {
     const feed = await directLatestFeed({
       now: () => NOW,
       fetchPrices: everyPrice,
+      fetchLotusPrice: async () => null,
       fetchStats: async chain => stats(chain),
     })
     expect(parseOracleFeed(JSON.parse(JSON.stringify(feed)))).toBeDefined()
@@ -254,6 +259,7 @@ describe('the latest answer, filled directly', () => {
     const feed = await directLatestFeed({
       now: () => NOW,
       fetchPrices: async () => ({}),
+      fetchLotusPrice: async () => null,
       fetchStats: async () => null,
     })
     const price = feed.series['price/btc-mainnet']
@@ -272,6 +278,7 @@ describe('the latest answer, filled directly', () => {
     const feed = await directLatestFeed({
       now: () => NOW,
       fetchPrices: everyPrice,
+      fetchLotusPrice: async () => null,
       fetchStats,
       // Every chain but Monero was read twenty minutes ago, before the restart.
       heldAt: name => (name === 'hashrate/xmr-mainnet' ? undefined : savedAt),
@@ -288,6 +295,7 @@ describe('the latest answer, filled directly', () => {
     await directLatestFeed({
       now: () => NOW + 45 * 60 * 1000,
       fetchPrices: everyPrice,
+      fetchLotusPrice: async () => null,
       fetchStats: later,
       heldAt: () => savedAt,
     })
@@ -300,7 +308,12 @@ describe('the latest answer, filled directly', () => {
       ...stats(chain),
       fetchedAt: clock,
     }))
-    const options = { now: () => clock, fetchPrices: everyPrice, fetchStats }
+    const options = {
+      now: () => clock,
+      fetchPrices: everyPrice,
+      fetchLotusPrice: async () => null,
+      fetchStats,
+    }
     await directLatestFeed(options)
     expect(fetchStats).toHaveBeenCalledTimes(6)
     clock += 10 * 60 * 1000
@@ -326,6 +339,7 @@ describe('dated direct Gold observations', () => {
   const options = {
     now: () => now,
     fetchPrices: async () => ({}),
+    fetchLotusPrice: async () => null,
     fetchStats: async () => null,
   }
   it('stores actual observation time, unit and price without backfill', async () => {
@@ -350,4 +364,54 @@ describe('dated direct Gold observations', () => {
       expect(feed.series['price/gold']).toBeUndefined()
     },
   )
+})
+
+describe('Lotus Explorer price feed', () => {
+  const now = Date.parse('2026-12-31T00:40:00Z')
+
+  it('ingests usd_per_xpi and observed_at from explorer.lotus.net into price/lotus-mainnet', async () => {
+    const usdPerXpiRaw = '0.0000000276214047659418418949785'
+    const expectedUsdPerXpi = Number(usdPerXpiRaw)
+    const mockFetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        api_version: '1',
+        data: {
+          asset: 'XPI',
+          avu_per_xpi: '0.00000030154372015220351413732',
+          usd_per_xpi: usdPerXpiRaw,
+          observed_at: '2026-12-31T00:39:49.855272898Z',
+        },
+      }),
+    })) as unknown as typeof fetch
+
+    const observed = await fetchLotusExplorerPrice({
+      fetchFn: mockFetch,
+      now: () => now,
+    })
+    expect(observed).toEqual({
+      priceUsd: expectedUsdPerXpi,
+      timestampMs: Math.floor(Date.parse('2026-12-31T00:39:49.855272898Z')),
+    })
+
+    const feed = await directLatestFeed({
+      now: () => now,
+      fetchFn: mockFetch,
+      fetchPrices: async () => ({}),
+      fetchGold: async () => null,
+      fetchStats: async () => null,
+    })
+    expect(feed.series['price/lotus-mainnet']).toMatchObject({
+      unit: 'USD',
+      stale: false,
+      asOf: Math.floor(Date.parse('2026-12-31T00:39:49.855272898Z') / 1000),
+      points: [
+        [
+          Math.floor(Date.parse('2026-12-31T00:39:49.855272898Z') / 1000),
+          expectedUsdPerXpi,
+        ],
+      ],
+    })
+    expect(parseOracleFeed(JSON.parse(JSON.stringify(feed)))).toBeDefined()
+  })
 })
