@@ -82,6 +82,11 @@ function group(id: string, name: string) {
       epoch: 1,
       groupSecretKeyHex: 'aa',
       avatar: undefined as { mimeType: string; dataBase64: string } | undefined,
+      pendingJoinRequests: [] as Array<{
+        requestId: string
+        identityPubKey: string
+        createdAtMs: number
+      }>,
       roster: [
         {
           address: mockOwn,
@@ -369,5 +374,77 @@ it('updates the group avatar preview live in Edit group mode before Save, and re
     wrapper.get('[data-test="group-info-avatar-img"]').attributes('src'),
   ).toBe('data:image/png;base64,c2F2ZWQtYXZhdGFy')
   expect(mockStore.updateGroupProfile).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+it('invites by Lotus xpi1... address, formats join requests as Lotus addresses, saves pending avatar, and resets edit state on route change', async () => {
+  mockStore.conversations[FIRST].groupState.pendingJoinRequests = [
+    {
+      requestId: 'req-1',
+      identityPubKey: MEMBER_PUBKEY,
+      createdAtMs: 1_700_000_000_000,
+    },
+  ]
+  const wrapper = open()
+
+  // Pending join request renders Lotus address, never 0x...
+  const joinReqRow = wrapper.get('[data-test="group-join-request-row"]')
+  expect(joinReqRow.text()).toContain('xpi1p2...2222')
+  expect(joinReqRow.text()).not.toMatch(/0x[0-9a-f]{4}/i)
+
+  // Inviting by Lotus xpi1... address enables the button and dispatches the invite
+  await wrapper
+    .get('[data-test="invite-group-member-input"]')
+    .setValue(MEMBER_LOTUS)
+  const inviteBtn = wrapper.get('[data-test="invite-group-member-btn"]')
+  expect((inviteBtn.element as HTMLButtonElement).disabled).toBe(false)
+  await inviteBtn.trigger('click')
+  await flushPromises()
+  expect(mockStore.inviteMemberToGroup).toHaveBeenCalledWith({
+    conversationId: FIRST,
+    memberAddress: MEMBER_LOTUS,
+  })
+
+  // Selecting an avatar and clicking Save persists the pending avatar and closes edit mode
+  await wrapper.get('[data-test="group-edit-profile-toggle"]').trigger('click')
+  const fileInput = wrapper.get('[data-test="group-avatar-file-input"]')
+  const fakeFile = new File(['img'], 'avatar.png', { type: 'image/png' })
+  Object.defineProperty(fileInput.element, 'files', {
+    value: [fakeFile],
+    configurable: true,
+  })
+  await fileInput.trigger('change')
+  await flushPromises()
+  await wrapper.get('[data-test="group-save-profile-btn"]').trigger('click')
+  await flushPromises()
+  expect(mockStore.updateGroupProfile).toHaveBeenCalledWith({
+    conversationId: FIRST,
+    name: 'First group',
+    description: '',
+    avatar: { mimeType: 'image/webp', dataBase64: 'bmV3LWF2YXRhcg==' },
+  })
+  expect(
+    wrapper.find('[data-test="group-edit-profile-section"]').exists(),
+  ).toBe(false)
+
+  // Switching conversations while editing resets edit mode and pending avatar preview
+  await wrapper.get('[data-test="group-edit-profile-toggle"]').trigger('click')
+  const fileInput2 = wrapper.get('[data-test="group-avatar-file-input"]')
+  Object.defineProperty(fileInput2.element, 'files', {
+    value: [fakeFile],
+    configurable: true,
+  })
+  await fileInput2.trigger('change')
+  await flushPromises()
+  expect(
+    wrapper.get('[data-test="group-info-avatar-img"]').attributes('src'),
+  ).toBe('data:image/webp;base64,bmV3LWF2YXRhcg==')
+  await wrapper.setProps({ conversationId: SECOND })
+  expect(
+    wrapper.find('[data-test="group-edit-profile-section"]').exists(),
+  ).toBe(false)
+  expect(wrapper.find('[data-test="group-info-avatar-img"]').exists()).toBe(
+    false,
+  )
   wrapper.unmount()
 })

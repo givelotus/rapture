@@ -232,7 +232,7 @@
             <!-- The typed price, read back in the network's unit with what it is now. -->
             <div
               v-if="canSetPrice && newPriceWei !== undefined"
-              class="text-caption q-mt-xs"
+              class="text-caption"
               data-test="group-write-price-preview"
             >
               {{
@@ -244,7 +244,7 @@
             </div>
             <div
               v-if="refusalText"
-              class="text-caption text-negative q-mt-xs"
+              class="text-caption text-negative"
               role="alert"
               data-test="group-info-price-refused"
             >
