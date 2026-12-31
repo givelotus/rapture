@@ -3344,6 +3344,11 @@ export const rawFrFR = {
     copyInviteLinkBtn: 'Copier le lien',
     revokeInviteLinkBtn: 'Révoquer le lien',
     pendingJoinRequestsHeading: 'Demandes d’adhésion ({count})',
+    pendingJoinRequestBannerSingle:
+      '1 personne a demandé à rejoindre ce groupe.',
+    pendingJoinRequestBannerMultiple:
+      '{count} personnes ont demandé à rejoindre ce groupe.',
+    reviewJoinRequestsBtn: 'Examiner',
     refreshJoinRequestsBtn: 'Actualiser',
     approveJoinRequestBtn: 'Approuver',
     rejectJoinRequestBtn: 'Refuser',

@@ -773,6 +773,66 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
     expect(sync).not.toHaveBeenCalled()
   })
 
+  it('triggers refreshGroupJoinRequests on wakeup and sync for admins, catches errors, and skips non-admins', async () => {
+    const alice = await makeGroup()
+    const bob = await inviteBob(alice.group, alice.client)
+
+    const aliceRefresh = jest
+      .spyOn(alice.chats, 'refreshGroupJoinRequests')
+      .mockResolvedValue([])
+    const bobRefresh = jest
+      .spyOn(bob.chats, 'refreshGroupJoinRequests')
+      .mockResolvedValue([])
+
+    currentOwnAddress = BOB
+    await bob.chats.approveGroupInvite(bob.group.id)
+    // Non-admin member sync (including the background sync from approveGroupInvite)
+    // must not trigger refreshGroupJoinRequests.
+    await expect(
+      bob.chats.syncGroupConversation(bob.group.id, {
+        relayClient: alice.client,
+        ownAddress: BOB,
+      }),
+    ).resolves.toBe(0)
+    expect(bobRefresh).not.toHaveBeenCalled()
+
+    let aliceWake!: () => Promise<void>
+    jest
+      .spyOn(alice.client, 'subscribeGroupMessages')
+      .mockImplementation((_id, _epoch, _token, callback) => {
+        aliceWake = callback
+        return { close: jest.fn() }
+      })
+
+    currentOwnAddress = ALICE
+    const stopAlice = alice.chats.startGroupLiveDelivery()
+    try {
+      await aliceWake()
+      expect(aliceRefresh).toHaveBeenCalledWith({
+        conversationId: alice.group.id,
+      })
+
+      // A failing background join-request refresh must not fail group sync.
+      const warn = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined)
+      try {
+        aliceRefresh.mockRejectedValueOnce(new Error('relay down'))
+        await expect(
+          alice.chats.syncGroupConversation(alice.group.id, {
+            relayClient: alice.client,
+            ownAddress: ALICE,
+          }),
+        ).resolves.toBe(0)
+        await Promise.resolve()
+      } finally {
+        warn.mockRestore()
+      }
+    } finally {
+      stopAlice()
+    }
+  })
+
   it('cancels an in-flight durable read before persistence when stop-following wins', async () => {
     const physicalOpen = guardPhysicalStoreOpen()
     try {

@@ -3233,6 +3233,10 @@ export const rawEnUS = {
     copyInviteLinkBtn: 'Copy link',
     revokeInviteLinkBtn: 'Revoke link',
     pendingJoinRequestsHeading: 'Join requests ({count})',
+    pendingJoinRequestBannerSingle: '1 person requested to join this group.',
+    pendingJoinRequestBannerMultiple:
+      '{count} people requested to join this group.',
+    reviewJoinRequestsBtn: 'Review',
     refreshJoinRequestsBtn: 'Refresh',
     approveJoinRequestBtn: 'Approve',
     rejectJoinRequestBtn: 'Reject',

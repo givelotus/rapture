@@ -110,6 +110,28 @@
           /></template>
         </UiBanner>
         <UiBanner
+          v-if="showPendingJoinRequestsBanner"
+          class="q-pa-sm"
+          data-testid="group-join-requests-banner"
+          role="status"
+        >
+          {{
+            pendingJoinRequestCount === 1
+              ? $t('groupChat.pendingJoinRequestBannerSingle')
+              : $t('groupChat.pendingJoinRequestBannerMultiple', {
+                  count: pendingJoinRequestCount,
+                })
+          }}
+          <template #action>
+            <UiButton
+              flat
+              :label="$t('groupChat.reviewJoinRequestsBtn')"
+              data-testid="review-group-join-requests"
+              @click="openGroupInfo"
+            />
+          </template>
+        </UiBanner>
+        <UiBanner
           v-for="request in participantRequests"
           :key="request.senderAddress"
           data-testid="participant-request-banner"
@@ -3375,6 +3397,15 @@ export default defineComponent({
         errorNotify(error, { fallbackKey: 'groupChat.syncFailed' })
       }
     },
+    openGroupInfo(): void {
+      if (this.conversation?.kind !== 'group' || !this.$router) return
+      void Promise.resolve(
+        this.$router.push({
+          name: 'group-info',
+          params: { address: this.conversation.id },
+        }),
+      ).catch(() => undefined)
+    },
     async decideGroupInvite(approve: boolean) {
       if (!this.conversation) return
       try {
@@ -3755,6 +3786,18 @@ export default defineComponent({
             m.role === 'admin' &&
             sameCanonicalAddress(m.address, this.ownAddress),
         ) === true
+      )
+    },
+    pendingJoinRequestCount(): number {
+      return this.conversation?.groupState?.pendingJoinRequests?.length ?? 0
+    },
+    showPendingJoinRequestsBanner(): boolean {
+      return Boolean(
+        this.conversation?.kind === 'group' &&
+        this.conversation.membershipStatus === 'joined' &&
+        (this.isCurrentUserGroupAdmin ||
+          this.conversation.groupState?.groupSecretKeyHex) &&
+        this.pendingJoinRequestCount > 0,
       )
     },
     canPinInCurrentChat(): boolean {
