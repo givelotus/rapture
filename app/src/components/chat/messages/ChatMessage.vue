@@ -193,7 +193,9 @@
           each shown item's first index in `message.items`. -->
                   <template v-else>
                     <template
-                      v-for="{ item, index: subIndex } in displayedItems"
+                      v-for="(
+                        { item, index: subIndex }, itemPos
+                      ) in displayedItems"
                       :key="subIndex"
                     >
                       <chat-message-reply
@@ -271,6 +273,9 @@
                         v-else-if="
                           item.type == 'blackjack-hand' && blackjackItem
                         "
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="blackjackItem"
                         :address="address"
                         :stamp-network="messageStampNetwork"
@@ -281,6 +286,9 @@
                       />
                       <chat-message-digital-goods
                         v-else-if="item.type == 'digital-goods'"
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="item"
                         :address="address"
                         :recipient-name="name"
@@ -288,6 +296,9 @@
                       />
                       <chat-message-raffle
                         v-else-if="item.type == 'raffle'"
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="item"
                         :offer-network="offerNetwork"
                         :address="address"
@@ -314,6 +325,9 @@
                       >
                       <chat-message-rps
                         v-else-if="item.type == 'rps'"
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="item"
                         :offer-network="offerNetwork"
                         :address="address"
@@ -322,6 +336,9 @@
                       />
                       <chat-message-dice
                         v-else-if="item.type == 'dice'"
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="item"
                         :offer-network="offerNetwork"
                         :address="address"
@@ -330,6 +347,9 @@
                       />
                       <chat-message-poker
                         v-else-if="item.type == 'poker'"
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="item"
                         :offer-network="escrowNetwork"
                         :address="address"
@@ -337,6 +357,9 @@
                       />
                       <chat-message-liars-dice
                         v-else-if="item.type == 'liars-dice'"
+                        :class="{
+                          'chat-interactive-card--spaced': itemPos > 0,
+                        }"
                         :item="item"
                         :offer-network="escrowNetwork"
                         :address="address"
@@ -598,6 +621,16 @@ import type { ChatImageAttachment } from '../../../utils/chat-binary'
 
 /** Re-exported for the bubble's own tests: how long it keeps reading a stamp it holds no coin for. */
 export { STAMP_NONE_PATIENCE_MS }
+
+const INTERACTIVE_CARD_TYPES = new Set([
+  'rps',
+  'dice',
+  'blackjack-hand',
+  'raffle',
+  'poker',
+  'liars-dice',
+  'digital-goods',
+])
 
 export default defineComponent({
   name: 'ChatMessage',
@@ -1118,12 +1151,45 @@ export default defineComponent({
       return soleHandItem(this.message.items)
     },
     /** The items as shown, each with its index in `message.items`: consecutive text items are
-     * one text. */
+     * one text. When a message mixes text with interactive game/catalog cards, replies stay first
+     * and text renders above the cards so explanations are read first. */
     displayedItems(): { item: MessageItem; index: number }[] {
-      return joinConsecutiveTextItemsIndexed(this.message.items).filter(
+      const items = joinConsecutiveTextItemsIndexed(this.message.items).filter(
         ({ item }) =>
           !isBlackjackPaymentNetwork(item) && !isStampOfferNetwork(item),
       )
+      const bubbleTexts = items
+        .filter(
+          (
+            entry,
+          ): entry is {
+            item: Extract<MessageItem, { type: 'text' }>
+            index: number
+          } => entry.item.type === 'text',
+        )
+        .map(entry => this.effectiveItemText(entry.item.text).trim())
+        .filter(Boolean)
+      const deduped = items.filter(({ item }) => {
+        if (item.type !== 'digital-goods' || item.action !== 'error') {
+          return true
+        }
+        const errorText = (item.message ?? '').trim()
+        if (!errorText) return true
+        return !bubbleTexts.some(
+          text => text === errorText || text.startsWith(errorText),
+        )
+      })
+      const hasText = deduped.some(({ item }) => item.type === 'text')
+      const hasCard = deduped.some(({ item }) =>
+        INTERACTIVE_CARD_TYPES.has(item.type),
+      )
+      if (!hasText || !hasCard) return deduped
+      const replies = deduped.filter(({ item }) => item.type === 'reply')
+      const textItems = deduped.filter(({ item }) => item.type === 'text')
+      const rest = deduped.filter(
+        ({ item }) => item.type !== 'reply' && item.type !== 'text',
+      )
+      return [...replies, ...textItems, ...rest]
     },
     // This message's pictures that passed vetting, by position among its image items.
     shownAttachments(): ChatImageAttachment[] {
@@ -1476,6 +1542,9 @@ export default defineComponent({
   opacity: 0.7;
   font-size: 0.75rem;
   margin-top: 2px;
+}
+.chat-interactive-card--spaced {
+  margin-top: 10px;
 }
 .chat-reaction-pills {
   flex-wrap: wrap;

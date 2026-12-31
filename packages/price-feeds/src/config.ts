@@ -48,4 +48,8 @@ export const ORACLE_ENDPOINTS = {
   },
   /** Chain statistics (difficulty, issuance, supply): `${stats}/<chain>/stats`. */
   blockchair: { stats: 'https://api.blockchair.com' },
+  /** Lotus energy-spend reference price (`usd_per_xpi`, `avu_per_xpi`). */
+  lotusExplorer: { price: 'https://explorer.lotus.net/api/v1/explorer/price' },
 } as const
+
+export const LOTUS_EXPLORER_PRICE_URL = ORACLE_ENDPOINTS.lotusExplorer.price

@@ -406,8 +406,7 @@ export const rawFrFR = {
       'payment-not-confirmed': 'Le paiement de la mise n’a pas été confirmé.',
     },
     dicePractice: 'Entraînement',
-    stakeMinimum:
-      'La mise minimale est de {amount} : deux fois le paiement minimal du réseau, pour qu’un gain ou un remboursement puisse toujours être payé.',
+    stakeMinimum: 'Min {amount}.',
     stakeBelowMinimum:
       'Cette mise est inférieure à la mise minimale de {amount}. Misez au moins {amount}, ou jouez gratuitement.',
     diceAboveTableLimit:
@@ -420,16 +419,14 @@ export const rawFrFR = {
     moveNotSent:
       'Non envoyé. Utilisez Réessayer sur votre message ci-dessous, ou supprimez-le pour choisir à nouveau.',
     notVerified: 'NON VÉRIFIÉ.',
-    diceVerified:
-      'Vérifié : le secret correspond à l’engagement sur lequel vous avez misé, et le nombre, le résultat et le gain en découlent, avec votre propre valeur aléatoire.',
+    diceVerified: 'Équité vérifiée.',
     diceHow: 'Comment cela a été vérifié',
     diceCommitment: 'Engagement (avant votre mise) : {value}',
     diceSecret: 'Secret (révélé) : {value}',
     diceSeed: 'Votre valeur aléatoire : {value}',
     diceRule:
       'SHA-256(secret) doit être égal à l’engagement ; le tirage correspond aux 16 premiers bits de HMAC-SHA256(secret, votre valeur).',
-    rpsVerified:
-      'Vérifié : le coup et le sel révélés par le bot correspondent à l’engagement envoyé avant votre coup.',
+    rpsVerified: 'Équité vérifiée.',
     rpsVerifiedPeer:
       'Vérifié : le coup et le sel révélés par votre adversaire correspondent à l’engagement envoyé avant votre coup.',
     rpsVerifiedOwn:
@@ -454,7 +451,7 @@ export const rawFrFR = {
     diceDealerReveal: 'Révéler le lancer ({rolled})',
     diceDealerPay: 'Révéler et payer {amount} (lancer {rolled})',
     diceDealerRefund: 'Rembourser la mise ({amount})',
-    rpsBotCommitted: 'Le bot s’est engagé sur son coup.',
+    rpsBotCommitted: 'Le bot a verrouillé son coup.',
     rpsPeerCommitted: 'Votre adversaire s’est engagé sur son coup.',
     rpsOwnCommitted:
       'Vous vous êtes engagé sur un coup caché. En attente du coup de votre pair.',

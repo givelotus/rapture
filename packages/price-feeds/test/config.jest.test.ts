@@ -8,6 +8,7 @@ import {
   COINGECKO_API_BASE,
   DEFAULT_ARBITRUM_RPC,
   KRAKEN_API_BASE,
+  LOTUS_EXPLORER_PRICE_URL,
   ORACLE_ENDPOINTS,
   ORACLE_REFRESH_INTERVAL_MS,
   PYTH_HERMES_URL,
@@ -44,6 +45,7 @@ describe('oracle configuration', () => {
       BINANCE_API_BASE,
       BINANCE_US_API_BASE,
       BLOCKCHAIR_API_BASE,
+      LOTUS_EXPLORER_PRICE_URL,
     ]).toEqual(
       Object.values(ORACLE_ENDPOINTS).flatMap(provider =>
         Object.values(provider),

@@ -202,7 +202,7 @@
           >
             The bot has committed to its secret for the next roll.
           </div>
-          <div class="text-body2 text-weight-medium q-mb-xs">1. Target:</div>
+          <div class="text-body2 text-weight-medium q-mb-xs">Target</div>
           <div class="row q-gutter-xs q-mb-sm">
             <UiButton
               v-for="preset in presets"
@@ -217,7 +217,6 @@
           </div>
 
           <template v-if="canPayOffer">
-            <div class="text-body2 text-weight-medium q-mb-xs">2. Stake:</div>
             <div class="row q-gutter-xs items-center q-mb-xs">
               <UiButton
                 v-for="chip in wagerChips"
@@ -243,18 +242,6 @@
               data-testid="dice-wager-input"
               style="max-width: 220px"
             />
-
-            <div
-              v-if="minimumStake > 0n"
-              class="text-body2 dice-muted q-mb-xs"
-              data-testid="dice-stake-minimum"
-            >
-              {{
-                $t('gameFairness.stakeMinimum', {
-                  amount: displayMon(minimumStake.toString()),
-                })
-              }}
-            </div>
           </template>
           <div v-else class="text-body2 dice-muted q-mb-xs">
             {{ $t('gameFairness.offerNetworkUnavailable') }}
@@ -265,10 +252,20 @@
             data-testid="dice-practice-description"
           >
             {{ $t('gameFairness.dicePracticeDescription') }}
+            <span v-if="minimumStake > 0n" data-testid="dice-stake-minimum">
+              · Min {{ displayMon(minimumStake.toString()) }}
+            </span>
           </div>
-          <div v-else class="text-body2 dice-muted q-mb-sm">
-            Your stake is paid with the bet message. A win pays
-            <strong class="text-positive">{{ estimatedPayout }}</strong>.
+          <div
+            v-else
+            class="text-body2 dice-muted q-mb-sm"
+            data-testid="dice-stake-minimum"
+          >
+            <template v-if="minimumStake > 0n">
+              Min {{ displayMon(minimumStake.toString()) }} ·
+            </template>
+            Win pays
+            <strong class="text-positive">{{ estimatedPayout }}</strong>
           </div>
           <div
             v-if="stakeError"
@@ -313,6 +310,8 @@
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
 import type { SatoshiDiceItem } from '@frank/cashweb/types/messages'
+import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
+import { ASSET_DECIMALS, type SupportedAsset } from '@frank/wallet/oracle'
 import { useStampOffer } from '../../../composables/useStampOffer'
 import {
   DICE_DEFAULT_TARGET,
@@ -322,6 +321,7 @@ import {
   type FairCheck,
 } from '@frank/wallet/message-item-plugins/dice/fair'
 import { useChatStore } from '../../../stores/chats'
+import { useSafeOracleStore } from '../../../stores/oracle'
 import { formatDisplayAmount } from '../../../utils/chain-amount'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import {
@@ -436,11 +436,22 @@ export default defineComponent({
     },
     /** Practice, then the paid stakes the floor allows; never a stake below the minimum. */
     wagerChips(): { label: string; value: string }[] {
+      const entry = getChainRegistryEntry(this.stampChain.chainId)
+      const asset = entry?.kind as SupportedAsset | undefined
+      const avuPerCoin =
+        asset && asset in ASSET_DECIMALS
+          ? useSafeOracleStore().current.rates[asset]
+          : undefined
+      const decimals =
+        asset && asset in ASSET_DECIMALS
+          ? ASSET_DECIMALS[asset]
+          : (entry?.nativeDecimals ?? undefined)
       return [
         { label: '', value: '' },
-        ...stakeChipsWei(
-          (this.paymentFloorWei as unknown as () => bigint)(),
-        ).map(wei => {
+        ...stakeChipsWei((this.paymentFloorWei as unknown as () => bigint)(), {
+          avuPerCoin,
+          decimals,
+        }).map(wei => {
           const value = this.stampChain.toDisplayAmount(wei)
           return { label: value, value }
         }),

@@ -72,6 +72,27 @@ describe('the rates computed once from the feed', () => {
     expect(unavailableOracleRates().rates).toEqual({})
   })
 
+  it('computes a valid lotus AVU rate from price/lotus-mainnet', () => {
+    const lotusUsdPerXpi = Number('0.0000000276214047659418418949785')
+    const lotusInputs: OracleInputs = {
+      ...inputs,
+      series: {
+        ...inputs.series,
+        'price/lotus-mainnet': {
+          points: [[T - 15, lotusUsdPerXpi]],
+          stale: false,
+        },
+      },
+    }
+    const rates = computeOracleRates(lotusInputs, T)
+    const hash = avuHashAt(lotusInputs, T)!
+    expect(priceAssetId('lotus')).toBe('lotus-mainnet')
+    expect(rates.rates.lotus).toBeGreaterThan(0)
+    expect(rates.rates.lotus).toBeCloseTo(lotusUsdPerXpi * hash.kwhPerValue, 15)
+    expect(rates.priceAt.lotus).toBe(T - 15)
+    expect(rates.priceStale.lotus).toBe(false)
+  })
+
   it('knows every wallet asset', () => {
     expect(SUPPORTED_ASSETS).toContain('monad')
     expect(SUPPORTED_ASSETS).toHaveLength(15)
