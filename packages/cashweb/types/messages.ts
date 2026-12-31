@@ -1246,13 +1246,14 @@ export interface Message {
    * Retry after the chain fee rose past it. Absent: the amount is the message's own and a Retry
    * never changes it. */
   stampIsDeliveryFee?: true
-  /** Transaction details backing a message's stamp payment. */
+  /** Transaction details backing a message's stamp or burn payment. */
   stampPayments?: Array<{
     network?: string
     vout?: number
     txHash: string
     destinationAddress: string
     valueWei: bigint
+    kind?: 'stamp' | 'burn'
   }>
   /** Present only while an outgoing message is unconfirmed. `status` is then `'pending'`
    * (sending), `'payment-pending'` (payment not yet confirmed; retried automatically with the same

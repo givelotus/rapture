@@ -371,6 +371,28 @@ describe('LevelMessageStore', () => {
     expect(deserializeMessageWrapper(encoded)).toEqual(wrapper())
   })
 
+  it('round-trips stampPayments[].kind for burn and stamp entries', () => {
+    const sample = wrapper()
+    sample.message.stampPayments = [
+      {
+        network: 'lotus-mainnet',
+        txHash: 'ab'.repeat(32),
+        destinationAddress: '',
+        valueWei: 100_000n,
+        kind: 'burn',
+      },
+      {
+        network: 'lotus-mainnet',
+        txHash: 'cd'.repeat(32),
+        destinationAddress: '91'.repeat(32),
+        valueWei: 546n,
+        kind: 'stamp',
+      },
+    ]
+    const encoded = serializeMessageWrapper(sample)
+    expect(deserializeMessageWrapper(encoded)).toEqual(sample)
+  })
+
   it('rejects unsafe legacy JSON numbers instead of silently changing their value', () => {
     const sample = wrapper()
     const encoded = JSON.stringify({
