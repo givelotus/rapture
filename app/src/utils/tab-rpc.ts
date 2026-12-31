@@ -24,6 +24,7 @@ export const TAB_RPC_METHODS = [
   'chats.clearChat',
   'chats.deleteChat',
   'chats.deleteConversation',
+  'chats.setConversationPinned',
   'chats.markConversationRead',
   'chats.createGroupConversation',
   'chats.sendGroupMessage',

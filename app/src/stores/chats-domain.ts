@@ -540,7 +540,7 @@ export function receivedValueAvu(
   )
 }
 
-/** Unread first, then highest received AVU: unread value for unread conversations,
+/** Pinned first, then unread, then highest received AVU: unread value for unread conversations,
  * total retained received value for read conversations. Unknown valuations follow known values
  * (including zero). Recency, then the stable conversation ID, break ties deterministically.
  * Compute each value once; the comparator never scans messages or reads wallets. */
@@ -551,18 +551,24 @@ export function sortConversationsByReceivedValue(
 ): Conversation[] {
   return conversations
     .map(conversation => {
+      const pinned = Boolean(
+        conversation.pinned ||
+        (conversation.pinnedAt !== undefined && conversation.pinnedAt > 0),
+      )
       const unread = conversation.totalUnreadMessages > 0
       const amount = unread
         ? unreadValueAvu(conversation, activeConversationId, value)
         : receivedValueAvu(conversation, value)
       return {
         conversation,
+        pinned,
         unread,
         amount:
           amount !== undefined && Number.isFinite(amount) ? amount : undefined,
       }
     })
     .sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
       if (a.unread !== b.unread) return a.unread ? -1 : 1
       if (a.amount === undefined && b.amount !== undefined) return 1
       if (b.amount === undefined && a.amount !== undefined) return -1
