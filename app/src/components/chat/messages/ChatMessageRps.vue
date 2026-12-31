@@ -49,7 +49,6 @@
             </div>
           </template>
           <template v-else-if="canPayOffer">
-            <div class="text-weight-medium q-mb-xs">Stake:</div>
             <div class="row items-center q-gutter-xs q-mb-xs">
               <UiButton
                 v-for="chip in wagerChips"
@@ -75,17 +74,6 @@
               style="max-width: 200px"
             />
             <div
-              v-if="minimumStake > 0n"
-              class="rps-muted q-mt-xs"
-              data-testid="rps-stake-minimum"
-            >
-              {{
-                $t('gameFairness.stakeMinimum', {
-                  amount: displayWager(minimumStake.toString()),
-                })
-              }}
-            </div>
-            <div
               v-if="stakeError"
               role="alert"
               class="text-negative q-mt-xs"
@@ -93,9 +81,15 @@
             >
               {{ stakeError }}
             </div>
-            <div class="rps-muted q-my-xs">
-              Your stake is paid with your move. A win pays twice the stake, a
-              tie returns it.
+            <div class="rps-muted q-my-xs" data-testid="rps-stake-minimum">
+              <template v-if="minimumStake > 0n">
+                {{
+                  $t('gameFairness.stakeMinimum', {
+                    amount: displayWager(minimumStake.toString()),
+                  })
+                }}
+              </template>
+              Win pays 2× · Tie refunds
             </div>
           </template>
           <div v-else class="rps-muted q-my-xs">
@@ -285,6 +279,8 @@
 <script lang="ts">
 import { defineComponent, PropType } from 'vue'
 import type { RpsItem } from '@frank/cashweb/types/messages'
+import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
+import { ASSET_DECIMALS, type SupportedAsset } from '@frank/wallet/oracle'
 import { useStampOffer } from '../../../composables/useStampOffer'
 import type { FairCheck } from '@frank/wallet/message-item-plugins/dice/fair'
 import {
@@ -296,6 +292,7 @@ import {
 } from '@frank/wallet/message-item-plugins/rps/fair'
 import { useChatStore } from '../../../stores/chats'
 import { useContactStore } from '../../../stores/contacts'
+import { useSafeOracleStore } from '../../../stores/oracle'
 import {
   BOT_ANSWER_WAIT_MS,
   chatGameItems,
@@ -396,11 +393,22 @@ export default defineComponent({
     },
     /** Free, then the paid stakes the floor allows; never a stake below the minimum. */
     wagerChips(): { label: string; value: string }[] {
+      const entry = getChainRegistryEntry(this.stampChain.chainId)
+      const asset = entry?.kind as SupportedAsset | undefined
+      const avuPerCoin =
+        asset && asset in ASSET_DECIMALS
+          ? useSafeOracleStore().current.rates[asset]
+          : undefined
+      const decimals =
+        asset && asset in ASSET_DECIMALS
+          ? ASSET_DECIMALS[asset]
+          : (entry?.nativeDecimals ?? undefined)
       return [
         { label: 'Free', value: '' },
-        ...stakeChipsWei(
-          (this.paymentFloorWei as unknown as () => bigint)(),
-        ).map(wei => {
+        ...stakeChipsWei((this.paymentFloorWei as unknown as () => bigint)(), {
+          avuPerCoin,
+          decimals,
+        }).map(wei => {
           const value = this.stampChain.toDisplayAmount(wei)
           return { label: value, value }
         }),
@@ -683,9 +691,35 @@ export default defineComponent({
         )
       )
         return null
-      const own = all.find(entry => entry.outbound && entry.item === this.item)
+      const ownIndex = all.findIndex(
+        entry => entry.outbound && entry.item === this.item,
+      )
+      const own = ownIndex >= 0 ? all[ownIndex] : undefined
       // A message that failed to send is not being answered: its own line says it failed.
       if (own?.failed) return null
+      // If the opponent/bot already sent a newer RPS card after this move (e.g. a new
+      // round after an over-limit refund), stop showing a stale waiting timer.
+      if (
+        ownIndex >= 0 &&
+        all.slice(ownIndex + 1).some(entry => !entry.outbound)
+      ) {
+        return null
+      }
+      // Also clear waiting if the opponent/bot sent any newer inbound message (e.g. text-only refund).
+      try {
+        const messages = useChatStore().activeConversation?.messages ?? []
+        const msgIndex = messages.findIndex(
+          msg => msg.outbound && msg.items?.includes(this.item),
+        )
+        if (
+          msgIndex >= 0 &&
+          messages.slice(msgIndex + 1).some(msg => !msg.outbound)
+        ) {
+          return null
+        }
+      } catch {
+        // Pinia store may be uninitialized in standalone component tests
+      }
       const sentAt = own?.timeMs || this.mountedAt
       const waited = Math.max(0, this.now - sentAt)
       return {

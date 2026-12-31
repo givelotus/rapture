@@ -144,11 +144,11 @@
         <!-- Tollbooth Screener Triage Banner for Inbound Paid-Stranger Requests -->
         <div
           v-if="isScreenerThread"
-          class="screener-triage-banner q-px-md q-py-sm row items-center justify-between q-gutter-xs"
+          class="screener-triage-banner q-px-md q-py-sm row wrap items-center justify-between q-gutter-xs"
           data-test="screener-triage-banner"
           data-testid="screener-triage-banner"
         >
-          <div class="row items-center no-wrap col">
+          <div class="screener-triage-banner__title row items-center col">
             <span
               class="text-caption text-weight-medium"
               data-test="screener-stamp-summary"
@@ -160,7 +160,9 @@
               }}
             </span>
           </div>
-          <div class="row items-center q-gutter-xs col-auto">
+          <div
+            class="screener-triage-banner__actions row wrap items-center q-gutter-xs col-auto"
+          >
             <UiButton
               dense
               unelevated
@@ -4345,5 +4347,18 @@ html.frank-keyboard-open .chat-input-bar {
   background: rgba(245, 158, 11, 0.12);
   border-bottom: 1px solid rgba(245, 158, 11, 0.35);
   z-index: 2;
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.screener-triage-banner__title {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.screener-triage-banner__actions {
+  min-width: 0;
+  flex-wrap: wrap;
 }
 </style>

@@ -395,8 +395,7 @@ export const rawEnUS = {
       'payment-not-confirmed': 'The bet payment was not confirmed.',
     },
     dicePractice: 'Practice',
-    stakeMinimum:
-      'The smallest stake is {amount}: twice the network’s minimum payment, so a win or a refund can always be paid back.',
+    stakeMinimum: 'Min {amount}.',
     stakeBelowMinimum:
       'That stake is below the smallest stake of {amount}. Choose at least {amount}, or play for free.',
     diceAboveTableLimit:
@@ -409,16 +408,14 @@ export const rawEnUS = {
     moveNotSent:
       'Not sent. Use Retry on your message below, or discard it to choose again.',
     notVerified: 'NOT VERIFIED.',
-    diceVerified:
-      'Verified: the secret matches the commitment you bet on, and the number, outcome and payout follow from it and your own random value.',
+    diceVerified: 'Fairness verified.',
     diceHow: 'How this was checked',
     diceCommitment: 'Commitment (before your bet): {value}',
     diceSecret: 'Secret (revealed): {value}',
     diceSeed: 'Your random value: {value}',
     diceRule:
       'SHA-256(secret) must equal the commitment; the roll is the first 16 bits of HMAC-SHA256(secret, your value).',
-    rpsVerified:
-      'Verified: the move and salt the bot revealed match the commitment it sent before you moved.',
+    rpsVerified: 'Fairness verified.',
     rpsVerifiedPeer:
       'Verified: the move and salt your opponent revealed match the commitment sent before you moved.',
     rpsVerifiedOwn:
@@ -442,7 +439,7 @@ export const rawEnUS = {
     diceDealerReveal: 'Reveal roll ({rolled})',
     diceDealerPay: 'Reveal & pay {amount} (rolled {rolled})',
     diceDealerRefund: 'Refund stake ({amount})',
-    rpsBotCommitted: 'The bot has committed to its move.',
+    rpsBotCommitted: 'Bot committed to its move.',
     rpsPeerCommitted: 'Your opponent has committed to a move.',
     rpsOwnCommitted:
       'You committed to a hidden move. Waiting for peer to play.',
