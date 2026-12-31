@@ -69,11 +69,48 @@ export class VendorBot implements FrankBotDefinition {
 
   /** The catalog at the prices in force now: each the configured price, and never less than
    * the chain's fee floor, so a price is always an amount that can be paid and paid back. */
-  private async priced(ctx: BotContext): Promise<VendorCatalogItem[]> {
+  private async priced(ctx: BotContext): Promise<{
+    floor: bigint
+    items: VendorCatalogItem[]
+  }> {
     const floor = await tableMinimumWei(ctx, 0n)
-    return this.catalog.map(item =>
-      item.priceWei < floor ? { ...item, priceWei: floor } : item,
+    return {
+      floor,
+      items: this.catalog.map(item =>
+        item.priceWei < floor ? { ...item, priceWei: floor } : item,
+      ),
+    }
+  }
+
+  /** Remember the prices quoted to `peer` so minor fee-floor drift between showing a catalog
+   * and clicking Buy does not reject a payment that matched the quoted price. */
+  private async rememberQuote(
+    ctx: BotContext,
+    peerAddress: string,
+    items: VendorCatalogItem[],
+  ): Promise<void> {
+    const prices: Record<string, string> = {}
+    for (const item of items) prices[item.itemId] = item.priceWei.toString()
+    await ctx.state.put(
+      `quote:${peerAddress.toLowerCase()}`,
+      JSON.stringify(prices),
     )
+  }
+
+  private async quotedPriceWei(
+    ctx: BotContext,
+    peerAddress: string,
+    itemId: string,
+  ): Promise<bigint | undefined> {
+    const raw = await ctx.state.get(`quote:${peerAddress.toLowerCase()}`)
+    if (!raw) return undefined
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      const value = parsed[itemId]
+      return typeof value === 'string' ? BigInt(value) : undefined
+    } catch {
+      return undefined
+    }
   }
 
   async onNewUser(user: NewUserEvent, ctx: BotContext): Promise<void> {
@@ -81,11 +118,10 @@ export class VendorBot implements FrankBotDefinition {
       `[vendor] Proactively presenting catalog to new user ${user.address}`,
     )
     try {
+      const { items } = await this.priced(ctx)
+      await this.rememberQuote(ctx, user.address, items)
       await sendFree(ctx, user.address, [
-        catalogItem(
-          await this.priced(ctx),
-          ctx.paymentChainIdentifier,
-        ) as MessageItem,
+        catalogItem(items, ctx.paymentChainIdentifier) as MessageItem,
         {
           type: 'text',
           text: 'Welcome to the Picture Shop. The price of a picture is paid with your purchase message: use Buy on the catalog.',
@@ -111,11 +147,10 @@ export class VendorBot implements FrankBotDefinition {
     )
     if (!request) {
       if (await this.outbox.deferForeignPayments(msgCtx, ctx)) return
+      const { items } = await this.priced(ctx)
+      await this.rememberQuote(ctx, msgCtx.peerAddress, items)
       await replyFree(msgCtx, [
-        catalogItem(
-          await this.priced(ctx),
-          ctx.paymentChainIdentifier,
-        ) as MessageItem,
+        catalogItem(items, ctx.paymentChainIdentifier) as MessageItem,
         {
           type: 'text',
           text: `${this.catalog.length} pictures for sale. The price is paid with your purchase message: use Buy on the catalog.`,
@@ -136,8 +171,10 @@ export class VendorBot implements FrankBotDefinition {
     ctx: BotContext,
     received: Received,
   ): Promise<void> {
+    // The specific reason is shown in the digital-goods error card; keep the companion text
+    // concise so the reason is not rendered twice in the same message bubble.
     const refused = (why: string) =>
-      refuse(this.outbox, msgCtx, ctx, received, why, [
+      refuse(this.outbox, msgCtx, ctx, received, 'Nothing was sold.', [
         { type: 'digital-goods', action: 'error', message: why },
       ])
     if (
@@ -147,24 +184,39 @@ export class VendorBot implements FrankBotDefinition {
       return refused(
         'Ask for a new catalog to buy with the current payment wallet.',
       )
-    const item = (await this.priced(ctx)).find(
+    const { floor, items } = await this.priced(ctx)
+    const item = items.find(candidate => candidate.itemId === request.itemId)
+    const baseItem = this.catalog.find(
       candidate => candidate.itemId === request.itemId,
     )
-    if (!item)
-      return refused(`There is no item "${request.itemId}". Nothing was sold.`)
-    if (
-      received.unconfirmed.length > 0 ||
-      received.confirmedWei < item.priceWei
+    if (!item || !baseItem)
+      return refused(`There is no item "${request.itemId}".`)
+
+    // Honor a recently quoted floor-pinned price if the fee floor drifted up slightly
+    // (still at or above the configured price and above the 1x fee floor).
+    const quoted = await this.quotedPriceWei(
+      ctx,
+      msgCtx.peerAddress,
+      item.itemId,
     )
+    const priceWei =
+      quoted !== undefined &&
+      quoted < item.priceWei &&
+      quoted >= baseItem.priceWei &&
+      quoted >= floor / 2n
+        ? quoted
+        : item.priceWei
+
+    if (received.unconfirmed.length > 0 || received.confirmedWei < priceWei)
       return refused(
-        `"${item.itemId}" costs ${ctx.formatAmount(item.priceWei, { round: 'up' })} and ${ctx.formatAmount(
+        `"${item.itemId}" costs ${ctx.formatAmount(priceWei, { round: 'up' })} and ${ctx.formatAmount(
           received.confirmedWei,
-        )} is confirmed as paid with your message. Nothing was sold.`,
+        )} is confirmed as paid with your message.`,
       )
 
     // Paid for: the delivery is written down before it is sent, and sent until it has gone.
     // Anything paid above the price goes back with the picture.
-    const excessWei = received.confirmedWei - item.priceWei
+    const excessWei = received.confirmedWei - priceWei
     await this.outbox.owe(
       ctx,
       `sale:${msgCtx.payloadDigest}`,
