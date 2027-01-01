@@ -297,6 +297,8 @@ export const CLIENT_CHAIN_EXTENSIONS: Readonly<
     networkTag: 'XECR',
   }),
   'xec-mainnet': Object.freeze({
+    // The eCash SDK wallet on the relay's Chronik proxy.
+    wallet: Object.freeze({ indexer: 'chronik' }),
     kind: 'ecash',
     curve: 'secp256k1',
     keyType: 1,
