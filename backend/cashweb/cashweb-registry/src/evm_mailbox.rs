@@ -244,6 +244,10 @@ pub(crate) struct MailboxRequestBinding {
 
 impl MailboxRequestBinding {
     pub(crate) fn append_canonical(&self, bytes: &mut Vec<u8>) {
+        self.append_canonical_with_recipient(&self.recipient.0, bytes);
+    }
+
+    pub(crate) fn append_canonical_with_recipient(&self, recipient: &[u8], bytes: &mut Vec<u8>) {
         let (method, path): (&[u8], &[u8]) = match self.resource {
             MailboxResource::Inbox => (b"GET", b"inbox/"),
             MailboxResource::Mailbox => (b"GET", b"mailbox/"),
@@ -257,7 +261,7 @@ impl MailboxRequestBinding {
         bytes.extend_from_slice(b"\0/message/monad/");
         bytes.extend_from_slice(path);
         bytes.push(self.resource.tag());
-        bytes.extend_from_slice(&self.recipient.0);
+        bytes.extend_from_slice(recipient);
         bytes.extend_from_slice(&self.since.to_be_bytes());
         match self.cursor.as_ref() {
             Some(cursor) => {
@@ -597,7 +601,13 @@ impl EnabledEvmMailboxRuntime {
     }
 }
 
+/// Legacy mailbox HTTP auth signing domain (binds the 20-byte EVM `Address`).
 pub(crate) const MAILBOX_AUTH_DOMAIN: &str = "frank:mailbox-http-auth:v3";
+/// Pubkey-native mailbox HTTP auth signing domain (binds the 33-byte compressed secp256k1 pubkey).
+pub(crate) const MAILBOX_AUTH_DOMAIN_V4: &str = "frank:mailbox-http-auth:v4";
+/// Optional header (`"v4"` / `"4"` or `"v3"` / `"3"`) allowing clients to explicitly negotiate
+/// mailbox HTTP auth version on both challenge issuance and authenticated requests.
+pub(crate) const MAILBOX_AUTH_VERSION_HEADER: &str = "x-frank-mailbox-auth-version";
 const MAILBOX_EPOCH_HEADER: &str = "x-frank-mailbox-epoch";
 const MAILBOX_NONCE_HEADER: &str = "x-frank-mailbox-nonce";
 const MAILBOX_EXPIRY_HEADER: &str = "x-frank-mailbox-expires-at-ms";
@@ -606,9 +616,47 @@ const MAILBOX_TOKEN_HEADER: &str = "x-frank-mailbox-token";
 const MIN_ECDSA_DER_SIGNATURE_BYTES: usize = 8;
 const MAX_ECDSA_DER_SIGNATURE_BYTES: usize = 72;
 
-/// The bytes a mailbox owner signs to prove a private request is theirs. `relay_origin` is this
-/// relay's own configured public origin (the directory `endpoint`), so a signature the owner made
-/// for one relay cannot be replayed at another.
+/// Negotiated mailbox HTTP authentication protocol version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MailboxAuthVersion {
+    /// Legacy v3 preimage (`frank:mailbox-http-auth:v3`), binding the 20-byte EVM `Address`.
+    V3,
+    /// Pubkey-native v4 preimage (`frank:mailbox-http-auth:v4`), binding the 33-byte compressed
+    /// secp256k1 public key.
+    V4,
+}
+
+/// Parse the optional `x-frank-mailbox-auth-version` header.
+///
+/// Returns:
+/// - `Ok(None)` when the header is omitted.
+/// - `Ok(Some(MailboxAuthVersion::V4))` for `"v4"` or `"4"` (case-insensitive).
+/// - `Ok(Some(MailboxAuthVersion::V3))` for `"v3"` or `"3"` (case-insensitive).
+/// - `Err(())` for duplicate, non-UTF-8, or unrecognized values.
+pub(crate) fn parse_mailbox_auth_version(
+    headers: &HeaderMap,
+) -> std::result::Result<Option<MailboxAuthVersion>, ()> {
+    let mut values = headers.get_all(MAILBOX_AUTH_VERSION_HEADER).iter();
+    let Some(first) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() {
+        return Err(());
+    }
+    let raw = first.to_str().map_err(|_| ())?.trim();
+    if raw.eq_ignore_ascii_case("v4") || raw == "4" {
+        Ok(Some(MailboxAuthVersion::V4))
+    } else if raw.eq_ignore_ascii_case("v3") || raw == "3" {
+        Ok(Some(MailboxAuthVersion::V3))
+    } else {
+        Err(())
+    }
+}
+
+/// The bytes a mailbox owner signs under `v3` (`frank:mailbox-http-auth:v3`) to prove a private
+/// request is theirs (binds the 20-byte EVM `Address`). `relay_origin` is this relay's own
+/// configured public origin (the directory `endpoint`), so a signature the owner made for one
+/// relay cannot be replayed at another.
 pub(crate) fn mailbox_auth_preimage(
     challenge: MailboxChallenge,
     binding: &MailboxRequestBinding,
@@ -625,6 +673,45 @@ pub(crate) fn mailbox_auth_preimage(
     bytes.extend_from_slice(&challenge.expires_at_ms.to_be_bytes());
     bytes.extend_from_slice(&challenge.token);
     binding.append_canonical(&mut bytes);
+    bytes.extend_from_slice(&(network_tag.len() as u32).to_be_bytes());
+    bytes.extend_from_slice(network_tag);
+    bytes
+}
+
+/// The bytes a mailbox owner signs under `v4` (`frank:mailbox-http-auth:v4`) to prove a private
+/// request is theirs, binding the 33-byte compressed secp256k1 public key instead of the legacy
+/// 20-byte EVM address:
+///
+/// ```text
+/// preimage_v4 = "frank:mailbox-http-auth:v4" (UTF-8) || 0x00
+///               || len(relay_origin)(u32 BE) || relay_origin (UTF-8)
+///               || epoch(32) || nonce(32) || expires_at_ms(i64 BE) || token(32)
+///               || method (UTF-8) || 0x00 || "/message/monad/" || path-tag || resource-tag(1)
+///               || subject_pubkey(33)
+///               || since(i64 BE) || cursor-flag(1) [|| len(u32 BE) || cursor UTF-8]
+///               || limit(u64 BE) || max_bytes(u64 BE)
+///               || len(network_tag)(u32 BE) || network_tag
+/// ```
+///
+/// Identical to `v3` except the domain string is `"frank:mailbox-http-auth:v4"` and the
+/// recipient bytes are the 33-byte compressed pubkey (`subject_pubkey`).
+pub(crate) fn mailbox_auth_preimage_v4(
+    challenge: MailboxChallenge,
+    binding: &MailboxRequestBinding,
+    subject_pubkey: &[u8; 33],
+    network_tag: &[u8],
+    relay_origin: &str,
+) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(241 + relay_origin.len() + network_tag.len());
+    bytes.extend_from_slice(MAILBOX_AUTH_DOMAIN_V4.as_bytes());
+    bytes.push(0);
+    bytes.extend_from_slice(&(relay_origin.len() as u32).to_be_bytes());
+    bytes.extend_from_slice(relay_origin.as_bytes());
+    bytes.extend_from_slice(&challenge.epoch);
+    bytes.extend_from_slice(&challenge.nonce);
+    bytes.extend_from_slice(&challenge.expires_at_ms.to_be_bytes());
+    bytes.extend_from_slice(&challenge.token);
+    binding.append_canonical_with_recipient(subject_pubkey, &mut bytes);
     bytes.extend_from_slice(&(network_tag.len() as u32).to_be_bytes());
     bytes.extend_from_slice(network_tag);
     bytes
@@ -725,6 +812,86 @@ mod tests {
             preimage,
             mailbox_auth_preimage(challenge, &request, b"MONT", "https://relay.example.org")
         );
+    }
+
+    #[test]
+    fn v4_preimage_binds_33_byte_pubkey_and_v4_domain() {
+        let challenge = MailboxChallenge {
+            epoch: [0x11; 32],
+            nonce: [0x22; 32],
+            expires_at_ms: 1_700_000_060_000,
+            token: [0x33; 32],
+        };
+        let request = MailboxRequestBinding {
+            resource: MailboxResource::Inbox,
+            recipient: Address([0xab; 20]),
+            since: 1_700_000_000_000,
+            cursor: None,
+            limit: 100,
+            max_bytes: 4_210_688,
+        };
+        let mut subject_pubkey = [0xcd; 33];
+        subject_pubkey[0] = 0x02;
+        let preimage_v4 = mailbox_auth_preimage_v4(
+            challenge,
+            &request,
+            &subject_pubkey,
+            b"MONT",
+            "https://relay.example.com",
+        );
+        let preimage_v3 =
+            mailbox_auth_preimage(challenge, &request, b"MONT", "https://relay.example.com");
+        // v4 replaces the 20-byte recipient with the 33-byte pubkey (+13 bytes) and uses the v4 domain.
+        assert_eq!(preimage_v4.len(), preimage_v3.len() + 13);
+        assert!(preimage_v4.starts_with(b"frank:mailbox-http-auth:v4\0"));
+        assert!(preimage_v4
+            .windows(33)
+            .any(|window| window == subject_pubkey));
+        assert_ne!(
+            preimage_v4,
+            mailbox_auth_preimage_v4(
+                challenge,
+                &request,
+                &subject_pubkey,
+                b"MONT",
+                "https://relay.example.org",
+            )
+        );
+        let mut other_pubkey = subject_pubkey;
+        other_pubkey[0] = 0x03;
+        assert_ne!(
+            preimage_v4,
+            mailbox_auth_preimage_v4(
+                challenge,
+                &request,
+                &other_pubkey,
+                b"MONT",
+                "https://relay.example.com",
+            )
+        );
+    }
+
+    #[test]
+    fn parses_optional_mailbox_auth_version_header() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(parse_mailbox_auth_version(&headers), Ok(None));
+
+        for (raw, expected) in [
+            ("v4", MailboxAuthVersion::V4),
+            ("V4", MailboxAuthVersion::V4),
+            ("4", MailboxAuthVersion::V4),
+            ("v3", MailboxAuthVersion::V3),
+            ("V3", MailboxAuthVersion::V3),
+            ("3", MailboxAuthVersion::V3),
+        ] {
+            headers.insert(MAILBOX_AUTH_VERSION_HEADER, raw.parse().unwrap());
+            assert_eq!(parse_mailbox_auth_version(&headers), Ok(Some(expected)));
+        }
+
+        for bad in ["", "v2", "v5", "invalid"] {
+            headers.insert(MAILBOX_AUTH_VERSION_HEADER, bad.parse().unwrap());
+            assert_eq!(parse_mailbox_auth_version(&headers), Err(()));
+        }
     }
 
     #[test]

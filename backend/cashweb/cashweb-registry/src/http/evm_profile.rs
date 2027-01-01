@@ -157,6 +157,24 @@ fn derive_evm_address_for_lotus_put(pubkey: &[u8], expected_keyhash: [u8; 32]) -
         .map_err(|err| EvmProfileVerifyError::InvalidPubKey(err.to_string()).into())
 }
 
+/// Resolve the canonical 20-byte EVM partition address for a profile PUT targeting a 66-char
+/// compressed secp256k1 pubkey route, verifying that the submitted payload's signing pubkey
+/// matches `expected_pubkey`.
+fn derive_evm_address_for_pubkey_put(pubkey: &[u8], expected_pubkey: &[u8; 33]) -> Result<Address> {
+    if pubkey.len() != bitcoinsuite_core::ecc::PUBKEY_LENGTH {
+        return Err(EvmProfileVerifyError::InvalidPubKeyLen(pubkey.len()).into());
+    }
+    if pubkey != expected_pubkey.as_slice() {
+        return Err(EvmProfileVerifyError::PubkeyMismatch {
+            expected: hex::encode(expected_pubkey),
+            actual: hex::encode(pubkey),
+        }
+        .into());
+    }
+    crate::account_address::evm_address_from_compressed_pubkey(expected_pubkey)
+        .map_err(|err| EvmProfileVerifyError::InvalidPubKey(err.to_string()).into())
+}
+
 /// Error returned by [`put_dual_address_profile`].
 #[derive(Debug)]
 pub(crate) enum PutDualAddressProfileError {
@@ -260,6 +278,14 @@ pub(crate) async fn put_dual_address_profile(
                 })?;
                 derive_evm_address_for_lotus_put(pubkey, keyhash)?
             }
+            ParsedAccountAddress::Pubkey(expected_pubkey) => {
+                let pubkey = pubkey_vec.as_deref().ok_or_else(|| {
+                    Report::from(EvmProfileVerifyError::InvalidCborFrame(
+                        "missing subject public key in directory attestation".to_string(),
+                    ))
+                })?;
+                derive_evm_address_for_pubkey_put(pubkey, &expected_pubkey)?
+            }
         };
         let subject_pubkey = pubkey_vec
             .as_deref()
@@ -283,6 +309,9 @@ pub(crate) async fn put_dual_address_profile(
             ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
                 derive_evm_address_for_lotus_put(&signed_metadata.pubkey, keyhash)?
             }
+            ParsedAccountAddress::Pubkey(expected_pubkey) => {
+                derive_evm_address_for_pubkey_put(&signed_metadata.pubkey, &expected_pubkey)?
+            }
         };
         let subject_pubkey = <[u8; 33]>::try_from(signed_metadata.pubkey.as_slice()).ok();
         maybe_enforce_profile_enrollment(server, address, subject_pubkey, headers).await?;
@@ -305,6 +334,9 @@ pub(crate) fn get_dual_address_profile_response(
             .registry
             .get_evm_address_by_lotus_keyhash(&keyhash)?
             .ok_or(LotusProfileNotFound(raw))?,
+        ParsedAccountAddress::Pubkey(pubkey) => {
+            crate::account_address::evm_address_from_compressed_pubkey(&pubkey)?
+        }
     };
     let raw = fetch_profile_raw_or_not_found(&server.registry, address)?;
     let content_type = if crate::store::evm_profiles::is_cbor_frame(&raw) {
@@ -902,5 +934,77 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(get_branch.status(), StatusCode::BAD_REQUEST);
+
+        // 5. Pubkey-native 66-char compressed pubkey hex: GET Alice's profile via pubkey hex,
+        // PUT Charlie's profile via pubkey hex and GET via 0x..., and reject mismatched pubkey PUT.
+        let alice_pubkey_hex = hex::encode(&alice_signed.pubkey);
+        let get_alice_pk = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/metadata/{alice_pubkey_hex}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_alice_pk.status(), StatusCode::OK);
+        let alice_pk_bytes = hyper::body::to_bytes(get_alice_pk.into_body())
+            .await
+            .unwrap();
+        assert_eq!(
+            alice_pk_bytes.as_ref(),
+            alice_signed.encode_to_vec().as_slice()
+        );
+
+        let (charlie_signed, charlie_evm) = sign_evm_profile(13, &named_profile(102, "Charlie"));
+        let charlie_pubkey_hex = hex::encode(&charlie_signed.pubkey);
+        let put_charlie = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/metadata/{charlie_pubkey_hex}"))
+                    .header("content-type", "application/x-protobuf")
+                    .body(Body::from(charlie_signed.encode_to_vec()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_charlie.status(), StatusCode::OK);
+
+        let get_charlie_evm = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/metadata/{}", charlie_evm.to_hex()))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_charlie_evm.status(), StatusCode::OK);
+        let charlie_bytes = hyper::body::to_bytes(get_charlie_evm.into_body())
+            .await
+            .unwrap();
+        assert_eq!(
+            charlie_bytes.as_ref(),
+            charlie_signed.encode_to_vec().as_slice()
+        );
+
+        // PUT via Charlie's pubkey hex with Alice's signed payload is rejected with 400 Bad Request.
+        let put_pk_mismatch = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/metadata/{charlie_pubkey_hex}"))
+                    .header("content-type", "application/x-protobuf")
+                    .body(Body::from(alice_signed.encode_to_vec()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_pk_mismatch.status(), StatusCode::BAD_REQUEST);
     }
 }

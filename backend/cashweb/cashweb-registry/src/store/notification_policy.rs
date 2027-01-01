@@ -324,6 +324,10 @@ impl MailboxNotificationPolicy {
                 Ok(crate::account_address::ParsedAccountAddress::LotusKeyhash {
                     keyhash, ..
                 }) => sender_lotus_keyhash == Some(keyhash),
+                Ok(crate::account_address::ParsedAccountAddress::Pubkey(pubkey)) => {
+                    crate::account_address::evm_address_from_compressed_pubkey(&pubkey).ok()
+                        == Some(sender_evm)
+                }
                 Err(_) => false,
             },
         )
