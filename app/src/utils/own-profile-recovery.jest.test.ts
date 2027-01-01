@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { createPinia, setActivePinia } from 'pinia'
 import * as identityApi from '@frank/wallet/evm-identity'
+import * as pubkeyIdentityApi from '@frank/wallet/pubkey-identity'
 import { useProfileStore } from '../stores/my-profile'
 import {
   keepRestoringOwnProfile,
@@ -14,6 +15,9 @@ import {
 const identity = identityApi.MonadIdentity.fromPrivateKeyHex(
   '0x' + '01'.repeat(32),
 )
+const subjectHex = pubkeyIdentityApi.pubkeyHexFromBytes(
+  identity.compressedPubKey,
+)!
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -24,9 +28,9 @@ afterEach(() => jest.restoreAllMocks())
 test.each(['existing', 'missing', 'unreachable'] as const)(
   'recovery reads an %s profile without publishing over it',
   async situation => {
-    const fetch = jest.spyOn(identityApi, 'fetchMonadProfile')
+    const fetch = jest.spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
     const publish = jest
-      .spyOn(identityApi, 'registerMonadIdentityCbor')
+      .spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
       .mockResolvedValue(undefined)
     if (situation === 'existing')
       fetch.mockResolvedValue({
@@ -79,7 +83,7 @@ test('messaging cannot publish an empty profile before recovered-account profile
 
 test('late profile recovery cannot replace another account copy', async () => {
   let finish!: (profile: undefined) => void
-  jest.spyOn(identityApi, 'fetchMonadProfile').mockImplementation(
+  jest.spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile').mockImplementation(
     () =>
       new Promise(resolve => {
         finish = resolve
@@ -122,9 +126,9 @@ const until = async (condition: () => boolean) => {
 }
 
 test('an unanswered lookup at startup opens the account and adopts the profile once the relay answers', async () => {
-  const publish = jest.spyOn(identityApi, 'registerMonadIdentityCbor')
+  const publish = jest.spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
   const fetch = jest
-    .spyOn(identityApi, 'fetchMonadProfile')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
     .mockRejectedValueOnce(new Error('timeout'))
     .mockRejectedValueOnce(new Error('502'))
     .mockResolvedValueOnce(published('Published name'))
@@ -137,7 +141,7 @@ test('an unanswered lookup at startup opens the account and adopts the profile o
     isCancelled: () => false,
     retryDelayMs: () => 0,
   })
-  expect(ownProfileCheck.unchecked).toBe(identity.address.raw.toLowerCase())
+  expect(ownProfileCheck.unchecked).toBe(subjectHex)
   expect(store.restoredAccountId).toBeUndefined()
   await until(() => store.profile.name === 'Published name')
   expect(fetch).toHaveBeenCalledTimes(3)
@@ -148,9 +152,9 @@ test('an unanswered lookup at startup opens the account and adopts the profile o
 })
 
 test('a relay with no profile opens the account with none and asks nothing more', async () => {
-  const publish = jest.spyOn(identityApi, 'registerMonadIdentityCbor')
+  const publish = jest.spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
   const fetch = jest
-    .spyOn(identityApi, 'fetchMonadProfile')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
     .mockResolvedValue(undefined)
   const store = useProfileStore()
   await restoreOwnProfileAtStartup({
@@ -170,10 +174,10 @@ test('a relay with no profile opens the account with none and asks nothing more'
 
 test('an unanswered lookup never publishes the local copy, from restore or from messaging', async () => {
   const publish = jest
-    .spyOn(identityApi, 'registerMonadIdentityCbor')
+    .spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
     .mockResolvedValue(undefined)
   jest
-    .spyOn(identityApi, 'fetchMonadProfile')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
     .mockRejectedValue(new Error('relay down'))
   const store = useProfileStore()
   store.owner = identity.address.raw.toLowerCase()
@@ -200,12 +204,12 @@ test('an unanswered lookup never publishes the local copy, from restore or from 
   expect(publish).not.toHaveBeenCalled()
   expect(syncPublish).not.toHaveBeenCalled()
   expect(store.profile).toEqual({ name: 'Local copy' })
-  expect(ownProfileCheck.unchecked).toBe(identity.address.raw.toLowerCase())
+  expect(ownProfileCheck.unchecked).toBe(subjectHex)
 })
 
 test('background retries stop when the account is switched', async () => {
   const fetch = jest
-    .spyOn(identityApi, 'fetchMonadProfile')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
     .mockRejectedValue(new Error('relay down'))
   let cancelled = false
   const retrying = keepRestoringOwnProfile({
@@ -230,7 +234,9 @@ test('profile retries back off to a bounded delay', async () => {
 })
 
 test('a retained same-owner profile survives absent backend recovery and is republished by existing sync', async () => {
-  jest.spyOn(identityApi, 'fetchMonadProfile').mockResolvedValue(undefined)
+  jest
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
+    .mockResolvedValue(undefined)
   const store = useProfileStore()
   store.owner = identity.address.raw.toLowerCase()
   store.profile = { name: 'Retained account', bio: 'Saved bio' }
@@ -260,10 +266,10 @@ test.each([401, 403, 500, 503, 'offline'])(
   'profile uncertainty %s preserves the retained copy and remains visible until the relay confirms',
   async status => {
     const fetch = jest
-      .spyOn(identityApi, 'fetchEvmProfileSnapshot')
+      .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfileSnapshot')
       .mockRejectedValue(Object.assign(new Error('unknown'), { status }))
     const publish = jest
-      .spyOn(identityApi, 'registerMonadIdentityCbor')
+      .spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
       .mockResolvedValue(undefined)
     const store = useProfileStore()
     store.owner = identity.address.raw.toLowerCase()
@@ -295,10 +301,10 @@ test.each([401, 403, 500, 503, 'offline'])(
 
 test('a refused publication is not confirmed or cleared and the same saved profile can retry', async () => {
   jest
-    .spyOn(identityApi, 'fetchEvmProfileSnapshot')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfileSnapshot')
     .mockResolvedValue({ profile: undefined, precondition: { kind: 'absent' } })
   const publish = jest
-    .spyOn(identityApi, 'registerMonadIdentityCbor')
+    .spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
     .mockRejectedValueOnce(new Error('503'))
     .mockResolvedValue(undefined)
   const store = useProfileStore()

@@ -287,21 +287,55 @@ export async function searchUsernames(params: {
   )
 }
 
-/** The names the given addresses hold. Addresses without a name are simply absent. */
+/** The names the given 66-char compressed pubkey subjects hold. Subjects without a name are simply absent. */
+export async function usernamesOfSubjects(params: {
+  relayBaseUrl: string
+  subjects: readonly string[]
+  fetch?: Fetch
+  signal?: AbortSignal
+}): Promise<UsernameEntry[]> {
+  const subjects = [
+    ...new Set(params.subjects.map(subject => subject.trim().toLowerCase())),
+  ].filter(subject => /^(?:02|03)[0-9a-f]{64}$/.test(subject))
+  if (subjects.length === 0) return []
+  return list(
+    params.fetch,
+    params.relayBaseUrl,
+    `subjects=${subjects.slice(0, 100).join(',')}`,
+    params.signal,
+  )
+}
+
+/** The names the given addresses or 66-char compressed pubkey subjects hold. Prefers `?subjects=` when all valid entries are compressed pubkeys. */
 export async function usernamesOfAddresses(params: {
   relayBaseUrl: string
   addresses: readonly string[]
   fetch?: Fetch
   signal?: AbortSignal
 }): Promise<UsernameEntry[]> {
-  const addresses = [
-    ...new Set(params.addresses.map(address => address.toLowerCase())),
-  ].filter(address => /^0x[0-9a-f]{40}$/.test(address))
-  if (addresses.length === 0) return []
+  const normalized = [
+    ...new Set(params.addresses.map(address => address.trim().toLowerCase())),
+  ]
+  const subjects = normalized.filter(entry =>
+    /^(?:02|03)[0-9a-f]{64}$/.test(entry),
+  )
+  const evmAddresses = normalized.filter(entry =>
+    /^0x[0-9a-f]{40}$/.test(entry),
+  )
+  if (subjects.length > 0 && evmAddresses.length === 0) {
+    return list(
+      params.fetch,
+      params.relayBaseUrl,
+      `subjects=${subjects.slice(0, 100).join(',')}`,
+      params.signal,
+    )
+  }
+  const combined = [...subjects, ...evmAddresses]
+  if (combined.length === 0) return []
   return list(
     params.fetch,
     params.relayBaseUrl,
-    `addresses=${addresses.slice(0, 100).join(',')}`,
+    `addresses=${combined.slice(0, 100).join(',')}`,
     params.signal,
   )
 }

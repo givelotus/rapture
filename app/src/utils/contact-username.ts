@@ -11,12 +11,18 @@
 import {
   lookupUsername,
   usernamesOfAddresses,
+  usernamesOfSubjects,
 } from '@frank/cashweb/relay/username-client'
 import {
   loadMonadChainConfigFromEnv,
   onCustomRelayChange,
 } from '@frank/wallet/chain'
 import { reactive, shallowRef } from 'vue'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  normalizeCompressedPubKeyHex,
+  sameIdentityKey,
+} from './pubkey-identity'
 
 const relayNameScope = shallowRef<{
   relayBaseUrl?: string
@@ -57,8 +63,13 @@ export function confirmedRelayUsernameOf(
 ): string | null | undefined {
   const relayBaseUrl = activeRelayUrl()
   const scope = relayNameScope.value
-  if (scope?.relayBaseUrl === relayBaseUrl)
-    return scope?.usernames.get(address.toLowerCase())
+  if (scope?.relayBaseUrl === relayBaseUrl) {
+    const lower = address.toLowerCase()
+    const direct = scope?.usernames.get(lower)
+    if (direct !== undefined) return direct
+    const evm = evmAddressFromCompressedPubKeyHex(lower)
+    if (evm) return scope?.usernames.get(evm)
+  }
 }
 
 /** Keep current Directory results available when navigating to a contact's Info. */
@@ -89,18 +100,33 @@ export interface ContactHandle {
 export async function relayHandleOf(
   address: string,
   addedByUsername?: string | null,
+  subjectPubKeyHex?: string | null,
 ): Promise<ContactHandle | undefined> {
   try {
     const scope = activeRelayNameScope()
     const { relayBaseUrl } = scope
     if (!relayBaseUrl) return undefined
     const own = address.toLowerCase()
-    const held = (
-      await usernamesOfAddresses({ relayBaseUrl, addresses: [own] })
-    ).find(user => user.address === own)
+    const subject =
+      normalizeCompressedPubKeyHex(subjectPubKeyHex) ??
+      normalizeCompressedPubKeyHex(own)
+    const held = subject
+      ? (await usernamesOfSubjects({ relayBaseUrl, subjects: [subject] })).find(
+          user =>
+            user.subject.toLowerCase() === subject ||
+            sameIdentityKey(user.address, own),
+        )
+      : (await usernamesOfAddresses({ relayBaseUrl, addresses: [own] })).find(
+          user => sameIdentityKey(user.address, own),
+        )
     const username = held?.username ?? null
     if (activeRelayNameScope() !== scope) return undefined
     scope.usernames.set(own, username)
+    if (subject) {
+      scope.usernames.set(subject, username)
+      const derivedEvm = evmAddressFromCompressedPubKeyHex(subject)
+      if (derivedEvm) scope.usernames.set(derivedEvm, username)
+    }
     if (!addedByUsername || addedByUsername === username)
       return { username, reassigned: false }
     const holder = await lookupUsername({
@@ -110,7 +136,10 @@ export async function relayHandleOf(
     if (activeRelayNameScope() !== scope) return undefined
     return {
       username,
-      reassigned: holder !== undefined && holder.address !== own,
+      reassigned:
+        holder !== undefined &&
+        !sameIdentityKey(holder.subject, own) &&
+        !sameIdentityKey(holder.address, own),
     }
   } catch {
     return undefined

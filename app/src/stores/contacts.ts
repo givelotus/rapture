@@ -35,6 +35,14 @@ import {
   type PubKeyInput,
 } from '../utils/own-address'
 import {
+  evmAddressFromCompressedPubKeyHex,
+  isCompressedPubKeyHex,
+  normalizeCompressedPubKeyHex,
+  pubkeyHexFromBytes,
+  resolveIdentityKeyInRecord,
+  sameIdentityKey,
+} from '../utils/pubkey-identity'
+import {
   isProfilePubKey,
   profilePubKeyFromBytes,
   type ProfilePubKey,
@@ -111,6 +119,41 @@ function normalizeHandle(handle: string): string {
 
 const pendingOutboundWakeupTokens = new Map<string, string>()
 
+function resolveContactKey<T>(
+  record: Readonly<Record<string, T>>,
+  address: string,
+): string {
+  const apiAddress = safeToChainDisplayAddress(address) ?? address
+  if (!apiAddress) return ''
+  if (Object.prototype.hasOwnProperty.call(record, apiAddress)) {
+    return apiAddress
+  }
+  const matched = resolveIdentityKeyInRecord(record, apiAddress)
+  return matched ? matched.resolvedKey : apiAddress
+}
+
+function getPendingOutboundWakeupToken(address: string): string | undefined {
+  const apiAddress = safeToChainDisplayAddress(address) ?? address
+  if (!apiAddress) return undefined
+  const direct = pendingOutboundWakeupTokens.get(apiAddress)
+  if (direct !== undefined) return direct
+  for (const [key, token] of pendingOutboundWakeupTokens.entries()) {
+    if (sameIdentityKey(key, apiAddress)) return token
+  }
+  return undefined
+}
+
+function deletePendingOutboundWakeupToken(address: string): void {
+  const apiAddress = safeToChainDisplayAddress(address) ?? address
+  if (!apiAddress) return
+  pendingOutboundWakeupTokens.delete(apiAddress)
+  for (const key of Array.from(pendingOutboundWakeupTokens.keys())) {
+    if (sameIdentityKey(key, apiAddress)) {
+      pendingOutboundWakeupTokens.delete(key)
+    }
+  }
+}
+
 export const defaultRelayData: {
   profile: {
     name: string
@@ -154,7 +197,8 @@ export function shortAddressLabel(
   pubKey?: PubKeyInput,
 ): string {
   const formatted =
-    pubKey && typeof formatContactDisplayAddress === 'function'
+    (pubKey || isCompressedPubKeyHex(address)) &&
+    typeof formatContactDisplayAddress === 'function'
       ? formatContactDisplayAddress(address, pubKey)
       : address
   return formatted.length > 12
@@ -450,7 +494,7 @@ export const useContactStore = defineStore('contacts', {
   state: (): State => freshContactsState(),
   getters: {
     getNotify: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return false
 
       return state.contacts[apiAddress]
@@ -458,20 +502,20 @@ export const useContactStore = defineStore('contacts', {
         : false
     },
     getInboundWakeupToken: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return undefined
       return state.contacts[apiAddress]?.inboundWakeupToken
     },
     getOutboundWakeupToken: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return undefined
       return (
         state.contacts[apiAddress]?.outboundWakeupToken ??
-        pendingOutboundWakeupTokens.get(apiAddress)
+        getPendingOutboundWakeupToken(apiAddress)
       )
     },
     getRelayURL: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return defaultRelayUrl
 
       return state.contacts[apiAddress]
@@ -479,7 +523,7 @@ export const useContactStore = defineStore('contacts', {
         : defaultRelayUrl
     },
     isContact: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return false
 
       return apiAddress in state.contacts
@@ -494,13 +538,14 @@ export const useContactStore = defineStore('contacts', {
             profile: { ...pendingRelayData.profile, pubKey: null },
           }
         }
-        const apiAddress = safeToChainDisplayAddress(address) ?? address
+        const apiAddress = resolveContactKey(state.contacts, address)
+        const peerKey = resolveContactKey(state.peerProfiles, address)
 
         return (
           state.contacts[apiAddress] ?? {
             ...pendingRelayData,
             relayURL: null,
-            profile: state.peerProfiles[apiAddress]?.profile ?? {
+            profile: state.peerProfiles[peerKey]?.profile ?? {
               ...pendingRelayData.profile,
               pubKey: null,
             },
@@ -511,7 +556,7 @@ export const useContactStore = defineStore('contacts', {
       return state.contacts
     },
     haveContact: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return false
       return !!state.contacts[apiAddress]
     },
@@ -519,16 +564,17 @@ export const useContactStore = defineStore('contacts', {
       if (!address) {
         return { ...pendingRelayData.profile }
       }
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
+      const peerKey = resolveContactKey(state.peerProfiles, address)
 
       return state.contacts[apiAddress]
         ? state.contacts[apiAddress]?.profile
-        : (state.peerProfiles[apiAddress]?.profile ?? {
+        : (state.peerProfiles[peerKey]?.profile ?? {
             ...pendingRelayData.profile,
           })
     },
     getAcceptancePrice: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return defaultAcceptancePrice
 
       const price = state.contacts[apiAddress]?.inbox.acceptancePrice
@@ -537,7 +583,7 @@ export const useContactStore = defineStore('contacts', {
         : defaultAcceptancePrice
     },
     getPubKey: state => (address: string) => {
-      const apiAddress = safeToChainDisplayAddress(address) ?? address
+      const apiAddress = resolveContactKey(state.contacts, address)
       if (!apiAddress) return undefined
       const contact = state.contacts[apiAddress]
       if (!contact || !contact?.profile) {
@@ -597,7 +643,7 @@ export const useContactStore = defineStore('contacts', {
         )) {
           if (
             existingContact &&
-            existingAddr !== apiAddress &&
+            !sameIdentityKey(existingAddr, apiAddress) &&
             existingContact.profile?.addedByUsername &&
             normalizeHandle(existingContact.profile.addedByUsername) ===
               normalizedAddedBy
@@ -618,15 +664,17 @@ export const useContactStore = defineStore('contacts', {
         }
       }
 
-      const existing = this.contacts[apiAddress]
+      const existingKey = resolveContactKey(this.contacts, apiAddress)
+      const existing = this.contacts[existingKey]
+      const targetKey = existing ? existingKey : apiAddress
       const derivedInbound =
         contact.inboundWakeupToken ?? existing?.inboundWakeupToken
       const resolvedOutbound =
         contact.outboundWakeupToken ??
         existing?.outboundWakeupToken ??
-        pendingOutboundWakeupTokens.get(apiAddress)
+        getPendingOutboundWakeupToken(apiAddress)
       if (resolvedOutbound) {
-        pendingOutboundWakeupTokens.delete(apiAddress)
+        deletePendingOutboundWakeupToken(apiAddress)
       }
       const rawMasterKey =
         contact.masterPublicKeyHex !== undefined
@@ -690,16 +738,17 @@ export const useContactStore = defineStore('contacts', {
         ...(resolvedOutbound ? { outboundWakeupToken: resolvedOutbound } : {}),
       }
 
-      this.contacts[apiAddress] = fixedContact
+      this.contacts[targetKey] = fixedContact
       // A contact the user adds is the account's: its other devices are told (`noteContactStates`).
       if (!existing && !addingWithoutDecision) {
         const inbound = normalizedWakeupTokenHex(derivedInbound)
         const outbound = normalizedWakeupTokenHex(resolvedOutbound)
-        this.contactDecisions[apiAddress] = {
+        const decisionKey = resolveContactKey(this.contactDecisions, targetKey)
+        this.contactDecisions[decisionKey] = {
           present: true,
           setAt: Math.max(
             Date.now(),
-            (this.contactDecisions[apiAddress]?.setAt ?? 0) + 1,
+            (this.contactDecisions[decisionKey]?.setAt ?? 0) + 1,
           ),
           ...(inbound ? { inboundWakeupToken: inbound } : {}),
           ...(outbound ? { outboundWakeupToken: outbound } : {}),
@@ -730,7 +779,9 @@ export const useContactStore = defineStore('contacts', {
       if (ownAddress && sameCanonicalAddress(apiAddress, ownAddress)) return
       const noteInbound = normalizedWakeupTokenHex(note.inboundWakeupToken)
       const noteOutbound = normalizedWakeupTokenHex(note.outboundWakeupToken)
-      const current = this.contactDecisions[apiAddress]
+      const contactKey = resolveContactKey(this.contacts, apiAddress)
+      const decisionKey = resolveContactKey(this.contactDecisions, contactKey)
+      const current = this.contactDecisions[decisionKey]
       if (!decisionReplaces(current, note)) {
         // The mailbox now says what this device decided: nothing is left to note.
         if (
@@ -745,7 +796,7 @@ export const useContactStore = defineStore('contacts', {
           current.toNote = undefined
         return
       }
-      this.contactDecisions[apiAddress] = {
+      this.contactDecisions[decisionKey] = {
         present: note.present,
         setAt: note.setAt,
         ...(noteInbound ? { inboundWakeupToken: noteInbound } : {}),
@@ -753,7 +804,7 @@ export const useContactStore = defineStore('contacts', {
       }
       if (note.present) {
         this.dismissedDefaults = this.dismissedDefaults.filter(
-          address => address !== apiAddress,
+          address => !sameIdentityKey(address, apiAddress),
         )
         if (!this.isContact(apiAddress)) {
           addingWithoutDecision = true
@@ -772,7 +823,7 @@ export const useContactStore = defineStore('contacts', {
           }
           void this.refresh(apiAddress)
         } else {
-          const existing = this.contacts[apiAddress]
+          const existing = this.contacts[contactKey]
           if (existing) {
             let inboundChanged = false
             if (noteInbound && existing.inboundWakeupToken !== noteInbound) {
@@ -789,13 +840,15 @@ export const useContactStore = defineStore('contacts', {
         }
         return
       }
-      if (apiAddress in this.contacts) {
-        delete this.contacts[apiAddress]
-        pendingOutboundWakeupTokens.delete(apiAddress)
+      if (contactKey in this.contacts) {
+        delete this.contacts[contactKey]
+        deletePendingOutboundWakeupToken(apiAddress)
         void requestRelayNotificationPolicySync()
       }
-      if (!this.dismissedDefaults.includes(apiAddress))
-        this.dismissedDefaults.push(apiAddress)
+      if (
+        !this.dismissedDefaults.some(addr => sameIdentityKey(addr, contactKey))
+      )
+        this.dismissedDefaults.push(contactKey)
     },
     /**
      * Notes to the account's own mailbox each contact decision of this device's user the mailbox
@@ -913,7 +966,7 @@ export const useContactStore = defineStore('contacts', {
           normalizeHandle(existingContact.profile.addedByUsername) ===
             normalizedHandle
         ) {
-          if (existingAddr !== apiAddress) {
+          if (!sameIdentityKey(existingAddr, apiAddress)) {
             const pinnedAddr = existingContact.pinnedAddress ?? existingAddr
             const warning = `Handle "${existingContact.profile.addedByUsername}" resolved to ${apiAddress} without a verified master-key rotation statement; keeping pinned address ${pinnedAddr}`
             existingContact.profile.usernameReassigned = true
@@ -1215,7 +1268,8 @@ export const useContactStore = defineStore('contacts', {
         return
       }
       const apiAddress = toChainDisplayAddress(address)
-      const contact = this.contacts[apiAddress]
+      const resolvedKey = resolveContactKey(this.contacts, apiAddress)
+      const contact = this.contacts[resolvedKey]
       if (!contact) {
         this.addContact({
           address: apiAddress,
@@ -1272,9 +1326,97 @@ export const useContactStore = defineStore('contacts', {
       if (unverifiedHandleResolution !== undefined) {
         contact.unverifiedHandleResolution = unverifiedHandleResolution
       }
+      // Lazily re-key a legacy 0x... contact to its 66-char compressed pubkey hex once a
+      // matching 33-byte pubkey is cached on its profile, merging with any existing entry
+      // instead of clobbering newer state on collision.
+      const resolvedPubKeyHex = pubkeyHexFromBytes(contact.profile?.pubKey)
+      if (
+        resolvedPubKeyHex &&
+        !isCompressedPubKeyHex(resolvedKey) &&
+        sameIdentityKey(resolvedPubKeyHex, resolvedKey)
+      ) {
+        const existingTarget = this.contacts[resolvedPubKeyHex]
+        if (existingTarget && existingTarget !== contact) {
+          const newer =
+            (contact.lastUpdateTime ?? 0) >=
+            (existingTarget.lastUpdateTime ?? 0)
+              ? contact
+              : existingTarget
+          const older = newer === contact ? existingTarget : contact
+          this.contacts[resolvedPubKeyHex] = {
+            ...older,
+            ...newer,
+            notify: newer.notify ?? older.notify,
+            inboundWakeupToken:
+              newer.inboundWakeupToken ?? older.inboundWakeupToken,
+            outboundWakeupToken:
+              newer.outboundWakeupToken ?? older.outboundWakeupToken,
+            pinnedAddress: newer.pinnedAddress ?? older.pinnedAddress,
+            masterPublicKeyHex:
+              newer.masterPublicKeyHex ?? older.masterPublicKeyHex,
+            lastRotationSequence: Math.max(
+              newer.lastRotationSequence ?? 0,
+              older.lastRotationSequence ?? 0,
+            ),
+            profile: {
+              ...older.profile,
+              ...newer.profile,
+              name: newer.profile.name ?? older.profile.name,
+              bio: newer.profile.bio ?? older.profile.bio,
+              avatar: newer.profile.avatar ?? older.profile.avatar,
+              username: newer.profile.username ?? older.profile.username,
+              addedByUsername:
+                newer.profile.addedByUsername ?? older.profile.addedByUsername,
+              pubKey: newer.profile.pubKey ?? older.profile.pubKey,
+            },
+          }
+        } else {
+          this.contacts[resolvedPubKeyHex] = contact
+        }
+        delete this.contacts[resolvedKey]
+        if (resolvedKey in this.contactDecisions) {
+          const incomingDecision = this.contactDecisions[resolvedKey]
+          const existingDecision = this.contactDecisions[resolvedPubKeyHex]
+          if (
+            !existingDecision ||
+            decisionReplaces(existingDecision, incomingDecision)
+          ) {
+            this.contactDecisions[resolvedPubKeyHex] = incomingDecision
+          }
+          delete this.contactDecisions[resolvedKey]
+        }
+        if (resolvedKey in this.peerProfiles) {
+          const incomingPeer = this.peerProfiles[resolvedKey]
+          const existingPeer = this.peerProfiles[resolvedPubKeyHex]
+          if (
+            !existingPeer ||
+            (incomingPeer.lastUpdateTime ?? 0) >=
+              (existingPeer.lastUpdateTime ?? 0)
+          ) {
+            this.peerProfiles[resolvedPubKeyHex] = incomingPeer
+          }
+          delete this.peerProfiles[resolvedKey]
+        }
+        const pendingToken = pendingOutboundWakeupTokens.get(resolvedKey)
+        if (pendingToken !== undefined) {
+          if (!pendingOutboundWakeupTokens.has(resolvedPubKeyHex)) {
+            pendingOutboundWakeupTokens.set(resolvedPubKeyHex, pendingToken)
+          }
+          pendingOutboundWakeupTokens.delete(resolvedKey)
+        }
+        if (this.dismissedDefaults.includes(resolvedKey)) {
+          this.dismissedDefaults = Array.from(
+            new Set(
+              this.dismissedDefaults.map(entry =>
+                entry === resolvedKey ? resolvedPubKeyHex : entry,
+              ),
+            ),
+          )
+        }
+      }
     },
     setNotify({ address, value }: { address: string; value: boolean }) {
-      const apiAddress = safeChainDisplayAddress(address)
+      const apiAddress = resolveContactKey(this.contacts, address)
       if (!apiAddress) return
       const contact = this.contacts[apiAddress]
       if (!contact) {
@@ -1291,7 +1433,7 @@ export const useContactStore = defineStore('contacts', {
       address: string
       token: string | undefined
     }) {
-      const apiAddress = safeChainDisplayAddress(address)
+      const apiAddress = resolveContactKey(this.contacts, address)
       if (!apiAddress) return
       const contact = this.contacts[apiAddress]
       if (!contact) return
@@ -1321,7 +1463,7 @@ export const useContactStore = defineStore('contacts', {
       address: string
       token: string | undefined
     }) {
-      const apiAddress = safeChainDisplayAddress(address)
+      const apiAddress = resolveContactKey(this.contacts, address)
       if (!apiAddress) return
       const contact = this.contacts[apiAddress]
       if (contact) {
@@ -1345,7 +1487,7 @@ export const useContactStore = defineStore('contacts', {
       } else if (token) {
         pendingOutboundWakeupTokens.set(apiAddress, token)
       } else {
-        pendingOutboundWakeupTokens.delete(apiAddress)
+        deletePendingOutboundWakeupToken(apiAddress)
       }
     },
     addLoadingContact({
@@ -1370,6 +1512,8 @@ export const useContactStore = defineStore('contacts', {
       }
       const chats = useChatStore()
       const apiAddress = safeChainDisplayAddress(address)
+      const resolvedKey =
+        resolveContactKey(this.contacts, address) || apiAddress
       const revision = accountSession.state.revision
       const account = accountSession.state.account
       const contacts = this.contacts
@@ -1404,22 +1548,35 @@ export const useContactStore = defineStore('contacts', {
         assertCurrent()
       }
       assertCurrent()
+      if (resolvedKey && resolvedKey in this.contacts) {
+        delete this.contacts[resolvedKey]
+      }
       if (apiAddress && apiAddress in this.contacts) {
         delete this.contacts[apiAddress]
       }
-      if (apiAddress) {
-        pendingOutboundWakeupTokens.delete(apiAddress)
+      if (resolvedKey || apiAddress) {
+        deletePendingOutboundWakeupToken(resolvedKey || apiAddress!)
       }
-      if (apiAddress && !this.dismissedDefaults.includes(apiAddress)) {
-        this.dismissedDefaults.push(apiAddress)
+      const canonicalDismissKey = resolvedKey || apiAddress
+      if (
+        canonicalDismissKey &&
+        !this.dismissedDefaults.some(entry =>
+          sameIdentityKey(entry, canonicalDismissKey),
+        )
+      ) {
+        this.dismissedDefaults.push(canonicalDismissKey)
       }
       // The account's other devices remove it too (`noteContactStates`).
-      if (apiAddress) {
-        this.contactDecisions[apiAddress] = {
+      if (canonicalDismissKey) {
+        const decisionKey = resolveContactKey(
+          this.contactDecisions,
+          canonicalDismissKey,
+        )
+        this.contactDecisions[decisionKey] = {
           present: false,
           setAt: Math.max(
             Date.now(),
-            (this.contactDecisions[apiAddress]?.setAt ?? 0) + 1,
+            (this.contactDecisions[decisionKey]?.setAt ?? 0) + 1,
           ),
           toNote: true,
         }
@@ -1776,7 +1933,12 @@ export const useContactStore = defineStore('contacts', {
         }
 
         try {
-          const chainAddress = getRelayClient().parseAddress(address)
+          const pubKeyForLookup =
+            normalizeCompressedPubKeyHex(canonical) ??
+            pubkeyHexFromBytes(oldContactInfo.profile?.pubKey)
+          const parseTarget =
+            evmAddressFromCompressedPubKeyHex(canonical) ?? address
+          const chainAddress = getRelayClient().parseAddress(parseTarget)
           if (!chainAddress) {
             throw new Error(
               `Invalid ${getMessagingChain().name} address: ${address}`,
@@ -1784,10 +1946,16 @@ export const useContactStore = defineStore('contacts', {
           }
           // The handle is whatever the relay's name store says this address holds now. When
           // the relay cannot be asked, what was known is kept.
-          const handle = await relayHandleOf(
-            canonical,
-            oldContactInfo.profile?.addedByUsername,
-          )
+          const handle = pubKeyForLookup
+            ? await relayHandleOf(
+                canonical,
+                oldContactInfo.profile?.addedByUsername,
+                pubKeyForLookup,
+              )
+            : await relayHandleOf(
+                canonical,
+                oldContactInfo.profile?.addedByUsername,
+              )
           const handleFields =
             handle === undefined
               ? {}
@@ -1966,17 +2134,14 @@ export const useContactStore = defineStore('contacts', {
 
 setOutboundWakeupTokenProvider((recipientAddress: string) => {
   try {
-    const apiAddress =
-      safeToChainDisplayAddress(recipientAddress) ?? recipientAddress
-    if (!apiAddress) return undefined
     const store = useContactStore()
+    const apiAddress = resolveContactKey(store.contacts, recipientAddress)
+    if (!apiAddress) return undefined
     return (
       store.contacts[apiAddress]?.outboundWakeupToken ??
-      pendingOutboundWakeupTokens.get(apiAddress)
+      getPendingOutboundWakeupToken(apiAddress)
     )
   } catch {
-    return pendingOutboundWakeupTokens.get(
-      safeToChainDisplayAddress(recipientAddress) ?? recipientAddress,
-    )
+    return getPendingOutboundWakeupToken(recipientAddress)
   }
 })

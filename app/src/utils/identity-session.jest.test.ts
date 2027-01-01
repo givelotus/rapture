@@ -13,6 +13,7 @@ import { join } from 'path'
 import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import * as identityApi from '@frank/wallet/evm-identity'
+import * as pubkeyIdentityApi from '@frank/wallet/pubkey-identity'
 import type { ProfileInfo } from '@frank/wallet/chain'
 import { useProfileStore } from '../stores/my-profile'
 import { getBytes } from 'ethers'
@@ -362,10 +363,10 @@ test.each(['published', 'missing'] as const)(
       },
     }
     const store = useProfileStore()
-    store.owner = alice.identity.address.raw.toLowerCase()
+    store.owner = subjectOf(alice)
     store.profile = { name: 'Alice' }
     const read = jest
-      .spyOn(identityApi, 'fetchEvmProfileSnapshot')
+      .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfileSnapshot')
       .mockResolvedValue({
         profile:
           answer === 'published'
@@ -377,7 +378,7 @@ test.each(['published', 'missing'] as const)(
             : { kind: 'absent' },
       })
     const publish = jest
-      .spyOn(identityApi, 'registerMonadIdentityCbor')
+      .spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
       .mockResolvedValue(undefined)
     d.deps.registerProfile = jest.fn(async ({ wallet, isCancelled }) => {
       await syncOwnProfileWithRelay({
@@ -444,10 +445,10 @@ test('an obsolete wallet opening cannot mark the replacement identity unchecked'
   relay.down = true
   await configureMessagingForTest(current.deps)
   await startMessaging()
-  expect(ownProfileCheck.unchecked).toBe(bob.identity.address.raw.toLowerCase())
+  expect(ownProfileCheck.unchecked).toBe(subjectOf(bob))
   release(alice)
   await old
-  expect(ownProfileCheck.unchecked).toBe(bob.identity.address.raw.toLowerCase())
+  expect(ownProfileCheck.unchecked).toBe(subjectOf(bob))
   expect(d.deps.install).not.toHaveBeenCalled()
 })
 
@@ -464,7 +465,7 @@ test('an old metadata answer cannot clear the new offline identity uncertainty',
     value: Awaited<ReturnType<typeof identityApi.fetchEvmProfileSnapshot>>,
   ) => void
   const read = jest
-    .spyOn(identityApi, 'fetchEvmProfileSnapshot')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfileSnapshot')
     .mockImplementation(
       () =>
         new Promise(resolve => {
@@ -495,17 +496,13 @@ test('an old metadata answer cannot clear the new offline identity uncertainty',
     relay.down = true
     await configureMessagingForTest(current.deps)
     await startMessaging()
-    expect(ownProfileCheck.unchecked).toBe(
-      bob.identity.address.raw.toLowerCase(),
-    )
+    expect(ownProfileCheck.unchecked).toBe(subjectOf(bob))
     answer({
       profile: { name: 'Late Alice' } as ProfileInfo,
       precondition: { kind: 'matches', digest: '0'.repeat(64) },
     })
     await oldRead
-    expect(ownProfileCheck.unchecked).toBe(
-      bob.identity.address.raw.toLowerCase(),
-    )
+    expect(ownProfileCheck.unchecked).toBe(subjectOf(bob))
     expect(store.profile).toEqual({ name: 'Alice' })
   } finally {
     answer?.({ profile: undefined, precondition: { kind: 'absent' } })
@@ -797,9 +794,7 @@ test('startMessaging becomes ready without waiting for a slow registerProfile ca
     'messaging ready before registerProfile resolves',
   )
   expect(messagingState.status).toBe('ready')
-  expect(ownProfileCheck.unchecked).toBe(
-    alice.identity.address.raw.toLowerCase(),
-  )
+  expect(ownProfileCheck.unchecked).toBe(subjectOf(alice))
   expect(d.deps.registerProfile).toHaveBeenCalledTimes(1)
   finishProfile()
 })

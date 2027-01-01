@@ -43,6 +43,13 @@ import {
   type MonadIdentity,
   type MonadProfileFields,
 } from '@frank/wallet/evm-identity'
+import {
+  fetchPubkeyProfile,
+  fetchPubkeyProfileSnapshot,
+  pubkeyHexFromBytes,
+  registerPubkeyIdentityCbor,
+  sameIdentityKey,
+} from '@frank/wallet/pubkey-identity'
 import { LOTUS_ENROLLMENT_TX_HEADER } from '@frank/wallet/lotus/enrollment'
 import {
   useProfileStore,
@@ -68,7 +75,15 @@ export type OwnProfileOutcome =
   | 'unchanged'
 
 const sameAddress = (a: string | undefined, b: string): boolean =>
-  a !== undefined && a.toLowerCase() === b.toLowerCase()
+  a !== undefined &&
+  (a.toLowerCase() === b.toLowerCase() || sameIdentityKey(a, b))
+
+function ownerKeyOfIdentity(identity: MonadIdentity): string {
+  return (
+    pubkeyHexFromBytes(identity.compressedPubKey) ??
+    identity.address.raw.toLowerCase()
+  )
+}
 
 /** The profile fields a relay entry carries, in the shape the store keeps them. */
 function storedProfileOf(published: ProfileInfo): StoredProfile {
@@ -167,7 +182,14 @@ export function claimProfileStore(
   store: OwnProfileStore,
   address: string,
 ): void {
-  if (sameAddress(store.owner, address)) return
+  const normalized = address.trim().toLowerCase()
+  if (sameAddress(store.owner, normalized)) {
+    // Upgrade legacy 0x... owner to 66-char compressed pubkey hex without wiping local edits.
+    if (store.owner !== normalized && normalized.length === 66) {
+      store.owner = normalized
+    }
+    return
+  }
   store.profile = {}
   store.inbox = {}
   store.emailBridgeGatewayAddress = undefined
@@ -175,7 +197,7 @@ export function claimProfileStore(
   store.editedAt = undefined
   store.base = undefined
   store.restoredAccountId = undefined
-  store.owner = address.toLowerCase()
+  store.owner = normalized
 }
 
 /**
@@ -300,23 +322,31 @@ export async function restoreOwnProfileWithRelay(options: {
   const store = useProfileStore()
   await store.restored
   if (options.isCancelled?.()) return 'unreachable'
-  const address = options.identity.address.raw
-  claimProfileStore(store, address)
+  const ownerKey = ownerKeyOfIdentity(options.identity)
+  const subjectHex = pubkeyHexFromBytes(options.identity.compressedPubKey)
+  claimProfileStore(store, ownerKey)
   let published: ProfileInfo | undefined
   try {
-    published = await fetchMonadProfile({
-      relayBaseUrl: options.relayBaseUrl,
-      address: options.identity.address,
-      signal: AbortSignal.timeout(PROFILE_RELAY_TIMEOUT_MS),
-    })
+    published = subjectHex
+      ? await fetchPubkeyProfile({
+          relayBaseUrl: options.relayBaseUrl,
+          subject: subjectHex,
+          address: options.identity.address,
+          signal: AbortSignal.timeout(PROFILE_RELAY_TIMEOUT_MS),
+        })
+      : await fetchMonadProfile({
+          relayBaseUrl: options.relayBaseUrl,
+          address: options.identity.address,
+          signal: AbortSignal.timeout(PROFILE_RELAY_TIMEOUT_MS),
+        })
   } catch {
-    if (!options.isCancelled?.() && sameAddress(store.owner, address))
-      ownProfileCheck.unchecked = address.toLowerCase()
+    if (!options.isCancelled?.() && sameAddress(store.owner, ownerKey))
+      ownProfileCheck.unchecked = ownerKey
     return 'unreachable'
   }
-  if (options.isCancelled?.() || !sameAddress(store.owner, address))
+  if (options.isCancelled?.() || !sameAddress(store.owner, ownerKey))
     return 'unreachable'
-  if (sameAddress(ownProfileCheck.unchecked ?? undefined, address))
+  if (sameAddress(ownProfileCheck.unchecked ?? undefined, ownerKey))
     ownProfileCheck.unchecked = null
   if (!published) {
     // Absence on a fresh relay is not absence of this account's saved presentation.
@@ -380,7 +410,7 @@ export async function restoreOwnProfileAtStartup(options: {
     // A host without the profile store has no profile to restore.
     return
   }
-  const address = options.identity.address.raw
+  const address = ownerKeyOfIdentity(options.identity)
   if (
     store.restoredAccountId === options.accountId &&
     sameAddress(store.owner, address)
@@ -458,12 +488,13 @@ async function registerMonadIdentityCborWithEnrollment(params: {
     profile: params.profile,
     timestampMs: params.timestampMs,
   })
+  const metadataTarget =
+    pubkeyHexFromBytes(params.identity.compressedPubKey) ??
+    params.identity.address.raw
   await axios({
     method: 'put',
     ...(params.signal ? { signal: params.signal } : {}),
-    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${
-      params.identity.address.raw
-    }`,
+    url: `${params.relayBaseUrl.replace(/\/+$/, '')}/api/v1/metadata/${metadataTarget}`,
     data: Buffer.from(body),
     headers: {
       'Content-Type': 'application/cbor',
@@ -491,15 +522,16 @@ export async function syncOwnProfileWithRelay(options: {
   }
   await store.restored
   if (options.isCancelled?.() || options.signal?.aborted) return undefined
+  const owner = ownerKeyOfIdentity(identity)
+  const subjectHex = pubkeyHexFromBytes(identity.compressedPubKey)
   // Claim before waiting for this account's queue or asking the relay: an old account's
   // profile must never be presented as the active account's while the network is unavailable.
-  claimProfileStore(store, identity.address.raw)
-  const owner = identity.address.raw.toLowerCase()
+  claimProfileStore(store, owner)
   const run = async (): Promise<OwnProfileOutcome | undefined> => {
     if (
       options.isCancelled?.() ||
       options.signal?.aborted ||
-      store.owner !== owner
+      !sameAddress(store.owner, owner)
     )
       return undefined
     const deadline = AbortSignal.timeout(PROFILE_RELAY_TIMEOUT_MS)
@@ -511,13 +543,20 @@ export async function syncOwnProfileWithRelay(options: {
       const outcome = await syncOwnProfile({
         store,
         isCancelled: () => options.isCancelled?.() === true || signal.aborted,
-        address: identity.address.raw,
+        address: owner,
         fetchPublished: async () => {
-          observed = await fetchEvmProfileSnapshot({
-            relayBaseUrl,
-            address: identity.address,
-            signal,
-          })
+          observed = subjectHex
+            ? await fetchPubkeyProfileSnapshot({
+                relayBaseUrl,
+                subject: subjectHex,
+                address: identity.address,
+                signal,
+              })
+            : await fetchEvmProfileSnapshot({
+                relayBaseUrl,
+                address: identity.address,
+                signal,
+              })
           return observed.profile
         },
         publish: async profile => {
@@ -539,7 +578,7 @@ export async function syncOwnProfileWithRelay(options: {
           if (
             signal.aborted ||
             options.isCancelled?.() ||
-            store.owner !== owner
+            !sameAddress(store.owner, owner)
           )
             throw new Error('Profile publication cancelled')
           if (!observed) throw new Error('Profile snapshot missing')
@@ -560,7 +599,11 @@ export async function syncOwnProfileWithRelay(options: {
             return
           }
           try {
-            await registerMonadIdentityCbor(publishParams)
+            if (subjectHex) {
+              await registerPubkeyIdentityCbor(publishParams)
+            } else {
+              await registerMonadIdentityCbor(publishParams)
+            }
           } catch (error) {
             if (isPaymentRequiredError(error) && options.resolveEnrollmentTx) {
               const txHex = (await options.resolveEnrollmentTx())?.trim()
@@ -576,12 +619,12 @@ export async function syncOwnProfileWithRelay(options: {
           }
         },
       })
-      if (!options.isCancelled?.() && store.owner === owner) {
+      if (!options.isCancelled?.() && sameAddress(store.owner, owner)) {
         ownProfileCheck.unchecked = outcome === 'unreachable' ? owner : null
       }
       return outcome
     } catch (error) {
-      if (!options.isCancelled?.() && store.owner === owner)
+      if (!options.isCancelled?.() && sameAddress(store.owner, owner))
         ownProfileCheck.unchecked = owner
       throw error
     }

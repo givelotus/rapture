@@ -518,4 +518,55 @@ describe('Canonical Conversation Identity & Multi-Thread Preservation (#1237)', 
       expect(computed.peerName.call(vm)).toBe('Atomic Swap Thread')
     })
   })
+
+  describe('pubkey-native DM opening parity & evm-chain parseAddress (Phase 2)', () => {
+    it('openDirectConversation allocates the exact same conversationId for <66-hex> and its derived 0x address', () => {
+      const pubKeyHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const derivedEvm = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      const salt = new Uint8Array(16).fill(0x42)
+
+      setActivePinia(createPinia())
+      const chatsFromPubKey = useChatStore()
+      const { setConversationIdSalt } = jest.requireActual('./chats') as {
+        setConversationIdSalt: (s: Uint8Array | null) => void
+      }
+      setConversationIdSalt(salt)
+      const convFromPubKey = chatsFromPubKey.openDirectConversation(pubKeyHex, [
+        SELF_ADDR,
+        pubKeyHex,
+      ])
+
+      setActivePinia(createPinia())
+      const chatsFromEvm = useChatStore()
+      const convFromEvm = chatsFromEvm.openDirectConversation(derivedEvm, [
+        SELF_ADDR,
+        derivedEvm,
+      ])
+
+      expect(convFromPubKey.id).toBe(convFromEvm.id)
+      // Re-opening via the 0x alias on the same store returns the same thread without splitting.
+      const reopened = chatsFromPubKey.openDirectConversation(derivedEvm, [
+        SELF_ADDR,
+        derivedEvm,
+      ])
+      expect(reopened.id).toBe(convFromPubKey.id)
+      setConversationIdSalt(null)
+    })
+
+    it('evm-chain parseAddress resolves a 66-char compressed pubkey hex to its canonical EVM address', () => {
+      const { createEvmChain, loadMonadChainConfigFromEnv } =
+        jest.requireActual(
+          '@frank/wallet/chain/evm-chain',
+        ) as typeof import('@frank/wallet/chain/evm-chain')
+      const chain = createEvmChain(loadMonadChainConfigFromEnv())
+      const pubKeyHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const parsed = chain.parseAddress(pubKeyHex)
+      expect(parsed).toBeDefined()
+      expect(parsed?.raw.toLowerCase()).toBe(
+        '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf',
+      )
+    })
+  })
 })

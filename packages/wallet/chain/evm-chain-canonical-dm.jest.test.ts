@@ -276,6 +276,8 @@ import {
   fetchCanonicalMailboxPage,
   MonadMailboxChallengeCapacityError,
   MAILBOX_AUTH_DOMAIN,
+  MAILBOX_AUTH_DOMAIN_V4,
+  MAILBOX_AUTH_VERSION_HEADER,
   type MailboxChallenge,
 } from '@frank/cashweb/relay/mailbox-client'
 const inboxPage = fetchCanonicalInboxPage as jest.MockedFunction<
@@ -555,13 +557,18 @@ function relayMailbox(
     const query = new URL(url).searchParams
     if (url.includes('/auth/')) {
       expect(input.method).toBe('POST')
+      const requestedV4 =
+        input.headers[MAILBOX_AUTH_VERSION_HEADER] === 'v4' ||
+        /\/auth\/(?:02|03)[0-9a-f]{64}(?:\?|$)/.test(url)
       bytes = Buffer.from(
         JSON.stringify({
           epoch: '11'.repeat(32),
           nonce: '22'.repeat(32),
           token: '33'.repeat(32),
           expires_at_ms: Date.now() + 59_000,
-          signing_domain: MAILBOX_AUTH_DOMAIN,
+          signing_domain: requestedV4
+            ? MAILBOX_AUTH_DOMAIN_V4
+            : MAILBOX_AUTH_DOMAIN,
           resource: query.get('resource'),
           since: Number(query.get('since')),
           cursor: query.get('cursor'),

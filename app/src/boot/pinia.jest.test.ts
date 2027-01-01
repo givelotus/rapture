@@ -27,6 +27,9 @@ import type { LevelDB } from 'level'
 
 import {
   createStoragePlugin,
+  MIN_MIGRATABLE_SCHEMA_VERSION,
+  migrateContactsStateV4ToV5,
+  migrateStoreV4ToV5,
   resolveStoreMetadata,
   STORE_SCHEMA_VERSION,
   StoreMetadata,
@@ -407,12 +410,12 @@ describe('Pinia persistence barrier', () => {
   })
 
   describe('schema version migration', () => {
-    it('rejects a known version mismatch without rewriting metadata', async () => {
+    it('rejects a known unsupported version without rewriting metadata', async () => {
       const storage = {
         get: jest.fn().mockResolvedValue(
           JSON.stringify({
             networkName: displayNetwork,
-            version: STORE_SCHEMA_VERSION - 1,
+            version: MIN_MIGRATABLE_SCHEMA_VERSION - 1,
           }),
         ),
         put: jest.fn().mockResolvedValue(undefined),
@@ -422,6 +425,272 @@ describe('Pinia persistence barrier', () => {
         'Unsupported application store metadata',
       )
       expect(storage.put).not.toHaveBeenCalled()
+    })
+
+    it('migrates schema v4 to v5: re-keys contacts with pubKey, preserves legacy entries without pubKey, preserves DM conversationIds, migrates myProfile.owner, and is idempotent', async () => {
+      const pubKeyHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const pubKeyBinary = Buffer.from(pubKeyHex, 'hex').toString('binary')
+      const evmWithPubKey = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      const legacyNoPubKey = '0x2222222222222222222222222222222222222222'
+      const ownPubKeyHex =
+        '02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5'
+      const ownEvm = '0x2b5ad5c4795c026514f8317c7a215e218dccd6cf'
+
+      const data = new Map<string, string>([
+        [
+          'storeMetadata',
+          JSON.stringify({ networkName: displayNetwork, version: 4 }),
+        ],
+        [
+          'contacts',
+          JSON.stringify({
+            contacts: {
+              [evmWithPubKey]: {
+                lastUpdateTime: 100,
+                notify: true,
+                relayURL: null,
+                profile: {
+                  name: 'Alice',
+                  bio: '',
+                  avatar: '',
+                  pubKey: pubKeyBinary,
+                },
+                inbox: {},
+              },
+              [legacyNoPubKey]: {
+                lastUpdateTime: 50,
+                notify: true,
+                relayURL: null,
+                profile: {
+                  name: 'Legacy Contact',
+                  bio: '',
+                  avatar: '',
+                  pubKey: null,
+                },
+                inbox: {},
+              },
+            },
+            contactDecisions: {
+              [evmWithPubKey]: { present: true, setAt: 100 },
+              [legacyNoPubKey]: { present: true, setAt: 50 },
+            },
+            dismissedDefaults: [evmWithPubKey, legacyNoPubKey],
+            updateInterval: 3600000,
+          }),
+        ],
+        [
+          'chats',
+          JSON.stringify({
+            activeConversationId: 'conv-existing-1',
+            conversations: {
+              'conv-existing-1': {
+                id: 'conv-existing-1',
+                peerAddress: evmWithPubKey,
+                messages: [],
+              },
+            },
+          }),
+        ],
+        [
+          'myProfile',
+          JSON.stringify({
+            owner: ownEvm,
+            profile: { name: 'Me' },
+            inbox: {},
+          }),
+        ],
+      ])
+      const storage = {
+        get: jest.fn(async (key: string) => {
+          const val = data.get(key)
+          if (val === undefined) {
+            const err = new Error('not found') as Error & { notFound?: boolean }
+            err.notFound = true
+            throw err
+          }
+          return val
+        }),
+        put: jest.fn(async (key: string, val: string) => {
+          data.set(key, val)
+        }),
+      } as unknown as LevelDB
+
+      const first = await migrateStoreV4ToV5(storage, {
+        identityPubKeyHex: ownPubKeyHex,
+      })
+      expect(first).toEqual({ contactsMigrated: true, profileMigrated: true })
+
+      const migratedContacts = JSON.parse(data.get('contacts')!)
+      expect(migratedContacts.contacts[pubKeyHex]).toBeDefined()
+      expect(migratedContacts.contacts[evmWithPubKey]).toBeUndefined()
+      expect(migratedContacts.contacts[legacyNoPubKey]).toBeDefined()
+      expect(migratedContacts.contactDecisions[pubKeyHex]).toEqual({
+        present: true,
+        setAt: 100,
+      })
+      expect(migratedContacts.contactDecisions[evmWithPubKey]).toBeUndefined()
+      expect(migratedContacts.contactDecisions[legacyNoPubKey]).toEqual({
+        present: true,
+        setAt: 50,
+      })
+      expect(migratedContacts.dismissedDefaults).toEqual([
+        pubKeyHex,
+        legacyNoPubKey,
+      ])
+
+      // Chats and existing DM conversationIds are completely preserved
+      const preservedChats = JSON.parse(data.get('chats')!)
+      expect(preservedChats.activeConversationId).toBe('conv-existing-1')
+      expect(preservedChats.conversations['conv-existing-1']).toBeDefined()
+
+      // myProfile.owner migrated to 66-char compressed pubkey hex
+      const migratedProfile = JSON.parse(data.get('myProfile')!)
+      expect(migratedProfile.owner).toBe(ownPubKeyHex)
+
+      // storeMetadata bumped to v5
+      expect(JSON.parse(data.get('storeMetadata')!)).toEqual({
+        networkName: displayNetwork,
+        version: STORE_SCHEMA_VERSION,
+      })
+
+      // Idempotency: running migration a second time makes no changes
+      const second = await migrateStoreV4ToV5(storage, {
+        identityPubKeyHex: ownPubKeyHex,
+      })
+      expect(second).toEqual({
+        contactsMigrated: false,
+        profileMigrated: false,
+      })
+      expect(migrateContactsStateV4ToV5(migratedContacts).changed).toBe(false)
+    })
+
+    it('merges dual-key 0x... and <66-hex> collisions deterministically by newest timestamp regardless of key order', () => {
+      const pubKeyHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const pubKeyBinary = Buffer.from(pubKeyHex, 'hex').toString('binary')
+      const evmAddr = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      const newerEntry = {
+        lastUpdateTime: 500,
+        notify: false,
+        relayURL: null,
+        inboundWakeupToken: 'aa'.repeat(32),
+        profile: {
+          name: 'Newer Name',
+          bio: '',
+          avatar: '',
+          pubKey: pubKeyBinary,
+        },
+        inbox: {},
+      }
+      const olderEntry = {
+        lastUpdateTime: 100,
+        notify: true,
+        relayURL: null,
+        outboundWakeupToken: 'bb'.repeat(32),
+        profile: {
+          name: 'Older Name',
+          bio: 'Preserved Bio',
+          avatar: '',
+          pubKey: pubKeyBinary,
+        },
+        inbox: {},
+      }
+
+      const forward = migrateContactsStateV4ToV5({
+        contacts: {
+          [evmAddr]: newerEntry,
+          [pubKeyHex]: olderEntry,
+        },
+        contactDecisions: {
+          [evmAddr]: { present: false, setAt: 900 },
+          [pubKeyHex]: { present: true, setAt: 300 },
+        },
+        peerProfiles: {
+          [evmAddr]: { lastUpdateTime: 800, profile: { name: 'New Peer' } },
+          [pubKeyHex]: { lastUpdateTime: 200, profile: { name: 'Old Peer' } },
+        },
+      })
+      const reverse = migrateContactsStateV4ToV5({
+        contacts: {
+          [pubKeyHex]: olderEntry,
+          [evmAddr]: newerEntry,
+        },
+        contactDecisions: {
+          [pubKeyHex]: { present: true, setAt: 300 },
+          [evmAddr]: { present: false, setAt: 900 },
+        },
+        peerProfiles: {
+          [pubKeyHex]: { lastUpdateTime: 200, profile: { name: 'Old Peer' } },
+          [evmAddr]: { lastUpdateTime: 800, profile: { name: 'New Peer' } },
+        },
+      })
+
+      for (const result of [forward, reverse]) {
+        expect(result.changed).toBe(true)
+        const contacts = result.state.contacts as Record<
+          string,
+          Record<string, unknown>
+        >
+        expect(Object.keys(contacts)).toEqual([pubKeyHex])
+        expect(contacts[pubKeyHex].lastUpdateTime).toBe(500)
+        expect(contacts[pubKeyHex].notify).toBe(false)
+        expect(contacts[pubKeyHex].inboundWakeupToken).toBe('aa'.repeat(32))
+        expect(contacts[pubKeyHex].outboundWakeupToken).toBe('bb'.repeat(32))
+        const profile = contacts[pubKeyHex].profile as Record<string, unknown>
+        expect(profile.name).toBe('Newer Name')
+        expect(profile.bio).toBe('Preserved Bio')
+
+        const decisions = result.state.contactDecisions as Record<
+          string,
+          Record<string, unknown>
+        >
+        expect(Object.keys(decisions)).toEqual([pubKeyHex])
+        expect(decisions[pubKeyHex]).toEqual({ present: false, setAt: 900 })
+
+        const peers = result.state.peerProfiles as Record<
+          string,
+          Record<string, unknown>
+        >
+        expect(Object.keys(peers)).toEqual([pubKeyHex])
+        expect(peers[pubKeyHex]).toEqual({
+          lastUpdateTime: 800,
+          profile: { name: 'New Peer' },
+        })
+      }
+    })
+
+    it('auto-migrates v4 storeMetadata on resolveStoreMetadata', async () => {
+      const data = new Map<string, string>([
+        [
+          'storeMetadata',
+          JSON.stringify({ networkName: displayNetwork, version: 4 }),
+        ],
+      ])
+      const storage = {
+        get: jest.fn(async (key: string) => {
+          const val = data.get(key)
+          if (val === undefined) {
+            const err = new Error('not found') as Error & { notFound?: boolean }
+            err.notFound = true
+            throw err
+          }
+          return val
+        }),
+        put: jest.fn(async (key: string, val: string) => {
+          data.set(key, val)
+        }),
+      } as unknown as LevelDB
+
+      const metadata = await resolveStoreMetadata(storage)
+      expect(metadata).toEqual({
+        networkName: displayNetwork,
+        version: STORE_SCHEMA_VERSION,
+      })
+      expect(JSON.parse(data.get('storeMetadata')!)).toEqual({
+        networkName: displayNetwork,
+        version: STORE_SCHEMA_VERSION,
+      })
     })
 
     it('does not overwrite storeMetadata when schema version matches', async () => {
@@ -574,7 +843,7 @@ describe('real Level metadata compatibility', () => {
     '{corrupt',
     JSON.stringify({
       networkName: displayNetwork,
-      version: STORE_SCHEMA_VERSION - 1,
+      version: MIN_MIGRATABLE_SCHEMA_VERSION - 1,
     }),
     JSON.stringify({
       networkName: 'another-network',

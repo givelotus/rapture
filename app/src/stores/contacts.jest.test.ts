@@ -1728,4 +1728,215 @@ describe('stores/contacts.ts (ticket #42)', () => {
       )
     })
   })
+
+  describe('pubkey-native contact keys & zero-downtime 0x equivalence (Phase 2)', () => {
+    it('resolves migrated <66-hex> contacts via legacy 0x address and lazily re-keys on updateContact', () => {
+      const contacts = useContactStore()
+      // Generator point G -> derived EVM address 0x7e5f4552091a69125d5dfcb7b8c2659029395bdf
+      const derivedEvm = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      contacts.addContact({
+        address: derivedEvm,
+        contact: {
+          profile: {
+            name: 'Legacy Entry',
+            bio: '',
+            avatar: '',
+            pubKey: null,
+          },
+          inbox: {},
+          notify: true,
+        },
+      })
+      expect(contacts.isContact(derivedEvm)).toBe(true)
+
+      // Lazily re-key when a matching 33-byte pubkey arrives via updateContact
+      contacts.updateContact({
+        address: derivedEvm,
+        profile: {
+          name: 'Migrated Alice',
+          bio: '',
+          avatar: '',
+          pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+        },
+      })
+      expect(contacts.contacts[PUB_KEY_HEX]).toBeDefined()
+      expect(contacts.contacts[derivedEvm]).toBeUndefined()
+      expect(contacts.contacts[toDisplay(derivedEvm)]).toBeUndefined()
+
+      // Legacy 0x lookup still resolves transparently to the migrated <66-hex> contact
+      expect(contacts.isContact(derivedEvm)).toBe(true)
+      expect(contacts.haveContact(derivedEvm)).toBe(true)
+      expect(contacts.getContact(derivedEvm).profile.name).toBe(
+        'Migrated Alice',
+      )
+      expect(contacts.getContactProfile(derivedEvm)?.name).toBe(
+        'Migrated Alice',
+      )
+      expect(contacts.getNotify(derivedEvm)).toBe(true)
+      expect(contacts.isContact(PUB_KEY_HEX)).toBe(true)
+    })
+
+    it('prevents duplicate contacts and false handle conflicts when adding/deleting/syncing via 0x alias', async () => {
+      const contacts = useContactStore()
+      const derivedEvm = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      const inboundHex = 'aa'.repeat(32)
+      const outboundHex = 'bb'.repeat(32)
+
+      // Seed migrated <66-hex> contact pinned to @alice
+      contacts.addContact({
+        address: PUB_KEY_HEX,
+        contact: {
+          profile: {
+            name: 'Alice',
+            addedByUsername: 'alice',
+            username: 'alice',
+            bio: '',
+            avatar: '',
+            pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+          },
+          inbox: {},
+          notify: true,
+        },
+      })
+
+      // 1. Re-adding via 0x... alias updates existing <66-hex> entry without duplicating or warning
+      contacts.addContact({
+        address: derivedEvm,
+        contact: {
+          profile: {
+            name: 'Alice Updated',
+            addedByUsername: 'alice',
+            username: 'alice',
+            bio: 'hi',
+            avatar: '',
+            pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+          },
+          inbox: {},
+        },
+      })
+      expect(Object.keys(contacts.contacts)).toEqual([PUB_KEY_HEX])
+      expect(contacts.contacts[PUB_KEY_HEX]?.profile.name).toBe('Alice Updated')
+      expect(contacts.contacts[PUB_KEY_HEX]?.handleConflictWarning).toBeNull()
+      expect(contacts.contacts[PUB_KEY_HEX]?.profile.usernameReassigned).toBe(
+        false,
+      )
+
+      // 2. addContactByHandle with 0x... alias does not flag a false handle conflict
+      const byHandle = contacts.addContactByHandle({
+        handle: 'alice',
+        address: derivedEvm,
+      })
+      expect(byHandle?.handleConflictWarning).toBeNull()
+      expect(byHandle?.profile.usernameReassigned).toBe(false)
+
+      // 3. applyContactState with 0x... updates wakeup tokens on migrated <66-hex> contact
+      await contacts.applyContactState(
+        {
+          address: derivedEvm,
+          present: true,
+          setAt: Date.now() + 10_000,
+          inboundWakeupToken: inboundHex,
+          outboundWakeupToken: outboundHex,
+        },
+        null,
+      )
+      expect(contacts.contacts[PUB_KEY_HEX]?.inboundWakeupToken).toBe(
+        inboundHex,
+      )
+      expect(contacts.contacts[PUB_KEY_HEX]?.outboundWakeupToken).toBe(
+        outboundHex,
+      )
+
+      // 4. applyContactState removal with 0x... removes migrated <66-hex> contact
+      await contacts.applyContactState(
+        {
+          address: derivedEvm,
+          present: false,
+          setAt: Date.now() + 20_000,
+        },
+        null,
+      )
+      expect(contacts.isContact(PUB_KEY_HEX)).toBe(false)
+      expect(contacts.isContact(derivedEvm)).toBe(false)
+
+      // 5. deleteContact with 0x... removes migrated <66-hex> contact cleanly
+      contacts.addContact({
+        address: PUB_KEY_HEX,
+        contact: {
+          profile: {
+            name: 'Alice Again',
+            bio: '',
+            avatar: '',
+            pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+          },
+          inbox: {},
+        },
+      })
+      expect(contacts.isContact(PUB_KEY_HEX)).toBe(true)
+      await contacts.deleteContact(derivedEvm)
+      expect(contacts.contacts[PUB_KEY_HEX]).toBeUndefined()
+      expect(contacts.isContact(PUB_KEY_HEX)).toBe(false)
+      expect(contacts.isContact(derivedEvm)).toBe(false)
+    })
+
+    it('updateContact lazy re-keying merges with an existing <66-hex> entry instead of clobbering it', () => {
+      const contacts = useContactStore()
+      const derivedEvm = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      const existingToken = 'cc'.repeat(32)
+      contacts.contacts[PUB_KEY_HEX] = {
+        lastUpdateTime: 500,
+        notify: false,
+        relayURL: null,
+        inboundWakeupToken: existingToken,
+        profile: {
+          name: 'Newer Alice',
+          bio: 'Existing bio',
+          avatar: '',
+          pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+        },
+        inbox: {},
+      }
+      contacts.contacts[derivedEvm] = {
+        lastUpdateTime: 100,
+        notify: true,
+        relayURL: null,
+        profile: {
+          name: 'Legacy Alice',
+          bio: '',
+          avatar: '',
+          pubKey: null,
+        },
+        inbox: {},
+      }
+
+      contacts.updateContact({
+        address: derivedEvm,
+        profile: {
+          name: 'Legacy Alice',
+          bio: null,
+          avatar: null,
+          pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+        },
+      })
+
+      expect(contacts.contacts[derivedEvm]).toBeUndefined()
+      expect(contacts.contacts[PUB_KEY_HEX]?.inboundWakeupToken).toBe(
+        existingToken,
+      )
+      expect(contacts.contacts[PUB_KEY_HEX]?.profile.bio).toBe('Existing bio')
+    })
+
+    it('formats raw <66-hex> pubkey addresses as Lotus xpi1p/txpi1p in formatContactDisplayAddress and shortAddressLabel', () => {
+      const { formatContactDisplayAddress } = jest.requireActual(
+        '../utils/own-address',
+      ) as typeof import('../utils/own-address')
+      const display = formatContactDisplayAddress(PUB_KEY_HEX)
+      expect(display).toMatch(/^(?:xpi1p|txpi1p|rxpi1p)/)
+      expect(display).not.toContain('0279be')
+
+      const short = shortAddressLabel(PUB_KEY_HEX)
+      expect(short).toMatch(/^(?:xpi1p|txpi1p|rxpi1p)/)
+      expect(short).not.toMatch(/^0279be/)
+    })
+  })
 })

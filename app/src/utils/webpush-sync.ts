@@ -26,6 +26,10 @@ import type { MonadIdentity } from '@frank/wallet/evm-identity'
 import { accountSession } from '../accounts/session'
 import { BLIND_WAKEUP_HANDLED_TYPE } from '../../src-pwa/blind-wakeup-messages'
 import { messagingWallet } from './identity-session'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  pubkeyHexFromBytes,
+} from './pubkey-identity'
 
 const CACHED_PUSH_SUBSCRIPTION_STORAGE_KEY = 'frank-webpush-subscription-v1'
 const WEBPUSH_DEVICE_ID_STORAGE_KEY = 'frank-webpush-device-id-v1'
@@ -352,9 +356,13 @@ export async function deriveLocalPeerWakeupCapability(
 export function authContextFromMonadIdentity(
   identity: MonadIdentity,
 ): NotificationPolicyAuthContext {
+  const publicKeyHex = Buffer.from(identity.compressedPubKey)
+    .toString('hex')
+    .toLowerCase()
   return {
     address: identity.address.raw.toLowerCase(),
-    publicKeyHex: Buffer.from(identity.compressedPubKey).toString('hex'),
+    publicKeyHex,
+    subject: publicKeyHex,
     signDigest: digest32 =>
       new Uint8Array(identity.signHash(Buffer.from(digest32))),
   }
@@ -502,8 +510,21 @@ export async function syncRelayNotificationPolicy(options?: {
             inboundWakeupToken: contact.inboundWakeupToken,
             outboundWakeupToken: contact.outboundWakeupToken,
           })
+          // If a contact was migrated to a 66-char compressed pubkey key, also include its
+          // deterministic 0x... alias in wakeup-token derivation so peers still holding a
+          // legacy 0x...-derived preimage continue to trigger blind wakeups without disruption.
+          const legacyEvm = evmAddressFromCompressedPubKeyHex(address)
+          if (legacyEvm && legacyEvm !== address.toLowerCase()) {
+            entries.push({
+              address: legacyEvm,
+              notify: contact.notify,
+              inboundWakeupToken: contact.inboundWakeupToken,
+              outboundWakeupToken: contact.outboundWakeupToken,
+            })
+          }
           if (!options?.allowFreeFrom) {
-            pairedContactAddresses.push(address)
+            const pubHex = pubkeyHexFromBytes(contact.profile?.pubKey)
+            pairedContactAddresses.push(pubHex ?? address)
           }
         }
         contactEntries = entries

@@ -1791,6 +1791,7 @@ import {
   ownProfileCheck,
   restoreOwnProfileWithRelay,
 } from '../utils/own-profile'
+import { sameIdentityKey } from '../utils/pubkey-identity'
 import {
   PendingProfilePreviewError,
   readPendingProfilePreview,
@@ -3009,7 +3010,7 @@ async function completeProfileRecovery(isCurrent: () => boolean = () => true) {
   // background and adopts the profile then. The account is usable now; it is not waited for.
   const openingRetries =
     ownProfileCheck.unchecked !== null &&
-    ownProfileCheck.unchecked === identity?.address?.raw?.toLowerCase()
+    sameIdentityKey(ownProfileCheck.unchecked, identity?.address?.raw)
   const outcome = openingRetries
     ? 'unreachable'
     : await restoreOwnProfileWithRelay({

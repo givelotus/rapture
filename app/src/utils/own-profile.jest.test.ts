@@ -443,8 +443,8 @@ it('a queued refresh of a stopped session cannot reclaim another account profile
 
 it('a stalled old account read does not block claiming and refreshing the new account', async () => {
   const api = jest.requireActual(
-    '@frank/wallet/evm-identity',
-  ) as typeof import('@frank/wallet/evm-identity')
+    '@frank/wallet/pubkey-identity',
+  ) as typeof import('@frank/wallet/pubkey-identity')
   const one = device()
   const oldIdentity = MonadIdentity.generate()
   const newIdentity = MonadIdentity.generate()
@@ -452,9 +452,9 @@ it('a stalled old account read does not block claiming and refreshing the new ac
   one.store.profile = { name: 'Old account' }
   let finishOld!: (value: ProfileInfo) => void
   const read = jest
-    .spyOn(api, 'fetchEvmProfileSnapshot')
+    .spyOn(api, 'fetchPubkeyProfileSnapshot')
     .mockImplementation(async ({ address }) => {
-      if (address.raw === oldIdentity.address.raw)
+      if (address?.raw === oldIdentity.address.raw)
         return new Promise<ProfileInfo>(resolve => {
           finishOld = resolve
         }).then(profile => ({
@@ -467,7 +467,7 @@ it('a stalled old account read does not block claiming and refreshing the new ac
       }
     })
   const publish = jest
-    .spyOn(api, 'registerMonadIdentityCbor')
+    .spyOn(api, 'registerPubkeyIdentityCbor')
     .mockResolvedValue(undefined)
   const oldRun = syncOwnProfileWithRelay({
     relayBaseUrl: 'http://relay.invalid',
@@ -482,7 +482,9 @@ it('a stalled old account read does not block claiming and refreshing the new ac
         identity: newIdentity,
       }),
     ).toBe('adopted')
-    expect(one.store.owner).toBe(newIdentity.address.raw.toLowerCase())
+    expect(one.store.owner).toBe(
+      api.pubkeyHexFromBytes(newIdentity.compressedPubKey),
+    )
     expect(one.store.profile.name).toBe('New account')
   } finally {
     finishOld({
@@ -498,8 +500,8 @@ it('a stalled old account read does not block claiming and refreshing the new ac
 
 it('stopping an in-flight own-profile GET aborts the request and does not adopt or publish', async () => {
   const api = jest.requireActual(
-    '@frank/wallet/evm-identity',
-  ) as typeof import('@frank/wallet/evm-identity')
+    '@frank/wallet/pubkey-identity',
+  ) as typeof import('@frank/wallet/pubkey-identity')
   const one = device()
   const identity = MonadIdentity.generate()
   claimProfileStore(one.store, identity.address.raw)
@@ -507,7 +509,7 @@ it('stopping an in-flight own-profile GET aborts the request and does not adopt 
   const controller = new AbortController()
   let requestSignal: AbortSignal | undefined
   const read = jest
-    .spyOn(api, 'fetchEvmProfileSnapshot')
+    .spyOn(api, 'fetchPubkeyProfileSnapshot')
     .mockImplementation(({ signal }) => {
       requestSignal = signal
       return new Promise((_resolve, reject) =>
@@ -517,7 +519,7 @@ it('stopping an in-flight own-profile GET aborts the request and does not adopt 
       )
     })
   const publish = jest
-    .spyOn(api, 'registerMonadIdentityCbor')
+    .spyOn(api, 'registerPubkeyIdentityCbor')
     .mockResolvedValue(undefined)
   try {
     const run = syncOwnProfileWithRelay({

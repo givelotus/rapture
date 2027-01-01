@@ -203,6 +203,7 @@ const createRouter = require('./router').default
 const {
   createStoragePlugin,
   resolveStoreMetadata,
+  MIN_MIGRATABLE_SCHEMA_VERSION,
   STORE_SCHEMA_VERSION,
 } = require('./boot/pinia')
 const {
@@ -484,7 +485,7 @@ describe('visible read-only startup failure', () => {
                     kind === 'network' ? 'another-network' : 'livenet',
                   version:
                     kind === 'version'
-                      ? STORE_SCHEMA_VERSION - 1
+                      ? MIN_MIGRATABLE_SCHEMA_VERSION - 1
                       : STORE_SCHEMA_VERSION,
                 }),
           )
@@ -699,7 +700,7 @@ describe('visible read-only startup failure', () => {
         networkName: route === 'network mismatch' ? 'other-network' : 'livenet',
         version:
           route === 'version mismatch'
-            ? STORE_SCHEMA_VERSION - 1
+            ? MIN_MIGRATABLE_SCHEMA_VERSION - 1
             : STORE_SCHEMA_VERSION,
       }
       const { app, pinia, storage, messages } = await fixture('en-us', metadata)
@@ -809,7 +810,7 @@ describe('visible read-only startup failure', () => {
       networkName: context === 'network mismatch' ? 'other-network' : 'livenet',
       version:
         context === 'version mismatch'
-          ? STORE_SCHEMA_VERSION - 1
+          ? MIN_MIGRATABLE_SCHEMA_VERSION - 1
           : STORE_SCHEMA_VERSION,
     })
     if (context === 'null chats') f.storage.data.set('chats', 'null')

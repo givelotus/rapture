@@ -244,11 +244,11 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
     expect(activePolicy?.push_subscriptions).toHaveLength(1)
     expect(requests).toHaveLength(2)
     expect(requests[0].url).toBe(
-      `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/notification-policy`,
+      `https://relay.example/api/v1/mailbox/${mockAuthContext.publicKeyHex}/notification-policy`,
     )
     expect(requests[0].body.push_subscriptions).toBeUndefined()
     expect(requests[1].url).toBe(
-      `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/push-subscriptions`,
+      `https://relay.example/api/v1/mailbox/${mockAuthContext.publicKeyHex}/push-subscriptions`,
     )
     expect(requests[1].method).toBe('PUT')
     expect(requests[1].body.device_id).toBe(getOrCreateWebPushDeviceId())
@@ -268,7 +268,7 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
     expect(mutedPolicy?.contact_wakeup_tokens).toEqual([])
     expect(requests).toHaveLength(3)
     expect(requests[2].url).toBe(
-      `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/notification-policy`,
+      `https://relay.example/api/v1/mailbox/${mockAuthContext.publicKeyHex}/notification-policy`,
     )
 
     // 3. Unregister this device via DELETE /push-subscriptions
@@ -280,7 +280,7 @@ describe('webpush-sync end-to-end subscription, capability exchange & revocation
     })
     expect(removed).toBe(true)
     expect(requests[3]).toEqual({
-      url: `https://relay.example/api/v1/mailbox/${ALICE_ADDR}/push-subscriptions`,
+      url: `https://relay.example/api/v1/mailbox/${mockAuthContext.publicKeyHex}/push-subscriptions`,
       method: 'DELETE',
       body: { device_id: 'device-1' },
     })

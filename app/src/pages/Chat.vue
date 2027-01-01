@@ -691,6 +691,7 @@ import { withStampOfferNetwork } from '@frank/wallet/message-item-plugins/stamp-
 import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/payment-network'
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
+import { resolveIdentityKeyInRecord } from '../utils/pubkey-identity'
 
 import { errorNotify, insufficientStampNotify } from '../utils/notifications'
 import { defaultAcceptancePrice } from '../utils/constants'
@@ -1364,7 +1365,11 @@ export default defineComponent({
       const storeConv =
         this.chatStore?.conversations?.[idOrAddress] ??
         (isChainAddress(idOrAddress)
-          ? this.chatStore?.chats?.[toChainDisplayAddress(idOrAddress)]
+          ? (this.chatStore?.chats?.[toChainDisplayAddress(idOrAddress)] ??
+            resolveIdentityKeyInRecord(
+              this.chatStore?.chats ?? {},
+              toChainDisplayAddress(idOrAddress),
+            )?.value)
           : null)
       if (storeConv) {
         if (this.conversation?.id && storeConv.id === this.conversation.id)
@@ -3727,7 +3732,11 @@ export default defineComponent({
       const byIdOrAddress =
         this.chatStore.conversations[this.address] ??
         (isChainAddress(this.address)
-          ? this.chatStore.chats[toChainDisplayAddress(this.address)]
+          ? (this.chatStore.chats[toChainDisplayAddress(this.address)] ??
+            resolveIdentityKeyInRecord(
+              this.chatStore.chats,
+              toChainDisplayAddress(this.address),
+            )?.value)
           : null)
       if (byIdOrAddress) return byIdOrAddress
       const active = this.chatStore.activeConversation

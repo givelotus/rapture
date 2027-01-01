@@ -203,6 +203,7 @@ import {
   toastController,
 } from 'src/components/ui'
 import { ownProfileCheck, syncOwnProfileWithRelay } from 'src/utils/own-profile'
+import { sameIdentityKey } from 'src/utils/pubkey-identity'
 import { isNarrowWidth } from 'src/utils/layout'
 import { getEffectiveScreenWidth } from 'src/utils/mobile-viewport-scale'
 import { useBreakpoints } from 'src/utils/platform'
@@ -285,7 +286,7 @@ export default defineComponent({
     profileUnchecked(): boolean {
       return (
         ownProfileCheck.unchecked !== null &&
-        ownProfileCheck.unchecked === this.profileOwner?.toLowerCase()
+        sameIdentityKey(ownProfileCheck.unchecked, this.profileOwner)
       )
     },
     /** The name the relay confirms this account holds, or '' when it holds none. */
@@ -395,7 +396,7 @@ export default defineComponent({
     profileFormIsCurrent(): boolean {
       const current =
         !!this.profileOwner &&
-        this.profileOwner === this.storedRelayData.owner &&
+        sameIdentityKey(this.profileOwner, this.storedRelayData.owner) &&
         this.profileRevision === accountStatus.revision
       if (!current)
         errorNotify(new Error('profile account changed'), {
@@ -495,7 +496,9 @@ export default defineComponent({
         }
         if (!this.profileFormIsCurrent()) return
         if (wallet && wallet.identity) {
-          if (wallet.identity.address.raw.toLowerCase() !== this.profileOwner) {
+          if (
+            !sameIdentityKey(wallet.identity.address.raw, this.profileOwner)
+          ) {
             errorNotify(new Error('profile account changed'), {
               fallbackKey: 'profileDialog.accountChanged',
             })

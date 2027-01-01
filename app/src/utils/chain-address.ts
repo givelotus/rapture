@@ -15,6 +15,7 @@ import {
   type ChainAdapter,
   type ChainId,
 } from '@frank/wallet/chain/chain-adapter'
+import { normalizeCompressedPubKeyHex } from './pubkey-identity'
 
 const DUAL_FORMAT_ADAPTER_IDS: readonly ChainId[] = [
   'lotus-mainnet',
@@ -129,6 +130,7 @@ export function isChainAddress(address: string | null | undefined): boolean {
   if (!address || typeof address !== 'string') return false
   const trimmed = address.trim()
   if (!trimmed) return false
+  if (normalizeCompressedPubKeyHex(trimmed)) return true
   const relay = getRelayClient()
   if (typeof relay?.parseAddress === 'function') {
     try {
@@ -147,12 +149,16 @@ export function safeChainDisplayAddress(
   if (!address || typeof address !== 'string') return null
   const trimmed = address.trim()
   if (!trimmed) return null
+  const pubKey = normalizeCompressedPubKeyHex(trimmed)
+  if (pubKey) return pubKey
   return tryActiveChainFormat(trimmed) ?? tryAdapterFormat(trimmed)
 }
 
-/** Canonicalizes `address` to its canonical string form (EVM `0x…` or Lotus `xpi1…`/`txpi1…`/`rxpi1…`).
+/** Canonicalizes `address` to its canonical string form (66-char compressed pubkey hex, EVM `0x…`, or Lotus `xpi1…`/`txpi1…`/`rxpi1…`).
  * Throws if `address` doesn't parse as a valid address, preserving fail-fast behavior on malformed input. */
 export function toChainDisplayAddress(address: string): string {
+  const pubKey = normalizeCompressedPubKeyHex(address)
+  if (pubKey) return pubKey
   const fromActive = tryActiveChainFormat(address)
   if (fromActive !== null) return fromActive
   const fromAdapter = tryAdapterFormat(address.trim())
@@ -172,5 +178,7 @@ export function safeToChainDisplayAddress(
   if (!address || typeof address !== 'string') return null
   const trimmed = address.trim()
   if (!trimmed) return null
+  const pubKey = normalizeCompressedPubKeyHex(trimmed)
+  if (pubKey) return pubKey
   return tryActiveChainFormat(address) ?? tryAdapterFormat(trimmed)
 }

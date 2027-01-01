@@ -6,6 +6,7 @@ import {
 import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
 import { useAccountWallet } from '../composables/useAccountWallet'
+import { sameIdentityKey } from './pubkey-identity'
 
 /** There is no unlocked account to sign a username claim with. */
 export class NoWalletForUsernameError extends Error {
@@ -52,7 +53,7 @@ export async function claimOwnUsername(
   if (!identity) throw new NoWalletForUsernameError()
   if (
     expectedOwner &&
-    wallet.identity.address.raw.toLowerCase() !== expectedOwner.toLowerCase()
+    !sameIdentityKey(wallet.identity.address.raw, expectedOwner)
   )
     throw new NoWalletForUsernameError()
   const config = loadMonadChainConfigFromEnv()

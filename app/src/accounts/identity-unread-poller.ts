@@ -30,6 +30,7 @@ import {
   type IdentityProfile,
 } from './identity-profiles'
 import { accountSession, accountStatus, type SlotPublicInfo } from './session'
+import { evmAddressFromCompressedPubKeyHex } from '../utils/pubkey-identity'
 
 export const IDENTITY_UNREAD_CURSORS_STORAGE_KEY =
   'rapture.identity-unread-cursors.v1'
@@ -191,8 +192,19 @@ export function getIdentityLastSeenTimestamp(
   profile: Pick<IdentityProfile, 'id' | 'networkMode' | 'createdAt'>,
 ): number {
   const cursors = loadCursors()
-  const saved = cursors[cursorKey(profile)]
+  const key = cursorKey(profile)
+  const saved = cursors[key]
   if (saved !== undefined) return saved
+  const legacyEvm = evmAddressFromCompressedPubKeyHex(profile.id)
+  if (legacyEvm) {
+    const legacyKey = `${legacyEvm}:${profile.networkMode}`
+    const legacySaved = cursors[legacyKey]
+    if (legacySaved !== undefined) {
+      cursors[key] = legacySaved
+      saveCursors(cursors)
+      return legacySaved
+    }
+  }
   if (
     typeof profile.createdAt === 'number' &&
     Number.isFinite(profile.createdAt) &&

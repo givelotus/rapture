@@ -9,8 +9,10 @@ import { reactive } from 'vue'
 import {
   claimUsername,
   usernamesOfAddresses,
+  usernamesOfSubjects,
   type UsernameSigner,
 } from '@frank/cashweb/relay/username-client'
+import { pubkeyHexFromBytes } from './pubkey-identity'
 import { usernameErrorKey } from './username-claim'
 
 export const ownUsername = reactive({
@@ -70,10 +72,16 @@ export async function syncOwnUsername(options: {
     ownUsername.problem = null
   }
   const address = options.address.toLowerCase()
+  const subject = pubkeyHexFromBytes(signer.compressedPubKey) ?? undefined
   try {
-    const held = (
-      await usernamesOfAddresses({ relayBaseUrl, addresses: [address] })
-    ).find(user => user.address === address)
+    const held = subject
+      ? (await usernamesOfSubjects({ relayBaseUrl, subjects: [subject] })).find(
+          user =>
+            user.subject.toLowerCase() === subject || user.address === address,
+        )
+      : (
+          await usernamesOfAddresses({ relayBaseUrl, addresses: [address] })
+        ).find(user => user.address === address)
     if (options.isCancelled?.()) return
     ownUsername.held = held?.username ?? null
   } catch {

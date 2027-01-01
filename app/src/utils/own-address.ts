@@ -15,6 +15,7 @@ import {
   onStampChainIdChange,
 } from '../accounts/base-wallet'
 import { getActiveIdentityProfile } from '../accounts/identity-profiles'
+import { sameIdentityKey } from './pubkey-identity'
 import {
   effectScope,
   getCurrentScope,
@@ -161,7 +162,9 @@ export function formatContactDisplayAddress(
   if (isLotusKeyhashAddress(trimmed)) {
     return trimmed
   }
-  const compressed = extractCompressedPubKeyBytes(pubKeyHexOrBytes)
+  const compressed =
+    extractCompressedPubKeyBytes(pubKeyHexOrBytes) ??
+    extractCompressedPubKeyBytes(trimmed)
   if (compressed) {
     try {
       return identityLotusAddress(
@@ -306,6 +309,7 @@ export function sameCanonicalAddress(
   second: string | null | undefined,
 ): boolean {
   if (!first || !second) return false
+  if (sameIdentityKey(first, second)) return true
   const firstLotus = parseLotusKeyhashAddress(first)
   const secondLotus = parseLotusKeyhashAddress(second)
   if (firstLotus && secondLotus) {
