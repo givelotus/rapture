@@ -8373,6 +8373,7 @@ export const useChatStore = defineStore('chats', {
         await this.flushPersistence?.()
         return { state: 'sent', payloadDigest }
       } catch (error) {
+        console.error('[sendGroupMessage]', error)
         checkGroup()
         state.pendingMessages ??= {}
         state.pendingMessages[payloadDigest] = true

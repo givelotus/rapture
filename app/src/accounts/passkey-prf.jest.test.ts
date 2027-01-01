@@ -184,6 +184,40 @@ describe('getPasskeyAccountRoot login allowCredentials', () => {
     expect(call?.allowCredentialIds).toBeUndefined()
   })
 
+  it('omits allowCredentialIds when omitAllowCredentials is true and still unlocks matching local vault', async () => {
+    const cred1 = Uint8Array.of(11, 22, 33, 44)
+    const seed = generateIndependentCodex32Root()
+    const prf1 = new Uint8Array(32).fill(0x55)
+
+    const v1 = await createPasskeyWrappedVault({
+      seed,
+      credentialId: cred1,
+      prfOutput: prf1,
+      vaultId: 'vault-discoverable',
+    })
+
+    const { store } = memoryVaultStore([v1])
+    const getCredential = jest.fn(async () => ({
+      credentialId: cred1,
+      prfOutput: prf1,
+    }))
+    const webAuthn: PasskeyWebAuthnAdapter = {
+      createCredential: jest.fn(),
+      getCredential,
+    }
+
+    const unlocked = await getPasskeyAccountRoot('login', {
+      webAuthn,
+      vaultStore: store,
+      omitAllowCredentials: true,
+    })
+
+    expect(Buffer.from(unlocked)).toEqual(Buffer.from(seed))
+    expect(getCredential).toHaveBeenCalledTimes(1)
+    const call = getCredential.mock.calls[0]?.[0]
+    expect(call?.allowCredentialIds).toBeUndefined()
+  })
+
   it('forwards enrolled credential IDs to navigator.credentials.get allowCredentials', async () => {
     const credId = Uint8Array.of(7, 8, 9, 10)
     const seed = generateIndependentCodex32Root()

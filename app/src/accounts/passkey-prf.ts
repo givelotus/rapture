@@ -668,6 +668,12 @@ export interface PasskeyAccountOptions {
   readonly webAuthn?: PasskeyWebAuthnAdapter
   readonly vaultStore?: PasskeyVaultStore
   readonly vaultId?: string
+  /**
+   * When true, omits `allowCredentials` from `navigator.credentials.get()` so
+   * browsers and password managers list all passkeys for this site before
+   * matching the returned credential ID against local vaults.
+   */
+  readonly omitAllowCredentials?: boolean
 }
 
 /**
@@ -736,17 +742,19 @@ export async function getPasskeyAccountRoot(
       : vaults
     const seenCredentialIds = new Set<string>()
     const allowCredentialIds: Uint8Array[] = []
-    for (const vault of candidateVaults) {
-      for (const slot of vault.slots) {
-        if (seenCredentialIds.has(slot.credentialId)) continue
-        seenCredentialIds.add(slot.credentialId)
-        try {
-          const decoded = base64UrlToBytes(slot.credentialId)
-          if (decoded.byteLength > 0) {
-            allowCredentialIds.push(decoded)
+    if (!options.omitAllowCredentials) {
+      for (const vault of candidateVaults) {
+        for (const slot of vault.slots) {
+          if (seenCredentialIds.has(slot.credentialId)) continue
+          seenCredentialIds.add(slot.credentialId)
+          try {
+            const decoded = base64UrlToBytes(slot.credentialId)
+            if (decoded.byteLength > 0) {
+              allowCredentialIds.push(decoded)
+            }
+          } catch {
+            // Ignore malformed slot credential IDs when building allowCredentials
           }
-        } catch {
-          // Ignore malformed slot credential IDs when building allowCredentials
         }
       }
     }

@@ -176,6 +176,7 @@ body.body--dark[data-signet-theme] {
   flex-direction: column;
   width: min(92vw, 32rem);
   max-height: 85vh;
+  max-height: 85dvh;
   border-radius: 16px;
   border: 1px solid var(--ui-border);
   background-color: var(--ui-surface-elevated);
@@ -205,6 +206,7 @@ body.body--dark[data-signet-theme] {
   transform: none;
   width: min(88vw, 22rem);
   max-height: 100vh;
+  max-height: 100dvh;
   border-radius: 0;
   border-top: none;
   border-right: none;
