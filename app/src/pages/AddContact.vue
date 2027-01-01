@@ -95,10 +95,8 @@
                   {{
                     item.contact.profile?.name ||
                     formatShortAddress(
-                      formatDisplayAddress(
-                        item.address,
-                        item.contact.profile?.pubKey,
-                      ),
+                      item.address,
+                      item.contact.profile?.pubKey,
                     )
                   }}
                   <username-handle
@@ -110,10 +108,8 @@
                 <div class="text-caption add-contact-muted font-mono">
                   {{
                     formatShortAddress(
-                      formatDisplayAddress(
-                        item.address,
-                        item.contact.profile?.pubKey,
-                      ),
+                      item.address,
+                      item.contact.profile?.pubKey,
                     )
                   }}
                 </div>
@@ -368,7 +364,6 @@ import {
 import {
   ContactState,
   defaultRelayData,
-  shortAddressLabel,
   useContactStore,
 } from 'src/stores/contacts'
 import { useChatStore } from 'src/stores/chats'
@@ -389,6 +384,7 @@ import {
   type PubKeyInput,
 } from 'src/utils/own-address'
 import { profilePubKeyFromBytes } from 'src/utils/profile-pubkey'
+import { shortDisplayAddress } from 'src/utils/short-address'
 import { openChat } from 'src/utils/routes'
 import { goBack, returnTo } from 'src/utils/navigation'
 import { errorNotify } from 'src/utils/notifications'
@@ -871,12 +867,9 @@ export default defineComponent({
       }
       return addr
     },
-    formatShortAddress(addr: string): string {
+    formatShortAddress(addr: string, pubKey?: PubKeyInput): string {
       if (!addr) return ''
-      if (typeof shortAddressLabel === 'function') {
-        return shortAddressLabel(addr)
-      }
-      return addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr
+      return shortDisplayAddress(addr, pubKey)
     },
     async checkIsSelfAddress(candidate: string): Promise<boolean> {
       const trimmed = candidate.trim()

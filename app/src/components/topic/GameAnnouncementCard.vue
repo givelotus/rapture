@@ -76,6 +76,7 @@ import { defineComponent, computed, getCurrentInstance } from 'vue'
 import type { PropType } from 'vue'
 import type { ParsedGameAnnouncement } from 'src/utils/game-announcement'
 import { getJoinRoute, getHostRoute } from 'src/utils/game-announcement'
+import { shortDisplayAddress } from 'src/utils/short-address'
 import { UiAvatar, UiBadge, UiButton, UiCard } from 'src/components/ui'
 
 export default defineComponent({
@@ -112,8 +113,7 @@ export default defineComponent({
     const formattedHostAddress = computed(() => {
       const addr = props.announcement.hostAddress
       if (!addr) return 'Unknown'
-      if (addr.length <= 14) return addr
-      return `${addr.slice(0, 6)}...${addr.slice(-4)}`
+      return shortDisplayAddress(addr) || 'Unknown'
     })
 
     const joinRoute = computed(() => getJoinRoute(props.announcement))
