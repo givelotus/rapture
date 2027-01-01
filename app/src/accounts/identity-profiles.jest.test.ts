@@ -347,31 +347,36 @@ describe('identity-profiles registry', () => {
   })
 
   it('ignores malformed entries during upsertIdentityProfiles', () => {
-    const before = listIdentityProfiles()
-    const after = upsertIdentityProfiles([
-      null as never,
-      {
-        id: '',
-        slotIndex: 1,
-        label: 'Bad',
-        networkMode: 'mainnet',
-        createdAt: 1,
-      },
-      {
-        id: 'slot-1',
-        slotIndex: -1,
-        label: 'Bad',
-        networkMode: 'mainnet',
-        createdAt: 1,
-      },
-      {
-        id: 'slot-1',
-        slotIndex: 1,
-        label: '   ',
-        networkMode: 'mainnet',
-        createdAt: 1,
-      },
-    ])
-    expect(after).toEqual(before)
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    try {
+      const before = listIdentityProfiles()
+      const after = upsertIdentityProfiles([
+        null as never,
+        {
+          id: '',
+          slotIndex: 1,
+          label: 'Bad',
+          networkMode: 'mainnet',
+          createdAt: 1,
+        },
+        {
+          id: 'slot-1',
+          slotIndex: -1,
+          label: 'Bad',
+          networkMode: 'mainnet',
+          createdAt: 1,
+        },
+        {
+          id: 'slot-1',
+          slotIndex: 1,
+          label: '   ',
+          networkMode: 'mainnet',
+          createdAt: 1,
+        },
+      ])
+      expect(after).toEqual(before)
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 })
