@@ -95,10 +95,14 @@ import { isCapacitorRuntime, isCordovaRuntime } from 'src/utils/platform'
 import type { DomainRoot } from '@frank/domain-roots'
 import {
   decodeRecoveryDescriptor,
+  deriveRecoveryPublicMetadata,
   exportCodex32Backup,
   exportHistoricalCodex32Backup,
   isAccountRootOf,
 } from '@frank/account-recovery'
+import { createMasterPayload } from '@frank/codex32'
+import { markAccountBackedUp } from './backup-status'
+import { restoreRelayVaultBackupWithOpaquePassword } from './relay-vault-backup'
 import {
   ACCOUNT_CHANGED_CHANNEL,
   clearLocalMemoryVault,
@@ -129,6 +133,7 @@ import {
   clearPasswordVaults,
   hasPasswordVault,
   hasPasswordVaultForAccount,
+  PASSWORD_MIN_LENGTH,
   PASSWORD_VAULT_STORAGE_KEY,
   PasswordVaultError,
   sealPasswordVault,
@@ -153,7 +158,10 @@ import { isTauriRuntime } from '../utils/tauri-bridge'
 
 export interface SessionUnlockOptions {
   readonly password?: string
-  readonly method?: 'password' | 'passkey' | 'desktop-keyring'
+  readonly handle?: string
+  readonly relayBaseUrl?: string
+  readonly method?:
+    'password' | 'passkey' | 'desktop-keyring' | 'relay-password'
   readonly omitAllowCredentials?: boolean
 }
 
@@ -345,6 +353,8 @@ export interface AccountSessionState {
    * itself. Public. Set whenever the attempt is ready, so it can be shown before Activate.
    */
   pendingIdentityAddress: string | null
+  /** Lotus display address (`xpi1…`/`txpi1…`/`rxpi1…`) for the pending attempt when available. */
+  pendingLotusAddress?: string | null
   pendingError: string | null
   error: string | null
   /** Fixed public diagnostic; never contains an underlying error or account data. */
@@ -405,18 +415,40 @@ export class AccountBackupUnavailableError extends Error {
   }
 }
 
-async function pendingIdentityAddress(
+async function pendingIdentityAddresses(
   custody: AccountCustody,
   attemptId: string,
-): Promise<string> {
+): Promise<{
+  readonly identityAddress: string
+  readonly lotusAddress: string | null
+}> {
   const snapshot = await custody.snapshot()
+  const stampChainId = getStampChainId()
+  const lotusChainId =
+    stampChainId === 'lotus-mainnet' ||
+    stampChainId === 'lotus-testnet' ||
+    stampChainId === 'lotus-regtest'
+      ? stampChainId
+      : 'lotus-mainnet'
   if (
     snapshot.pending?.account.receipt.context.recoveryFormat ===
     BIP39_RECOVERY_FORMAT
   ) {
     const seed = await custody.openPendingBip39Seed(attemptId)
     try {
-      return MonadIdentity.fromBip39Seed(seed).displayAddress
+      const identityAddress = MonadIdentity.fromBip39Seed(seed).displayAddress
+      let lotusAddress: string | null = null
+      try {
+        const { deriveLotusLeadReceiveDestination } =
+          await import('@frank/wallet/lotus/wallet')
+        lotusAddress = deriveLotusLeadReceiveDestination(
+          lotusChainId,
+          seed,
+        ).address
+      } catch {
+        lotusAddress = null
+      }
+      return { identityAddress, lotusAddress }
     } finally {
       seed.fill(0)
     }
@@ -427,9 +459,24 @@ async function pendingIdentityAddress(
       value => value.purpose === 'identity-authentication',
     )
     if (!root) throw new CustodyError('locked')
-    return MonadIdentity.fromDomainRoot(
+    const identityAddress = MonadIdentity.fromDomainRoot(
       root as DomainRoot<'identity-authentication'>,
     ).displayAddress
+    let lotusAddress: string | null = null
+    const btcRoot = roots.find(value => value.purpose === 'ecash-bch-wallet')
+    if (btcRoot) {
+      try {
+        const { deriveLotusLeadReceiveDestination } =
+          await import('@frank/wallet/lotus/wallet')
+        lotusAddress = deriveLotusLeadReceiveDestination(
+          lotusChainId,
+          btcRoot.bytes,
+        ).address
+      } catch {
+        lotusAddress = null
+      }
+    }
+    return { identityAddress, lotusAddress }
   } finally {
     roots.forEach(root => root.bytes.fill(0))
   }
@@ -480,6 +527,8 @@ export function createAccountSession(deps: {
   desktopKeyringBridge?: DesktopKeyringBridge
   /** Optional DI vault store for Tauri OS Keychain tests. */
   desktopKeyringVaultStore?: DesktopKeyringVaultStore
+  /** Optional DI seam for encrypted relay password backup restore during unlock. */
+  restoreRelayVaultBackup?: typeof restoreRelayVaultBackupWithOpaquePassword
 }) {
   const hydrateMemorySecret =
     deps.hydrateMemorySecret ?? hydrateLocalMemoryVault
@@ -630,6 +679,7 @@ export function createAccountSession(deps: {
     pending: null,
     pendingReady: false,
     pendingIdentityAddress: null,
+    pendingLotusAddress: null,
     pendingError: null,
     error: null,
     failureStage: null,
@@ -853,6 +903,7 @@ export function createAccountSession(deps: {
     if (snapshot.pending) {
       let nextPendingReady = false
       let nextPendingIdentityAddress: string | null = null
+      let nextPendingLotusAddress: string | null = null
       let nextPendingError: typeof state.pendingError = null
       try {
         const attemptId = snapshot.pending.account.receipt.operationId
@@ -860,10 +911,12 @@ export function createAccountSession(deps: {
         check(token)
         if (result === 'ready') {
           // Ready means the user can be shown whose account this is before activating it.
-          nextPendingIdentityAddress = await pendingIdentityAddress(
+          const pendingAddresses = await pendingIdentityAddresses(
             custody,
             attemptId,
           )
+          nextPendingIdentityAddress = pendingAddresses.identityAddress
+          nextPendingLotusAddress = pendingAddresses.lotusAddress
           check(token)
           nextPendingReady = true
         }
@@ -881,10 +934,14 @@ export function createAccountSession(deps: {
       state.pendingIdentityAddress = snapshot.pending
         ? nextPendingIdentityAddress
         : null
+      state.pendingLotusAddress = snapshot.pending
+        ? nextPendingLotusAddress
+        : null
       state.pendingError = snapshot.pending ? nextPendingError : null
     } else {
       state.pendingReady = false
       state.pendingIdentityAddress = null
+      state.pendingLotusAddress = null
       state.pendingError = null
     }
     if (!snapshot.active) {
@@ -3274,7 +3331,7 @@ export function createAccountSession(deps: {
         await deps.verifyPasskeyUnlock()
       } else {
         custody ??= await deps.open()
-        const snap = await custody.snapshot()
+        let snap = await custody.snapshot()
         const activeAccount = snap.active
         const accountId = activeAccount?.receipt.context.accountId
         const hasPasskey =
@@ -3292,9 +3349,127 @@ export function createAccountSession(deps: {
             ? desktopStore.listVaults().some(v => v.vaultId === accountId)
             : desktopStore.listVaults().length > 0)
 
+        const activateVerifiedRoot = async (
+          secret: Uint8Array,
+          displayName: string,
+          sealPassword?: string,
+        ) => {
+          const payload = createMasterPayload(secret)
+          if (!payload.ok) {
+            throw new CustodyError('invalid-input')
+          }
+          const master = payload.value
+          try {
+            const metadata = deriveRecoveryPublicMetadata(master)
+            if (snap.pending) {
+              await custody!.cancel(snap.pending.account.receipt.operationId)
+              snap = await custody!.snapshot()
+            }
+            const expectedActive: ExpectedActive = {
+              revision: snap.revision,
+              accountId: snap.active?.receipt.context.accountId ?? null,
+            }
+            const attemptId = crypto.randomUUID()
+            const newAccountId = crypto.randomUUID()
+            await custody!.stage({
+              attemptId,
+              accountId: newAccountId,
+              expectedActive,
+              displayName,
+              custodyEpoch: 1,
+              metadata,
+              accountRoot: secret,
+            })
+            const activated = await custody!.activate(attemptId, expectedActive)
+            activeSlotIndex = 0
+            walletSlotIndex = -1
+            walletCustodyRevision = -1
+            slotRevisionOffset = 0
+            knownSlotIndices.clear()
+            knownSlotIndices.add(0)
+            try {
+              const { useProfileStore } = await import('../stores/my-profile')
+              useProfileStore().restoredAccountId = undefined
+            } catch {
+              // Standalone session environments without Pinia
+            }
+            publish(activated)
+            deps.notify?.()
+            if (activated.active) {
+              hydrateMemorySecret(activated.active.receipt, secret)
+            }
+            markAccountBackedUp(newAccountId)
+            if (sealPassword && sealPassword.length >= PASSWORD_MIN_LENGTH) {
+              try {
+                await sealPasswordVault(newAccountId, secret, sealPassword, {
+                  secretFormat: 'root32',
+                })
+              } catch {
+                // Non-fatal: session is already activated and hydrated.
+              }
+            }
+          } finally {
+            master.fill(0)
+          }
+        }
+
         let unsealedSecret: Uint8Array | undefined
+        let handledHydration = false
         try {
-          if (
+          if (options?.method === 'relay-password') {
+            const relayBaseUrl =
+              options.relayBaseUrl ||
+              getCustomRelayBaseUrl() ||
+              getDefaultRelayBaseUrl()
+            const restoreFn =
+              deps.restoreRelayVaultBackup ??
+              restoreRelayVaultBackupWithOpaquePassword
+            const restored = await restoreFn(
+              relayBaseUrl,
+              options.handle ?? '',
+              options.password ?? '',
+            )
+            unsealedSecret = restored.seed
+            if (
+              activeAccount &&
+              verifyAccountSecret(activeAccount, unsealedSecret)
+            ) {
+              hydrateMemorySecret(activeAccount.receipt, unsealedSecret)
+              if (
+                options.password &&
+                accountId &&
+                options.password.length >= PASSWORD_MIN_LENGTH
+              ) {
+                try {
+                  await sealPasswordVault(
+                    accountId,
+                    unsealedSecret,
+                    options.password,
+                    {
+                      secretFormat:
+                        activeAccount.receipt.context.recoveryFormat ===
+                        BIP39_RECOVERY_FORMAT
+                          ? 'bip39'
+                          : 'root32',
+                    },
+                  )
+                } catch {
+                  // Non-fatal: session is already hydrated; local password vault
+                  // caching failure must not block unlock.
+                }
+              }
+            } else {
+              const displayName =
+                restored.opaqueHandle ||
+                (options.handle ?? '').trim().replace(/^@+/, '')
+              await activateVerifiedRoot(
+                unsealedSecret,
+                displayName,
+                options.password,
+              )
+            }
+            handledHydration = true
+          } else if (
             options?.password !== undefined ||
             options?.method === 'password'
           ) {
@@ -3308,10 +3483,18 @@ export function createAccountSession(deps: {
             (!options?.method && hasPasskey)
           ) {
             unsealedSecret = await getPasskeyAccountRoot('login', {
-              ...(options?.omitAllowCredentials
-                ? { omitAllowCredentials: true }
-                : {}),
+              omitAllowCredentials: options?.omitAllowCredentials ?? true,
             })
+            if (
+              activeAccount &&
+              verifyAccountSecret(activeAccount, unsealedSecret)
+            ) {
+              hydrateMemorySecret(activeAccount.receipt, unsealedSecret)
+              handledHydration = true
+            } else if (unsealedSecret.byteLength === 32) {
+              await activateVerifiedRoot(unsealedSecret, '')
+              handledHydration = true
+            }
           } else if (
             options?.method === 'desktop-keyring' ||
             (!options?.method && hasDesktopKeyring)
@@ -3325,7 +3508,7 @@ export function createAccountSession(deps: {
             throw new PasswordVaultError('wrong-password')
           }
 
-          if (unsealedSecret && activeAccount) {
+          if (!handledHydration && unsealedSecret && activeAccount) {
             if (!verifyAccountSecret(activeAccount, unsealedSecret)) {
               throw new CustodyError('locked')
             }
@@ -3388,6 +3571,7 @@ export function createAccountSession(deps: {
         state.pending = null
         state.pendingReady = false
         state.pendingIdentityAddress = null
+        state.pendingLotusAddress = null
         state.pendingError = null
         activeSlotIndex = 0
         walletSlotIndex = -1

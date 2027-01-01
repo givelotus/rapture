@@ -499,7 +499,7 @@ function copyPlainByteArray(
   return bytes
 }
 
-function extractPrfBytes(raw: unknown): Uint8Array | undefined {
+export function extractPrfBytes(raw: unknown): Uint8Array | undefined {
   if (!raw) return undefined
   if (Array.isArray(raw)) {
     return copyPlainByteArray(raw, 32)
@@ -516,7 +516,9 @@ function extractPrfBytes(raw: unknown): Uint8Array | undefined {
   return undefined
 }
 
-function extractCredentialIdBytes(credential: PublicKeyCredential): Uint8Array {
+export function extractCredentialIdBytes(
+  credential: PublicKeyCredential,
+): Uint8Array {
   const rawId: unknown = (credential as { rawId?: unknown }).rawId
   let bytes: Uint8Array | undefined
   if (Array.isArray(rawId)) {
@@ -664,6 +666,49 @@ function mapWebAuthnError(error: unknown): PasskeyAccountError {
   return new PasskeyAccountError('failed')
 }
 
+/**
+ * Prompts the browser's Passkey picker to evaluate WebAuthn PRF using the single
+ * shared `browserWebAuthnAdapter()` (handling `ArrayBuffer`, typed arrays,
+ * cross-realm `ArrayBuffer`, and plain number arrays from password managers).
+ *
+ * Caller owns and must zero `prfOutput.fill(0)` after use.
+ */
+export async function evaluateBrowserPasskeyPrf(options?: {
+  readonly allowCredentialIds?: readonly Uint8Array[]
+  readonly webAuthn?: PasskeyWebAuthnAdapter
+}): Promise<{
+  readonly credentialId: Uint8Array
+  readonly prfOutput: Uint8Array
+}> {
+  if (!supportsPasskeyPrf() || !globalThis.location?.hostname) {
+    throw new PasskeyAccountError('unsupported')
+  }
+  const rpId = globalThis.location.hostname
+  const webAuthn = options?.webAuthn ?? browserWebAuthnAdapter()
+  const prfSalt = await walletPrfInput(PASSKEY_PRF_SALT_DOMAIN)
+  try {
+    const assertion = await webAuthn.getCredential({
+      rpId,
+      challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
+      prfSalt,
+      ...(options?.allowCredentialIds?.length
+        ? { allowCredentialIds: options.allowCredentialIds }
+        : {}),
+    })
+    if (!assertion.prfOutput || assertion.prfOutput.byteLength !== 32) {
+      throw new PasskeyAccountError('prf')
+    }
+    return {
+      credentialId: assertion.credentialId,
+      prfOutput: assertion.prfOutput,
+    }
+  } catch (error) {
+    throw mapWebAuthnError(error)
+  } finally {
+    prfSalt.fill(0)
+  }
+}
+
 export interface PasskeyAccountOptions {
   readonly webAuthn?: PasskeyWebAuthnAdapter
   readonly vaultStore?: PasskeyVaultStore
@@ -674,6 +719,19 @@ export interface PasskeyAccountOptions {
    * matching the returned credential ID against local vaults.
    */
   readonly omitAllowCredentials?: boolean
+  /**
+   * Optional relay base URL override used for encrypted passkey backup fallback
+   * when no local passkey vault matches the asserted credential ID.
+   */
+  readonly relayBaseUrl?: string
+  /**
+   * Optional DI seam for encrypted relay passkey backup fallback.
+   * When omitted, falls back to `fetchRelayVaultBackupByPasskey` on the
+   * configured relay using the same 32-byte `prfOutput` (no second WebAuthn prompt).
+   */
+  readonly fetchRelayBackupByPrf?: (
+    prfOutput: Uint8Array,
+  ) => Promise<Uint8Array | null>
 }
 
 /**
@@ -773,14 +831,59 @@ export async function getPasskeyAccountRoot(
     const matchedVault = candidateVaults.find(v =>
       v.slots.some(s => s.credentialId === credentialIdB64),
     )
-    if (!matchedVault) {
+    if (matchedVault) {
+      return await unlockPasskeyWrappedVault(
+        matchedVault,
+        credentialIdB64,
+        prfOutput,
+      )
+    }
+
+    // No local vault matched this credential ID: try the encrypted relay passkey
+    // backup using the exact same PRF output (no second WebAuthn prompt).
+    let relaySeed: Uint8Array | null = null
+    try {
+      if (options.fetchRelayBackupByPrf) {
+        relaySeed = await options.fetchRelayBackupByPrf(prfOutput)
+      } else {
+        const [{ fetchRelayVaultBackupByPasskey }, chainMod] =
+          await Promise.all([
+            import('./relay-vault-backup'),
+            import('@frank/wallet/chain'),
+          ])
+        const relayBaseUrl =
+          options.relayBaseUrl ||
+          chainMod.getCustomRelayBaseUrl() ||
+          chainMod.getDefaultRelayBaseUrl()
+        if (relayBaseUrl) {
+          const restored = await fetchRelayVaultBackupByPasskey(
+            relayBaseUrl,
+            prfOutput,
+          )
+          relaySeed = restored.seed
+        }
+      }
+    } catch {
+      relaySeed = null
+    }
+    if (!relaySeed || relaySeed.byteLength !== 32) {
+      relaySeed?.fill(0)
       throw new PasskeyAccountError('not_found')
     }
-    return await unlockPasskeyWrappedVault(
-      matchedVault,
-      credentialIdB64,
-      prfOutput,
-    )
+    try {
+      const persistedVault = await createPasskeyWrappedVault({
+        seed: relaySeed,
+        credentialId: assertion.credentialId,
+        prfOutput,
+        label: `${productName} passkey`,
+        ...(options.vaultId ? { vaultId: options.vaultId } : {}),
+      })
+      vaultStore.saveVault(persistedVault)
+    } catch {
+      // Non-fatal: the relay seed is already unwrapped; local persistence
+      // failure must not block unlock.
+    }
+    return relaySeed
   } catch (error) {
     throw mapWebAuthnError(error)
   } finally {

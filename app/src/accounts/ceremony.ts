@@ -215,9 +215,11 @@ export function createAccountCeremony() {
     /** Passkeys stage the same root32 account as backup recovery; composition owns activation. */
     async beginPasskey(
       action: PasskeyAccountAction,
-      readRoot: (
-        action: PasskeyAccountAction,
-      ) => Promise<Uint8Array> = getPasskeyAccountRoot,
+      readRoot: (action: PasskeyAccountAction) => Promise<Uint8Array> = a =>
+        getPasskeyAccountRoot(
+          a,
+          a === 'login' ? { omitAllowCredentials: true } : {},
+        ),
     ) {
       cancel()
       const chainIdentifier = getMessagingChain().chainIdentifier

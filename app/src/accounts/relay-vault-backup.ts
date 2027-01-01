@@ -12,8 +12,8 @@ import {
 } from '@givelotus/passkey-envelope'
 import {
   derivePasskeyBackupId,
-  PASSKEY_PRF_SALT_DOMAIN,
-  supportsPasskeyPrf,
+  evaluateBrowserPasskeyPrf,
+  PasskeyAccountError,
 } from './passkey-prf'
 import { PASSWORD_MIN_LENGTH } from '../utils/password-entropy'
 
@@ -1264,7 +1264,8 @@ export async function addPasskeyToPasskeyRelayBackup(params: {
 
 /**
  * Prompts the browser's Passkey picker to evaluate WebAuthn PRF for relay vault
- * backup sync or cross-device restore (without requiring a local vault entry).
+ * backup sync or cross-device restore via the single shared `evaluateBrowserPasskeyPrf`
+ * helper in `passkey-prf.ts`.
  *
  * Caller owns and must zero `prfOutput.fill(0)` after use.
  */
@@ -1272,64 +1273,16 @@ export async function evaluateBrowserPasskeyPrfForRelayBackup(): Promise<{
   readonly credentialId: Uint8Array
   readonly prfOutput: Uint8Array
 }> {
-  if (!supportsPasskeyPrf() || !globalThis.location?.hostname) {
-    throw new RelayVaultBackupError('unsupported')
-  }
-  const { walletPrfInput } = await import('@givelotus/passkey-envelope')
-  const prfSalt = await walletPrfInput(PASSKEY_PRF_SALT_DOMAIN)
-  const challenge = globalThis.crypto.getRandomValues(new Uint8Array(32))
   try {
-    const saltBuf = new Uint8Array(prfSalt.byteLength)
-    saltBuf.set(prfSalt)
-    const challengeBuf = new Uint8Array(challenge.byteLength)
-    challengeBuf.set(challenge)
-    const credential = (await globalThis.navigator.credentials.get({
-      publicKey: {
-        rpId: globalThis.location.hostname,
-        challenge: challengeBuf.buffer,
-        userVerification: 'required',
-        extensions: {
-          prf: {
-            eval: {
-              first: saltBuf.buffer,
-            },
-          },
-        } as AuthenticationExtensionsClientInputs,
-      },
-    })) as PublicKeyCredential | null
-    if (!credential) {
-      throw new RelayVaultBackupError('invalid_credentials')
-    }
-    const ext = (credential.getClientExtensionResults?.() ?? {}) as {
-      readonly prf?: {
-        readonly results?: {
-          readonly first?: ArrayBuffer | ArrayBufferView
-        }
-      }
-    }
-    const rawPrf = ext.prf?.results?.first
-    const prfOutput =
-      rawPrf instanceof ArrayBuffer
-        ? new Uint8Array(rawPrf.slice(0))
-        : ArrayBuffer.isView(rawPrf)
-          ? new Uint8Array(
-              rawPrf.buffer.slice(
-                rawPrf.byteOffset,
-                rawPrf.byteOffset + rawPrf.byteLength,
-              ),
-            )
-          : undefined
-    if (!prfOutput || prfOutput.byteLength !== 32) {
-      throw new RelayVaultBackupError('unsupported')
-    }
-    return {
-      credentialId: new Uint8Array(credential.rawId.slice(0)),
-      prfOutput,
-    }
+    return await evaluateBrowserPasskeyPrf()
   } catch (err) {
     if (err instanceof RelayVaultBackupError) throw err
+    if (err instanceof PasskeyAccountError) {
+      if (err.code === 'unsupported' || err.code === 'prf') {
+        throw new RelayVaultBackupError('unsupported')
+      }
+      throw new RelayVaultBackupError('invalid_credentials')
+    }
     throw new RelayVaultBackupError('invalid_credentials')
-  } finally {
-    prfSalt.fill(0)
   }
 }

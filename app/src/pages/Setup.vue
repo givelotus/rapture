@@ -287,7 +287,7 @@
                 class="recovery-text pending-address-code q-pa-sm q-mb-sm rounded-borders"
                 data-test="pending-identity-address"
               >
-                {{ account.pendingIdentityAddress }}
+                {{ pendingDisplayAddress }}
               </p>
               <p
                 v-if="pendingProfile?.name"
@@ -1747,6 +1747,7 @@ import {
 } from '../accounts/ceremony'
 import { discoverIdentitySlots } from '../accounts/identity-discovery'
 import {
+  getPasskeyAccountRoot,
   PasskeyAccountError,
   supportsPasskeyPrf,
   type PasskeyAccountAction,
@@ -1757,8 +1758,6 @@ import {
 } from '../accounts/password-vault'
 import PasswordEntropyMeter from '../components/PasswordEntropyMeter.vue'
 import {
-  evaluateBrowserPasskeyPrfForRelayBackup,
-  fetchRelayVaultBackupByPasskey,
   RelayVaultBackupError,
   restoreRelayVaultBackupWithOpaquePassword,
 } from '../accounts/relay-vault-backup'
@@ -1848,6 +1847,9 @@ const vaultProtectionMethod = ref<'password' | 'passkey'>('password')
 const vaultPassword = ref('')
 const vaultPasswordConfirm = ref('')
 const sealedPendingOperationId = ref<string | null>(null)
+const pendingDisplayAddress = computed(
+  () => account.pendingLotusAddress || account.pendingIdentityAddress || '',
+)
 const isPendingBip39 = computed(
   () =>
     account.pending?.account.receipt?.context?.recoveryFormat ===
@@ -2637,35 +2639,27 @@ function restoreFromRelayPasskey() {
       applyCustomRelaySelection()
       const activeRelayUrl =
         customRelayUrl.value.trim() || defaultRelayUrl.value
-      const { prfOutput } = await evaluateBrowserPasskeyPrfForRelayBackup()
-      let seed: Uint8Array | undefined
-      try {
-        const restored = await fetchRelayVaultBackupByPasskey(
-          activeRelayUrl,
-          prfOutput,
-        )
-        seed = restored.seed
-      } finally {
-        prfOutput.fill(0)
+      const mayAutoActivate = !account.account && !legacy.present
+      const outcome = await ceremony.beginPasskey('login', () =>
+        getPasskeyAccountRoot('login', {
+          omitAllowCredentials: true,
+          relayBaseUrl: activeRelayUrl,
+        }),
+      )
+      if (!isCurrent()) return
+      if (!tauriDesktop) {
+        sealedPendingOperationId.value = outcome.attemptId
       }
-      try {
-        if (!isCurrent()) return
-        const mayAutoActivate = !account.account && !legacy.present
-        const outcome = await ceremony.stageRestoredRoot(async () => seed!)
-        if (!isCurrent()) return
-        applyDiscoveredRelay(outcome, isCurrent)
-        changeMode('choice')
-        if (
-          mayAutoActivate &&
-          !needsVaultProtection.value &&
-          account.pending?.account.receipt.operationId === outcome.attemptId &&
-          account.pendingReady &&
-          isCurrent()
-        ) {
-          await activateStagedAccount(outcome.attemptId)
-        }
-      } finally {
-        seed?.fill(0)
+      applyDiscoveredRelay(outcome, isCurrent)
+      changeMode('choice')
+      if (
+        mayAutoActivate &&
+        !needsVaultProtection.value &&
+        account.pending?.account.receipt.operationId === outcome.attemptId &&
+        account.pendingReady &&
+        isCurrent()
+      ) {
+        await activateStagedAccount(outcome.attemptId)
       }
     } finally {
       relayRestoreMethod.value = null
@@ -2697,6 +2691,10 @@ function restoreFromRelayPassword() {
           async () => restored.seed,
         )
         if (!isCurrent()) return
+        if (!tauriDesktop && password.length >= PASSWORD_MIN_LENGTH) {
+          await accountSession.sealPendingWithPassword?.(password)
+          sealedPendingOperationId.value = outcome.attemptId
+        }
         applyDiscoveredRelay(outcome, isCurrent)
         changeMode('choice')
         if (

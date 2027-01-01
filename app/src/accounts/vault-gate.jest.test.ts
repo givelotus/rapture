@@ -22,7 +22,17 @@ import {
   type PublicAccount,
 } from './custody'
 import { createAccountSession, type RuntimeWallet } from './session'
-import { clearPasswordVaults, sealPasswordVault } from './password-vault'
+import {
+  clearPasswordVaults,
+  hasPasswordVaultForAccount,
+  sealPasswordVault,
+} from './password-vault'
+import {
+  createLocalStoragePasskeyVaultStore,
+  createPasskeyWrappedVault,
+  PASSKEY_WRAPPED_VAULT_STORAGE_KEY,
+} from './passkey-prf'
+import { RelayVaultBackupError } from './relay-vault-backup'
 import {
   createDesktopKeyringPreviewVault,
   createLocalStorageDesktopKeyringVaultStore,
@@ -327,4 +337,298 @@ describe('Browser Password/Passkey Vault Gate & Tauri Desktop Keyring Wiring', (
     accountRoot.fill(0)
     await session.close()
   })
+
+  it('relay-password unlock hydrates matching locked account in-place and seals a local password vault', async () => {
+    const { accountRoot, receipt, account, identity } = makeAccountFixture(
+      'acct-relay-pw-match',
+    )
+    const password = 'my-relay-backup-password-2026'
+    const ramStore = createInMemoryVaultStore()
+
+    // Simulate a Passkey-only browser (local passkey vault exists, no local password vault)
+    const originalIsSecureContext = globalThis.isSecureContext
+    const originalPublicKeyCredential = globalThis.PublicKeyCredential
+    Object.defineProperty(globalThis, 'isSecureContext', {
+      configurable: true,
+      value: true,
+    })
+    Object.defineProperty(globalThis, 'PublicKeyCredential', {
+      configurable: true,
+      value: function PublicKeyCredential() {},
+    })
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: { get: jest.fn(), create: jest.fn() },
+    })
+    const passkeyVault = await createPasskeyWrappedVault({
+      seed: accountRoot,
+      credentialId: Uint8Array.of(1, 2, 3, 4),
+      prfOutput: new Uint8Array(32).fill(0x22),
+      vaultId: account.receipt.context.accountId,
+    })
+    createLocalStoragePasskeyVaultStore().saveVault(passkeyVault)
+
+    const restoreRelayVaultBackup = jest.fn(async () => ({
+      seed: Uint8Array.from(accountRoot),
+      envelope: {} as never,
+      updatedAtMs: Date.now(),
+      opaqueHandle: 'alice',
+    }))
+
+    const session = createAccountSession({
+      open: async () =>
+        makeMemoryCustody(account, createInMemoryPreviewVault(ramStore)),
+      createWallet: async () => makeRuntimeWallet(identity),
+      hydrateMemorySecret: (r, s) => ramStore.set(r, s),
+      clearMemorySecrets: () => ramStore.clearAll(),
+      restoreRelayVaultBackup,
+    })
+
+    try {
+      await session.initialize()
+      expect(session.state.locked).toBe(true)
+      expect(
+        hasPasswordVaultForAccount(account.receipt.context.accountId),
+      ).toBe(false)
+
+      // Wrong relay password fails cleanly and keeps RAM empty
+      restoreRelayVaultBackup.mockRejectedValueOnce(
+        new RelayVaultBackupError('invalid_credentials'),
+      )
+      await expect(
+        session.unlock({
+          method: 'relay-password',
+          handle: 'alice',
+          password: 'wrong-password-1234',
+        }),
+      ).rejects.toMatchObject({
+        name: 'RelayVaultBackupError',
+        code: 'invalid_credentials',
+      })
+      expect(session.state.locked).toBe(true)
+      expect(ramStore.size).toBe(0)
+
+      // Valid relay password unlocks in-place and caches local password vault
+      await session.unlock({
+        method: 'relay-password',
+        handle: 'alice',
+        password,
+      })
+      expect(session.state.locked).toBe(false)
+      expect(session.state.status).toBe('ready')
+      expect(ramStore.hasReceipt(receipt)).toBe(true)
+      expect(
+        hasPasswordVaultForAccount(account.receipt.context.accountId),
+      ).toBe(true)
+
+      // Subsequent lock + local password unlock works offline without relay
+      await session.lock()
+      restoreRelayVaultBackup.mockClear()
+      await session.unlock({ method: 'password', password })
+      expect(session.state.locked).toBe(false)
+      expect(session.state.status).toBe('ready')
+      expect(restoreRelayVaultBackup).not.toHaveBeenCalled()
+    } finally {
+      localStorage.removeItem(PASSKEY_WRAPPED_VAULT_STORAGE_KEY)
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: originalIsSecureContext,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: originalPublicKeyCredential,
+      })
+      accountRoot.fill(0)
+      await session.close()
+    }
+  }, 20_000)
+
+  it('relay-password unlock replaces a stale mismatched locked account directly after decrypting a real relay backup', async () => {
+    const stale = makeAccountFixture('acct-stale-local')
+    const real = makeAccountFixture('acct-real-relay')
+    const password = 'real-account-relay-password-2026'
+    const ramStore = createInMemoryVaultStore()
+
+    // Simulate a Passkey-only browser with a stale local passkey vault
+    const originalIsSecureContext = globalThis.isSecureContext
+    const originalPublicKeyCredential = globalThis.PublicKeyCredential
+    Object.defineProperty(globalThis, 'isSecureContext', {
+      configurable: true,
+      value: true,
+    })
+    Object.defineProperty(globalThis, 'PublicKeyCredential', {
+      configurable: true,
+      value: function PublicKeyCredential() {},
+    })
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: { get: jest.fn(), create: jest.fn() },
+    })
+    const stalePasskeyVault = await createPasskeyWrappedVault({
+      seed: stale.accountRoot,
+      credentialId: Uint8Array.of(5, 6, 7, 8),
+      prfOutput: new Uint8Array(32).fill(0x33),
+      vaultId: stale.account.receipt.context.accountId,
+    })
+    createLocalStoragePasskeyVaultStore().saveVault(stalePasskeyVault)
+
+    let currentActive: PublicAccount = stale.account
+    let currentRevision = 1
+    let stagedAccount: PublicAccount | null = null
+    let stagedAttemptId: string | null = null
+
+    const mockCustody: AccountCustody = {
+      async snapshot(): Promise<CustodySnapshot> {
+        return {
+          schema: 1,
+          revision: currentRevision,
+          active: currentActive,
+          pending: null,
+        }
+      },
+      async stage(input) {
+        if ('bip39Seed' in input) throw new CustodyError('invalid-input')
+        const receipt: VaultReceipt = {
+          schema: 1,
+          policy: 'webauthn-prf',
+          previousRevision: currentRevision,
+          revision: currentRevision + 1,
+          operationId: input.attemptId,
+          context: {
+            accountId: input.accountId,
+            creationId: `creation-${input.accountId}`,
+            recoveryFormat: RECOVERY_FORMAT_ID,
+            registry: DERIVATION_REGISTRY_ID,
+            purposes: [...DOMAIN_PURPOSES],
+            custodyEpoch: input.custodyEpoch,
+            recoveryFingerprint: input.metadata.fingerprint,
+            retirementContext: `retire-${input.accountId}`,
+          },
+        }
+        stagedAttemptId = input.attemptId
+        stagedAccount = {
+          displayName: input.displayName,
+          descriptor: encodeRecoveryDescriptor(input.metadata.descriptor),
+          fingerprint: input.metadata.fingerprint,
+          receipt,
+        }
+        ramStore.set(receipt, input.accountRoot)
+        return {
+          schema: 1,
+          revision: currentRevision,
+          active: currentActive,
+          pending: {
+            status: 'staging',
+            account: stagedAccount,
+            expectedActive: input.expectedActive,
+          },
+        }
+      },
+      async reconcile() {
+        return 'ready'
+      },
+      async activate(attemptId) {
+        if (!stagedAccount || stagedAttemptId !== attemptId) {
+          throw new CustodyError('conflict')
+        }
+        currentActive = stagedAccount
+        currentRevision += 1
+        stagedAccount = null
+        stagedAttemptId = null
+        return {
+          schema: 1,
+          revision: currentRevision,
+          active: currentActive,
+          pending: null,
+        }
+      },
+      async cancel() {
+        stagedAccount = null
+        stagedAttemptId = null
+        return this.snapshot()
+      },
+      async openActive() {
+        const entry = ramStore.get(currentActive.receipt.context.creationId)
+        if (!entry) throw new CustodyError('locked')
+        const roots = DOMAIN_PURPOSES.map(p =>
+          deriveDomainRoot(entry.secret, p),
+        )
+        return {
+          account: currentActive,
+          takeRoots: () => roots,
+          takeBip39Seed: () => {
+            throw new CustodyError('invalid-input')
+          },
+          close: () => undefined,
+        }
+      },
+      async openPending() {
+        throw new CustodyError('unavailable')
+      },
+      async openPendingBip39Seed() {
+        throw new CustodyError('unavailable')
+      },
+      async exportActiveAccountRoot() {
+        return null
+      },
+      async exportPendingAccountRoot() {
+        return null
+      },
+      close() {
+        return undefined
+      },
+    }
+
+    const restoreRelayVaultBackup = jest.fn(async () => ({
+      seed: Uint8Array.from(real.accountRoot),
+      envelope: {} as never,
+      updatedAtMs: Date.now(),
+      opaqueHandle: 'bob',
+    }))
+
+    const session = createAccountSession({
+      open: async () => mockCustody,
+      createWallet: async () => makeRuntimeWallet(real.identity),
+      hydrateMemorySecret: (r, s) => ramStore.set(r, s),
+      clearMemorySecrets: () => ramStore.clearAll(),
+      restoreRelayVaultBackup,
+    })
+
+    try {
+      await session.initialize()
+      expect(session.state.locked).toBe(true)
+      expect(session.state.account?.receipt.context.accountId).toBe(
+        'acct-stale-local',
+      )
+
+      // Unlocking with Bob's real relay backup replaces the stale local account cleanly
+      await session.unlock({
+        method: 'relay-password',
+        handle: 'bob',
+        password,
+      })
+      expect(session.state.locked).toBe(false)
+      expect(session.state.status).toBe('ready')
+      expect(session.state.account?.fingerprint).toBe(real.account.fingerprint)
+      expect(session.state.account?.displayName).toBe('bob')
+      expect(
+        hasPasswordVaultForAccount(
+          session.state.account!.receipt.context.accountId,
+        ),
+      ).toBe(true)
+    } finally {
+      localStorage.removeItem(PASSKEY_WRAPPED_VAULT_STORAGE_KEY)
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: originalIsSecureContext,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: originalPublicKeyCredential,
+      })
+      stale.accountRoot.fill(0)
+      real.accountRoot.fill(0)
+      await session.close()
+    }
+  }, 20_000)
 })

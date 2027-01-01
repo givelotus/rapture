@@ -3397,25 +3397,21 @@ export const rawEnUS = {
   },
   sessionLock: {
     title: 'Unlock your wallet',
-    body: 'Your wallet is locked. Enter your password or use your Passkey to unlock it.',
+    body: 'Your wallet is locked. Enter your username and password or use your Passkey to unlock it.',
     unlock: 'Unlock',
     unlockWithPasskey: 'Unlock with Passkey',
+    usernameLabel: 'Username',
+    usernamePlaceholder: 'Enter your username',
+    usernameRequired: 'Enter your username to unlock with your password.',
     passwordLabel: 'Password',
     passwordPlaceholder: 'Enter your password',
     wrongPassword: 'Incorrect password. Please try again.',
     unlockCancelled: 'Unlock was cancelled. Try again when ready.',
     passkeyNotFound:
-      'That Passkey does not match this local account. Try selecting the Passkey you created for this account.',
+      'That Passkey does not match a local vault or cloud backup. Try selecting the Passkey you created for this account.',
     passkeyPrfFailed:
       'Your browser did not return a Passkey unlock key. Please try again.',
     unlockFailed: 'Could not unlock right now. Please try again.',
-    showAllPasskeys: 'Show all passkeys',
-    signInOtherWay: 'Sign in with password or backup instead',
-    signOutConfirmBody:
-      'Signing out clears the locked session on this browser so you can sign back in with your username and password or backup code. Do not sign out if you have not saved your backup code or sign-in details yet — you could lose access to this wallet.',
-    signOutConfirmAction: 'Sign out and switch',
-    cancel: 'Cancel',
-    signOutFailed: 'Could not sign out right now. Please try again.',
   },
   vaultProtection: {
     title: 'Protect your wallet',
