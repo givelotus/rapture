@@ -1914,4 +1914,58 @@ describe('EVM 429 / Retry-After backoff in useChainBalance', () => {
       'unavailable',
     )
   })
+
+  it('cancels pending EVM 429 retry timers when the tab is hidden', async () => {
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+    })
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.revision += 1
+    mockAccountStatus.account = null
+
+    const rateLimitError = Object.assign(
+      new Error('rpc_upstream_rate_limited'),
+      {
+        status: 429,
+        headers: { 'Retry-After': '1' },
+      },
+    )
+    mockEvmBalances['hyperliquid-testnet'].mockRejectedValueOnce(rateLimitError)
+
+    const wrapper = shallowMount({
+      setup() {
+        return useChainBalance('hyperliquid')
+      },
+      template: '<div />',
+    })
+    const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden')
+    try {
+      await flushPromises()
+      const callsBeforeHide =
+        mockEvmBalances['hyperliquid-testnet'].mock.calls.length
+      expect(callsBeforeHide).toBeGreaterThanOrEqual(1)
+
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        get: () => true,
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+
+      jest.advanceTimersByTime(5_000)
+      await flushPromises()
+      expect(mockEvmBalances['hyperliquid-testnet'].mock.calls.length).toBe(
+        callsBeforeHide,
+      )
+    } finally {
+      if (originalHidden) {
+        Object.defineProperty(document, 'hidden', originalHidden)
+      } else {
+        Object.defineProperty(document, 'hidden', {
+          configurable: true,
+          get: () => false,
+        })
+      }
+      wrapper.unmount()
+    }
+  })
 })

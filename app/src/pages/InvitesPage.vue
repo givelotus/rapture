@@ -655,6 +655,7 @@ export default defineComponent({
           return { ok: true as const, funded }
         }
 
+        const inviteScope = activeInviteScope.value
         const passResult = executor.withFundingPass
           ? await executor.withFundingPass(runFundingPass)
           : await runFundingPass()
@@ -683,7 +684,6 @@ export default defineComponent({
           return
         }
 
-        const inviteScope = activeInviteScope.value
         const { funded } = passResult
         const amountDisplay = `${formatBaseUnit(
           current.breakdown.giftAmountAtomic,

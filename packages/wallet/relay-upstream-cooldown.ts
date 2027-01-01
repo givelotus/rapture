@@ -52,7 +52,9 @@ export function parseRetryAfterMs(
   if (!trimmed) return undefined
   const seconds = Number(trimmed)
   if (Number.isFinite(seconds)) {
-    return seconds >= 0 ? seconds * 1000 : undefined
+    if (seconds < 0) return undefined
+    const ms = seconds * 1000
+    return Number.isFinite(ms) ? ms : undefined
   }
   const timestamp = Date.parse(trimmed)
   if (Number.isFinite(timestamp)) {

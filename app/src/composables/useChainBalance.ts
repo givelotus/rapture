@@ -1027,6 +1027,8 @@ export async function fetchChainBalance(
               }
               if (
                 isFollowerTab() ||
+                (typeof document !== 'undefined' && document.hidden) ||
+                multichainBackgrounded ||
                 accountStatus.status !== 'ready' ||
                 accountStatus.revision !== revision
               ) {
@@ -1205,6 +1207,7 @@ export async function fetchChainBalance(
 function onVisibilityChange() {
   if (document.hidden) {
     clearPollingTimer()
+    clearEvmRateLimitRetry()
   } else {
     multichainBackgrounded = false
     fetchSecondaryBalances(true)
@@ -1226,6 +1229,7 @@ function onAppState(event: Event) {
   } else {
     multichainBackgrounded = true
     clearPollingTimer()
+    clearEvmRateLimitRetry()
   }
 }
 
@@ -1235,6 +1239,9 @@ function attachLeaderMultichainListeners() {
     () => [accountStatus.status, accountStatus.revision, messagingState.status],
     ([newStatus, newRev, newMsg], oldVal) => {
       const [oldStatus, oldRev, oldMsg] = oldVal ?? []
+      if (newStatus !== oldStatus || newRev !== oldRev) {
+        clearEvmRateLimitRetry()
+      }
       if (
         newStatus !== oldStatus ||
         newRev !== oldRev ||

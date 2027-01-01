@@ -987,6 +987,8 @@ export class LotusWallet implements NativeWalletHandle {
     this.confirmedCoins = []
     this.coinList = []
     this.recoveredPaymentCodeCoins = []
+    this.syncSnapshotFresh = false
+    this.snapshotFeeRate = null
   }
 
   /** Alias for {@link close}. */
@@ -1874,6 +1876,8 @@ export class LotusWallet implements NativeWalletHandle {
         ],
       })
       if (params.broadcast) this.inFlight.add(tx.txid)
+      this.syncSnapshotFresh = false
+      this.snapshotFeeRate = null
       this.rebuildCoinList()
       return signed
     })
@@ -2957,6 +2961,7 @@ export class LotusWallet implements NativeWalletHandle {
       return
     }
     const run = (async () => {
+      this.syncSnapshotFresh = false
       this.snapshotFeeRate = null
       try {
         await this.syncOnce()

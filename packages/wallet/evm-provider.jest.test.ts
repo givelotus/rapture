@@ -2397,6 +2397,7 @@ describe('relay upstream rate limit (rpc_upstream_rate_limited)', () => {
     expect(parseRetryAfterMs('Fri, 01 Jan 2027 12:00:05 GMT', now)).toBe(5_000)
     expect(parseRetryAfterMs('Fri, 01 Jan 2027 11:59:50 GMT', now)).toBe(0)
     expect(parseRetryAfterMs('-5', now)).toBeUndefined()
+    expect(parseRetryAfterMs('1e308', now)).toBeUndefined()
     expect(parseRetryAfterMs('not-a-date', now)).toBeUndefined()
 
     const httpDate = new Date(Date.now() + 1_000).toUTCString()
