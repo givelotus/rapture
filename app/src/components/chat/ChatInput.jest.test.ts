@@ -754,6 +754,54 @@ describe('ChatInput toolbar alignment and layout (#1009)', () => {
     expect(sfc).toMatch(/\.chat-send-btn\s*\{[^}]*flex-shrink:\s*0/)
     expect(sfc).toMatch(/\.chat-input-container\s*\{[^}]*min-width:\s*0/)
   })
+
+  it('uses a compact single-row pill composer layout while keeping all controls intact', () => {
+    const sfc = fs.readFileSync(path.join(__dirname, 'ChatInput.vue'), 'utf8')
+    expect(sfc).toMatch(/\.chat-composer-row\s*\{[^}]*align-items:\s*flex-end/)
+    expect(sfc).toMatch(/\.chat-composer-shell\s*\{[^}]*border-radius:\s*24px/)
+    expect(sfc).toMatch(
+      /\.chat-send-btn\s*\{[^}]*border-radius:\s*999px !important/,
+    )
+
+    const dmWrapper = mount(ChatInput, {
+      props: { message: '', groupMode: false },
+      global: globalOptions,
+    })
+    expect(dmWrapper.find('[data-testid="chat-composer-row"]').exists()).toBe(
+      true,
+    )
+    expect(dmWrapper.find('[data-testid="chat-input-leading"]').exists()).toBe(
+      true,
+    )
+    expect(dmWrapper.find('[data-testid="chat-composer-shell"]').exists()).toBe(
+      true,
+    )
+    expect(
+      dmWrapper.find('[data-testid="chat-input-stamp-slot"]').exists(),
+    ).toBe(true)
+    expect(dmWrapper.find('[data-testid="chat-input-trailing"]').exists()).toBe(
+      true,
+    )
+    expect(dmWrapper.find('[data-icon="unfold_more"]').exists()).toBe(true)
+    expect(dmWrapper.find('.chat-input-field').exists()).toBe(true)
+    expect(dmWrapper.find('.chat-stamp-btn').exists()).toBe(true)
+    expect(
+      dmWrapper.find('[data-testid="chat-voice-record-btn"]').exists(),
+    ).toBe(true)
+    expect(dmWrapper.find('.chat-send-btn').exists()).toBe(true)
+    dmWrapper.unmount()
+
+    const groupWrapper = mount(ChatInput, {
+      props: { message: '', groupMode: true },
+      global: globalOptions,
+    })
+    expect(
+      groupWrapper.find('[data-testid="chat-input-stamp-slot"]').exists(),
+    ).toBe(false)
+    expect(groupWrapper.find('.chat-stamp-btn').exists()).toBe(false)
+    expect(groupWrapper.find('.chat-send-btn').exists()).toBe(true)
+    groupWrapper.unmount()
+  })
 })
 
 describe('orders-of-magnitude stamp slider (Issue #819)', () => {

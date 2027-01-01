@@ -669,9 +669,9 @@ html.frank-keyboard-open {
   flex-shrink: 0;
 }
 
-/* Narrow composer (the chat composer's bottom bar is a size container) or narrow phone (the email
- * composer is not): AVU value alone. */
-@container (max-width: 360px) {
+/* Narrow viewports (phones and narrow split-panes): keep the stamp pill compact so the
+ * single-row composer input retains generous typing width. */
+@media (max-width: 520px) {
   .chat-stamp-pill-text--secondary,
   .chat-stamp-pill-multiple {
     display: none;
@@ -679,13 +679,6 @@ html.frank-keyboard-open {
 
   .chat-stamp-btn {
     padding: 2px 8px;
-  }
-}
-
-@media (max-width: 360px) {
-  .chat-stamp-pill-text--secondary,
-  .chat-stamp-pill-multiple {
-    display: none;
   }
 }
 
