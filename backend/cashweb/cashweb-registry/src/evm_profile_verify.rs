@@ -124,6 +124,16 @@ pub enum EvmProfileVerifyError {
         /// Keyhash derived from the submitted public key.
         actual: String,
     },
+
+    /// The profile's signing public key does not match the 33-byte compressed pubkey in the route.
+    #[invalid_client_input()]
+    #[error("Profile signing pubkey ({actual}) doesn't match the claimed pubkey ({expected})")]
+    PubkeyMismatch {
+        /// 66-char compressed pubkey hex decoded from the `:addr` path segment.
+        expected: String,
+        /// Public key hex present in the submitted profile payload.
+        actual: String,
+    },
 }
 
 use self::EvmProfileVerifyError::*;

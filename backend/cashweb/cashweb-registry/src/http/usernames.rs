@@ -212,8 +212,10 @@ struct SearchQuery {
     prefix: Option<String>,
     /// 1 to 100 names, default 20. Only with `prefix`.
     limit: Option<usize>,
-    /// Comma-separated 0x addresses, at most 100.
+    /// Comma-separated 0x, Lotus, or 66-char compressed pubkey addresses, at most 100.
     addresses: Option<String>,
+    /// Comma-separated 66-char compressed pubkey subjects, at most 100.
+    subjects: Option<String>,
 }
 
 async fn search(
@@ -222,11 +224,11 @@ async fn search(
 ) -> Response {
     let bad = |message: &str| refusal(StatusCode::BAD_REQUEST, "invalid-query", message);
     let Ok(Query(query)) = query else {
-        return bad("Give either prefix (with an optional limit) or addresses");
+        return bad("Give either prefix (with an optional limit), addresses, or subjects");
     };
     let names = runtime.registry().usernames();
-    let found = match (query.prefix, query.addresses) {
-        (Some(prefix), None) => {
+    let found = match (query.prefix, query.addresses, query.subjects) {
+        (Some(prefix), None, None) => {
             let trimmed = prefix.trim();
             let prefix = trimmed
                 .strip_prefix('@')
@@ -238,7 +240,7 @@ async fn search(
             }
             names.search(&prefix, limit)
         }
-        (None, Some(addresses)) if query.limit.is_none() => {
+        (None, Some(addresses), None) if query.limit.is_none() => {
             let expected_lotus_net =
                 crate::account_address::lotus_network_from_chain_id(&runtime.info().network);
             let mut parsed = Vec::new();
@@ -247,7 +249,7 @@ async fn search(
                 seen_count += 1;
                 if seen_count > MAX_SEARCH_RESULTS {
                     return bad(
-                        "addresses must be at most 100 comma-separated 0x or Lotus addresses",
+                        "addresses must be at most 100 comma-separated 0x, Lotus, or pubkey addresses",
                     );
                 }
                 let normalized = if text.starts_with("0x") || text.starts_with("0X") {
@@ -261,6 +263,16 @@ async fn search(
                 ) {
                     Ok(crate::account_address::ParsedAccountAddress::Evm(address)) => {
                         parsed.push(address);
+                    }
+                    Ok(crate::account_address::ParsedAccountAddress::Pubkey(pubkey)) => {
+                        match crate::account_address::evm_address_from_compressed_pubkey(&pubkey) {
+                            Ok(address) => parsed.push(address),
+                            Err(_) => {
+                                return bad(
+                                    "addresses must be at most 100 comma-separated 0x, Lotus, or pubkey addresses",
+                                );
+                            }
+                        }
                     }
                     Ok(crate::account_address::ParsedAccountAddress::LotusKeyhash {
                         keyhash,
@@ -294,7 +306,7 @@ async fn search(
                     }
                     Err(_) => {
                         return bad(
-                            "addresses must be at most 100 comma-separated 0x or Lotus addresses",
+                            "addresses must be at most 100 comma-separated 0x, Lotus, or pubkey addresses",
                         );
                     }
                 }
@@ -304,7 +316,40 @@ async fn search(
                 .filter_map(|address| names.of_address(&address.0).transpose())
                 .collect()
         }
-        _ => return bad("Give either prefix (with an optional limit) or addresses"),
+        (None, None, Some(subjects)) if query.limit.is_none() => {
+            let mut parsed = Vec::new();
+            let mut seen_count = 0usize;
+            for text in subjects.split(',').filter(|text| !text.is_empty()) {
+                seen_count += 1;
+                if seen_count > MAX_SEARCH_RESULTS {
+                    return bad(
+                        "subjects must be at most 100 comma-separated 66-char compressed pubkeys",
+                    );
+                }
+                let Some(pubkey) = crate::account_address::parse_compressed_pubkey_hex(text) else {
+                    return bad(
+                        "subjects must be at most 100 comma-separated 66-char compressed pubkeys",
+                    );
+                };
+                match crate::account_address::evm_address_from_compressed_pubkey(&pubkey) {
+                    Ok(address) => parsed.push((address, pubkey)),
+                    Err(_) => {
+                        return bad(
+                            "subjects must be at most 100 comma-separated 66-char compressed pubkeys",
+                        );
+                    }
+                }
+            }
+            parsed
+                .iter()
+                .filter_map(|(address, pubkey)| match names.of_address(&address.0) {
+                    Ok(Some(record)) if record.subject == *pubkey => Some(Ok(record)),
+                    Ok(_) => None,
+                    Err(err) => Some(Err(err)),
+                })
+                .collect()
+        }
+        _ => return bad("Give either prefix (with an optional limit), addresses, or subjects"),
     };
     match found {
         Err(error) => storage_failed(error),

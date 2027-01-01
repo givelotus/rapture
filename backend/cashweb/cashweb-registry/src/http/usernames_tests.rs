@@ -229,9 +229,40 @@ async fn a_name_is_claimed_once_looked_up_and_found_by_prefix() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(names(&dual_body), ["alice", "bobby"]);
 
+    // `?subjects=` accepts 66-char compressed pubkey hex (and `?addresses=` also accepts 66-char
+    // compressed pubkey hex), returning `subject` alongside existing fields.
+    let (status, subjects_body) = get(
+        &routes,
+        &format!(
+            "/api/v1/directory/users?subjects={},{}",
+            bob.subject.to_uppercase(),
+            alice.subject
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(names(&subjects_body), ["bobby", "alice"]);
+    assert_eq!(subjects_body["users"][0]["subject"], bob.subject);
+    assert_eq!(subjects_body["users"][1]["subject"], alice.subject);
+
+    let (status, mixed_addr_body) = get(
+        &routes,
+        &format!(
+            "/api/v1/directory/users?addresses={},{}",
+            alice.subject, bob.address
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(names(&mixed_addr_body), ["alice", "bobby"]);
+
     for bad in [
         "/api/v1/directory/users",
         "/api/v1/directory/users?prefix=a&addresses=0x00",
+        "/api/v1/directory/users?prefix=a&subjects=0200",
+        "/api/v1/directory/users?addresses=0x00&subjects=0200",
+        "/api/v1/directory/users?subjects=nope",
+        "/api/v1/directory/users?subjects=0x1111111111111111111111111111111111111111",
         "/api/v1/directory/users?prefix=a&limit=0",
         "/api/v1/directory/users?prefix=a&limit=101",
         "/api/v1/directory/users?addresses=nope",

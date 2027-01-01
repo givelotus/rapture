@@ -857,32 +857,37 @@ fn private_binding(
         max_bytes,
     })
 }
-/// The caller's key when it is `recipient`'s and has a current entry. `Err` means the directory
-/// could not answer right now, which is not a verdict on the caller.
+/// The caller's key when it is `target.address`'s and has a current entry. `Err` means the
+/// directory could not answer right now, which is not a verdict on the caller.
 async fn admitted_subject(
     server: &super::server::RegistryServer,
     headers: &HeaderMap,
-    recipient: Address,
+    target: ResolvedMailboxTarget,
 ) -> Result<Option<Vec<u8>>> {
     let Some(runtime) = server.evm_mailbox.as_enabled() else {
         return Ok(None);
     };
     let network = runtime.network();
-    let Ok(point) = single_header(headers, "x-frank-mailbox-subject") else {
-        return Ok(None);
+    let point = if let Some(route_pubkey) = target.route_subject {
+        route_pubkey.to_vec()
+    } else {
+        let Ok(point) = single_header(headers, "x-frank-mailbox-subject") else {
+            return Ok(None);
+        };
+        if point.len() != 66
+            || !(point.starts_with("02") || point.starts_with("03"))
+            || !point
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Ok(None);
+        }
+        let Ok(point) = hex::decode(point) else {
+            return Ok(None);
+        };
+        point
     };
-    if point.len() != 66
-        || !(point.starts_with("02") || point.starts_with("03"))
-        || !point
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return Ok(None);
-    }
-    let Ok(point) = hex::decode(point) else {
-        return Ok(None);
-    };
-    admitted_point_or_busy(server, network, recipient, point)
+    admitted_point_or_busy(server, network, target.address, point)
         .await
         .map_err(|_| CanonicalError::Unavailable)
 }
@@ -949,7 +954,9 @@ async fn authenticate(
     server: &super::server::RegistryServer,
     headers: &HeaderMap,
     binding: &crate::evm_mailbox::MailboxRequestBinding,
+    target: ResolvedMailboxTarget,
 ) -> Result<()> {
+    use crate::evm_mailbox::MailboxAuthVersion;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -959,31 +966,80 @@ async fn authenticate(
     let (challenge, signature) =
         crate::evm_mailbox::parse_mailbox_authentication(headers, runtime, binding, now_ms())
             .ok_or(CanonicalError::Unauthorized)?;
-    let point = admitted_subject(server, headers, binding.recipient).await?;
+    let requested_version = crate::evm_mailbox::parse_mailbox_auth_version(headers)
+        .map_err(|_| CanonicalError::Unauthorized)?;
+    let point = admitted_subject(server, headers, target).await?;
     // The signature names the relay it was made for: this relay's configured public origin.
     let directory = server
         .registry
         .canonical_dm()
         .directory()
         .ok_or(CanonicalError::Unavailable)?;
-    let digest = Sha256::digest(
-        crate::evm_mailbox::mailbox_auth_preimage(
-            challenge,
-            binding,
-            runtime.network_tag(),
-            &directory.info().binding.endpoint,
+    let relay_origin = &directory.info().binding.endpoint;
+    let verify_digest = |digest: [u8; 32]| -> Result<bool> {
+        server
+            .registry
+            .verify_admitted_evm_recipient_signature(
+                binding.recipient,
+                point.as_deref(),
+                digest,
+                &signature,
+            )
+            .map_err(|_| CanonicalError::Unavailable)
+    };
+    let digest_v3 = || -> [u8; 32] {
+        Sha256::digest(
+            crate::evm_mailbox::mailbox_auth_preimage(
+                challenge,
+                binding,
+                runtime.network_tag(),
+                relay_origin,
+            )
+            .into(),
         )
-        .into(),
-    );
-    let valid = server
-        .registry
-        .verify_admitted_evm_recipient_signature(
-            binding.recipient,
-            point.as_deref(),
-            digest.as_slice().try_into().expect("SHA256"),
-            &signature,
+        .as_slice()
+        .try_into()
+        .expect("SHA256")
+    };
+    let digest_v4 = |subject_pubkey: &[u8; 33]| -> [u8; 32] {
+        Sha256::digest(
+            crate::evm_mailbox::mailbox_auth_preimage_v4(
+                challenge,
+                binding,
+                subject_pubkey,
+                runtime.network_tag(),
+                relay_origin,
+            )
+            .into(),
         )
-        .map_err(|_| CanonicalError::Unavailable)?;
+        .as_slice()
+        .try_into()
+        .expect("SHA256")
+    };
+    let point_arr = point
+        .as_deref()
+        .and_then(|bytes| <[u8; 33]>::try_from(bytes).ok());
+
+    let valid = match requested_version {
+        Some(MailboxAuthVersion::V4) => match point_arr {
+            Some(ref pk) => verify_digest(digest_v4(pk))?,
+            None => verify_digest([0; 32])?,
+        },
+        Some(MailboxAuthVersion::V3) => verify_digest(digest_v3())?,
+        None if target.route_subject.is_some() => match point_arr {
+            Some(ref pk) => {
+                if verify_digest(digest_v4(pk))? {
+                    true
+                } else {
+                    // Compat shim: accept v3 signatures on pubkey-addressed routes when no
+                    // explicit auth-version header was supplied.
+                    verify_digest(digest_v3())?
+                }
+            }
+            None => verify_digest(digest_v3())?,
+        },
+        None => verify_digest(digest_v3())?,
+    };
     if !valid {
         return Err(CanonicalError::Unauthorized);
     }
@@ -1014,8 +1070,22 @@ async fn consume(
         ChallengeConsumption::AtCapacity => Err(CanonicalError::Capacity),
     }
 }
-/// Resolve a `:recipient` / `:address` path parameter accepting either a legacy `0x…` EVM
-/// address or a Lotus v2 Type-1 keyhash address (`xpi1p…`/`txpi1p…`/`rxpi1p…`).
+/// Canonical mailbox target resolved from a `:recipient` / `:address` URL path parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ResolvedMailboxTarget {
+    /// Deterministic 20-byte EVM partition key used in FDB/RocksDB (`dm/*`, event bus, leases).
+    address: Address,
+    /// Present when the route parameter itself was a validated 33-byte compressed secp256k1 pubkey.
+    route_subject: Option<[u8; 33]>,
+}
+
+/// Resolve a `:recipient` / `:address` path parameter accepting:
+/// - a legacy `0x…` 20-byte EVM address,
+/// - a 66-char hex compressed secp256k1 public key (`02…`/`03…`), or
+/// - a Lotus v2 Type-1 keyhash address (`xpi1p…`/`txpi1p…`/`rxpi1p…`).
+///
+/// For 66-char compressed pubkey routes, if `x-frank-mailbox-subject` is also present it MUST
+/// match the route's 33-byte pubkey (mismatches are rejected with `400 Bad Request`).
 ///
 /// For Lotus addresses, resolution checks:
 /// 1. the `DbEvmProfiles` secondary index (`pk/<keyhash>`),
@@ -1027,18 +1097,41 @@ async fn resolve_mailbox_address(
     server: &super::server::RegistryServer,
     raw: &str,
     headers: &HeaderMap,
-) -> Result<Address> {
+) -> Result<ResolvedMailboxTarget> {
     use crate::account_address::{
-        lotus_keyhash_from_compressed_pubkey, parse_account_address_for_network,
-        ParsedAccountAddress,
+        evm_address_from_compressed_pubkey, lotus_keyhash_from_compressed_pubkey,
+        parse_account_address_for_network, parse_compressed_pubkey_hex, ParsedAccountAddress,
     };
     let parsed = parse_account_address_for_network(raw, server.chains.lotus_network())
         .map_err(|_| CanonicalError::Unauthorized)?;
     match parsed {
-        ParsedAccountAddress::Evm(addr) => Ok(addr),
+        ParsedAccountAddress::Evm(addr) => Ok(ResolvedMailboxTarget {
+            address: addr,
+            route_subject: None,
+        }),
+        ParsedAccountAddress::Pubkey(pubkey) => {
+            if headers.contains_key("x-frank-mailbox-subject") {
+                let header_val = single_header(headers, "x-frank-mailbox-subject")?;
+                let Some(header_pubkey) = parse_compressed_pubkey_hex(header_val) else {
+                    return Err(CanonicalError::Invalid);
+                };
+                if header_pubkey != pubkey {
+                    return Err(CanonicalError::Invalid);
+                }
+            }
+            let address = evm_address_from_compressed_pubkey(&pubkey)
+                .map_err(|_| CanonicalError::Unauthorized)?;
+            Ok(ResolvedMailboxTarget {
+                address,
+                route_subject: Some(pubkey),
+            })
+        }
         ParsedAccountAddress::LotusKeyhash { keyhash, .. } => {
             if let Ok(Some(addr)) = server.registry.get_evm_address_by_lotus_keyhash(&keyhash) {
-                return Ok(addr);
+                return Ok(ResolvedMailboxTarget {
+                    address: addr,
+                    route_subject: None,
+                });
             }
             if let (Some(runtime), Some(directory)) = (
                 server.evm_mailbox.as_enabled(),
@@ -1054,7 +1147,10 @@ async fn resolve_mailbox_address(
                                 &subject_bytes,
                             )
                         {
-                            return Ok(addr);
+                            return Ok(ResolvedMailboxTarget {
+                                address: addr,
+                                route_subject: None,
+                            });
                         }
                     }
                 }
@@ -1068,7 +1164,10 @@ async fn resolve_mailbox_address(
                     if let Ok(addr) =
                         crate::evm_stamp_stealth::recipient_address_from_public_key(&pubkey)
                     {
-                        return Ok(addr);
+                        return Ok(ResolvedMailboxTarget {
+                            address: addr,
+                            route_subject: None,
+                        });
                     }
                 }
             }
@@ -1083,12 +1182,25 @@ pub(crate) async fn handle_challenge(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    use crate::evm_mailbox::MailboxResource;
-    let recipient = resolve_mailbox_address(&server, &recipient, &headers).await?;
+    use crate::evm_mailbox::{MailboxAuthVersion, MailboxResource};
+    let target = resolve_mailbox_address(&server, &recipient, &headers).await?;
     let runtime = server
         .evm_mailbox
         .as_enabled()
         .ok_or(CanonicalError::Unauthorized)?;
+    let requested_version = crate::evm_mailbox::parse_mailbox_auth_version(&headers)
+        .map_err(|_| CanonicalError::Invalid)?;
+    let auth_version = requested_version.unwrap_or_else(|| {
+        if target.route_subject.is_some() {
+            MailboxAuthVersion::V4
+        } else {
+            MailboxAuthVersion::V3
+        }
+    });
+    let signing_domain = match auth_version {
+        MailboxAuthVersion::V4 => crate::evm_mailbox::MAILBOX_AUTH_DOMAIN_V4,
+        MailboxAuthVersion::V3 => crate::evm_mailbox::MAILBOX_AUTH_DOMAIN,
+    };
     let resource = match query.resource.as_deref() {
         Some("inbox") => MailboxResource::Inbox,
         Some("mailbox") => MailboxResource::Mailbox,
@@ -1097,22 +1209,21 @@ pub(crate) async fn handle_challenge(
         }
         _ => return Err(CanonicalError::Invalid),
     };
-    let binding = private_binding(runtime, recipient, resource, &query)?;
-    if admitted_subject(&server, &headers, recipient)
-        .await?
-        .is_none()
-    {
+    let binding = private_binding(runtime, target.address, resource, &query)?;
+    if admitted_subject(&server, &headers, target).await?.is_none() {
         // Preserve the existing strict ECC unknown-key primitive; never reveal a profile lookup.
-        let _ =
-            server
-                .registry
-                .verify_admitted_evm_recipient_signature(recipient, None, [0; 32], &[]);
+        let _ = server.registry.verify_admitted_evm_recipient_signature(
+            target.address,
+            None,
+            [0; 32],
+            &[],
+        );
         return Err(CanonicalError::Unauthorized);
     }
     let challenge = runtime.issue_challenge(&binding, now_ms());
     Ok(Json(serde_json::json!({
         "epoch":hex::encode(challenge.epoch), "nonce":hex::encode(challenge.nonce), "expires_at_ms":challenge.expires_at_ms, "token":hex::encode(challenge.token),
-        "signing_domain":crate::evm_mailbox::MAILBOX_AUTH_DOMAIN, "resource":query.resource, "since":binding.since, "cursor":query.cursor, "limit":binding.limit, "max_bytes":binding.max_bytes, "network_tag":hex::encode(runtime.network_tag()),
+        "signing_domain":signing_domain, "resource":query.resource, "since":binding.since, "cursor":query.cursor, "limit":binding.limit, "max_bytes":binding.max_bytes, "network_tag":hex::encode(runtime.network_tag()),
     })).into_response())
 }
 
@@ -1198,7 +1309,7 @@ fn record_bytes(
 async fn page(
     server: &super::server::RegistryServer,
     headers: &HeaderMap,
-    recipient: Address,
+    target: ResolvedMailboxTarget,
     query: &PrivateQuery,
     resource: crate::evm_mailbox::MailboxResource,
 ) -> Result<Response> {
@@ -1213,8 +1324,9 @@ async fn page(
     let _cpu = runtime
         .try_acquire_private_read()
         .ok_or(CanonicalError::Unavailable)?;
+    let recipient = target.address;
     let binding = private_binding(runtime, recipient, resource, query)?;
-    authenticate(server, headers, &binding).await?;
+    authenticate(server, headers, &binding, target).await?;
     type Record = (
         crate::store::evm_direct_messages::Claim,
         Option<crate::store::evm_direct_messages::MailboxDirection>,
@@ -1327,11 +1439,11 @@ pub(crate) async fn handle_inbox(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let recipient = resolve_mailbox_address(&server, &recipient, &headers).await?;
+    let target = resolve_mailbox_address(&server, &recipient, &headers).await?;
     page(
         &server,
         &headers,
-        recipient,
+        target,
         &query,
         crate::evm_mailbox::MailboxResource::Inbox,
     )
@@ -1343,11 +1455,11 @@ pub(crate) async fn handle_mailbox(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let target = resolve_mailbox_address(&server, &address, &headers).await?;
     page(
         &server,
         &headers,
-        address,
+        target,
         &query,
         crate::evm_mailbox::MailboxResource::Mailbox,
     )
@@ -1428,19 +1540,26 @@ fn notification_policy_challenge(
 /// Verify the owner's signature over [`notification_policy_auth_preimage`] and consume the
 /// challenge, so the request cannot be replayed. The challenge itself was already checked to be
 /// one this relay issued for this method and address and still live.
+#[allow(clippy::too_many_arguments)]
 async fn authenticate_notification_policy(
     server: &super::server::RegistryServer,
     runtime: &crate::evm_mailbox::EnabledEvmMailboxRuntime,
     headers: &HeaderMap,
     binding: &crate::evm_mailbox::MailboxRequestBinding,
+    target: ResolvedMailboxTarget,
     (challenge, signature): (crate::evm_mailbox::MailboxChallenge, Vec<u8>),
     method: &str,
     body: &[u8],
 ) -> Result<()> {
-    let subject = single_header(headers, NOTIFICATION_POLICY_SUBJECT_HEADER)
-        .map_err(|_| CanonicalError::Unauthorized)?;
-    let mut pubkey = [0u8; 33];
-    hex::decode_to_slice(subject, &mut pubkey).map_err(|_| CanonicalError::Unauthorized)?;
+    let pubkey = if let Some(route_pubkey) = target.route_subject {
+        route_pubkey
+    } else {
+        let subject = single_header(headers, NOTIFICATION_POLICY_SUBJECT_HEADER)
+            .map_err(|_| CanonicalError::Unauthorized)?;
+        let mut pubkey = [0u8; 33];
+        hex::decode_to_slice(subject, &mut pubkey).map_err(|_| CanonicalError::Unauthorized)?;
+        pubkey
+    };
     let derived = crate::evm_stamp_stealth::recipient_address_from_public_key(&pubkey)
         .map_err(|_| CanonicalError::Unauthorized)?;
     if derived != binding.recipient {
@@ -1504,7 +1623,8 @@ pub(crate) async fn handle_get_notification_policy(
     Extension(server): Extension<super::server::RegistryServer>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let target = resolve_mailbox_address(&server, &address, &headers).await?;
+    let address = target.address;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1518,8 +1638,17 @@ pub(crate) async fn handle_get_notification_policy(
     else {
         return Ok(notification_policy_challenge(runtime, &binding));
     };
-    authenticate_notification_policy(&server, runtime, &headers, &binding, auth, "GET", &[])
-        .await?;
+    authenticate_notification_policy(
+        &server,
+        runtime,
+        &headers,
+        &binding,
+        target,
+        auth,
+        "GET",
+        &[],
+    )
+    .await?;
     let policy = on_store(&server, move |owner| owner.get_notification_policy(address)).await?;
     let mut response = (StatusCode::OK, Json(policy)).into_response();
     if let Ok(header_val) = runtime.vapid().public_key_base64url().parse() {
@@ -1537,7 +1666,8 @@ pub(crate) async fn handle_put_notification_policy(
     RawBody(mut body): RawBody,
 ) -> Result<Response> {
     use hyper::body::HttpBody;
-    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let target = resolve_mailbox_address(&server, &address, &headers).await?;
+    let address = target.address;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1560,8 +1690,10 @@ pub(crate) async fn handle_put_notification_policy(
         }
         bytes.extend_from_slice(&chunk);
     }
-    authenticate_notification_policy(&server, runtime, &headers, &binding, auth, "PUT", &bytes)
-        .await?;
+    authenticate_notification_policy(
+        &server, runtime, &headers, &binding, target, auth, "PUT", &bytes,
+    )
+    .await?;
     let mut policy: crate::store::notification_policy::MailboxNotificationPolicy =
         serde_json::from_slice(&bytes).map_err(|_| CanonicalError::Invalid)?;
     if policy
@@ -1583,6 +1715,9 @@ pub(crate) async fn handle_put_notification_policy(
             }
             Ok(crate::account_address::ParsedAccountAddress::LotusKeyhash { raw, .. }) => {
                 normalized_allow_free.push(raw.trim().to_ascii_lowercase());
+            }
+            Ok(crate::account_address::ParsedAccountAddress::Pubkey(pubkey)) => {
+                normalized_allow_free.push(hex::encode(pubkey));
             }
             Err(_) => return Err(CanonicalError::Invalid),
         }
@@ -1622,7 +1757,8 @@ pub(crate) async fn handle_put_push_subscription(
     RawBody(mut body): RawBody,
 ) -> Result<Response> {
     use hyper::body::HttpBody;
-    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let target = resolve_mailbox_address(&server, &address, &headers).await?;
+    let address = target.address;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1644,8 +1780,10 @@ pub(crate) async fn handle_put_push_subscription(
         }
         bytes.extend_from_slice(&chunk);
     }
-    authenticate_notification_policy(&server, runtime, &headers, &binding, auth, "PUT", &bytes)
-        .await?;
+    authenticate_notification_policy(
+        &server, runtime, &headers, &binding, target, auth, "PUT", &bytes,
+    )
+    .await?;
     let sub: crate::store::notification_policy::BlindPushSubscription =
         serde_json::from_slice(&bytes).map_err(|_| CanonicalError::Invalid)?;
     if crate::store::notification_policy::validate_push_subscription(&sub).is_err() {
@@ -1680,7 +1818,8 @@ pub(crate) async fn handle_delete_push_subscription(
     RawBody(mut body): RawBody,
 ) -> Result<Response> {
     use hyper::body::HttpBody;
-    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let target = resolve_mailbox_address(&server, &address, &headers).await?;
+    let address = target.address;
     let runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1702,8 +1841,10 @@ pub(crate) async fn handle_delete_push_subscription(
         }
         bytes.extend_from_slice(&chunk);
     }
-    authenticate_notification_policy(&server, runtime, &headers, &binding, auth, "DELETE", &bytes)
-        .await?;
+    authenticate_notification_policy(
+        &server, runtime, &headers, &binding, target, auth, "DELETE", &bytes,
+    )
+    .await?;
     let req: DeletePushSubscriptionRequest =
         serde_json::from_slice(&bytes).map_err(|_| CanonicalError::Invalid)?;
     let has_device = req
@@ -1746,6 +1887,8 @@ pub(crate) struct PrivateWsQuery {
     pub(crate) signature: Option<String>,
     #[serde(default)]
     pub(crate) subject: Option<String>,
+    #[serde(default)]
+    pub(crate) auth_version: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1914,8 +2057,17 @@ pub(crate) async fn handle_mailbox_ws(
             subject.parse().map_err(|_| CanonicalError::Unauthorized)?,
         );
     }
+    if let Some(auth_version) = query.auth_version {
+        headers.insert(
+            crate::evm_mailbox::MAILBOX_AUTH_VERSION_HEADER,
+            auth_version
+                .parse()
+                .map_err(|_| CanonicalError::Unauthorized)?,
+        );
+    }
 
-    let address = resolve_mailbox_address(&server, &address, &headers).await?;
+    let target = resolve_mailbox_address(&server, &address, &headers).await?;
+    let address = target.address;
     let _runtime = server
         .evm_mailbox
         .as_enabled()
@@ -1930,7 +2082,7 @@ pub(crate) async fn handle_mailbox_ws(
         max_bytes: 0,
     };
 
-    authenticate(&server, &headers, &binding).await?;
+    authenticate(&server, &headers, &binding, target).await?;
 
     let address_hex = address.to_hex();
 
