@@ -1728,4 +1728,52 @@ describe('stores/contacts.ts (ticket #42)', () => {
       )
     })
   })
+
+  describe('pubkey-native contact keys & zero-downtime 0x equivalence (Phase 2)', () => {
+    it('resolves migrated <66-hex> contacts via legacy 0x address and lazily re-keys on updateContact', () => {
+      const contacts = useContactStore()
+      // Generator point G -> derived EVM address 0x7e5f4552091a69125d5dfcb7b8c2659029395bdf
+      const derivedEvm = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      contacts.addContact({
+        address: derivedEvm,
+        contact: {
+          profile: {
+            name: 'Legacy Entry',
+            bio: '',
+            avatar: '',
+            pubKey: null,
+          },
+          inbox: {},
+          notify: true,
+        },
+      })
+      expect(contacts.isContact(derivedEvm)).toBe(true)
+
+      // Lazily re-key when a matching 33-byte pubkey arrives via updateContact
+      contacts.updateContact({
+        address: derivedEvm,
+        profile: {
+          name: 'Migrated Alice',
+          bio: '',
+          avatar: '',
+          pubKey: { toBuffer: () => Buffer.from(PUB_KEY_BYTES) },
+        },
+      })
+      expect(contacts.contacts[PUB_KEY_HEX]).toBeDefined()
+      expect(contacts.contacts[derivedEvm]).toBeUndefined()
+      expect(contacts.contacts[toDisplay(derivedEvm)]).toBeUndefined()
+
+      // Legacy 0x lookup still resolves transparently to the migrated <66-hex> contact
+      expect(contacts.isContact(derivedEvm)).toBe(true)
+      expect(contacts.haveContact(derivedEvm)).toBe(true)
+      expect(contacts.getContact(derivedEvm).profile.name).toBe(
+        'Migrated Alice',
+      )
+      expect(contacts.getContactProfile(derivedEvm)?.name).toBe(
+        'Migrated Alice',
+      )
+      expect(contacts.getNotify(derivedEvm)).toBe(true)
+      expect(contacts.isContact(PUB_KEY_HEX)).toBe(true)
+    })
+  })
 })

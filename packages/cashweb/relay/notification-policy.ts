@@ -8,6 +8,7 @@
  * stamp notification fee threshold.
  */
 import { cryptoBackend } from '@frank/nakamoto'
+import { addressFromCompressedPubkey, toHex } from '@frank/codec'
 
 /** 1 AVU = 1,000,000 micro-AVU. */
 export const AVU_MICROS_PER_UNIT = 1_000_000
@@ -82,6 +83,8 @@ export interface NotificationPolicyAuthContext {
   address: string
   /** Compressed (33-byte) secp256k1 public key in hex. */
   publicKeyHex: string
+  /** Optional 66-char compressed secp256k1 public key hex used for pubkey-native relay paths. */
+  subject?: string
   /**
    * Signs a 32-byte SHA-256 digest and returns a 64-byte compact or DER ECDSA signature
    * as `Uint8Array` or hex string.
@@ -465,18 +468,37 @@ export function notificationPolicyAuthPreimage(
  * Build the `x-frank-mailbox-*` headers that answer `challenge` for one request carrying
  * exactly `body`.
  */
+function normalizedSubjectPubKey(
+  auth: Pick<NotificationPolicyAuthContext, 'publicKeyHex' | 'subject'>,
+): string | null {
+  const candidate = (auth.subject ?? auth.publicKeyHex)
+    .trim()
+    .replace(/^0x/i, '')
+    .toLowerCase()
+  return /^0[23][0-9a-f]{64}$/.test(candidate) ? candidate : null
+}
+
+function notificationPolicyRouteTarget(
+  auth: NotificationPolicyAuthContext,
+): string {
+  return normalizedSubjectPubKey(auth) ?? auth.address.trim().toLowerCase()
+}
+
 export async function buildNotificationPolicyAuthHeaders(
   method: 'GET' | 'PUT' | 'DELETE',
   auth: NotificationPolicyAuthContext,
   challenge: NotificationPolicyChallenge,
   body: Uint8Array = new Uint8Array(0),
 ): Promise<Record<string, string>> {
-  const pubkeyClean = auth.publicKeyHex.trim().replace(/^0x/i, '').toLowerCase()
-  if (!/^0[23][0-9a-f]{64}$/.test(pubkeyClean)) {
+  const pubkeyClean = normalizedSubjectPubKey(auth)
+  if (!pubkeyClean) {
     throw new Error('Notification-policy auth needs a compressed public key')
   }
+  const preimageAddress = /^0x[0-9a-f]{40}$/i.test(auth.address.trim())
+    ? auth.address.trim().toLowerCase()
+    : '0x' + toHex(addressFromCompressedPubkey(hexToBytes(pubkeyClean)))
   const digest = cryptoBackend.sha256(
-    notificationPolicyAuthPreimage(challenge, method, auth.address, body),
+    notificationPolicyAuthPreimage(challenge, method, preimageAddress, body),
   )
   const sigResult = await auth.signDigest(digest)
   const sigHex =
@@ -544,10 +566,10 @@ export async function getMailboxNotificationPolicy(
   auth: NotificationPolicyAuthContext,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<MailboxNotificationPolicy> {
-  const address = auth.address.trim().toLowerCase()
+  const target = notificationPolicyRouteTarget(auth)
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
-  )}/api/v1/mailbox/${address}/notification-policy`
+  )}/api/v1/mailbox/${target}/notification-policy`
   const response = await authorizedPolicyRequest(url, 'GET', auth, fetchImpl)
   if (!response.ok) {
     throw new Error(
@@ -558,7 +580,7 @@ export async function getMailboxNotificationPolicy(
 }
 
 /**
- * Update the mailbox notification policy via `PUT /message/monad/mailbox/:address/notification-policy`.
+ * Update the mailbox notification policy via `PUT /api/v1/mailbox/:subject/notification-policy`.
  */
 export async function putMailboxNotificationPolicy(
   relayBaseUrl: string,
@@ -566,10 +588,10 @@ export async function putMailboxNotificationPolicy(
   auth: NotificationPolicyAuthContext,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<MailboxNotificationPolicy> {
-  const address = auth.address.trim().toLowerCase()
+  const target = notificationPolicyRouteTarget(auth)
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
-  )}/api/v1/mailbox/${address}/notification-policy`
+  )}/api/v1/mailbox/${target}/notification-policy`
   // Omit push_subscriptions so policy updates never clobber other devices' push registrations.
   const { push_subscriptions: _ignored, ...policyWithoutSubscriptions } = policy
   const response = await authorizedPolicyRequest(
@@ -589,7 +611,7 @@ export async function putMailboxNotificationPolicy(
 
 /**
  * Upsert a single device's WebPush subscription via
- * `PUT /api/v1/mailbox/:address/push-subscriptions` without clobbering other devices (`C8`).
+ * `PUT /api/v1/mailbox/:subject/push-subscriptions` without clobbering other devices (`C8`).
  */
 export async function putMailboxPushSubscription(
   relayBaseUrl: string,
@@ -597,10 +619,10 @@ export async function putMailboxPushSubscription(
   auth: NotificationPolicyAuthContext,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<PutPushSubscriptionResponse> {
-  const address = auth.address.trim().toLowerCase()
+  const target = notificationPolicyRouteTarget(auth)
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
-  )}/api/v1/mailbox/${address}/push-subscriptions`
+  )}/api/v1/mailbox/${target}/push-subscriptions`
   const response = await authorizedPolicyRequest(
     url,
     'PUT',
@@ -618,7 +640,7 @@ export async function putMailboxPushSubscription(
 
 /**
  * Remove a single device's WebPush subscription via
- * `DELETE /api/v1/mailbox/:address/push-subscriptions` by `device_id` and/or `endpoint` (`C8`).
+ * `DELETE /api/v1/mailbox/:subject/push-subscriptions` by `device_id` and/or `endpoint` (`C8`).
  */
 export async function deleteMailboxPushSubscription(
   relayBaseUrl: string,
@@ -626,10 +648,10 @@ export async function deleteMailboxPushSubscription(
   auth: NotificationPolicyAuthContext,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<DeletePushSubscriptionResponse> {
-  const address = auth.address.trim().toLowerCase()
+  const routeTarget = notificationPolicyRouteTarget(auth)
   const url = `${normalizeRelayUrl(
     relayBaseUrl,
-  )}/api/v1/mailbox/${address}/push-subscriptions`
+  )}/api/v1/mailbox/${routeTarget}/push-subscriptions`
   const response = await authorizedPolicyRequest(
     url,
     'DELETE',

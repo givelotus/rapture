@@ -15,6 +15,13 @@ import {
   profileStorageSuffix,
   type IdentityProfile,
 } from '../accounts/identity-profiles'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  isCompressedPubKeyHex,
+  normalizeCompressedPubKeyHex,
+  pubkeyHexFromBytes,
+  sameIdentityKey,
+} from '../utils/pubkey-identity'
 
 export const GLOBAL_PINIA_STORE_IDS: ReadonlySet<string> = new Set([
   'appearance',
@@ -126,7 +133,8 @@ export interface StorageOptions<S extends StateTree> {
   ) => Promise<Partial<S>>
 }
 
-export const STORE_SCHEMA_VERSION = 4
+export const STORE_SCHEMA_VERSION = 5
+export const MIN_MIGRATABLE_SCHEMA_VERSION = 4
 
 declare module 'pinia' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -305,6 +313,224 @@ export async function readStoreJson<T>(
   return JSON.parse(data, reviver) as T
 }
 
+function parseStoredPubKeyBytes(raw: unknown): Uint8Array | null {
+  if (!raw) return null
+  if (raw instanceof Uint8Array) return raw
+  if (typeof raw === 'string') {
+    const buf = Buffer.from(raw, 'binary')
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+  }
+  if (typeof raw === 'object') {
+    const values = Object.values(raw as Record<string, unknown>)
+    if (
+      values.length === 33 &&
+      values.every(v => typeof v === 'number' && v >= 0 && v <= 255)
+    ) {
+      return Uint8Array.from(values as number[])
+    }
+  }
+  return null
+}
+
+/**
+ * Pure, idempotent v4 → v5 migration for persisted `contacts` state:
+ * re-keys `contacts`, `peerProfiles`, `contactDecisions`, and `dismissedDefaults` from
+ * legacy `0x...` keys to 66-char lowercase compressed secp256k1 pubkey hex whenever
+ * `contact.profile.pubKey` (33 bytes) is present. Legacy entries without a cached 33-byte
+ * pubkey are preserved intact for lazy re-keying on next profile fetch.
+ */
+export function migrateContactsStateV4ToV5(rawState: Record<string, unknown>): {
+  state: Record<string, unknown>
+  changed: boolean
+} {
+  let changed = false
+  const rawContacts =
+    rawState.contacts &&
+    typeof rawState.contacts === 'object' &&
+    !Array.isArray(rawState.contacts)
+      ? (rawState.contacts as Record<string, Record<string, unknown>>)
+      : {}
+
+  const keyMap = new Map<string, string>()
+  const nextContacts: Record<string, Record<string, unknown>> = {}
+
+  for (const [key, contact] of Object.entries(rawContacts)) {
+    if (!contact || typeof contact !== 'object') {
+      nextContacts[key] = contact
+      continue
+    }
+    const existingPub = normalizeCompressedPubKeyHex(key)
+    if (existingPub) {
+      if (existingPub !== key) changed = true
+      nextContacts[existingPub] = contact
+      keyMap.set(key.toLowerCase(), existingPub)
+      const derivedEvm = evmAddressFromCompressedPubKeyHex(existingPub)
+      if (derivedEvm) keyMap.set(derivedEvm, existingPub)
+      continue
+    }
+    const profile =
+      contact.profile && typeof contact.profile === 'object'
+        ? (contact.profile as Record<string, unknown>)
+        : undefined
+    const pubKeyBytes = parseStoredPubKeyBytes(profile?.pubKey)
+    const pubKeyHex = pubkeyHexFromBytes(pubKeyBytes)
+    if (pubKeyHex) {
+      changed = true
+      nextContacts[pubKeyHex] = contact
+      keyMap.set(key.toLowerCase(), pubKeyHex)
+      const derivedEvm = evmAddressFromCompressedPubKeyHex(pubKeyHex)
+      if (derivedEvm) keyMap.set(derivedEvm, pubKeyHex)
+    } else {
+      nextContacts[key] = contact
+    }
+  }
+
+  const mapKey = (k: string): string => {
+    const existingPub = normalizeCompressedPubKeyHex(k)
+    if (existingPub) return existingPub
+    return keyMap.get(k.toLowerCase()) ?? k
+  }
+
+  const rawDecisions =
+    rawState.contactDecisions &&
+    typeof rawState.contactDecisions === 'object' &&
+    !Array.isArray(rawState.contactDecisions)
+      ? (rawState.contactDecisions as Record<string, unknown>)
+      : undefined
+  let nextDecisions = rawDecisions
+  if (rawDecisions) {
+    nextDecisions = {}
+    for (const [k, v] of Object.entries(rawDecisions)) {
+      const mapped = mapKey(k)
+      if (mapped !== k) changed = true
+      if (!(mapped in nextDecisions)) {
+        nextDecisions[mapped] = v
+      }
+    }
+  }
+
+  const rawPeerProfiles =
+    rawState.peerProfiles &&
+    typeof rawState.peerProfiles === 'object' &&
+    !Array.isArray(rawState.peerProfiles)
+      ? (rawState.peerProfiles as Record<string, unknown>)
+      : undefined
+  let nextPeerProfiles = rawPeerProfiles
+  if (rawPeerProfiles) {
+    nextPeerProfiles = {}
+    for (const [k, v] of Object.entries(rawPeerProfiles)) {
+      const mapped = mapKey(k)
+      if (mapped !== k) changed = true
+      if (!(mapped in nextPeerProfiles)) {
+        nextPeerProfiles[mapped] = v
+      }
+    }
+  }
+
+  const rawDismissed = Array.isArray(rawState.dismissedDefaults)
+    ? (rawState.dismissedDefaults as unknown[])
+    : undefined
+  let nextDismissed = rawDismissed
+  if (rawDismissed) {
+    const dedup = new Set<string>()
+    const out: string[] = []
+    for (const entry of rawDismissed) {
+      if (typeof entry !== 'string') continue
+      const mapped = mapKey(entry)
+      if (mapped !== entry) changed = true
+      if (!dedup.has(mapped)) {
+        dedup.add(mapped)
+        out.push(mapped)
+      }
+    }
+    if (out.length !== rawDismissed.length) changed = true
+    nextDismissed = out
+  }
+
+  if (!changed) {
+    return { state: rawState, changed: false }
+  }
+  return {
+    state: {
+      ...rawState,
+      contacts: nextContacts,
+      ...(nextDecisions !== undefined
+        ? { contactDecisions: nextDecisions }
+        : {}),
+      ...(nextPeerProfiles !== undefined
+        ? { peerProfiles: nextPeerProfiles }
+        : {}),
+      ...(nextDismissed !== undefined
+        ? { dismissedDefaults: nextDismissed }
+        : {}),
+    },
+    changed: true,
+  }
+}
+
+/**
+ * Zero-downtime v4 → v5 migration for an IndexedDB/LevelDB Pinia store:
+ * - Re-keys `contacts` (`contacts`, `peerProfiles`, `contactDecisions`, `dismissedDefaults`)
+ *   from `0x...` to 66-char lowercase compressed pubkey hex whenever `profile.pubKey` is present.
+ * - Migrates `myProfile.owner` to 66-char lowercase compressed pubkey hex when `identityPubKeyHex`
+ *   is provided and matches the stored `owner`.
+ * - Preserves `chats` (and all existing DM `conversationId`s) untouched.
+ * - Bumps `storeMetadata.version` to `STORE_SCHEMA_VERSION` (5).
+ */
+export async function migrateStoreV4ToV5(
+  storage: LevelDB,
+  options?: { identityPubKeyHex?: string },
+): Promise<{ contactsMigrated: boolean; profileMigrated: boolean }> {
+  let contactsMigrated = false
+  let profileMigrated = false
+
+  const rawContacts = await readStoreJson<Record<string, unknown>>(
+    storage,
+    'contacts',
+  )
+  if (rawContacts && typeof rawContacts === 'object') {
+    const { state: migratedContacts, changed } =
+      migrateContactsStateV4ToV5(rawContacts)
+    if (changed) {
+      await storage.put('contacts', JSON.stringify(migratedContacts))
+      contactsMigrated = true
+    }
+  }
+
+  const normalizedIdentityPub = normalizeCompressedPubKeyHex(
+    options?.identityPubKeyHex,
+  )
+  if (normalizedIdentityPub) {
+    const rawProfile = await readStoreJson<Record<string, unknown>>(
+      storage,
+      'myProfile',
+    )
+    if (
+      rawProfile &&
+      typeof rawProfile === 'object' &&
+      typeof rawProfile.owner === 'string' &&
+      !isCompressedPubKeyHex(rawProfile.owner) &&
+      sameIdentityKey(rawProfile.owner, normalizedIdentityPub)
+    ) {
+      await storage.put(
+        'myProfile',
+        JSON.stringify({ ...rawProfile, owner: normalizedIdentityPub }),
+      )
+      profileMigrated = true
+    }
+  }
+
+  await storage.put(
+    'storeMetadata',
+    JSON.stringify({
+      networkName: displayNetwork,
+      version: STORE_SCHEMA_VERSION,
+    }),
+  )
+
+  return { contactsMigrated, profileMigrated }
+}
+
 export async function resolveStoreMetadata(
   storage: LevelDB,
 ): Promise<StoreMetadata> {
@@ -319,13 +545,18 @@ export async function resolveStoreMetadata(
     networkName: pathOr(displayNetwork, ['networkName'], state),
     version: pathOr(STORE_SCHEMA_VERSION, ['version'], state),
   }
-  // Never let a known mismatch reach a consumer's fresh-state/reset branch.
-  if (
-    metadata.version !== STORE_SCHEMA_VERSION ||
-    metadata.networkName !== displayNetwork
-  )
+  if (metadata.networkName !== displayNetwork) {
     throw new Error('Unsupported application store metadata')
-  return metadata
+  }
+  if (metadata.version === STORE_SCHEMA_VERSION) {
+    return metadata
+  }
+  if (metadata.version === MIN_MIGRATABLE_SCHEMA_VERSION) {
+    await migrateStoreV4ToV5(storage)
+    return { networkName: displayNetwork, version: STORE_SCHEMA_VERSION }
+  }
+  // Never let a known unsupported version reach a consumer's fresh-state/reset branch.
+  throw new Error('Unsupported application store metadata')
 }
 
 interface LeaderStorageBackend {

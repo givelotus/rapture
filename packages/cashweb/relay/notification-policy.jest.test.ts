@@ -349,4 +349,38 @@ describe('notification-policy (#384, #1574)', () => {
     )
     expect(key).toBe(samplePub)
   })
+
+  test('uses <66-hex> compressed pubkey path for notification-policy and push-subscriptions routes', async () => {
+    const subjectHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const requestedUrls: string[] = []
+    const mockFetch = (async (url: string) => {
+      requestedUrls.push(url)
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          min_notification_value_wei: '0',
+          min_notification_avu_micros: 0,
+          allow_contact_bypass: true,
+          contact_wakeup_tokens: [],
+        }),
+      } as unknown as Response
+    }) as unknown as typeof fetch
+
+    await getMailboxNotificationPolicy(
+      'https://relay.frank.test',
+      {
+        address: '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf',
+        publicKeyHex: subjectHex,
+        subject: subjectHex,
+        signDigest: () => new Uint8Array(64),
+      },
+      mockFetch,
+    )
+    expect(requestedUrls).toEqual([
+      `https://relay.frank.test/api/v1/mailbox/${subjectHex}/notification-policy`,
+    ])
+  })
 })

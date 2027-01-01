@@ -57,8 +57,13 @@ import {
   type CanonicalSubmissionEcho,
 } from './canonical-dm-transport'
 
-/** `MAILBOX_AUTH_DOMAIN` in `evm_mailbox.rs`. */
+/** `MAILBOX_AUTH_DOMAIN` in `evm_mailbox.rs` (v3, binds 20-byte EVM address). */
 export const MAILBOX_AUTH_DOMAIN = 'frank:mailbox-http-auth:v3'
+/** `MAILBOX_AUTH_DOMAIN_V4` in `evm_mailbox.rs` (v4, binds 33-byte compressed secp256k1 pubkey). */
+export const MAILBOX_AUTH_DOMAIN_V4 = 'frank:mailbox-http-auth:v4'
+/** Header used to explicitly negotiate mailbox HTTP auth version (`v4` or `v3`). */
+export const MAILBOX_AUTH_VERSION_HEADER = 'x-frank-mailbox-auth-version'
+export type MailboxAuthVersion = 'v3' | 'v4'
 export const MAILBOX_NEXT_CURSOR_HEADER = 'x-frank-mailbox-next-cursor'
 // The relay issues 60-second challenges using its own clock. Allow a small
 // positive clock skew without accepting an unbounded future expiry.
@@ -219,12 +224,20 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
   return out
 }
 
-/** Exact bytes the relay's `mailbox_auth_preimage` produces (and the recipient must sign after
- * SHA-256). `relayOrigin` is the origin of the relay the request goes to; the domain is the
- * constant {@link MAILBOX_AUTH_DOMAIN}, never the challenge's. */
-export function buildMailboxAuthPreimage(
+function subjectPubKeyBytes(subjectPubKeyHex: string): Uint8Array {
+  const clean = subjectPubKeyHex.trim().toLowerCase()
+  if (!/^(?:02|03)[0-9a-f]{64}$/.test(clean)) {
+    throw new MonadMailboxRequestError(
+      `subject must be a 66-char compressed secp256k1 pubkey hex, got ${subjectPubKeyHex}`,
+    )
+  }
+  return hexToBytes(clean, 33, 'subject_pubkey')
+}
+
+function buildMailboxAuthPreimageInternal(
   challenge: MailboxChallenge,
-  recipient: string,
+  domain: string,
+  recipientEncodedBytes: Uint8Array,
   relayOrigin: string,
 ): Uint8Array {
   const text = new TextEncoder()
@@ -244,7 +257,7 @@ export function buildMailboxAuthPreimage(
   }
   const origin = text.encode(relayOrigin)
   const parts: Uint8Array[] = [
-    text.encode(MAILBOX_AUTH_DOMAIN),
+    text.encode(domain),
     Uint8Array.of(0),
     u32be(origin.length),
     origin,
@@ -254,7 +267,7 @@ export function buildMailboxAuthPreimage(
     hexToBytes(challenge.token, 32, 'token'),
     text.encode(`${method}\0/message/monad/${path}`),
     Uint8Array.of(tag),
-    recipientBytes(recipient),
+    recipientEncodedBytes,
     i64be(challenge.since),
   ]
   if (challenge.cursor === null || challenge.cursor === undefined) {
@@ -273,6 +286,40 @@ export function buildMailboxAuthPreimage(
   const networkTag = hexToBytes(challenge.network_tag, undefined, 'network_tag')
   parts.push(u32be(networkTag.length), networkTag)
   return concatBytes(parts)
+}
+
+/** Exact bytes the relay's `mailbox_auth_preimage` (v3) produces (and the recipient must sign after
+ * SHA-256). `relayOrigin` is the origin of the relay the request goes to; the domain is the
+ * constant {@link MAILBOX_AUTH_DOMAIN}, never the challenge's. */
+export function buildMailboxAuthPreimage(
+  challenge: MailboxChallenge,
+  recipient: string,
+  relayOrigin: string,
+): Uint8Array {
+  return buildMailboxAuthPreimageInternal(
+    challenge,
+    MAILBOX_AUTH_DOMAIN,
+    recipientBytes(recipient),
+    relayOrigin,
+  )
+}
+
+/**
+ * Exact bytes the relay's `mailbox_auth_preimage_v4` produces (and the recipient must sign after
+ * SHA-256). Identical to v3 except the domain is {@link MAILBOX_AUTH_DOMAIN_V4} and the recipient
+ * field is the 33-byte compressed secp256k1 public key (`subjectPubKeyHex`).
+ */
+export function buildMailboxAuthPreimageV4(
+  challenge: MailboxChallenge,
+  subjectPubKeyHex: string,
+  relayOrigin: string,
+): Uint8Array {
+  return buildMailboxAuthPreimageInternal(
+    challenge,
+    MAILBOX_AUTH_DOMAIN_V4,
+    subjectPubKeyBytes(subjectPubKeyHex),
+    relayOrigin,
+  )
 }
 
 /** One SHA-256 of the mailbox auth preimage. Matches `Sha256::digest` in
@@ -488,9 +535,10 @@ interface ChallengeRequest {
 function validateChallenge(
   challenge: MailboxChallenge,
   request: ChallengeRequest,
+  expectedDomain: string = MAILBOX_AUTH_DOMAIN,
 ): void {
   const mismatches: string[] = []
-  if (challenge.signing_domain !== MAILBOX_AUTH_DOMAIN) {
+  if (challenge.signing_domain !== expectedDomain) {
     mismatches.push('signing_domain')
   }
   if (challenge.resource !== request.resource) mismatches.push('resource')
@@ -535,8 +583,10 @@ export interface CanonicalMailboxAuthParams extends MailboxAuthParams {
   /** Installed four-byte authentication tag or network identifier; e.g. 'MONT' | 'MON1' | 'MONR' | 'monad-testnet' | 'monad-mainnet'. */
   expectedNetworkTag:
     'MONT' | 'MON1' | 'monad-testnet' | 'monad-mainnet' | string
-  /** Compressed P locator, never admission authority. */
+  /** Compressed P locator (66-char lowercase hex), never admission authority. */
   subject: string
+  /** Explicit mailbox HTTP auth version. Defaults to `'v4'` (pubkey-native route + 33-byte preimage) when `subject` is a 66-char compressed pubkey hex. */
+  authVersion?: MailboxAuthVersion
   /** Must call the caller-owned public DirectoryStore.current with its trusted clock/relay context. */
   getCurrent(): Promise<Current>
   fetch?: CanonicalFetch
@@ -823,10 +873,19 @@ async function canonicalSignedRequest(
 /** The relay's challenge, refused before anything is signed unless it is well formed, unexpired,
  * for this network, and echoes exactly the request the client asked for. Every canonical signer
  * (HTTP pages and the WebSocket stream) goes through here. */
+function resolvedMailboxAuthVersion(
+  auth: Pick<CanonicalMailboxAuthParams, 'subject' | 'authVersion'>,
+): MailboxAuthVersion {
+  if (auth.authVersion === 'v3') return 'v3'
+  if (auth.authVersion === 'v4') return 'v4'
+  return /^(?:02|03)[0-9a-f]{64}$/.test(auth.subject) ? 'v4' : 'v3'
+}
+
 function canonicalChallenge(
   response: MailboxHttpResponse,
   request: ChallengeRequest,
   descriptor: ReturnType<typeof canonicalNetworkDescriptor>,
+  expectedDomain: string = MAILBOX_AUTH_DOMAIN,
 ): MailboxChallenge {
   if (
     (response.headers['content-type'] ?? '')
@@ -849,7 +908,7 @@ function canonicalChallenge(
     'network_tag',
   ])
   const challenge = raw as unknown as MailboxChallenge
-  validateChallenge(challenge, request)
+  validateChallenge(challenge, request, expectedDomain)
   const challengeNow = Date.now()
   if (
     !canonicalHex32(challenge.epoch) ||
@@ -885,28 +944,39 @@ async function canonicalSignedRequestWithin(
     async () => {
       phase = 'challenge'
       const { head, endpoint } = await canonicalCurrent(auth, origin)
-      const challengeURL = `${origin}/api/v1/message/auth/${
-        auth.recipient
-      }?${canonicalQuery(request)}`
+      const authVersion = resolvedMailboxAuthVersion(auth)
+      const useV4 = authVersion === 'v4'
+      const routeId = useV4 ? auth.subject : auth.recipient
+      const expectedDomain = useV4
+        ? MAILBOX_AUTH_DOMAIN_V4
+        : MAILBOX_AUTH_DOMAIN
+      const challengeURL = `${origin}/api/v1/message/auth/${routeId}?${canonicalQuery(
+        request,
+      )}`
       const response = await canonicalRoundTrip(
         auth,
         challengeURL,
         'POST',
         {
           'x-frank-mailbox-subject': auth.subject,
+          ...(useV4 ? { [MAILBOX_AUTH_VERSION_HEADER]: 'v4' } : {}),
           'Accept': 'application/json',
         },
         CANONICAL_DM_MAX_STATUS_BYTES,
       )
       if (response.status !== 200) return response
-      const challenge = canonicalChallenge(response, request, descriptor)
+      const challenge = canonicalChallenge(
+        response,
+        request,
+        descriptor,
+        expectedDomain,
+      )
       canonicalCheckAbort(auth.signal)
+      const preimage = useV4
+        ? buildMailboxAuthPreimageV4(challenge, auth.subject, endpoint)
+        : buildMailboxAuthPreimage(challenge, auth.recipient, endpoint)
       const signing = Promise.resolve(
-        auth.signDigest(
-          mailboxAuthDigest(
-            buildMailboxAuthPreimage(challenge, auth.recipient, endpoint),
-          ),
-        ),
+        auth.signDigest(mailboxAuthDigest(preimage)),
       )
       const signature = auth.signal
         ? await awaitCanonicalAbort(signing, auth.signal)
@@ -926,6 +996,7 @@ async function canonicalSignedRequestWithin(
       phase = 'request'
       const headers = {
         'x-frank-mailbox-subject': auth.subject,
+        ...(useV4 ? { [MAILBOX_AUTH_VERSION_HEADER]: 'v4' } : {}),
         'x-frank-mailbox-epoch': challenge.epoch,
         'x-frank-mailbox-nonce': challenge.nonce,
         'x-frank-mailbox-expires-at-ms': String(challenge.expires_at_ms),
@@ -1013,10 +1084,14 @@ export async function fetchCanonicalInboxPage(
   params: CanonicalMailboxPageParams,
 ): Promise<CanonicalMailboxPage<CanonicalInboxRecord>> {
   const binding = canonicalPageBinding(params, 'inbox')
+  const routeId =
+    resolvedMailboxAuthVersion(params) === 'v4'
+      ? params.subject
+      : params.recipient
   const response = await canonicalSignedRequest(
     params,
     binding,
-    `inbox/${params.recipient}`,
+    `inbox/${routeId}`,
   )
   const seen = new Set<string>()
   const records: CanonicalInboxRecord[] = []
@@ -1073,10 +1148,14 @@ export async function fetchCanonicalMailboxPage(
   params: CanonicalMailboxPageParams,
 ): Promise<CanonicalMailboxPage<CanonicalMailboxRecord>> {
   const binding = canonicalPageBinding(params, 'mailbox')
+  const routeId =
+    resolvedMailboxAuthVersion(params) === 'v4'
+      ? params.subject
+      : params.recipient
   const response = await canonicalSignedRequest(
     params,
     binding,
-    `mailbox/${params.recipient}`,
+    `mailbox/${routeId}`,
   )
   const seen = new Set<string>()
   const expectedNetwork = canonicalNetworkDescriptor(
@@ -1280,9 +1359,12 @@ export async function connectCanonicalMailboxStream(
     limit: 1,
     maxBytes: 0,
   }
-  const challengeURL = `${origin}/api/v1/message/auth/${
-    params.recipient
-  }?${canonicalQuery(request)}`
+  const useV4 = resolvedMailboxAuthVersion(params) === 'v4'
+  const routeId = useV4 ? params.subject : params.recipient
+  const expectedDomain = useV4 ? MAILBOX_AUTH_DOMAIN_V4 : MAILBOX_AUTH_DOMAIN
+  const challengeURL = `${origin}/api/v1/message/auth/${routeId}?${canonicalQuery(
+    request,
+  )}`
 
   const response = await canonicalRoundTrip(
     params,
@@ -1290,6 +1372,7 @@ export async function connectCanonicalMailboxStream(
     'POST',
     {
       'x-frank-mailbox-subject': params.subject,
+      ...(useV4 ? { [MAILBOX_AUTH_VERSION_HEADER]: 'v4' } : {}),
       'Accept': 'application/json',
     },
     CANONICAL_DM_MAX_STATUS_BYTES,
@@ -1299,12 +1382,15 @@ export async function connectCanonicalMailboxStream(
       `challenge request failed with status ${response.status}`,
     )
   }
-  const challenge = canonicalChallenge(response, request, descriptor)
-  const preimage = buildMailboxAuthPreimage(
-    challenge,
-    params.recipient,
-    endpoint,
+  const challenge = canonicalChallenge(
+    response,
+    request,
+    descriptor,
+    expectedDomain,
   )
+  const preimage = useV4
+    ? buildMailboxAuthPreimageV4(challenge, params.subject, endpoint)
+    : buildMailboxAuthPreimage(challenge, params.recipient, endpoint)
   const signature = await params.signDigest(mailboxAuthDigest(preimage))
 
   const wsOrigin = origin.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')
@@ -1315,6 +1401,7 @@ export async function connectCanonicalMailboxStream(
     expires_at_ms: String(challenge.expires_at_ms),
     signature: bytesToHex(signature),
     subject: params.subject,
+    ...(useV4 ? { auth_version: 'v4' } : {}),
   })
   if (
     origin.includes('ngrok') ||
@@ -1323,9 +1410,7 @@ export async function connectCanonicalMailboxStream(
   ) {
     query.set('ngrok-skip-browser-warning', '1')
   }
-  const wsUrl = `${wsOrigin}/api/v1/message/mailbox/${
-    params.recipient
-  }/ws?${query.toString()}`
+  const wsUrl = `${wsOrigin}/api/v1/message/mailbox/${routeId}/ws?${query.toString()}`
 
   const streamDeviceId = normalizeDeviceId(
     params.deviceId,

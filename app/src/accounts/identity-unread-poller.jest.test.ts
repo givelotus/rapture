@@ -618,5 +618,25 @@ describe('identity-unread-poller', () => {
       expect(notifications).toHaveLength(2)
       expect(notifications[1].options?.body).toBe('1 new message for Personal')
     })
+
+    it('falls back and upgrades legacy 0x... cursor keys to <66-hex> pubkey keys', () => {
+      const pubKeyHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const legacyEvm = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      localStorage.setItem(
+        IDENTITY_UNREAD_CURSORS_STORAGE_KEY,
+        JSON.stringify({ [`${legacyEvm}:mainnet`]: 1_700_000_555_000 }),
+      )
+      const ts = getIdentityLastSeenTimestamp({
+        id: pubKeyHex,
+        networkMode: 'mainnet',
+        createdAt: 0,
+      })
+      expect(ts).toBe(1_700_000_555_000)
+      const upgraded = JSON.parse(
+        localStorage.getItem(IDENTITY_UNREAD_CURSORS_STORAGE_KEY) ?? '{}',
+      ) as Record<string, number>
+      expect(upgraded[`${pubKeyHex}:mainnet`]).toBe(1_700_000_555_000)
+    })
   })
 })

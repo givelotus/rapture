@@ -8,6 +8,7 @@ import {
   searchUsernames,
   tidyUsername,
   usernamesOfAddresses,
+  usernamesOfSubjects,
   type UsernameSigner,
 } from './username-client'
 
@@ -306,6 +307,30 @@ describe('searchUsernames and usernamesOfAddresses', () => {
       }),
     ).toEqual([])
     expect(calls).toHaveLength(1)
+  })
+
+  it('prefers ?subjects=<66-hex> via usernamesOfSubjects and when usernamesOfAddresses receives pubkeys', async () => {
+    const { calls, fetch } = relay(200, { users: [user('alice')] })
+    const found = await usernamesOfSubjects({
+      relayBaseUrl: RELAY,
+      subjects: [SUBJECT.toUpperCase(), SUBJECT, 'not-a-pubkey'],
+      fetch,
+    })
+    expect(calls[0].url).toBe(
+      `${RELAY}/api/v1/directory/users?subjects=${SUBJECT}`,
+    )
+    expect(found).toEqual([
+      { username: 'alice', address: ADDRESS, subject: SUBJECT },
+    ])
+
+    await usernamesOfAddresses({
+      relayBaseUrl: RELAY,
+      addresses: [SUBJECT],
+      fetch,
+    })
+    expect(calls[1].url).toBe(
+      `${RELAY}/api/v1/directory/users?subjects=${SUBJECT}`,
+    )
   })
 
   it('cancels a pending lookup when the caller leaves its relay scope', async () => {

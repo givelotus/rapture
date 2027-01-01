@@ -75,6 +75,11 @@ import {
 } from './own-profile'
 import { clearOwnUsername, ownUsername, syncOwnUsername } from './own-username'
 import { errorNotify } from './notifications'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  pubkeyHexFromBytes,
+  sameIdentityKey,
+} from './pubkey-identity'
 
 type Stoppable = { stop: () => void }
 interface Live {
@@ -166,6 +171,38 @@ export interface MessagingDeps {
 
 const CHECKPOINT_PREFIX = 'frank-directory-checkpoint:'
 const PIN_PREFIX = 'frank-directory-pin:'
+
+/**
+ * Derive a legacy `0x...` localStorage key when `key` contains a 66-char compressed pubkey hex,
+ * allowing zero-downtime fallback read + upgrade from legacy `0x...` keys.
+ */
+function legacyAddressKeyVariant(key: string): string | null {
+  const match = key.match(/(?:^|:)((?:02|03)[0-9a-f]{64})(?:$|:)/i)
+  if (!match) return null
+  const pubKeyHex = match[1]
+  const evm = evmAddressFromCompressedPubKeyHex(pubKeyHex)
+  if (!evm) return null
+  return key.replace(pubKeyHex, evm)
+}
+
+function loadLocalStorageWithLegacyUpgrade(
+  prefix: string,
+  key: string,
+): string | null {
+  const primary = window.localStorage.getItem(prefix + key)
+  if (primary !== null) return primary
+  const legacyKey = legacyAddressKeyVariant(key)
+  if (!legacyKey || legacyKey === key) return null
+  const legacyValue = window.localStorage.getItem(prefix + legacyKey)
+  if (legacyValue !== null) {
+    try {
+      window.localStorage.setItem(prefix + key, legacyValue)
+    } catch {
+      // Best-effort upgrade; return legacy value regardless.
+    }
+  }
+  return legacyValue
+}
 const accountIdOf = (account: unknown): string | undefined =>
   (account as { receipt?: { context?: { accountId?: string } } } | null)
     ?.receipt?.context?.accountId
@@ -209,7 +246,10 @@ function productionDeps(): MessagingDeps {
       checkpoints: {
         load(key) {
           try {
-            const saved = window.localStorage.getItem(CHECKPOINT_PREFIX + key)
+            const saved = loadLocalStorageWithLegacyUpgrade(
+              CHECKPOINT_PREFIX,
+              key,
+            )
             return saved === null ? null : parseCheckpoint(saved)
           } catch {
             return null
@@ -219,6 +259,10 @@ function productionDeps(): MessagingDeps {
           try {
             if (!checkpoint) {
               window.localStorage.removeItem(CHECKPOINT_PREFIX + key)
+              const legacyKey = legacyAddressKeyVariant(key)
+              if (legacyKey && legacyKey !== key) {
+                window.localStorage.removeItem(CHECKPOINT_PREFIX + legacyKey)
+              }
               return
             }
             window.localStorage.setItem(
@@ -236,7 +280,7 @@ function productionDeps(): MessagingDeps {
       pins: {
         load: key => {
           try {
-            return window.localStorage.getItem(PIN_PREFIX + key)
+            return loadLocalStorageWithLegacyUpgrade(PIN_PREFIX, key)
           } catch {
             return null
           }
@@ -245,6 +289,10 @@ function productionDeps(): MessagingDeps {
           try {
             if (!value) {
               window.localStorage.removeItem(PIN_PREFIX + key)
+              const legacyKey = legacyAddressKeyVariant(key)
+              if (legacyKey && legacyKey !== key) {
+                window.localStorage.removeItem(PIN_PREFIX + legacyKey)
+              }
               return
             }
             window.localStorage.setItem(PIN_PREFIX + key, value)
@@ -437,10 +485,10 @@ function productionDeps(): MessagingDeps {
       if (!saved && ownUsername.held) {
         try {
           const store = useProfileStore()
-          if (
-            store.owner === identity.address.raw.toLowerCase() &&
-            !store.profile.username
-          )
+          const ownKey =
+            pubkeyHexFromBytes(identity.compressedPubKey) ??
+            identity.address.raw.toLowerCase()
+          if (sameIdentityKey(store.owner, ownKey) && !store.profile.username)
             store.profile = { ...store.profile, username: ownUsername.held }
         } catch {
           // No profile store here.
@@ -544,9 +592,16 @@ export async function nameOwnProfile(
   }
   if (d.session.state.status !== 'ready') return
   const wallet = await d.session.getWallet()
-  const own = (
-    wallet as unknown as { identity?: { address?: { raw?: string } } }
-  ).identity?.address?.raw
+  const identity = (
+    wallet as unknown as {
+      identity?: {
+        address?: { raw?: string }
+        compressedPubKey?: Uint8Array
+      }
+    }
+  ).identity
+  const own =
+    pubkeyHexFromBytes(identity?.compressedPubKey) ?? identity?.address?.raw
   if (!own) return
   give(own)
   await d.registerProfile?.({
@@ -773,9 +828,15 @@ async function startMessagingInternal(): Promise<void> {
     // active identity before directory work can fail; only the own-profile read/publication
     // rule may clear it. An obsolete wallet opening must not mark the next account.
     const identity = (
-      wallet as unknown as { identity?: { address: { raw: string } } }
+      wallet as unknown as {
+        identity?: { address: { raw: string }; compressedPubKey?: Uint8Array }
+      }
     ).identity
-    if (identity) ownProfileCheck.unchecked = identity.address.raw.toLowerCase()
+    if (identity) {
+      ownProfileCheck.unchecked =
+        pubkeyHexFromBytes(identity.compressedPubKey) ??
+        identity.address.raw.toLowerCase()
+    }
     saltAccount = account
     // The chat store allocates conversation IDs from this account's private salt. It is
     // installed as soon as the wallet is at hand, before the relay is asked anything, and
@@ -828,7 +889,10 @@ async function startMessagingInternal(): Promise<void> {
       if (reasonOf(publishErr) === 'entry-refused') {
         const identity = (
           wallet as unknown as {
-            identity?: { address?: string | { raw?: string } }
+            identity?: {
+              address?: string | { raw?: string }
+              compressedPubKey?: Uint8Array
+            }
           }
         )?.identity
         const rawAddr =
@@ -836,13 +900,19 @@ async function startMessagingInternal(): Promise<void> {
             ? identity.address
             : identity?.address?.raw
         const addr = rawAddr?.toLowerCase()
-        if (addr) {
+        const subjectHex = pubkeyHexFromBytes(identity?.compressedPubKey)
+        if (addr || subjectHex) {
           const network = networkOf(d.networkTag)
-          await Promise.all([
-            d.directory.pins.save(`${network}:${addr}`, ''),
-            d.directory.pins.save(`pending:${network}:${addr}`, ''),
-            d.directory.pins.save(`resigned:${network}:${addr}`, ''),
-          ]).catch(() => undefined)
+          const keysToClear = [addr, subjectHex].filter((v): v is string =>
+            Boolean(v),
+          )
+          await Promise.all(
+            keysToClear.flatMap(k => [
+              d.directory.pins.save(`${network}:${k}`, ''),
+              d.directory.pins.save(`pending:${network}:${k}`, ''),
+              d.directory.pins.save(`resigned:${network}:${k}`, ''),
+            ]),
+          ).catch(() => undefined)
           await directory.close().catch(() => undefined)
           directory = createDirectory()
           await directory.publish()

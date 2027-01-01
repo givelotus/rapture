@@ -48,10 +48,13 @@ import { sha256 } from '@frank/crypto-box'
 
 import {
   MAILBOX_AUTH_DOMAIN,
+  MAILBOX_AUTH_DOMAIN_V4,
+  MAILBOX_AUTH_VERSION_HEADER,
   MailboxChallenge,
   MonadMailboxProtocolError,
   bytesToHex,
   buildMailboxAuthPreimage,
+  buildMailboxAuthPreimageV4,
   mailboxAuthDigest,
 } from './mailbox-client'
 
@@ -201,6 +204,58 @@ describe('buildMailboxAuthPreimage (pinned to bytes from the Rust mailbox_auth_p
         BASE,
       ),
     ).toThrow(MonadMailboxProtocolError)
+  })
+})
+
+describe('buildMailboxAuthPreimageV4 (pinned to Rust mailbox_auth_preimage_v4 layout)', () => {
+  const SUBJECT_PUBKEY = '02' + 'cd'.repeat(32)
+
+  it('uses frank:mailbox-http-auth:v4 domain and 33-byte compressed pubkey (+13 bytes vs v3)', () => {
+    const ch = challengeFor('inbox', {
+      signing_domain: MAILBOX_AUTH_DOMAIN_V4,
+      since: 1_700_000_000_000,
+      limit: 100,
+      max_bytes: 4_210_688,
+    })
+    const v3 = buildMailboxAuthPreimage(ch, RECIPIENT, BASE)
+    const v4 = buildMailboxAuthPreimageV4(ch, SUBJECT_PUBKEY, BASE)
+
+    expect(v4.length).toBe(v3.length + 13)
+    const domainPrefix = new TextEncoder().encode(`${MAILBOX_AUTH_DOMAIN_V4}\0`)
+    expect(v4.slice(0, domainPrefix.length)).toEqual(domainPrefix)
+    expect(bytesToHex(v4)).toContain(SUBJECT_PUBKEY)
+    expect(bytesToHex(v4)).not.toContain('ab'.repeat(20))
+
+    // Origin and pubkey changes must alter the v4 preimage
+    expect(
+      buildMailboxAuthPreimageV4(
+        ch,
+        SUBJECT_PUBKEY,
+        'https://relay.example.org',
+      ),
+    ).not.toEqual(v4)
+    expect(
+      buildMailboxAuthPreimageV4(ch, '03' + 'cd'.repeat(32), BASE),
+    ).not.toEqual(v4)
+    // Domain is fixed constant, never taken from challenge.signing_domain
+    expect(
+      buildMailboxAuthPreimageV4(
+        { ...ch, signing_domain: 'frank:something-else:v9' },
+        SUBJECT_PUBKEY,
+        BASE,
+      ),
+    ).toEqual(v4)
+  })
+
+  it('rejects non-33-byte or non-compressed subject pubkeys', () => {
+    const ch = challengeFor('inbox', { signing_domain: MAILBOX_AUTH_DOMAIN_V4 })
+    expect(() => buildMailboxAuthPreimageV4(ch, RECIPIENT, BASE)).toThrow()
+    expect(() =>
+      buildMailboxAuthPreimageV4(ch, '04' + 'cd'.repeat(32), BASE),
+    ).toThrow()
+    expect(() =>
+      buildMailboxAuthPreimageV4(ch, '02' + 'cd'.repeat(31), BASE),
+    ).toThrow()
   })
 })
 
@@ -484,12 +539,17 @@ describe('canonical private mailbox', () => {
       requests.push([url, input])
       if (url.includes('/auth/')) {
         const query = new URL(url).searchParams
+        const requestedV4 =
+          input.headers[MAILBOX_AUTH_VERSION_HEADER] === 'v4' ||
+          /\/auth\/(?:02|03)[0-9a-f]{64}(?:\?|$)/.test(url)
         challenge = {
           epoch: '11'.repeat(32),
           nonce: String(requests.length).padStart(64, '0'),
           expires_at_ms: Date.now() + 59000,
           token: '33'.repeat(32),
-          signing_domain: MAILBOX_AUTH_DOMAIN,
+          signing_domain: requestedV4
+            ? MAILBOX_AUTH_DOMAIN_V4
+            : MAILBOX_AUTH_DOMAIN,
           resource: query.get('resource') as MailboxChallenge['resource'],
           since: Number(query.get('since')),
           cursor: query.get('cursor'),
@@ -531,12 +591,12 @@ describe('canonical private mailbox', () => {
     expect(result.records[0].context).toEqual(fromHex(canonicalWire.context))
     expect(auth.signDigest).toHaveBeenCalledWith(
       mailboxAuthDigest(
-        buildMailboxAuthPreimage(challenge, auth.recipient, auth.relayBaseUrl),
+        buildMailboxAuthPreimageV4(challenge, auth.subject, auth.relayBaseUrl),
       ),
     )
     expect(
       new TextDecoder().decode(
-        buildMailboxAuthPreimage(challenge, auth.recipient, auth.relayBaseUrl),
+        buildMailboxAuthPreimageV4(challenge, auth.subject, auth.relayBaseUrl),
       ),
     ).toContain('/message/monad/inbox/')
     expect(
@@ -544,16 +604,49 @@ describe('canonical private mailbox', () => {
         url.startsWith(auth.relayBaseUrl + '/api/v1/message/'),
       ),
     ).toBe(true)
+    expect(requests[0][0]).toContain(`/api/v1/message/auth/${auth.subject}?`)
+    expect(requests[1][0]).toContain(`/api/v1/message/inbox/${auth.subject}?`)
     expect(
       requests.every(
         ([, input]) =>
-          input.headers['x-frank-mailbox-subject'] === auth.subject,
+          input.headers['x-frank-mailbox-subject'] === auth.subject &&
+          input.headers[MAILBOX_AUTH_VERSION_HEADER] === 'v4',
       ),
     ).toBe(true)
     expect(challenge.limit).toBe(50)
     // The default page budget is one request's limit (12 MiB), the relay's MAX_REQUEST_BYTES.
     expect(challenge.max_bytes).toBe(CANONICAL_DM_MAX_BYTES)
     expect(CANONICAL_DM_MAX_BYTES).toBe(12 * 1024 * 1024)
+  })
+  test('supports explicit v3 compatibility fallback with 0x... route and v3 preimage', async () => {
+    const result = await fetchCanonicalInboxPage({ ...auth, authVersion: 'v3' })
+    expect(result.records).toHaveLength(1)
+    expect(requests[0][0]).toContain(`/api/v1/message/auth/${auth.recipient}?`)
+    expect(requests[1][0]).toContain(`/api/v1/message/inbox/${auth.recipient}?`)
+    expect(requests[0][1].headers[MAILBOX_AUTH_VERSION_HEADER]).toBeUndefined()
+    expect(auth.signDigest).toHaveBeenCalledWith(
+      mailboxAuthDigest(
+        buildMailboxAuthPreimage(challenge, auth.recipient, auth.relayBaseUrl),
+      ),
+    )
+  })
+  test('connectCanonicalMailboxStream uses <66-hex> WS path and auth_version=v4 by default', async () => {
+    mockWsInstances.length = 0
+    const handle = await connectCanonicalMailboxStream({
+      ...auth,
+      onRecord: () => undefined,
+    })
+    expect(mockWsInstances).toHaveLength(1)
+    const wsUrl = new URL(mockWsInstances[0].url)
+    expect(wsUrl.pathname).toBe(`/api/v1/message/mailbox/${auth.subject}/ws`)
+    expect(wsUrl.searchParams.get('auth_version')).toBe('v4')
+    expect(wsUrl.searchParams.get('subject')).toBe(auth.subject)
+    expect(auth.signDigest).toHaveBeenCalledWith(
+      mailboxAuthDigest(
+        buildMailboxAuthPreimageV4(challenge, auth.subject, auth.relayBaseUrl),
+      ),
+    )
+    handle.close()
   })
   // The outer and inner framing matches record_multipart in
   // backend/cashweb/cashweb-registry/src/http/evm_direct_messages.rs, including the
@@ -586,15 +679,15 @@ describe('canonical private mailbox', () => {
       expect(challenge.resource).toBe('mailbox')
       expect(auth.signDigest).toHaveBeenCalledWith(
         mailboxAuthDigest(
-          buildMailboxAuthPreimage(
+          buildMailboxAuthPreimageV4(
             challenge,
-            auth.recipient,
+            auth.subject,
             auth.relayBaseUrl,
           ),
         ),
       )
       expect(new URL(requests[1][0]).pathname).toBe(
-        `/api/v1/message/mailbox/${auth.recipient}`,
+        `/api/v1/message/mailbox/${auth.subject}`,
       )
     },
   )
@@ -794,7 +887,7 @@ describe('canonical private mailbox', () => {
     expect(result.records).toHaveLength(1)
     expect(auth.signDigest).toHaveBeenCalledWith(
       mailboxAuthDigest(
-        buildMailboxAuthPreimage(challenge, auth.recipient, auth.relayBaseUrl),
+        buildMailboxAuthPreimageV4(challenge, auth.subject, auth.relayBaseUrl),
       ),
     )
   })
@@ -810,14 +903,14 @@ describe('canonical private mailbox', () => {
       requests[0][0].startsWith('http://localhost:8080/api/v1/message/auth/'),
     ).toBe(true)
     const signed = mailboxAuthDigest(
-      buildMailboxAuthPreimage(challenge, auth.recipient, endpoint),
+      buildMailboxAuthPreimageV4(challenge, auth.subject, endpoint),
     )
     expect(auth.signDigest).toHaveBeenLastCalledWith(signed)
     expect(auth.signDigest).not.toHaveBeenCalledWith(
       mailboxAuthDigest(
-        buildMailboxAuthPreimage(
+        buildMailboxAuthPreimageV4(
           challenge,
-          auth.recipient,
+          auth.subject,
           'http://localhost:8080',
         ),
       ),
@@ -831,7 +924,7 @@ describe('canonical private mailbox', () => {
     expect(mockWsInstances[0].url.startsWith('ws://localhost:8080/')).toBe(true)
     expect(auth.signDigest).toHaveBeenLastCalledWith(
       mailboxAuthDigest(
-        buildMailboxAuthPreimage(challenge, auth.recipient, endpoint),
+        buildMailboxAuthPreimageV4(challenge, auth.subject, endpoint),
       ),
     )
     handle.close()
@@ -1053,7 +1146,7 @@ describe('canonical private mailbox', () => {
     expect(challenge.resource).toBe('mailbox_stream')
     expect(auth.signDigest).toHaveBeenCalledWith(
       mailboxAuthDigest(
-        buildMailboxAuthPreimage(challenge, auth.recipient, origin),
+        buildMailboxAuthPreimageV4(challenge, auth.subject, origin),
       ),
     )
     expect(
