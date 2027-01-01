@@ -13,29 +13,18 @@
         data-testid="group-name-input"
       />
 
-      <div class="row items-center no-wrap q-gutter-xs">
-        <UiInput
-          v-model="memberFilter"
-          filled
-          dense
-          class="col"
-          :label="$t('groupChat.selectMembersLabel')"
-          :placeholder="$t('groupChat.searchContactsPlaceholder')"
-          data-test="group-member-search"
-          @keydown.enter.prevent="tryAddTypedAddress"
-        />
-        <UiButton
-          v-if="canAddTypedAddress"
-          dense
-          unelevated
-          no-caps
-          color="primary"
-          icon="person_add"
-          :label="$t('groupChat.addByAddressBtn')"
-          data-test="group-add-address-btn"
-          @click="tryAddTypedAddress"
-        />
-      </div>
+      <ContactAddressInput
+        v-model="memberFilter"
+        mode="filter"
+        :entries="allContacts"
+        :exclude-addresses="selectedAddresses"
+        :label="$t('groupChat.selectMembersLabel')"
+        :action-label="$t('groupChat.addByAddressBtn')"
+        action-icon="person_add"
+        input-data-test="group-member-search"
+        button-data-test="group-add-address-btn"
+        @select="onSelectTypedMember"
+      />
 
       <div
         v-if="selectedAddresses.length > 0"
@@ -79,11 +68,29 @@
               @update:model-value="toggleMember(entry.address)"
             />
           </template>
-          <div class="text-weight-medium">
-            {{ entry.name || formatShort(entry.address) }}
+          <div class="row items-center q-gutter-xs">
+            <span class="text-weight-medium">
+              {{
+                entry.name || entry.shortDisplay || formatShort(entry.address)
+              }}
+            </span>
+            <span
+              v-if="entry.username"
+              class="text-caption new-group-form__addr"
+              data-test="group-contact-username"
+            >
+              @{{ entry.username }}
+            </span>
+            <UiBadge
+              v-if="entry.isBot"
+              outline
+              color="secondary"
+              :label="$t('contactAddressInput.botBadge')"
+              data-test="group-contact-bot-badge"
+            />
           </div>
           <div class="text-caption font-mono new-group-form__addr">
-            {{ formatShort(entry.address) }}
+            {{ entry.shortDisplay || formatShort(entry.address) }}
           </div>
         </UiListItem>
       </UiList>
@@ -214,7 +221,18 @@ import {
   isChainAddress,
   toChainDisplayAddress,
 } from '../../utils/chain-address'
-import { sameCanonicalAddress } from '../../utils/own-address'
+import {
+  sameCanonicalAddress,
+  useReactiveOwnCanonicalAddress,
+} from '../../utils/own-address'
+import {
+  buildContactDirectoryEntries,
+  filterContactDirectoryEntries,
+  type ContactDirectoryEntry,
+} from '../../utils/contact-directory-entries'
+import ContactAddressInput, {
+  type ContactAddressSelection,
+} from '../common/ContactAddressInput.vue'
 import { openChat } from '../../utils/routes'
 import { errorNotify } from '../../utils/notifications'
 import { registryAmountAdapter } from '../../utils/chain-amount'
@@ -225,6 +243,7 @@ import {
 import { profilePubKey, shortDisplayAddress } from '../../utils/short-address'
 import { isNarrowWidth } from '../../utils/layout'
 import {
+  UiBadge,
   UiBanner,
   UiButton,
   UiCard,
@@ -243,6 +262,8 @@ import { getEffectiveScreenWidth } from '../../utils/mobile-viewport-scale'
 export default defineComponent({
   name: 'NewGroupForm',
   components: {
+    ContactAddressInput,
+    UiBadge,
     UiBanner,
     UiButton,
     UiCard,
@@ -380,30 +401,27 @@ export default defineComponent({
       })
     }
 
-    const allContacts = computed<Array<{ address: string; name: string }>>(
-      () => {
-        if (!contactStore) return []
-        const map = (contactStore.contacts ??
-          contactStore.getContacts ??
-          {}) as Record<string, ContactState | undefined>
-        return Object.entries(map)
-          .filter(([, contact]) => Boolean(contact))
-          .map(([address, contact]) => ({
-            address,
-            name: contact?.profile?.name ?? '',
-          }))
-      },
-    )
+    const ownAddress =
+      typeof useReactiveOwnCanonicalAddress === 'function'
+        ? useReactiveOwnCanonicalAddress()
+        : ref<string | null>(null)
+    const resolvedLabels = ref<Record<string, string>>({})
 
-    const filteredContacts = computed(() => {
-      const q = memberFilter.value.trim().toLowerCase()
-      if (!q) return allContacts.value
-      return allContacts.value.filter(
-        c =>
-          c.name.toLowerCase().includes(q) ||
-          c.address.toLowerCase().includes(q),
-      )
+    const allContacts = computed<ContactDirectoryEntry[]>(() => {
+      const contacts = (contactStore?.contacts ??
+        contactStore?.getContacts ??
+        {}) as Record<string, ContactState | undefined>
+      return buildContactDirectoryEntries({
+        contacts,
+        conversations: chatStore.conversations,
+        getContact: contactStore?.getContact,
+        ownAddress: ownAddress.value,
+      })
     })
+
+    const filteredContacts = computed(() =>
+      filterContactDirectoryEntries(allContacts.value, memberFilter.value),
+    )
 
     const isSelected = (address: string): boolean =>
       selectedAddresses.value.some(a => sameCanonicalAddress(a, address))
@@ -421,6 +439,25 @@ export default defineComponent({
       } else {
         selectedAddresses.value.push(canonical)
       }
+    }
+
+    const onSelectTypedMember = (selection: ContactAddressSelection) => {
+      const canonical = isChainAddress(selection.address)
+        ? toChainDisplayAddress(selection.address)
+        : selection.address.trim()
+      if (!canonical) return
+      if (!isSelected(canonical)) {
+        selectedAddresses.value.push(canonical)
+      }
+      if (selection.label || selection.username) {
+        resolvedLabels.value = {
+          ...resolvedLabels.value,
+          [canonical.toLowerCase()]:
+            selection.label ||
+            (selection.username ? `@${selection.username}` : ''),
+        }
+      }
+      memberFilter.value = ''
     }
 
     const canAddTypedAddress = computed(() => {
@@ -534,7 +571,11 @@ export default defineComponent({
       const found = allContacts.value.find(c =>
         sameCanonicalAddress(c.address, addr),
       )
-      return found?.name || formatShort(addr)
+      if (found?.name) return found.name
+      if (found?.username) return `@${found.username}`
+      const remembered = resolvedLabels.value[addr.toLowerCase()]
+      if (remembered) return remembered
+      return found?.shortDisplay || formatShort(addr)
     }
 
     const cancel = () => {
@@ -596,8 +637,10 @@ export default defineComponent({
       onCreateRelayOrigin,
       creating,
       filteredContacts,
+      allContacts,
       isSelected,
       toggleMember,
+      onSelectTypedMember,
       canAddTypedAddress,
       tryAddTypedAddress,
       canSubmit,

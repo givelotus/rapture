@@ -3153,7 +3153,8 @@ export const rawEnUS = {
     groupNameLabel: 'Group Name',
     groupNamePlaceholder: 'e.g. Core Protocol Engineering',
     selectMembersLabel: 'Add Contacts',
-    searchContactsPlaceholder: 'Filter contacts or paste address (0x...)',
+    searchContactsPlaceholder:
+      'Filter contacts, username@relay, or xpi1... address',
     addByAddressBtn: 'Add Address',
     selectedMembersCount: '{count} selected',
     hostingRelayLabel: 'Hosting Relay',
@@ -3175,7 +3176,7 @@ export const rawEnUS = {
     notificationsActive: 'Active',
     adminBadge: 'Admin',
     youSuffix: '(You)',
-    inviteMemberLabel: 'Invite Member (Address)',
+    inviteMemberLabel: 'Invite Member',
     inviteMemberPlaceholder: 'xpi1...',
     inviteMemberBtn: 'Invite',
     removeMemberBtn: 'Remove',
@@ -3215,6 +3216,8 @@ export const rawEnUS = {
     writePriceUnknown: 'Not known yet',
     changeWritePriceLabel: 'New price per message ({unit})',
     changeWritePriceBtn: 'Change price',
+    editWritePriceBtn: 'Edit',
+    saveWritePriceBtn: 'Save',
     writePriceInputLabel: 'Price per message ({unit})',
     writePriceHint:
       'Members burn this amount for each message. The minimum is {minimum}.',
@@ -3231,6 +3234,11 @@ export const rawEnUS = {
     changeAvatarBtn: 'Change avatar',
     removeAvatarBtn: 'Remove avatar',
     saveProfileBtn: 'Save',
+    unsavedChangesTitle: 'Discard unsaved changes?',
+    unsavedChangesBody:
+      'You have unsaved changes to this group. Discard them and leave?',
+    keepEditingBtn: 'Keep editing',
+    discardChangesBtn: 'Discard changes',
     promoteAdminBtn: 'Make admin',
     demoteAdminBtn: 'Remove admin',
     messageMemberBtn: 'Message',
@@ -3238,7 +3246,10 @@ export const rawEnUS = {
     inviteLinkHeading: 'Invite link',
     createInviteLinkBtn: 'Create invite link',
     copyInviteLinkBtn: 'Copy link',
+    showInviteQrBtn: 'Show QR code',
+    inviteQrDialogTitle: 'Group invite QR code',
     revokeInviteLinkBtn: 'Revoke link',
+    revokeInviteLinkShortBtn: 'Revoke',
     pendingJoinRequestsHeading: 'Join requests ({count})',
     pendingJoinRequestBannerSingle: '1 person requested to join this group.',
     pendingJoinRequestBannerMultiple:
@@ -3258,6 +3269,16 @@ export const rawEnUS = {
     inviteRequestJoinBtn: 'Request to join',
     inviteIdentityUnavailable: 'Unlock your account to request joining.',
     inviteRequestFailed: 'Could not submit join request.',
+  },
+  contactAddressInput: {
+    placeholder: 'Filter contacts, username@relay, or {prefix} address',
+    addAction: 'Add',
+    resolving: 'Looking up handle…',
+    notFound: 'No account found for "{query}".',
+    lookupFailed:
+      'Could not look up "{query}". Check the handle or address and try again.',
+    noMatches: 'No matching contacts',
+    botBadge: 'Bot',
   },
   extensionDownload: {
     chromeLabel: 'Download Chrome / Brave Extension (.zip)',

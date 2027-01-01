@@ -6,6 +6,7 @@ import { defineComponent, h, reactive } from 'vue'
 const mockSession = reactive({ status: 'ready', revision: 1 })
 const mockChain = reactive({ chainIdentifier: 'monad-testnet' })
 const mockRouter = { go: jest.fn(), push: jest.fn(), replace: jest.fn() }
+let capturedRouteLeaveGuard: (() => boolean | Promise<boolean>) | null = null
 const mockOwn = '0x1111111111111111111111111111111111111111'
 const mockOwnLotus = 'xpi1p1111111111111111111111111111111111111111'
 const MEMBER = '0x2222222222222222222222222222222222222222'
@@ -28,13 +29,19 @@ const mockStore = {
   removeMemberFromGroup: jest.fn(async (): Promise<void> => undefined),
   leaveGroupConversation: jest.fn(async (): Promise<void> => undefined),
   updateGroupProfile: jest.fn(async (): Promise<void> => undefined),
+  revokeGroupInviteLink: jest.fn(async (): Promise<void> => undefined),
 }
 const mockContactRefresh = jest.fn(async (): Promise<void> => undefined)
 const mockCompressAvatar = jest.fn(async () => ({
   mimeType: 'image/webp',
   dataBase64: 'bmV3LWF2YXRhcg==',
 }))
-jest.mock('vue-router', () => ({ useRouter: () => mockRouter }))
+jest.mock('vue-router', () => ({
+  useRouter: () => mockRouter,
+  onBeforeRouteLeave: (guard: () => boolean | Promise<boolean>) => {
+    capturedRouteLeaveGuard = guard
+  },
+}))
 jest.mock('@frank/wallet/chain', () => ({ activeChain: mockChain }))
 jest.mock('../accounts/session', () => ({ accountStatus: mockSession }))
 jest.mock('../stores/chats', () => ({ useChatStore: () => mockStore }))
@@ -42,6 +49,7 @@ jest.mock('../stores/contacts', () => ({
   isBlankName: (name: string) => !name.trim(),
   pendingRelayData: { profile: { name: 'Loading...' } },
   useContactStore: () => ({
+    contacts: mockContacts,
     getContact: (address: string) =>
       mockContacts[address] ?? mockContacts[address.toLowerCase()],
     refresh: mockContactRefresh,
@@ -55,6 +63,7 @@ jest.mock('../utils/chain-address', () => ({
     /^0x[0-9a-f]{40}$/i.test(address) ||
     /^(?:t|r)?xpi1[a-z0-9]+$/i.test(address),
   safeToChainDisplayAddress: (address: string) => address,
+  toChainDisplayAddress: (address: string) => address.trim(),
 }))
 jest.mock('../utils/own-address', () => ({
   useReactiveOwnCanonicalAddress: () => jest.requireActual('vue').ref(mockOwn),
@@ -130,7 +139,36 @@ const stubs = {
         h('span', attrs, props.label),
   }),
   UiBanner: stubDiv,
+  UiDialog: defineComponent({
+    props: ['open', 'title'],
+    emits: ['update:open'],
+    setup:
+      (props, { slots, attrs, emit }) =>
+      () =>
+        props.open
+          ? h('div', { ...attrs, role: 'dialog' }, [
+              props.title ? h('h2', props.title) : null,
+              slots.default?.({ close: () => emit('update:open', false) }),
+              slots.footer?.({ close: () => emit('update:open', false) }),
+            ])
+          : null,
+  }),
+  UiIcon: defineComponent({
+    props: ['name'],
+    setup:
+      (props, { attrs }) =>
+      () =>
+        h('span', attrs, props.name),
+  }),
+  UiSpinner: { template: '<span />' },
   UiSeparator: { template: '<hr />' },
+  QrcodeVue: defineComponent({
+    props: ['value', 'size'],
+    setup:
+      (props, { attrs }) =>
+      () =>
+        h('canvas', { ...attrs, 'data-value': props.value }),
+  }),
   UiButton: defineComponent({
     props: ['label', 'disable'],
     setup:
@@ -169,6 +207,7 @@ function deferred() {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  capturedRouteLeaveGuard = null
   mockSession.status = 'ready'
   mockSession.revision = 1
   mockChain.chainIdentifier = 'monad-testnet'
@@ -275,6 +314,9 @@ it.each([true, false])(
     const pending = deferred()
     mockStore.setGroupWritePrice.mockReturnValueOnce(pending.promise)
     const wrapper = open()
+    await wrapper
+      .get('[data-test="group-write-price-edit-toggle"]')
+      .trigger('click')
     await wrapper.get('[data-test="group-write-price-input"]').setValue('0.002')
     await wrapper.get('[data-test="group-write-price-btn"]').trigger('click')
     expect(mockStore.setGroupWritePrice).toHaveBeenCalledWith(
@@ -282,6 +324,9 @@ it.each([true, false])(
       2_000_000_000_000_000n,
     )
     await wrapper.setProps({ conversationId: SECOND })
+    await wrapper
+      .get('[data-test="group-write-price-edit-toggle"]')
+      .trigger('click')
     await wrapper.get('[data-test="group-write-price-input"]').setValue('0.003')
     if (succeeds) pending.resolve()
     else pending.reject(new Error('old group refused'))
@@ -388,10 +433,13 @@ it('renders Lotus addresses in the member list, never leaks raw 0x addresses, an
   expect(rows[2].text()).toContain('groupChat.unnamedMember')
   expect(rows[2].text()).not.toMatch(/0x[0-9a-f]{4}/i)
 
-  // Inline action rows align button to bottom of input
+  // Price edit row is collapsed behind the Edit toggle by default
+  expect(wrapper.find('[data-test="group-write-price-row"]').exists()).toBe(
+    false,
+  )
   expect(
-    wrapper.get('[data-test="group-write-price-row"]').classes(),
-  ).toContain('items-end')
+    wrapper.find('[data-test="group-write-price-edit-toggle"]').exists(),
+  ).toBe(true)
   expect(
     wrapper.get('[data-test="group-invite-member-row"]').classes(),
   ).toContain('items-end')
@@ -444,8 +492,14 @@ it('updates the group avatar preview live in Edit group mode before Save, and re
     false,
   )
 
-  // Cancel reverts to the saved avatar
+  // Cancel with dirty avatar prompts confirmation, and confirming Discard reverts to the saved avatar
   await wrapper.get('[data-test="group-edit-profile-cancel"]').trigger('click')
+  expect(
+    wrapper.find('[data-test="group-unsaved-changes-dialog"]').exists(),
+  ).toBe(true)
+  await wrapper
+    .get('[data-test="unsaved-changes-discard-btn"]')
+    .trigger('click')
   expect(
     wrapper.get('[data-test="group-info-avatar-img"]').attributes('src'),
   ).toBe('data:image/png;base64,c2F2ZWQtYXZhdGFy')
@@ -634,6 +688,134 @@ it('opens a pending join requester profile when clicked', async () => {
   expect(mockRouter.push).toHaveBeenCalledTimes(1)
   expect(mockRouter.push).toHaveBeenCalledWith(
     `/chat/${requesterAddr}?info=true`,
+  )
+  wrapper.unmount()
+})
+
+it('toggles price-per-message inline edit, collapses on Save and Cancel', async () => {
+  const wrapper = open()
+  expect(wrapper.find('[data-test="group-write-price-row"]').exists()).toBe(
+    false,
+  )
+
+  await wrapper
+    .get('[data-test="group-write-price-edit-toggle"]')
+    .trigger('click')
+  expect(wrapper.find('[data-test="group-write-price-row"]').exists()).toBe(
+    true,
+  )
+
+  await wrapper
+    .get('[data-test="group-write-price-cancel-btn"]')
+    .trigger('click')
+  expect(wrapper.find('[data-test="group-write-price-row"]').exists()).toBe(
+    false,
+  )
+
+  await wrapper
+    .get('[data-test="group-write-price-edit-toggle"]')
+    .trigger('click')
+  await wrapper.get('[data-test="group-write-price-input"]').setValue('0.002')
+  await wrapper.get('[data-test="group-write-price-btn"]').trigger('click')
+  await flushPromises()
+  expect(mockStore.setGroupWritePrice).toHaveBeenCalledWith(
+    FIRST,
+    2_000_000_000_000_000n,
+  )
+  expect(wrapper.find('[data-test="group-write-price-row"]').exists()).toBe(
+    false,
+  )
+  wrapper.unmount()
+})
+
+it('places avatar controls above edit fields, groups Save/Cancel below fields, and guards unsaved changes on route leave', async () => {
+  const wrapper = open()
+  expect(wrapper.get('[data-test="close-group-info-btn"]').text()).toBe(
+    'groupChat.close',
+  )
+
+  await wrapper.get('[data-test="group-edit-profile-toggle"]').trigger('click')
+  const editSectionHtml = wrapper
+    .get('[data-test="group-edit-profile-section"]')
+    .html()
+  expect(editSectionHtml.indexOf('group-edit-avatar-row')).toBeLessThan(
+    editSectionHtml.indexOf('group-edit-name-input'),
+  )
+  expect(editSectionHtml.indexOf('group-edit-description-input')).toBeLessThan(
+    editSectionHtml.indexOf('group-edit-profile-actions'),
+  )
+
+  // Dirty the group name
+  await wrapper.get('[data-test="group-edit-name-input"]').setValue('Renamed')
+
+  // Clicking Close warns about unsaved changes; Keep editing stays on page
+  await wrapper.get('[data-test="close-group-info-btn"]').trigger('click')
+  expect(
+    wrapper.find('[data-test="group-unsaved-changes-dialog"]').exists(),
+  ).toBe(true)
+  expect(mockRouter.replace).not.toHaveBeenCalled()
+  await wrapper.get('[data-test="unsaved-changes-keep-btn"]').trigger('click')
+  expect(
+    wrapper.find('[data-test="group-unsaved-changes-dialog"]').exists(),
+  ).toBe(false)
+  expect(
+    wrapper.find('[data-test="group-edit-profile-section"]').exists(),
+  ).toBe(true)
+
+  // Route leave guard blocks until user chooses Discard changes
+  expect(capturedRouteLeaveGuard).not.toBeNull()
+  const leavePromise = Promise.resolve(capturedRouteLeaveGuard!())
+  await flushPromises()
+  expect(
+    wrapper.find('[data-test="group-unsaved-changes-dialog"]').exists(),
+  ).toBe(true)
+  await wrapper
+    .get('[data-test="unsaved-changes-discard-btn"]')
+    .trigger('click')
+  await expect(leavePromise).resolves.toBe(true)
+  expect(
+    wrapper.find('[data-test="group-edit-profile-section"]').exists(),
+  ).toBe(false)
+  wrapper.unmount()
+})
+
+it('renders a compact invite link row and opens a dedicated QR code modal on click', async () => {
+  ;(
+    mockStore.conversations[FIRST].groupState as Record<string, unknown>
+  ).activeInvite = {
+    inviteId: 'inv-42',
+    url: 'https://app.rapture.im/#/join/group/inv-42?token=very-long-secret-token',
+  }
+  const wrapper = open()
+
+  // Compact single-row invite bar is shown; QR dialog is initially closed
+  expect(wrapper.find('[data-test="group-invite-link-row"]').exists()).toBe(
+    true,
+  )
+  expect(wrapper.find('[data-test="group-invite-qr-dialog"]').exists()).toBe(
+    false,
+  )
+  expect(wrapper.find('[data-test="group-invite-qr"]').exists()).toBe(false)
+
+  // Clicking the QR button opens the modal with the QR code and full link
+  await wrapper.get('[data-test="show-group-invite-qr-btn"]').trigger('click')
+  expect(wrapper.find('[data-test="group-invite-qr-dialog"]').exists()).toBe(
+    true,
+  )
+  expect(wrapper.find('[data-test="group-invite-qr"]').exists()).toBe(true)
+  expect(wrapper.get('[data-test="group-invite-qr-url"]').text()).toContain(
+    'https://app.rapture.im/#/join/group/inv-42',
+  )
+
+  // Revoking from inside the modal calls store and closes the dialog
+  await wrapper.get('[data-test="group-invite-qr-revoke-btn"]').trigger('click')
+  await flushPromises()
+  expect(mockStore.revokeGroupInviteLink).toHaveBeenCalledWith({
+    conversationId: FIRST,
+    inviteId: 'inv-42',
+  })
+  expect(wrapper.find('[data-test="group-invite-qr-dialog"]').exists()).toBe(
+    false,
   )
   wrapper.unmount()
 })

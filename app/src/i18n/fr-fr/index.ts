@@ -3263,7 +3263,7 @@ export const rawFrFR = {
     groupNamePlaceholder: 'ex. Ingénierie protocole',
     selectMembersLabel: 'Ajouter des contacts',
     searchContactsPlaceholder:
-      'Filtrer les contacts ou coller une adresse (0x...)',
+      'Filtrer les contacts, utilisateur@relais ou adresse xpi1...',
     addByAddressBtn: 'Ajouter l’adresse',
     selectedMembersCount: '{count} sélectionné(s)',
     hostingRelayLabel: 'Relais hébergeur',
@@ -3284,7 +3284,7 @@ export const rawFrFR = {
     notificationsActive: 'Actives',
     adminBadge: 'Administrateur',
     youSuffix: '(Vous)',
-    inviteMemberLabel: 'Inviter un membre (Adresse)',
+    inviteMemberLabel: 'Inviter un membre',
     inviteMemberPlaceholder: 'Adresse du membre (xpi1...)',
     inviteMemberBtn: 'Inviter',
     removeMemberBtn: 'Retirer',
@@ -3326,6 +3326,8 @@ export const rawFrFR = {
     writePriceUnknown: 'Pas encore connu',
     changeWritePriceLabel: 'Nouveau prix par message ({unit})',
     changeWritePriceBtn: 'Changer le prix',
+    editWritePriceBtn: 'Modifier',
+    saveWritePriceBtn: 'Enregistrer',
     writePriceInputLabel: 'Prix par message ({unit})',
     writePriceHint:
       'Les membres brûlent ce montant pour chaque message. Le minimum est de {minimum}.',
@@ -3343,6 +3345,11 @@ export const rawFrFR = {
     changeAvatarBtn: 'Changer l’avatar',
     removeAvatarBtn: 'Retirer l’avatar',
     saveProfileBtn: 'Enregistrer',
+    unsavedChangesTitle: 'Abandonner les modifications non enregistrées ?',
+    unsavedChangesBody:
+      'Vous avez des modifications non enregistrées pour ce groupe. Les abandonner ?',
+    keepEditingBtn: 'Continuer la modification',
+    discardChangesBtn: 'Abandonner',
     promoteAdminBtn: 'Nommer admin',
     demoteAdminBtn: 'Retirer admin',
     messageMemberBtn: 'Discuter',
@@ -3350,7 +3357,10 @@ export const rawFrFR = {
     inviteLinkHeading: 'Lien d’invitation',
     createInviteLinkBtn: 'Créer un lien d’invitation',
     copyInviteLinkBtn: 'Copier le lien',
+    showInviteQrBtn: 'Afficher le code QR',
+    inviteQrDialogTitle: 'Code QR d’invitation au groupe',
     revokeInviteLinkBtn: 'Révoquer le lien',
+    revokeInviteLinkShortBtn: 'Révoquer',
     pendingJoinRequestsHeading: 'Demandes d’adhésion ({count})',
     pendingJoinRequestBannerSingle:
       '1 personne a demandé à rejoindre ce groupe.',
@@ -3372,6 +3382,16 @@ export const rawFrFR = {
     inviteIdentityUnavailable:
       'Déverrouillez votre compte pour demander à rejoindre.',
     inviteRequestFailed: 'Impossible d’envoyer la demande d’adhésion.',
+  },
+  contactAddressInput: {
+    placeholder: 'Filtrer les contacts, utilisateur@relais ou adresse {prefix}',
+    addAction: 'Ajouter',
+    resolving: 'Recherche du pseudonyme…',
+    notFound: 'Aucun compte trouvé pour « {query} ».',
+    lookupFailed:
+      'Impossible de rechercher « {query} ». Vérifiez le pseudonyme ou l’adresse et réessayez.',
+    noMatches: 'Aucun contact correspondant',
+    botBadge: 'Bot',
   },
   extensionDownload: {
     chromeLabel: 'Télécharger l’extension Chrome / Brave (.zip)',
