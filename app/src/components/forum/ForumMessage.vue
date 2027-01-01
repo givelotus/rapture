@@ -280,7 +280,10 @@ import {
 } from 'src/components/ui'
 import {
   authorDisplayProfile,
+  formatAuthorDisplayName,
   getCachedAuthorDisplayProfile,
+  isAuthorDisplayAddress,
+  mergeAuthorDisplayProfiles,
   prefetchAuthorDisplayProfiles,
 } from 'src/utils/author-display-profile'
 import { parseGameAnnouncement } from 'src/utils/game-announcement'
@@ -298,12 +301,10 @@ import { formatCompactAmount, formatRawAmount } from 'src/utils/chain-amount'
 import { openExternalUrl } from 'src/utils/external-url'
 import { FORUM_SLOW_MS, forumFailureText } from 'src/utils/forum-failure'
 import {
-  formatContactDisplayAddress,
   isKnownOwnAddress,
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
   useReactiveOwnAddresses,
-  type PubKeyInput,
 } from 'src/utils/own-address'
 
 export default defineComponent({
@@ -505,23 +506,6 @@ export default defineComponent({
       }
       return renderMarkdown(cleaned, isDarkTheme.value)
     },
-    formatAddress(address?: string, pubKey?: PubKeyInput): string {
-      if (!address || typeof address !== 'string') {
-        return 'Anonymous'
-      }
-      const trimmed = address.trim()
-      if (!trimmed) {
-        return 'Anonymous'
-      }
-      const display =
-        pubKey && typeof formatContactDisplayAddress === 'function'
-          ? formatContactDisplayAddress(trimmed, pubKey)
-          : trimmed
-      if (display.length <= 14) {
-        return display
-      }
-      return `${display.slice(0, 8)}...${display.slice(-6)}`
-    },
     isAuthorMe(message?: MessageWithReplies): boolean {
       const msg = message ?? this.message
       if (!msg) return false
@@ -578,19 +562,7 @@ export default defineComponent({
         const profile = authorDisplayProfile(this.myProfile?.profile)
         return profile.name || profile?.username || 'You'
       }
-      const profile = this.authorProfile(msg)
-      if (profile?.name && profile.name !== 'Loading...') {
-        return profile.name
-      }
-      if (profile?.username) {
-        return profile.username.startsWith('@')
-          ? profile.username
-          : `@${profile.username}`
-      }
-      if (msg.poster) {
-        return this.formatAddress(msg.poster, profile?.pubKey)
-      }
-      return 'Anonymous'
+      return formatAuthorDisplayName(msg.poster, this.authorProfile(msg))
     },
     authorRoute(message?: MessageWithReplies): string | undefined {
       const msg = message ?? this.message
@@ -606,14 +578,7 @@ export default defineComponent({
     isAuthorAddress(message?: MessageWithReplies): boolean {
       const msg = message ?? this.message
       if (!msg || this.isAuthorMe(msg)) return false
-      const profile = this.authorProfile(msg)
-      if (
-        (profile?.name && profile.name !== 'Loading...') ||
-        profile?.username
-      ) {
-        return false
-      }
-      return Boolean(msg.poster)
+      return isAuthorDisplayAddress(msg.poster, this.authorProfile(msg))
     },
     authorAddress(message?: MessageWithReplies): string {
       const msg = message ?? this.message
@@ -644,42 +609,7 @@ export default defineComponent({
         ? authorDisplayProfile(this.getContactProfile(msg.poster))
         : undefined
       const cachedProfile = getCachedAuthorDisplayProfile(msg.poster)
-      if (!contactProfile && !cachedProfile) {
-        return undefined
-      }
-      const contactName =
-        contactProfile?.name && contactProfile.name !== 'Loading...'
-          ? contactProfile.name
-          : undefined
-      const cachedName =
-        cachedProfile?.name && cachedProfile.name !== 'Loading...'
-          ? cachedProfile.name
-          : undefined
-      const name = contactName || cachedName
-      const username = contactProfile?.username || cachedProfile?.username
-      const accountType =
-        contactProfile?.accountType ?? cachedProfile?.accountType
-      const botRole = contactProfile?.botRole ?? cachedProfile?.botRole
-      const isBot = contactProfile?.isBot ?? cachedProfile?.isBot
-      const pubKey = contactProfile?.pubKey ?? cachedProfile?.pubKey
-      if (
-        !name &&
-        !username &&
-        accountType === undefined &&
-        botRole === undefined &&
-        isBot === undefined &&
-        !pubKey
-      ) {
-        return undefined
-      }
-      return {
-        ...(name ? { name } : {}),
-        ...(username ? { username } : {}),
-        ...(accountType !== undefined ? { accountType } : {}),
-        ...(botRole !== undefined ? { botRole } : {}),
-        ...(isBot !== undefined ? { isBot } : {}),
-        ...(pubKey ? { pubKey } : {}),
-      }
+      return mergeAuthorDisplayProfiles(contactProfile, cachedProfile)
     },
     resolveVoteUnitValue(): bigint {
       const customDisplay = String(

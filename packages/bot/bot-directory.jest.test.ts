@@ -44,7 +44,6 @@ describe('bot profiles (#317)', () => {
       'Picture Shop',
       'Qwen',
       'Rapture Faucet',
-      'Lobby',
       'Rock Paper Scissors',
       'Satoshi Dice',
       "Texas Hold'em Poker",
@@ -172,7 +171,6 @@ describe('curated defaults for the relay config (#317)', () => {
       'Picture Shop',
       'Qwen',
       'Rapture Faucet',
-      'Lobby',
       'Rock Paper Scissors',
       'Satoshi Dice',
       "Texas Hold'em Poker",
@@ -184,7 +182,6 @@ describe('curated defaults for the relay config (#317)', () => {
       'vendor',
       'qwen',
       'faucet',
-      'lobby',
       'rps',
       'dice',
       'poker',
@@ -222,7 +219,6 @@ describe('curated defaults are read-only (#317)', () => {
     VENDOR_BOT_IDENTITY_JSON: join(dir, 'vendor.json'),
     QWEN_BOT_IDENTITY_JSON: join(dir, 'qwen.json'),
     FAUCET_BOT_IDENTITY_JSON: join(dir, 'faucet.json'),
-    LOBBY_BOT_IDENTITY_JSON: join(dir, 'lobby.json'),
     RPS_BOT_IDENTITY_JSON: join(dir, 'rps.json'),
     DICE_BOT_IDENTITY_JSON: join(dir, 'dice.json'),
     POKER_BOT_IDENTITY_JSON: join(dir, 'poker.json'),
@@ -235,7 +231,7 @@ describe('curated defaults are read-only (#317)', () => {
       loadExistingIdentity,
     )
     expect(entries).toEqual([])
-    expect(errors).toHaveLength(10)
+    expect(errors).toHaveLength(9)
     expect(errors[0]).toContain('no identity file')
     expect(errors[0]).toContain('start that bot once')
     expect(readdirSync(dir)).toEqual([])
@@ -250,10 +246,10 @@ describe('curated defaults are read-only (#317)', () => {
     expect(existsSync(join(dir, 'bj.json'))).toBe(true)
     const partial = collectCuratedEntries(env(), loadExistingIdentity)
     expect(partial.entries.map(e => e.name)).toEqual(['Blackjack Dealer'])
-    expect(partial.errors).toHaveLength(9)
+    expect(partial.errors).toHaveLength(8)
     const created = collectCuratedEntries(env(), loadOrCreateIdentity)
     expect(created.errors).toEqual([])
-    expect(created.entries).toHaveLength(10)
+    expect(created.entries).toHaveLength(9)
     const again = collectCuratedEntries(env(), loadExistingIdentity)
     expect(again.entries).toEqual(created.entries)
   })

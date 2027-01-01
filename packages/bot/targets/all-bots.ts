@@ -19,7 +19,6 @@ import {
   VendorBot,
   QwenBot,
   FaucetBot,
-  ChatRoomBot,
   RpsBot,
   SatoshiDiceBot,
   PokerBot,
@@ -93,7 +92,6 @@ export function createBotFactories(
         : new VendorBot({ catalogDir: process.env.VENDOR_BOT_CATALOG_DIR }),
     'qwen': () => new QwenBot(),
     'faucet': () => new FaucetBot(),
-    'lobby': () => new ChatRoomBot(),
     'rps': () =>
       new RpsBot({
         minWagerWei:

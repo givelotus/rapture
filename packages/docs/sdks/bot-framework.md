@@ -81,7 +81,6 @@ The repository includes complete production bot implementations ready for one-co
 | **Raffle** | `yarn --cwd packages/bot target:raffle` | Provably fair on-chain lottery with automatic winner payouts & refunds |
 | **Faucet** | `yarn --cwd packages/bot target:faucet` | Rate-limited Monad testnet token faucet for onboarding users |
 | **Vendor** | `yarn --cwd packages/bot target:vendor` | Autonomous digital good vendor with on-chain payment verification |
-| **Lobby** | `yarn --cwd packages/bot target:lobby` | Matchmaking and game discovery lobby |
 | **All Bots** | `yarn --cwd packages/bot target:all` | Runs all bots concurrently inside a single hosted process |
 
 ---

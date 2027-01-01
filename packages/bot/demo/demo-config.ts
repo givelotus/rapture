@@ -455,7 +455,6 @@ export type BotName =
   | 'vendor'
   | 'qwen'
   | 'faucet'
-  | 'lobby'
   | 'rps'
   | 'dice'
   | 'poker'
@@ -937,7 +936,6 @@ export function resolveDemoConfig(params: {
       'vendor',
       'qwen',
       'faucet',
-      'lobby',
       'rps',
       'dice',
       'poker',
