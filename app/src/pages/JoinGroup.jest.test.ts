@@ -8,6 +8,7 @@ import {
   createFreshGroupInviteMaterial,
   encryptGroupInvitePreview,
 } from '../utils/group-invite-link'
+import { TabRpcError } from '../utils/tab-rpc'
 
 const mockPush = jest.fn()
 let mockRouteQuery: Record<string, string> = {}
@@ -27,7 +28,7 @@ jest.mock('../composables/useTranslate', () => ({
 }))
 
 const mockGetPreview = jest.fn()
-const mockSubmitJoin = jest.fn()
+const mockSubmitGroupJoinRequest = jest.fn()
 
 jest.mock('@frank/cashweb/groups/group-relay-client', () => {
   const actual = jest.requireActual('@frank/cashweb/groups/group-relay-client')
@@ -35,7 +36,6 @@ jest.mock('@frank/cashweb/groups/group-relay-client', () => {
     ...actual,
     GroupRelayClient: jest.fn().mockImplementation(() => ({
       getGroupInvitePreview: mockGetPreview,
-      submitGroupJoinRequest: mockSubmitJoin,
     })),
   }
 })
@@ -47,17 +47,10 @@ jest.mock('../accounts/session', () => ({
   },
 }))
 
-jest.mock('../utils/identity-session', () => ({
-  messagingWallet: () => ({
-    identity: {
-      toPrivateKeyHex: () => '22'.repeat(32),
-    },
-  }),
-}))
-
 jest.mock('../stores/chats', () => ({
   useChatStore: () => ({
     conversations: {},
+    submitGroupJoinRequest: mockSubmitGroupJoinRequest,
   }),
 }))
 
@@ -112,7 +105,7 @@ describe('JoinGroup.vue', () => {
     setActivePinia(createPinia())
     mockPush.mockReset()
     mockGetPreview.mockReset()
-    mockSubmitJoin.mockReset()
+    mockSubmitGroupJoinRequest.mockReset()
     mockAccountStatus.status = 'ready'
     mockRouteQuery = {}
   })
@@ -124,7 +117,7 @@ describe('JoinGroup.vue', () => {
     expect(wrapper.find('[data-test="join-group-invalid"]').exists()).toBe(true)
   })
 
-  test('decrypts group preview and submits signed join request', async () => {
+  test('decrypts group preview and delegates signed join request to chatStore.submitGroupJoinRequest', async () => {
     const groupId = 'cd'.repeat(32)
     const material = createFreshGroupInviteMaterial()
     const url = buildGroupInviteUrl(
@@ -151,7 +144,7 @@ describe('JoinGroup.vue', () => {
       encryptedPreview,
       expiresAt: null,
     })
-    mockSubmitJoin.mockResolvedValue({
+    mockSubmitGroupJoinRequest.mockResolvedValue({
       requestId: 'ee'.repeat(32),
       inviteId: material.inviteId,
     })
@@ -169,7 +162,59 @@ describe('JoinGroup.vue', () => {
     await wrapper.find('[data-test="join-group-submit-btn"]').trigger('click')
     await flushPromises()
 
-    expect(mockSubmitJoin).toHaveBeenCalledTimes(1)
+    expect(mockSubmitGroupJoinRequest).toHaveBeenCalledTimes(1)
+    expect(mockSubmitGroupJoinRequest).toHaveBeenCalledWith({
+      groupId,
+      homeRelay: 'https://relay.rapture.im',
+      inviteToken: material.inviteTokenHex,
+    })
     expect(wrapper.find('[data-test="join-group-pending"]').exists()).toBe(true)
+  })
+
+  test('maps IDENTITY_UNAVAILABLE TabRpcError to localized unlock error banner', async () => {
+    const groupId = 'cd'.repeat(32)
+    const material = createFreshGroupInviteMaterial()
+    const url = buildGroupInviteUrl(
+      {
+        groupId,
+        homeRelay: 'https://relay.rapture.im',
+        inviteToken: material.inviteTokenHex,
+        previewKey: material.previewKeyHex,
+      },
+      'https://rapture.im',
+    )
+    mockRouteQuery = { p: url.split('?p=')[1]! }
+    const encryptedPreview = encryptGroupInvitePreview(
+      groupId,
+      {
+        groupName: 'Wave 3 Launch',
+        memberCount: 2,
+      },
+      material.previewKeyHex,
+    )
+    mockGetPreview.mockResolvedValue({
+      inviteId: material.inviteId,
+      encryptedPreview,
+      expiresAt: null,
+    })
+    mockSubmitGroupJoinRequest.mockRejectedValue(
+      new TabRpcError(
+        'IDENTITY_UNAVAILABLE',
+        'Unlock your account to request joining.',
+      ),
+    )
+
+    const wrapper = mountJoinGroup()
+    await flushPromises()
+
+    await wrapper.find('[data-test="join-group-submit-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="join-group-request-error"]').text()).toBe(
+      'groupChat.inviteIdentityUnavailable',
+    )
+    expect(wrapper.find('[data-test="join-group-pending"]').exists()).toBe(
+      false,
+    )
   })
 })

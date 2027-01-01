@@ -346,6 +346,20 @@ export function startLeaderRpcServer(
       })
     },
 
+    'chats.submitGroupJoinRequest': async params => {
+      const input = asRecord(params)
+      const groupId = requireString(input.groupId, 'groupId')
+      const homeRelay = requireString(input.homeRelay, 'homeRelay')
+      const inviteToken = requireString(input.inviteToken, 'inviteToken')
+      const wallet = await tryResolveLeaderWallet()
+      return useChatStore().submitGroupJoinRequest({
+        groupId,
+        homeRelay,
+        inviteToken,
+        wallet,
+      })
+    },
+
     'contacts.addContact': params => {
       const input = asRecord(params) as unknown as Parameters<
         ContactStore['addContact']

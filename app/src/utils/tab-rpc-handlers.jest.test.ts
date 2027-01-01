@@ -543,4 +543,140 @@ describe('tab-rpc-handlers & follower store proxying', () => {
     })
     expect(callOrder).toEqual(['requestLeadership', 'unlock'])
   })
+
+  it('proxies chats.submitGroupJoinRequest from a follower tab to the leader tab and signs with leader wallet', async () => {
+    const channelName = 'rapture:tab-rpc:test-submit-group-join'
+    const chats = useChatStore()
+    const tabCoordinator = useTabCoordinatorStore()
+    const expectedAck = {
+      requestId: 'ee'.repeat(32),
+      inviteId: 'ff'.repeat(16),
+      pkInvite: '02' + '11'.repeat(32),
+      identityPubKey: '02' + '22'.repeat(32),
+      requestNonce: 'aa'.repeat(16),
+      inviteProof: 'bb'.repeat(64),
+      joinerSig: 'cc'.repeat(64),
+      createdAt: 1_700_000_000_000,
+    }
+
+    const leaderSpy = jest
+      .spyOn(chats, 'submitGroupJoinRequest')
+      .mockResolvedValue(expectedAck)
+
+    const server = startLeaderRpcServer({
+      tabId: 'leader-tab',
+      getEpoch: () => 9,
+      channelName,
+    })
+    const client = createTabRpcClient({
+      tabId: 'follower-tab',
+      getExpectedEpoch: () => 9,
+      channelName,
+    })
+    registerFollowerRpcClient(client)
+    tabCoordinator.role = 'follower'
+
+    try {
+      const result = await client.call('chats.submitGroupJoinRequest', {
+        groupId: 'cd'.repeat(32),
+        homeRelay: 'https://relay.rapture.im',
+        inviteToken: 'ab'.repeat(32),
+      })
+      expect(result).toEqual(expectedAck)
+      expect(leaderSpy).toHaveBeenCalledWith({
+        groupId: 'cd'.repeat(32),
+        homeRelay: 'https://relay.rapture.im',
+        inviteToken: 'ab'.repeat(32),
+        wallet: mockLeaderWallet,
+      })
+    } finally {
+      client.close()
+      server.close()
+    }
+  })
+
+  it('forwards useChatStore().submitGroupJoinRequest over follower RPC when running in a follower tab', async () => {
+    const chats = useChatStore()
+    const tabCoordinator = useTabCoordinatorStore()
+    const mockCall = jest.fn(async () => ({
+      requestId: 'ee'.repeat(32),
+      inviteId: 'ff'.repeat(16),
+    }))
+    registerFollowerRpcClient({
+      call: mockCall as TabRpcClientHandle['call'],
+      notifyEpochChange: jest.fn(),
+      close: jest.fn(),
+    })
+    tabCoordinator.role = 'follower'
+
+    const res = await chats.submitGroupJoinRequest({
+      groupId: 'cd'.repeat(32),
+      homeRelay: 'https://relay.rapture.im',
+      inviteToken: 'ab'.repeat(32),
+    })
+
+    expect(mockCall).toHaveBeenCalledWith('chats.submitGroupJoinRequest', {
+      groupId: 'cd'.repeat(32),
+      homeRelay: 'https://relay.rapture.im',
+      inviteToken: 'ab'.repeat(32),
+    })
+    expect(res).toEqual({
+      requestId: 'ee'.repeat(32),
+      inviteId: 'ff'.repeat(16),
+    })
+  })
+
+  it('executes useChatStore().submitGroupJoinRequest locally in leader tab and throws IDENTITY_UNAVAILABLE without a key', async () => {
+    const chats = useChatStore()
+    const tabCoordinator = useTabCoordinatorStore()
+    tabCoordinator.role = 'leader'
+
+    const mockRelaySubmit = jest.fn(async () => ({
+      requestId: 'ee'.repeat(32),
+      inviteId: 'ff'.repeat(16),
+      pkInvite: '02' + '11'.repeat(32),
+      identityPubKey: '02' + '22'.repeat(32),
+      requestNonce: 'aa'.repeat(16),
+      inviteProof: 'bb'.repeat(64),
+      joinerSig: 'cc'.repeat(64),
+      createdAt: 1_700_000_000_000,
+    }))
+    const fakeWallet = {
+      identity: {
+        toPrivateKeyHex: () => '22'.repeat(32),
+      },
+    }
+
+    const res = await chats.submitGroupJoinRequest({
+      groupId: 'cd'.repeat(32),
+      homeRelay: 'https://relay.rapture.im',
+      inviteToken: 'ab'.repeat(32),
+      wallet: fakeWallet as never,
+      relayClient: {
+        submitGroupJoinRequest: mockRelaySubmit,
+      } as never,
+    })
+
+    expect(res.requestId).toBe('ee'.repeat(32))
+    expect(mockRelaySubmit).toHaveBeenCalledTimes(1)
+    const [calledGroupId, calledParams] = mockRelaySubmit.mock.calls[0] as [
+      string,
+      { inviteToken: Uint8Array; identityPrivateKey: Uint8Array },
+    ]
+    expect(calledGroupId).toBe('cd'.repeat(32))
+    expect(calledParams.inviteToken).toHaveLength(32)
+    expect(calledParams.identityPrivateKey).toHaveLength(32)
+
+    await expect(
+      chats.submitGroupJoinRequest({
+        groupId: 'cd'.repeat(32),
+        homeRelay: 'https://relay.rapture.im',
+        inviteToken: 'ab'.repeat(32),
+        wallet: { identity: {} } as never,
+      }),
+    ).rejects.toMatchObject({
+      name: 'TabRpcError',
+      code: 'IDENTITY_UNAVAILABLE',
+    })
+  })
 })

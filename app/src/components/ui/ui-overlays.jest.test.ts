@@ -679,7 +679,10 @@ describe('ui-overlays.scss z-index and brand token contract', () => {
     expect(scss).toContain('--q-theme-primary-text')
     expect(scss).toContain('--frank-bottom-nav-offset')
     expect(scss).toMatch(
-      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.ui-toast__viewport\s*\{[\s\S]*?68px[\s\S]*?safe-area-inset-bottom/,
+      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.ui-toast__viewport\s*\{[\s\S]*?left:\s*max\([^)]*safe-area-inset-left[\s\S]*?right:\s*max\([^)]*safe-area-inset-right[\s\S]*?width:\s*auto;[\s\S]*?68px[\s\S]*?safe-area-inset-bottom/,
+    )
+    expect(scss).toMatch(
+      /\.ui-toast\s*\{[^}]*box-sizing:\s*border-box;[^}]*max-width:\s*100%;/,
     )
     expect(scss).not.toMatch(/#c8431e/i)
   })

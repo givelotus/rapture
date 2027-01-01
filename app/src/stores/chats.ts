@@ -52,6 +52,7 @@ import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
 import assert from 'assert'
 import { defineStore } from 'pinia'
 import { shallowRef, toRaw, watch } from 'vue'
+import { TabRpcError } from '../utils/tab-rpc'
 import {
   generateRpcIdempotencyKey,
   getFollowerRpcClient,
@@ -10352,6 +10353,41 @@ export const useChatStore = defineStore('chats', {
       conv.groupState.pendingJoinRequests = (
         conv.groupState.pendingJoinRequests ?? []
       ).filter(r => r.requestId !== input.requestId)
+    },
+    /** Submit a signed join request for an invite link (`C3`), proxying to the leader tab when called from a follower tab. */
+    async submitGroupJoinRequest(input: {
+      groupId: string
+      homeRelay: string
+      inviteToken: string
+      wallet?: WalletHandle
+      relayClient?: GroupRelayClient
+    }): Promise<GroupJoinRequestWire> {
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<GroupJoinRequestWire>(
+          'chats.submitGroupJoinRequest',
+          {
+            groupId: input.groupId,
+            homeRelay: input.homeRelay,
+            inviteToken: input.inviteToken,
+          },
+        )
+      }
+      const identityPrivateKey =
+        activeIdentityPrivateKey(input.wallet) ??
+        (input.wallet ? activeIdentityPrivateKey() : null)
+      if (!identityPrivateKey) {
+        throw new TabRpcError(
+          'IDENTITY_UNAVAILABLE',
+          'Unlock your account to request joining.',
+          { retryable: false },
+        )
+      }
+      const client =
+        input.relayClient ?? this.getGroupRelayClient(input.homeRelay)
+      return client.submitGroupJoinRequest(input.groupId, {
+        inviteToken: hexToBytes(input.inviteToken),
+        identityPrivateKey,
+      })
     },
     /** Sync this device's blinded group WebPush subscription & mute state (`C8`). */
     async syncGroupPushState(
