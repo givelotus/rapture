@@ -11,7 +11,6 @@ import {
 import { BOT_ROLE_GAME } from '@frank/codec'
 import {
   BlackjackDealerBot,
-  ChatRoomBot,
   FaucetBot,
   QwenBot,
   RaffleBot,
@@ -25,7 +24,6 @@ const bots: FrankBotDefinition[] = [
   new RpsBot(),
   new SatoshiDiceBot(),
   new RaffleBot(),
-  new ChatRoomBot(),
   new FaucetBot(),
   new QwenBot({ config: { mode: 'stub' } }),
   new VendorBot({ catalogItems: [] }),
@@ -43,7 +41,6 @@ describe('reply budget per peer declared by each bot', () => {
       rps: 300,
       dice: 300,
       raffle: 300,
-      lobby: undefined,
       faucet: undefined,
       qwen: undefined,
       vendor: undefined,

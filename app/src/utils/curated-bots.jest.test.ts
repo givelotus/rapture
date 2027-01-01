@@ -59,8 +59,13 @@ describe('curated-bots.ts', () => {
     })
   })
 
-  it('infers moderator for Lobby', () => {
-    expect(inferCuratedBotAttributes('Lobby')).toEqual({
+  it('infers moderator for Moderator and Chat Room', () => {
+    expect(inferCuratedBotAttributes('Moderator')).toEqual({
+      accountType: 1,
+      botRole: 6,
+      isBot: true,
+    })
+    expect(inferCuratedBotAttributes('Chat Room')).toEqual({
       accountType: 1,
       botRole: 6,
       isBot: true,
