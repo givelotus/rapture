@@ -919,6 +919,72 @@ describe('deliverPaidGroupWrite (Lotus burn payments)', () => {
     })
   })
 
+  test('serializes concurrent Lotus writes until relay acceptance releases change', async () => {
+    const first = record()
+    const second = record()
+    const events: string[] = []
+    let coinAvailable = true
+    let buildCount = 0
+    const txidByRaw = new Map<string, string>()
+    const payer = {
+      chainIdentifier: 'lotus-mainnet',
+      buildBurn: jest.fn(async () => {
+        if (!coinAvailable) throw new Error('insufficient spendable coins')
+        coinAvailable = false
+        const txid = buildCount++ === 0 ? 'ab'.repeat(32) : 'cd'.repeat(32)
+        const raw = `0700${txid.slice(0, 8)}`
+        txidByRaw.set(raw, txid)
+        events.push(`build:${txid.slice(0, 2)}`)
+        // Let the second writer reach coin selection while the first relay attempt is open.
+        await Promise.resolve()
+        return { network: 'lotus-mainnet', txid, raw }
+      }),
+      markSubmitted: jest.fn(async (txid: string) => {
+        events.push(`mark:${txid.slice(0, 2)}`)
+        // The accepted transaction's unconfirmed change is now the next write's coin.
+        coinAvailable = true
+      }),
+      releaseIfUnknown: jest.fn(async () => true),
+    }
+    const send = (
+      message: ReturnType<typeof record>,
+      envelope: typeof ENVELOPE,
+    ) =>
+      deliverPaidGroupWrite({
+        groupIdHex: GROUP,
+        envelope,
+        stored: message.stored,
+        policy: async () => lotusPolicy,
+        maxPriceWei: 1_000n,
+        persist: message.persist,
+        wallet: undefined,
+        lotusWallet: async () => payer,
+        submit: async payment => {
+          const txid = txidByRaw.get(payment.raw_transaction)!
+          events.push(`submit:${txid.slice(0, 2)}`)
+          return { payment_tx_hash: `0x${txid}` }
+        },
+      })
+
+    const outcomes = await Promise.all([
+      send(first, ENVELOPE),
+      send(second, { ...ENVELOPE, nonce: '66'.repeat(24) }),
+    ])
+
+    expect(outcomes.map(outcome => outcome.state)).toEqual([
+      'delivered',
+      'delivered',
+    ])
+    expect(events).toEqual([
+      'build:ab',
+      'submit:ab',
+      'mark:ab',
+      'build:cd',
+      'submit:cd',
+      'mark:cd',
+    ])
+  })
+
   test('releases Lotus burn tx cleanly when relay definitively refuses before admission', async () => {
     const message = record()
     const burnTxid = 'cd'.repeat(32)

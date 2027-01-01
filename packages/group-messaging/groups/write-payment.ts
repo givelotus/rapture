@@ -468,16 +468,19 @@ export async function deliverPaidGroupWrite<Receipt extends GroupWriteReceipt>(
       throw new GroupWritePaymentUnavailableError(
         `This wallet cannot pay for group writes on ${stored.network}`,
       )
-    return deliverLotusPaidGroupWrite({
-      groupIdHex: params.groupIdHex,
-      envelope: params.envelope,
-      digest,
-      stored,
-      relayStampPolicy: resolvedRelayStamp,
-      lotusPayer,
-      persist,
-      submit: params.submit,
-    })
+    const lotusStored = stored
+    return runLotusGroupWriteExclusive(lotusPayer, () =>
+      deliverLotusPaidGroupWrite({
+        groupIdHex: params.groupIdHex,
+        envelope: params.envelope,
+        digest,
+        stored: lotusStored,
+        relayStampPolicy: resolvedRelayStamp,
+        lotusPayer,
+        persist,
+        submit: params.submit,
+      }),
+    )
   }
   if (!payer)
     throw new GroupWritePaymentUnavailableError(
@@ -619,6 +622,25 @@ async function finishRefusal(
       maxRecipientTransactions: 1,
     }))
   return trackSpent(payer, set, stored, persist, error)
+}
+
+// A Lotus burn's change becomes spendable only after the relay accepts the write and
+// `markSubmitted` releases it. Keep the whole payment attempt in one per-wallet queue: the
+// wallet's inner signing mutex alone would let the next writer select coins before that release.
+const lotusGroupWriteTails = new WeakMap<LotusGroupWritePayer, Promise<void>>()
+
+async function runLotusGroupWriteExclusive<T>(
+  payer: LotusGroupWritePayer,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const previous = lotusGroupWriteTails.get(payer) ?? Promise.resolve()
+  const result = previous.then(operation)
+  const tail = result.then(
+    () => undefined,
+    () => undefined,
+  )
+  lotusGroupWriteTails.set(payer, tail)
+  return result
 }
 
 async function deliverLotusPaidGroupWrite<

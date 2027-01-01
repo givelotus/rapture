@@ -204,6 +204,10 @@ function peekLotusWallet(
   return match?.wallet instanceof LotusWallet ? match.wallet : undefined
 }
 
+// The paid-write coordinator serializes by payer identity. Keep one facade per underlying
+// wallet so concurrent sends share that queue even though each send resolves the payer anew.
+const lotusGroupWritePayers = new WeakMap<LotusWallet, LotusGroupWritePayer>()
+
 /**
  * Resolve a `LotusGroupWritePayer` backed by the active account's `LotusWallet` for `network`.
  * Opens the UTXO wallet on demand when an account session is ready; returns `undefined` when
@@ -230,7 +234,9 @@ export async function resolveLotusGroupWritePayer(
   }
   if (!wallet) return undefined
   const activeWallet = wallet
-  return {
+  const cached = lotusGroupWritePayers.get(activeWallet)
+  if (cached) return cached
+  const payer: LotusGroupWritePayer = {
     chainIdentifier: activeWallet.chainIdentifier,
     async buildBurn(params) {
       const built = await buildLotusGroupWriteBurn({
@@ -268,6 +274,8 @@ export async function resolveLotusGroupWritePayer(
     markSubmitted: txid => activeWallet.markRelaySubmitted(txid),
     releaseIfUnknown: txid => activeWallet.releaseIfUnknown(txid),
   }
+  lotusGroupWritePayers.set(activeWallet, payer)
+  return payer
 }
 
 /**
