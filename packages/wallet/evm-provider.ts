@@ -19,6 +19,7 @@ import type { FetchGetUrlFunc } from 'ethers'
 import {
   RELAY_UPSTREAM_COOLDOWN_MAX_MS,
   noteRelayUpstreamRateLimited,
+  parseRetryAfterMs,
   relayUpstreamCooldownRemainingMs,
 } from './relay-upstream-cooldown'
 
@@ -739,9 +740,8 @@ export function relayUpstreamRateLimitDelayMs(
   if (code !== 'rpc_upstream_rate_limited') return undefined
   const retryAfter = response.headers['retry-after']
   if (retryAfter !== undefined && retryAfter.trim() !== '') {
-    const seconds = Number(retryAfter.trim())
-    if (!Number.isFinite(seconds) || seconds < 0) return undefined
-    const ms = seconds * 1000
+    const ms = parseRetryAfterMs(retryAfter)
+    if (ms === undefined) return undefined
     return ms <= RELAY_UPSTREAM_RATE_LIMIT_MAX_DELAY_MS ? ms : undefined
   }
   const base = RELAY_UPSTREAM_RATE_LIMIT_BASE_DELAY_MS * 2 ** retry
@@ -1099,6 +1099,11 @@ export class MonadJsonRpcProvider extends JsonRpcProvider {
         }
       }
     }
+    const resolvedStaticNetwork =
+      providerOptions.staticNetwork instanceof Network &&
+      providerOptions.staticNetwork.chainId === chainId
+        ? providerOptions.staticNetwork
+        : true
     super(connection, chainId, {
       ...providerOptions,
       // Ethers shares the result of identical requests made within 250 ms. A wallet that reads
@@ -1108,10 +1113,13 @@ export class MonadJsonRpcProvider extends JsonRpcProvider {
       batchStallTime: providerOptions.batchStallTime ?? 10,
       batchMaxCount: providerOptions.batchMaxCount ?? RELAY_RPC_MAX_BATCH_CALLS,
       batchMaxSize: providerOptions.batchMaxSize ?? 256 * 1024,
-      staticNetwork: true,
+      staticNetwork: resolvedStaticNetwork,
     })
 
     this.expectedChainId = chainId
+    if (resolvedStaticNetwork instanceof Network) {
+      this.#verifiedNetwork = resolvedStaticNetwork
+    }
     this.#demoAbortController = demoAbortController
     if (connection instanceof FetchRequest) {
       this.#destroyRelayConnection =

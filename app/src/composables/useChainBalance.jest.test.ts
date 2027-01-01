@@ -210,6 +210,9 @@ import {
   getChainTokens,
   balanceCacheStorageKey,
   clearCachedChainBalances,
+  parseEvmRateLimitError,
+  computeEvmRateLimitBackoffMs,
+  resetEvmBalanceSchedulingForTest,
 } from './useChainBalance'
 import {
   resetStampChainStateForTest,
@@ -1784,6 +1787,185 @@ describe('persistent account-scoped balance cache', () => {
     } finally {
       messagingState.status = previousStatus
       messagingState.reason = previousReason
+    }
+  })
+})
+
+describe('EVM 429 / Retry-After backoff in useChainBalance', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+    resetEvmBalanceSchedulingForTest()
+  })
+
+  it('parses HTTP 429 / rpc_upstream_rate_limited and Retry-After (seconds and HTTP-date), ignoring rpc_hourly_quota', () => {
+    const now = Date.UTC(2027, 0, 1, 12, 0, 0)
+
+    expect(
+      parseEvmRateLimitError(
+        {
+          status: 429,
+          headers: { 'Retry-After': '3' },
+          message: 'rpc_upstream_rate_limited',
+        },
+        now,
+      ),
+    ).toEqual({ rateLimited: true, retryAfterMs: 3_000 })
+
+    expect(
+      parseEvmRateLimitError(
+        {
+          info: {
+            responseStatus: '429 Too Many Requests',
+            responseHeaders: {
+              'retry-after': 'Fri, 01 Jan 2027 12:00:04 GMT',
+            },
+          },
+        },
+        now,
+      ),
+    ).toEqual({ rateLimited: true, retryAfterMs: 4_000 })
+
+    expect(
+      parseEvmRateLimitError({
+        status: 429,
+        message: 'rpc_hourly_quota exceeded',
+        headers: { 'Retry-After': '10' },
+      }),
+    ).toEqual({ rateLimited: false })
+
+    // Retry-After is respected with small jitter; exponential backoff doubles 1.5s -> 3s -> 6s.
+    expect(computeEvmRateLimitBackoffMs(0, 2_000, () => 0)).toBe(2_000)
+    expect(computeEvmRateLimitBackoffMs(0, undefined, () => 0.5)).toBe(1_500)
+    expect(computeEvmRateLimitBackoffMs(1, undefined, () => 0.5)).toBe(3_000)
+    expect(computeEvmRateLimitBackoffMs(2, undefined, () => 0.5)).toBe(6_000)
+  })
+
+  it('keeps cached or loading state during EVM 429 backoff and recovers on automatic retry', async () => {
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+    })
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.revision += 1
+    mockAccountStatus.account = null
+
+    const rateLimitError = Object.assign(
+      new Error('rpc_upstream_rate_limited'),
+      {
+        status: 429,
+        headers: { 'Retry-After': '1' },
+      },
+    )
+    mockEvmBalances['hyperliquid-testnet']
+      .mockRejectedValueOnce(rateLimitError)
+      .mockResolvedValueOnce(42_000_000_000_000_000_000n)
+
+    await fetchChainBalance('hyperliquid', true)
+    // Should stay loading (not 'unavailable') while backing off for Retry-After.
+    expect(useMultichainBalance().getPresentation('hyperliquid').status).toBe(
+      'loading',
+    )
+    expect(useMultichainBalance().hasChainError('hyperliquid')).toBe(false)
+
+    jest.advanceTimersByTime(1_300)
+    await flushPromises()
+
+    expect(useMultichainBalance().getPresentation('hyperliquid')).toMatchObject(
+      {
+        status: 'available',
+        observation: {
+          balance: 42_000_000_000_000_000_000n,
+        },
+      },
+    )
+    expect(useMultichainBalance().hasChainError('hyperliquid')).toBe(false)
+  })
+
+  it('marks EVM balance unavailable only after bounded 429 retries are exhausted', async () => {
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+    })
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.revision += 1
+    mockAccountStatus.account = null
+
+    const rateLimitError = Object.assign(
+      new Error('rpc_upstream_rate_limited'),
+      {
+        status: 429,
+        headers: { 'Retry-After': '0' },
+      },
+    )
+    mockEvmBalances['hyperliquid-testnet']
+      .mockRejectedValueOnce(rateLimitError)
+      .mockRejectedValueOnce(rateLimitError)
+      .mockRejectedValueOnce(rateLimitError)
+      .mockRejectedValueOnce(rateLimitError)
+
+    await fetchChainBalance('hyperliquid', true)
+    expect(useMultichainBalance().hasChainError('hyperliquid')).toBe(false)
+
+    for (let i = 0; i < 3; i++) {
+      jest.advanceTimersByTime(300)
+      await flushPromises()
+    }
+
+    expect(useMultichainBalance().hasChainError('hyperliquid')).toBe(true)
+    expect(useMultichainBalance().getPresentation('hyperliquid').status).toBe(
+      'unavailable',
+    )
+  })
+
+  it('cancels pending EVM 429 retry timers when the tab is hidden', async () => {
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'],
+    })
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.revision += 1
+    mockAccountStatus.account = null
+
+    const rateLimitError = Object.assign(
+      new Error('rpc_upstream_rate_limited'),
+      {
+        status: 429,
+        headers: { 'Retry-After': '1' },
+      },
+    )
+    mockEvmBalances['hyperliquid-testnet'].mockRejectedValueOnce(rateLimitError)
+
+    const wrapper = shallowMount({
+      setup() {
+        return useChainBalance('hyperliquid')
+      },
+      template: '<div />',
+    })
+    const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden')
+    try {
+      await flushPromises()
+      const callsBeforeHide =
+        mockEvmBalances['hyperliquid-testnet'].mock.calls.length
+      expect(callsBeforeHide).toBeGreaterThanOrEqual(1)
+
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        get: () => true,
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+
+      jest.advanceTimersByTime(5_000)
+      await flushPromises()
+      expect(mockEvmBalances['hyperliquid-testnet'].mock.calls.length).toBe(
+        callsBeforeHide,
+      )
+    } finally {
+      if (originalHidden) {
+        Object.defineProperty(document, 'hidden', originalHidden)
+      } else {
+        Object.defineProperty(document, 'hidden', {
+          configurable: true,
+          get: () => false,
+        })
+      }
+      wrapper.unmount()
     }
   })
 })

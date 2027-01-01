@@ -39,6 +39,30 @@ export function relayUpstreamCooldownLongestRemainingMs(
   return longest
 }
 
+/**
+ * Parses an HTTP `Retry-After` header value (either non-negative delta-seconds or an HTTP-date)
+ * into milliseconds from `now`. Returns `undefined` when absent or unparseable.
+ */
+export function parseRetryAfterMs(
+  retryAfterHeader: string | undefined | null,
+  now = Date.now(),
+): number | undefined {
+  if (typeof retryAfterHeader !== 'string') return undefined
+  const trimmed = retryAfterHeader.trim()
+  if (!trimmed) return undefined
+  const seconds = Number(trimmed)
+  if (Number.isFinite(seconds)) {
+    if (seconds < 0) return undefined
+    const ms = seconds * 1000
+    return Number.isFinite(ms) ? ms : undefined
+  }
+  const timestamp = Date.parse(trimmed)
+  if (Number.isFinite(timestamp)) {
+    return Math.max(0, timestamp - now)
+  }
+  return undefined
+}
+
 /** Records the relay's `rpc_upstream_rate_limited` for `route`: its Retry-After when given
  * (capped), else `fallbackMs`. Never shortens a cooldown already running. */
 export function noteRelayUpstreamRateLimited(
@@ -47,14 +71,13 @@ export function noteRelayUpstreamRateLimited(
   fallbackMs: number,
   now = Date.now(),
 ): void {
-  const retryAfter = Number(response.headers['retry-after']?.trim() ?? '')
+  const parsedRetryAfterMs = parseRetryAfterMs(
+    response.headers['retry-after'],
+    now,
+  )
   const waitMs = Math.min(
     RELAY_UPSTREAM_COOLDOWN_MAX_MS,
-    Number.isFinite(retryAfter) &&
-      retryAfter >= 0 &&
-      response.headers['retry-after']?.trim()
-      ? retryAfter * 1000
-      : fallbackMs,
+    parsedRetryAfterMs !== undefined ? parsedRetryAfterMs : fallbackMs,
   )
   const until = now + waitMs
   if ((relayUpstreamCooldownUntil.get(route) ?? 0) < until)
