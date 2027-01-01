@@ -173,7 +173,11 @@ describe('getPasskeyAccountRoot login allowCredentials', () => {
     }
 
     await expect(
-      getPasskeyAccountRoot('login', { webAuthn, vaultStore: store }),
+      getPasskeyAccountRoot('login', {
+        webAuthn,
+        vaultStore: store,
+        fetchRelayBackupByPrf: async () => null,
+      }),
     ).rejects.toMatchObject({
       name: 'PasskeyAccountError',
       code: 'not_found',
@@ -583,6 +587,135 @@ describe('browserWebAuthnAdapter PRF and credentialId extraction', () => {
     ).rejects.toMatchObject({
       name: 'PasskeyAccountError',
       code: 'failed',
+    })
+  })
+
+  it('falls back to encrypted relay passkey backup using the same PRF output (single WebAuthn call) and persists a local passkey slot', async () => {
+    const staleCredId = Uint8Array.of(1, 1, 1, 1)
+    const staleSeed = generateIndependentCodex32Root()
+    const stalePrf = new Uint8Array(32).fill(0x11)
+    const staleVault = await createPasskeyWrappedVault({
+      seed: staleSeed,
+      credentialId: staleCredId,
+      prfOutput: stalePrf,
+      vaultId: 'stale-local-vault',
+    })
+
+    const realCredId = Uint8Array.of(9, 8, 7, 6)
+    const realSeed = generateIndependentCodex32Root()
+    const realPrf = new Uint8Array(32).fill(0x77)
+
+    const { store, vaults } = memoryVaultStore([staleVault])
+    const getCredential = jest.fn(async () => ({
+      credentialId: Uint8Array.from(realCredId),
+      prfOutput: Uint8Array.from(realPrf),
+    }))
+    const webAuthn: PasskeyWebAuthnAdapter = {
+      createCredential: jest.fn(),
+      getCredential,
+    }
+    const fetchRelayBackupByPrf = jest.fn(async (prfOutput: Uint8Array) => {
+      expect(Buffer.from(prfOutput)).toEqual(Buffer.from(realPrf))
+      return Uint8Array.from(realSeed)
+    })
+
+    // First unlock: credential ID not in localStorage -> unwraps relay backup in a single WebAuthn call and saves local slot
+    const unlockedFromRelay = await getPasskeyAccountRoot('login', {
+      webAuthn,
+      vaultStore: store,
+      omitAllowCredentials: true,
+      fetchRelayBackupByPrf,
+    })
+    expect(Buffer.from(unlockedFromRelay)).toEqual(Buffer.from(realSeed))
+    expect(getCredential).toHaveBeenCalledTimes(1)
+    expect(fetchRelayBackupByPrf).toHaveBeenCalledTimes(1)
+    expect(
+      vaults.some(v =>
+        v.slots.some(s => s.credentialId === bytesToBase64Url(realCredId)),
+      ),
+    ).toBe(true)
+
+    // Second unlock: now matches localStorage directly without touching the relay
+    fetchRelayBackupByPrf.mockClear()
+    const unlockedOffline = await getPasskeyAccountRoot('login', {
+      webAuthn,
+      vaultStore: store,
+      omitAllowCredentials: true,
+      fetchRelayBackupByPrf,
+    })
+    expect(Buffer.from(unlockedOffline)).toEqual(Buffer.from(realSeed))
+    expect(getCredential).toHaveBeenCalledTimes(2)
+    expect(fetchRelayBackupByPrf).not.toHaveBeenCalled()
+  })
+
+  it('throws PasskeyAccountError("not_found") when assertion matches neither local vaults nor relay backup', async () => {
+    const unknownCredId = Uint8Array.of(42, 42, 42)
+    const unknownPrf = new Uint8Array(32).fill(0x99)
+    const { store } = memoryVaultStore([])
+    const getCredential = jest.fn(async () => ({
+      credentialId: unknownCredId,
+      prfOutput: unknownPrf,
+    }))
+    const webAuthn: PasskeyWebAuthnAdapter = {
+      createCredential: jest.fn(),
+      getCredential,
+    }
+    const fetchRelayBackupByPrf = jest.fn(async () => null)
+
+    await expect(
+      getPasskeyAccountRoot('login', {
+        webAuthn,
+        vaultStore: store,
+        omitAllowCredentials: true,
+        fetchRelayBackupByPrf,
+      }),
+    ).rejects.toMatchObject({
+      name: 'PasskeyAccountError',
+      code: 'not_found',
+    })
+    expect(getCredential).toHaveBeenCalledTimes(1)
+    expect(fetchRelayBackupByPrf).toHaveBeenCalledTimes(1)
+  })
+
+  it('propagates RelayVaultBackupError network_error and rate_limited instead of masking them as PasskeyAccountError("not_found")', async () => {
+    const { RelayVaultBackupError } = await import('./relay-vault-backup')
+    const credId = Uint8Array.of(55, 56, 57)
+    const prf = new Uint8Array(32).fill(0xaa)
+    const { store } = memoryVaultStore([])
+    const webAuthn: PasskeyWebAuthnAdapter = {
+      createCredential: jest.fn(),
+      getCredential: jest.fn(async () => ({
+        credentialId: Uint8Array.from(credId),
+        prfOutput: Uint8Array.from(prf),
+      })),
+    }
+
+    await expect(
+      getPasskeyAccountRoot('login', {
+        webAuthn,
+        vaultStore: store,
+        omitAllowCredentials: true,
+        fetchRelayBackupByPrf: async () => {
+          throw new RelayVaultBackupError('network_error')
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'RelayVaultBackupError',
+      code: 'network_error',
+    })
+
+    await expect(
+      getPasskeyAccountRoot('login', {
+        webAuthn,
+        vaultStore: store,
+        omitAllowCredentials: true,
+        fetchRelayBackupByPrf: async () => {
+          throw new RelayVaultBackupError('rate_limited')
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'RelayVaultBackupError',
+      code: 'rate_limited',
     })
   })
 })

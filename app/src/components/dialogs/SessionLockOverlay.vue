@@ -12,25 +12,30 @@
           {{ $t('sessionLock.title') }}
         </div>
       </UiCardSection>
-      <UiForm @submit="handlePrimaryUnlock">
-        <input
-          v-if="hasPassword"
-          type="text"
-          autocomplete="username"
-          :value="accountHint"
-          readonly
-          tabindex="-1"
-          aria-hidden="true"
-          class="sr-only"
-          data-test="session-unlock-username-hint"
-        />
+      <UiForm method="post" autocomplete="on" @submit="handlePasswordUnlock">
         <UiCardSection class="q-pt-md">
           <p class="text-body2 text-grey-8">
             {{ $t('sessionLock.body') }}
           </p>
           <UiInput
-            v-if="hasPassword"
+            v-model="username"
+            for-id="session-unlock-username"
+            name="username"
+            type="text"
+            outlined
+            dense
+            autocomplete="username"
+            class="q-mt-sm"
+            :label="$t('sessionLock.usernameLabel')"
+            :placeholder="$t('sessionLock.usernamePlaceholder')"
+            :disabled="unlocking"
+            data-test="session-unlock-username-input"
+            @change="(e: Event) => syncInputValue(e, v => (username = v))"
+          />
+          <UiInput
             v-model="password"
+            for-id="session-unlock-password"
+            name="password"
             type="password"
             outlined
             dense
@@ -40,6 +45,7 @@
             :placeholder="$t('sessionLock.passwordPlaceholder')"
             :disabled="unlocking"
             data-test="session-unlock-password-input"
+            @change="(e: Event) => syncInputValue(e, v => (password = v))"
           />
           <p
             v-if="unlockError"
@@ -49,30 +55,16 @@
           >
             {{ unlockError }}
           </p>
-          <div v-if="hasPasskey && showAllPasskeysOption" class="q-mt-sm">
-            <UiButton
-              outline
-              dense
-              no-caps
-              color="primary"
-              icon="key"
-              :disabled="unlocking || signingOut"
-              :loading="unlocking && unlockingMethod === 'passkey'"
-              :label="$t('sessionLock.showAllPasskeys')"
-              data-test="session-unlock-all-passkeys-btn"
-              @click="handleDiscoverablePasskeyUnlock"
-            />
-          </div>
         </UiCardSection>
         <UiCardActions align="right" class="q-gutter-sm">
           <UiButton
-            v-if="hasPasskey && hasPassword"
+            v-if="hasPasskey"
             outline
             color="primary"
             no-caps
             icon="key"
-            :disabled="unlocking || signingOut"
-            :loading="unlockingMethod === 'passkey'"
+            :disabled="unlocking"
+            :loading="unlocking && unlockingMethod === 'passkey'"
             :label="$t('sessionLock.unlockWithPasskey')"
             data-test="session-unlock-passkey-btn"
             @click="handlePasskeyUnlock"
@@ -82,72 +74,19 @@
             color="primary"
             no-caps
             icon="lock_open"
-            :loading="
-              unlocking && (!hasPassword || unlockingMethod !== 'passkey')
-            "
-            :disabled="
-              unlocking || signingOut || (hasPassword && !password.length)
-            "
-            :label="
-              !hasPassword && hasPasskey
-                ? $t('sessionLock.unlockWithPasskey')
-                : $t('sessionLock.unlock')
-            "
+            :loading="unlocking && unlockingMethod !== 'passkey'"
+            :disabled="unlocking || !password.length"
+            :label="$t('sessionLock.unlock')"
             data-test="session-unlock-btn"
           />
         </UiCardActions>
       </UiForm>
-      <UiCardSection class="session-lock-escape q-pt-sm q-pb-none">
-        <div v-if="!confirmingSignOut" class="row justify-center">
-          <UiButton
-            flat
-            dense
-            no-caps
-            color="primary"
-            :disabled="unlocking || signingOut"
-            :label="$t('sessionLock.signInOtherWay')"
-            data-test="session-unlock-sign-in-other-btn"
-            @click="openSignOutConfirm"
-          />
-        </div>
-        <div
-          v-else
-          class="session-lock-escape__confirm"
-          data-test="session-unlock-sign-out-confirm"
-        >
-          <p class="text-caption text-grey-8 q-mt-none q-mb-sm">
-            {{ $t('sessionLock.signOutConfirmBody') }}
-          </p>
-          <div class="row justify-end q-gutter-sm">
-            <UiButton
-              flat
-              dense
-              no-caps
-              :disabled="signingOut"
-              :label="$t('sessionLock.cancel')"
-              data-test="session-unlock-sign-out-cancel-btn"
-              @click="cancelSignOutConfirm"
-            />
-            <UiButton
-              dense
-              no-caps
-              color="negative"
-              :loading="signingOut"
-              :disabled="signingOut || unlocking"
-              :label="$t('sessionLock.signOutConfirmAction')"
-              data-test="session-unlock-sign-out-confirm-btn"
-              @click="handleConfirmSignOut"
-            />
-          </div>
-        </div>
-      </UiCardSection>
     </UiCard>
   </UiDialog>
 </template>
 
 <script lang="ts">
 import { computed, defineComponent, getCurrentInstance, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { getActivePinia } from 'pinia'
 import { useTranslate } from 'src/composables/useTranslate'
 import { useProfileStore } from 'src/stores/my-profile'
@@ -164,7 +103,6 @@ import {
 import { accountSession, accountStatus } from 'src/accounts/session'
 import {
   PasskeyAccountError,
-  createLocalStoragePasskeyVaultStore,
   supportsPasskeyPrf,
 } from 'src/accounts/passkey-prf'
 import {
@@ -172,9 +110,22 @@ import {
   hasPasswordVault,
   hasPasswordVaultForAccount,
 } from 'src/accounts/password-vault'
+import { CustodyError } from 'src/accounts/custody'
+import { RelayVaultBackupError } from 'src/accounts/relay-vault-backup'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { TabRpcError } from 'src/utils/tab-rpc'
 import { getFollowerRpcClient } from 'src/utils/tab-rpc-client'
+
+function syncInputValue(event: Event, assign: (value: string) => void): void {
+  const target = event.target as HTMLInputElement | HTMLTextAreaElement | null
+  if (target && typeof target.value === 'string') {
+    assign(target.value)
+  }
+}
+
+function normalizeUsername(value: string): string {
+  return value.trim().replace(/^@+/, '').toLowerCase()
+}
 
 export default defineComponent({
   name: 'SessionLockOverlay',
@@ -190,14 +141,9 @@ export default defineComponent({
   },
   setup() {
     const t = useTranslate()
-    const router = useRouter()
     const unlocking = ref(false)
-    const signingOut = ref(false)
-    const confirmingSignOut = ref(false)
-    const showAllPasskeysOption = ref(false)
-    const unlockingMethod = ref<'password' | 'passkey' | 'default' | null>(null)
+    const unlockingMethod = ref<'password' | 'passkey' | null>(null)
     const unlockError = ref('')
-    const password = ref('')
     const isLocked = computed(() => accountStatus.locked === true)
     const hasAppPinia = Boolean(
       getCurrentInstance()?.appContext.config.globalProperties.$pinia,
@@ -205,8 +151,8 @@ export default defineComponent({
     const accountHint = computed(() => {
       if (hasAppPinia) {
         try {
-          const username = useProfileStore().profile?.username?.trim()
-          if (username) return username
+          const profileUsername = useProfileStore().profile?.username?.trim()
+          if (profileUsername) return profileUsername
         } catch {
           // Ignore unavailable profile store
         }
@@ -214,13 +160,12 @@ export default defineComponent({
       const displayName = accountStatus.account?.displayName?.trim()
       return displayName || ''
     })
+    const username = ref(accountHint.value)
+    const password = ref('')
     const hasPasskey = computed(() => {
       if (!isLocked.value) return false
       try {
-        return (
-          supportsPasskeyPrf() &&
-          createLocalStoragePasskeyVaultStore().listVaults().length > 0
-        )
+        return supportsPasskeyPrf()
       } catch {
         return false
       }
@@ -237,12 +182,19 @@ export default defineComponent({
       }
     })
 
+    watch(accountHint, hint => {
+      if (!username.value.trim() && hint) {
+        username.value = hint
+      }
+    })
+
     watch(isLocked, locked => {
       if (!locked) {
         unlockError.value = ''
         password.value = ''
-        confirmingSignOut.value = false
-        showAllPasskeysOption.value = false
+        username.value = accountHint.value
+      } else if (!username.value.trim() && accountHint.value) {
+        username.value = accountHint.value
       }
     })
 
@@ -261,13 +213,30 @@ export default defineComponent({
         error.code === 'wrong-password'
       ) {
         unlockError.value = t('sessionLock.wrongPassword')
+      } else if (error instanceof RelayVaultBackupError) {
+        switch (error.code) {
+          case 'invalid_credentials':
+          case 'not_found':
+            unlockError.value = t('relayBackup.errorInvalidCredentials')
+            break
+          case 'rate_limited':
+            unlockError.value = t('relayBackup.errorRateLimited')
+            break
+          case 'network_error':
+            unlockError.value = t('relayBackup.errorNetwork')
+            break
+          case 'unsupported':
+            unlockError.value = t('relayBackup.errorUnsupported')
+            break
+          default:
+            unlockError.value = t('sessionLock.unlockFailed')
+            break
+        }
       } else if (error instanceof PasskeyAccountError) {
         if (error.code === 'cancelled') {
           unlockError.value = t('sessionLock.unlockCancelled')
-          showAllPasskeysOption.value = true
         } else if (error.code === 'not_found') {
           unlockError.value = t('sessionLock.passkeyNotFound')
-          showAllPasskeysOption.value = true
         } else if (error.code === 'prf') {
           unlockError.value = t('sessionLock.passkeyPrfFailed')
         } else {
@@ -278,47 +247,89 @@ export default defineComponent({
       }
     }
 
-    async function handlePrimaryUnlock() {
-      if (unlocking.value || signingOut.value) return
-      confirmingSignOut.value = false
-      unlocking.value = true
+    async function handlePasswordUnlock() {
+      if (unlocking.value) return
+      const enteredPassword = password.value
+      if (!enteredPassword.length) return
       unlockError.value = ''
+
+      const enteredHandle = username.value.trim()
+      if (!hasPassword.value && !enteredHandle) {
+        unlockError.value = t('sessionLock.usernameRequired')
+        return
+      }
+
+      unlocking.value = true
+      unlockingMethod.value = 'password'
       try {
         const tabCoordinator = getTabCoordinator()
-        if (hasPassword.value) {
-          unlockingMethod.value = 'password'
-          const entered = password.value
+        const unlockViaRelay = async () => {
           if (tabCoordinator?.isFollower) {
-            const rpc = getFollowerRpcClient()
-            if (rpc) {
-              await rpc.call('session.unlockPassword', { password: entered })
+            await tabCoordinator.requestLeadership()
+          }
+          await accountSession.unlock({
+            method: 'relay-password',
+            handle: enteredHandle,
+            password: enteredPassword,
+          })
+        }
+
+        const normalizedEntered = normalizeUsername(enteredHandle)
+        const normalizedHint = normalizeUsername(accountHint.value)
+        const isDifferentUsername =
+          Boolean(normalizedEntered) &&
+          Boolean(normalizedHint) &&
+          normalizedEntered !== normalizedHint
+
+        if (hasPassword.value && !isDifferentUsername) {
+          try {
+            if (tabCoordinator?.isFollower) {
+              const rpc = getFollowerRpcClient()
+              if (rpc) {
+                await rpc.call('session.unlockPassword', {
+                  password: enteredPassword,
+                })
+              } else {
+                await tabCoordinator.requestLeadership()
+                await accountSession.unlock({
+                  method: 'password',
+                  password: enteredPassword,
+                })
+              }
             } else {
-              await tabCoordinator.requestLeadership()
               await accountSession.unlock({
                 method: 'password',
-                password: entered,
+                password: enteredPassword,
               })
             }
-          } else {
-            await accountSession.unlock({
-              method: 'password',
-              password: entered,
-            })
+          } catch (localError) {
+            const isLocalMismatch =
+              ((localError instanceof PasswordVaultError ||
+                localError instanceof TabRpcError) &&
+                localError.code === 'wrong-password') ||
+              (localError instanceof CustodyError &&
+                localError.code === 'locked')
+            if (!isLocalMismatch || !enteredHandle) {
+              throw localError
+            }
+            try {
+              await unlockViaRelay()
+            } catch (relayError) {
+              if (
+                relayError instanceof RelayVaultBackupError &&
+                (relayError.code === 'invalid_credentials' ||
+                  relayError.code === 'not_found') &&
+                normalizedEntered === normalizedHint
+              ) {
+                throw localError
+              }
+              throw relayError
+            }
           }
-          password.value = ''
-        } else if (hasPasskey.value) {
-          unlockingMethod.value = 'passkey'
-          if (tabCoordinator?.isFollower) {
-            await tabCoordinator.requestLeadership()
-          }
-          await accountSession.unlock({ method: 'passkey' })
         } else {
-          unlockingMethod.value = 'default'
-          if (tabCoordinator?.isFollower) {
-            await tabCoordinator.requestLeadership()
-          }
-          await accountSession.unlock()
+          await unlockViaRelay()
         }
+        password.value = ''
       } catch (error) {
         handleUnlockError(error)
       } finally {
@@ -328,16 +339,7 @@ export default defineComponent({
     }
 
     async function handlePasskeyUnlock() {
-      await runPasskeyUnlock(false)
-    }
-
-    async function handleDiscoverablePasskeyUnlock() {
-      await runPasskeyUnlock(true)
-    }
-
-    async function runPasskeyUnlock(omitAllowCredentials: boolean) {
-      if (unlocking.value || signingOut.value) return
-      confirmingSignOut.value = false
+      if (unlocking.value) return
       unlocking.value = true
       unlockingMethod.value = 'passkey'
       unlockError.value = ''
@@ -346,13 +348,8 @@ export default defineComponent({
         if (tabCoordinator?.isFollower) {
           await tabCoordinator.requestLeadership()
         }
-        await accountSession.unlock(
-          omitAllowCredentials
-            ? { method: 'passkey', omitAllowCredentials: true }
-            : { method: 'passkey' },
-        )
+        await accountSession.unlock({ method: 'passkey' })
         password.value = ''
-        showAllPasskeysOption.value = false
       } catch (error) {
         handleUnlockError(error)
       } finally {
@@ -361,79 +358,19 @@ export default defineComponent({
       }
     }
 
-    function openSignOutConfirm() {
-      if (unlocking.value || signingOut.value) return
-      unlockError.value = ''
-      confirmingSignOut.value = true
-    }
-
-    function cancelSignOutConfirm() {
-      if (signingOut.value) return
-      confirmingSignOut.value = false
-    }
-
-    async function handleConfirmSignOut() {
-      if (signingOut.value || unlocking.value) return
-      signingOut.value = true
-      unlockError.value = ''
-      try {
-        const tabCoordinator = getTabCoordinator()
-        if (tabCoordinator?.isFollower) {
-          await tabCoordinator.requestLeadership().catch(() => undefined)
-        }
-        await accountSession.reset()
-        confirmingSignOut.value = false
-        password.value = ''
-        await router?.replace({ path: '/setup', query: { mode: 'restore' } })
-      } catch {
-        unlockError.value = t('sessionLock.signOutFailed')
-      } finally {
-        signingOut.value = false
-      }
-    }
-
     return {
       isLocked,
       hasPasskey,
       hasPassword,
-      accountHint,
+      username,
       password,
       unlocking,
-      signingOut,
-      confirmingSignOut,
-      showAllPasskeysOption,
       unlockingMethod,
       unlockError,
-      handlePrimaryUnlock,
+      syncInputValue,
+      handlePasswordUnlock,
       handlePasskeyUnlock,
-      handleDiscoverablePasskeyUnlock,
-      openSignOutConfirm,
-      cancelSignOutConfirm,
-      handleConfirmSignOut,
     }
   },
 })
 </script>
-
-<style scoped>
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-  clip-path: inset(50%);
-}
-
-.session-lock-escape {
-  border-top: 1px solid var(--ui-border-subtle);
-}
-
-.session-lock-escape__confirm {
-  padding-top: 0.25rem;
-}
-</style>

@@ -33,6 +33,7 @@ jest.mock('../accounts/session', () => ({
   accountSession: {
     retry: jest.fn(async () => undefined),
     activatePending: jest.fn(async () => undefined),
+    sealPendingWithPassword: jest.fn(async () => undefined),
     stage: jest.fn(async () => undefined),
     snapshot: jest.fn(async () => ({
       revision: 0,
@@ -65,6 +66,13 @@ const mockCreateDirect = jest.fn(async (_name = '') => ({
   attemptId: 'direct-attempt-id',
   discoveredRelayUrl: undefined,
 }))
+const mockStageRestoredRoot = jest.fn(
+  async (_readRoot: () => Promise<Uint8Array>) => ({
+    isRestore: true,
+    attemptId: 'restored-attempt-id',
+    discoveredRelayUrl: undefined,
+  }),
+)
 
 jest.mock('../accounts/ceremony', () => ({
   createAccountCeremony: () => ({
@@ -75,6 +83,7 @@ jest.mock('../accounts/ceremony', () => ({
     confirm: mockConfirm,
     choose: mockChoose,
     createDirect: mockCreateDirect,
+    stageRestoredRoot: mockStageRestoredRoot,
   }),
   recoveryErrorMessage: (err: unknown) =>
     (err as Error)?.message ?? 'Account operation failed',
@@ -1245,6 +1254,146 @@ describe('Setup restore 3-way tab toggle', () => {
     } finally {
       view.unmount()
       mockCurrentRoute.value.query = {}
+    }
+  })
+
+  test('displays Lotus xpi1 address instead of raw 0x EVM address on Confirm identity when pendingLotusAddress is present', async () => {
+    const lotusAddr =
+      'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqs2c9a6'
+    Object.assign(mockAccount, {
+      status: 'pending',
+      pending: {
+        status: 'staging',
+        account: {
+          displayName: 'Alice',
+          descriptor: 'ms10tests',
+          fingerprint: 'fp-lotus',
+          receipt: {
+            operationId: 'attempt-lotus',
+            context: { accountId: 'acct-lotus' },
+          },
+        },
+        expectedActive: { revision: 0, accountId: null },
+      },
+      pendingReady: true,
+      pendingIdentityAddress: '0x00000000000000000000000000000000000000Aa',
+      pendingLotusAddress: lotusAddr,
+    })
+    const view = render()
+    try {
+      await flushPromises()
+      expect(view.get('[data-test="pending-identity-address"]').text()).toBe(
+        lotusAddr,
+      )
+      expect(
+        view.get('[data-test="pending-identity-address"]').text(),
+      ).not.toContain('0x')
+    } finally {
+      Object.assign(mockAccount, {
+        status: 'fresh',
+        account: null,
+        pending: null,
+        pendingReady: false,
+        pendingIdentityAddress: null,
+        pendingLotusAddress: null,
+      })
+      view.unmount()
+    }
+  })
+
+  test('password restore reuses the entered password to seal local vault and skips redundant vault protection prompt', async () => {
+    const relayBackup = await import('../accounts/relay-vault-backup')
+    const { accountSession: mockedSession } =
+      await import('../accounts/session')
+    const seed = new Uint8Array(32).fill(0x5a)
+    const restoreSpy = jest
+      .spyOn(relayBackup, 'restoreRelayVaultBackupWithOpaquePassword')
+      .mockResolvedValueOnce({
+        seed,
+        envelope: {} as never,
+        updatedAtMs: Date.now(),
+        opaqueHandle: 'alice',
+      })
+    const existingAccount = {
+      displayName: 'Existing',
+      descriptor: 'ms10existing',
+      fingerprint: 'fp-existing',
+      receipt: {
+        operationId: 'op-existing',
+        context: { accountId: 'acct-existing' },
+      },
+    }
+    Object.assign(mockAccount, {
+      status: 'ready',
+      account: existingAccount,
+      pending: null,
+      pendingReady: false,
+    })
+    const sealSpy = jest.mocked(mockedSession.sealPendingWithPassword!)
+    sealSpy.mockClear()
+    mockStageRestoredRoot.mockImplementationOnce(async () => {
+      Object.assign(mockAccount, {
+        status: 'pending',
+        pending: {
+          status: 'staging',
+          account: {
+            displayName: 'Alice',
+            descriptor: 'ms10restored',
+            fingerprint: 'fp-restored',
+            receipt: {
+              operationId: 'attempt-pw-restore',
+              context: { accountId: 'acct-restored' },
+            },
+          },
+          expectedActive: { revision: 1, accountId: 'acct-existing' },
+        },
+        pendingReady: true,
+        pendingIdentityAddress: '0x00000000000000000000000000000000000000Bb',
+        pendingLotusAddress:
+          'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqs2c9a6',
+      })
+      return {
+        attemptId: 'attempt-pw-restore',
+        isRestore: true,
+        discoveredRelayUrl: undefined,
+      }
+    })
+
+    const view = render()
+    try {
+      await view
+        .findComponent('[data-test="replace-ack"]')
+        .vm.$emit('update:modelValue', true)
+      await flushPromises()
+      await view.get('[data-test="restore-account"]').trigger('click')
+      await flushPromises()
+      await view
+        .get('[data-test="restore-relay-handle-input"] input')
+        .setValue('alice')
+      await view
+        .get('[data-test="restore-relay-password-input"] input')
+        .setValue('my-relay-password-2026')
+      await flushPromises()
+      await view
+        .get('[data-test="restore-relay-password-form-el"]')
+        .trigger('submit')
+      await flushPromises()
+
+      expect(sealSpy).toHaveBeenCalledWith('my-relay-password-2026')
+      expect(view.find('[data-test="vault-protection-card"]').exists()).toBe(
+        false,
+      )
+    } finally {
+      restoreSpy.mockRestore()
+      Object.assign(mockAccount, {
+        status: 'fresh',
+        account: null,
+        pending: null,
+        pendingReady: false,
+        pendingIdentityAddress: null,
+        pendingLotusAddress: null,
+      })
+      view.unmount()
     }
   })
 })

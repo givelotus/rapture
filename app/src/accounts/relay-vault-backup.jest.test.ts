@@ -776,4 +776,71 @@ describe('relay-vault-backup', () => {
     expect(from2.seed).toEqual(seed)
     from2.seed.fill(0)
   })
+
+  test('evaluateBrowserPasskeyPrfForRelayBackup accepts plain 32-number Array PRF output and Array rawId from browser password manager extensions', async () => {
+    const { evaluateBrowserPasskeyPrfForRelayBackup } =
+      await import('./relay-vault-backup')
+    const expectedPrf = Array.from({ length: 32 }, (_, i) => (i * 7 + 3) & 0xff)
+    const expectedCredId = [10, 20, 30, 40, 50, 60]
+
+    const originalIsSecureContext = globalThis.isSecureContext
+    const originalPublicKeyCredential = globalThis.PublicKeyCredential
+    const originalNavigator = globalThis.navigator
+    const originalLocation = globalThis.location
+    try {
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: true,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: function PublicKeyCredential() {},
+      })
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { hostname: 'app.rapture.im' },
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {
+          credentials: {
+            create: jest.fn(),
+            get: jest.fn(async () => ({
+              id: 'ChQeKDI8',
+              rawId: expectedCredId,
+              getClientExtensionResults: () => ({
+                prf: {
+                  results: {
+                    first: expectedPrf,
+                  },
+                },
+              }),
+            })),
+          },
+        },
+      })
+
+      const result = await evaluateBrowserPasskeyPrfForRelayBackup()
+      expect(Array.from(result.prfOutput)).toEqual(expectedPrf)
+      expect(Array.from(result.credentialId)).toEqual(expectedCredId)
+      result.prfOutput.fill(0)
+    } finally {
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: originalIsSecureContext,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: originalPublicKeyCredential,
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: originalNavigator,
+      })
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: originalLocation,
+      })
+    }
+  })
 })
