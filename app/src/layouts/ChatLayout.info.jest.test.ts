@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 
@@ -502,5 +504,58 @@ describe('ChatLayout clickable header identity', () => {
     await identityBtn.trigger('click')
     await flushPromises()
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('keeps the chat header toolbar fixed-height with 36px contact and group avatars', async () => {
+    const dm = mountHeader({
+      params: { address: '0x1111111111111111111111111111111111111111' },
+      query: {},
+    })
+    await flushPromises()
+
+    expect(dm.wrapper.find('.chat-header-toolbar').exists()).toBe(true)
+    const contactAvatar = dm.wrapper.get(
+      '[data-testid="chat-header-identity"] > div',
+    )
+    expect(contactAvatar.attributes('size')).toBe('36px')
+
+    const groupId = 'group-conv-height'
+    mockChatStoreState.conversations = {
+      [groupId]: {
+        id: groupId,
+        kind: 'group',
+        name: 'Builders',
+        address: groupId,
+        participants: [
+          '0x1111111111111111111111111111111111111111',
+          '0x2222222222222222222222222222222222222222',
+          '0x9999999999999999999999999999999999999999',
+        ],
+      },
+    }
+    const group = mountHeader({
+      params: { address: groupId },
+      query: {},
+    })
+    await flushPromises()
+
+    expect(group.wrapper.find('.chat-header-toolbar').exists()).toBe(true)
+    expect(
+      group.wrapper
+        .get('[data-testid="chat-header-group-avatar"]')
+        .attributes('size'),
+    ).toBe('36px')
+
+    // .chat-header-toolbar lives inside <UiHeader>, whose ResizeObserver writes
+    // --ui-header-height (initialized to 0px, measuring toolbar + 1px border).
+    // Pinning literal 50px avoids both initial collapse and a +1px/frame loop.
+    const layoutSource = readFileSync(
+      resolve(__dirname, './ChatLayout.vue'),
+      'utf8',
+    )
+    const toolbarRule = layoutSource.match(/\.chat-header-toolbar\s*\{[^}]*\}/)
+    expect(toolbarRule?.[0]).toContain('height: 50px;')
+    expect(toolbarRule?.[0]).toContain('min-height: 50px;')
+    expect(toolbarRule?.[0]).not.toContain('--ui-header-height')
   })
 })
