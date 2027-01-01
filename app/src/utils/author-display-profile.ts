@@ -3,6 +3,13 @@ import type { ChainAddress } from '@frank/wallet/chain'
 import { getRelayClient } from '../composables/useRelayClient'
 import { relayHandleOf } from 'src/utils/contact-username'
 import { inferCuratedBotAttributes } from 'src/utils/curated-bots'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  normalizeCompressedPubKeyHex,
+  pubkeyHexFromBytes,
+  resolveIdentityKeyInRecord,
+} from 'src/utils/pubkey-identity'
+import { shortDisplayAddress } from 'src/utils/short-address'
 
 /** Display fields only: this projection does not authenticate or normalize stored profiles. */
 export interface AuthorDisplayProfile {
@@ -65,8 +72,33 @@ function hasResolvedFields(profile?: AuthorDisplayProfile): boolean {
     profile.username ||
     profile.accountType !== undefined ||
     profile.botRole !== undefined ||
-    profile.isBot !== undefined,
+    profile.isBot !== undefined ||
+    profile.pubKey,
   )
+}
+
+function cacheAuthorDisplayProfile(
+  normalizedKey: string,
+  profile: AuthorDisplayProfile,
+  now: number,
+): void {
+  const keys = new Set<string>([normalizedKey])
+  const keyPubHex = normalizeCompressedPubKeyHex(normalizedKey)
+  if (keyPubHex) {
+    keys.add(keyPubHex)
+    const derivedEvm = evmAddressFromCompressedPubKeyHex(keyPubHex)
+    if (derivedEvm) keys.add(derivedEvm)
+  }
+  const resolvedPubHex = pubkeyHexFromBytes(profile.pubKey)
+  if (resolvedPubHex) {
+    keys.add(resolvedPubHex)
+    const derivedEvm = evmAddressFromCompressedPubKeyHex(resolvedPubHex)
+    if (derivedEvm) keys.add(derivedEvm)
+  }
+  for (const key of keys) {
+    cachedAuthorProfiles[key] = profile
+    resolvedTimestamps.set(key, now)
+  }
 }
 
 export function getCachedAuthorDisplayProfile(
@@ -74,7 +106,79 @@ export function getCachedAuthorDisplayProfile(
 ): AuthorDisplayProfile | undefined {
   const key = normalizeAuthorAddressKey(address)
   if (!key) return undefined
-  return cachedAuthorProfiles[key]
+  if (Object.prototype.hasOwnProperty.call(cachedAuthorProfiles, key)) {
+    return cachedAuthorProfiles[key]
+  }
+  return resolveIdentityKeyInRecord(cachedAuthorProfiles, key)?.value
+}
+
+export function mergeAuthorDisplayProfiles(
+  contactProfile?: AuthorDisplayProfile,
+  cachedProfile?: AuthorDisplayProfile,
+): AuthorDisplayProfile | undefined {
+  if (!contactProfile && !cachedProfile) {
+    return undefined
+  }
+  const contactName =
+    contactProfile?.name && contactProfile.name !== 'Loading...'
+      ? contactProfile.name
+      : undefined
+  const cachedName =
+    cachedProfile?.name && cachedProfile.name !== 'Loading...'
+      ? cachedProfile.name
+      : undefined
+  const name = contactName || cachedName
+  const username = contactProfile?.username || cachedProfile?.username
+  const accountType = contactProfile?.accountType ?? cachedProfile?.accountType
+  const botRole = contactProfile?.botRole ?? cachedProfile?.botRole
+  const isBot = contactProfile?.isBot ?? cachedProfile?.isBot
+  const pubKey = contactProfile?.pubKey ?? cachedProfile?.pubKey
+  if (
+    !name &&
+    !username &&
+    accountType === undefined &&
+    botRole === undefined &&
+    isBot === undefined &&
+    !pubKey
+  ) {
+    return undefined
+  }
+  return {
+    ...(name ? { name } : {}),
+    ...(username ? { username } : {}),
+    ...(accountType !== undefined ? { accountType } : {}),
+    ...(botRole !== undefined ? { botRole } : {}),
+    ...(isBot !== undefined ? { isBot } : {}),
+    ...(pubKey ? { pubKey } : {}),
+  }
+}
+
+export function formatAuthorDisplayName(
+  address?: string | null,
+  profile?: AuthorDisplayProfile,
+): string {
+  if (profile?.name && profile.name !== 'Loading...') {
+    return profile.name
+  }
+  if (profile?.username) {
+    return profile.username.startsWith('@')
+      ? profile.username
+      : `@${profile.username}`
+  }
+  if (address && address.trim()) {
+    return shortDisplayAddress(address, profile?.pubKey) || 'Anonymous'
+  }
+  return 'Anonymous'
+}
+
+export function isAuthorDisplayAddress(
+  address?: string | null,
+  profile?: AuthorDisplayProfile,
+): boolean {
+  if ((profile?.name && profile.name !== 'Loading...') || profile?.username) {
+    return false
+  }
+  return Boolean(address && address.trim())
 }
 
 export function clearAuthorDisplayProfileCache(): void {
@@ -91,7 +195,7 @@ export async function fetchAuthorDisplayProfile(
   const normalizedKey = normalizeAuthorAddressKey(address)
   if (!normalizedKey) return undefined
 
-  const existing = cachedAuthorProfiles[normalizedKey]
+  const existing = getCachedAuthorDisplayProfile(normalizedKey)
   const lastResolvedAt = resolvedTimestamps.get(normalizedKey)
   if (lastResolvedAt !== undefined) {
     const ttl = hasResolvedFields(existing) ? HIT_TTL_MS : MISS_TTL_MS
@@ -171,23 +275,23 @@ export async function fetchAuthorDisplayProfile(
           ? profileInfo.botRole
           : inferred.botRole
 
+      const pubKey = authorDisplayProfile(profileInfo).pubKey
       const resolved: AuthorDisplayProfile = {
         ...(name ? { name } : {}),
         ...(username ? { username } : {}),
         ...(accountType !== undefined ? { accountType } : {}),
         ...(botRole !== undefined ? { botRole } : {}),
         ...(isBot !== undefined ? { isBot } : {}),
-        ...(profileInfo?.pubKey instanceof Uint8Array
-          ? { pubKey: profileInfo.pubKey }
-          : {}),
+        ...(pubKey ? { pubKey } : {}),
       }
 
-      resolvedTimestamps.set(normalizedKey, Date.now())
+      const now = Date.now()
+      resolvedTimestamps.set(normalizedKey, now)
       if (hasResolvedFields(resolved)) {
-        cachedAuthorProfiles[normalizedKey] = resolved
+        cacheAuthorDisplayProfile(normalizedKey, resolved, now)
         return resolved
       }
-      return cachedAuthorProfiles[normalizedKey]
+      return getCachedAuthorDisplayProfile(normalizedKey)
     } finally {
       inFlightLookups.delete(normalizedKey)
     }

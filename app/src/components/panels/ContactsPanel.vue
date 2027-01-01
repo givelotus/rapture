@@ -344,6 +344,7 @@ import {
   useReactiveOwnCanonicalAddress,
   type PubKeyInput,
 } from 'src/utils/own-address'
+import { shortDisplayAddress } from 'src/utils/short-address'
 import {
   searchMonadProfiles,
   decodeProfileBytes,
@@ -546,9 +547,7 @@ export default defineComponent({
 
     function formatAddrCompact(address: string): string {
       if (!address) return ''
-      return address.length > 13
-        ? `${address.slice(0, 6)}...${address.slice(-4)}`
-        : address
+      return shortDisplayAddress(address)
     }
 
     function formatContactAddrCompact(
@@ -556,11 +555,7 @@ export default defineComponent({
       pubKey?: PubKeyInput,
     ): string {
       if (!address) return ''
-      const display =
-        pubKey && typeof formatContactDisplayAddress === 'function'
-          ? formatContactDisplayAddress(address, pubKey)
-          : address
-      return formatAddrCompact(display)
+      return shortDisplayAddress(address, pubKey)
     }
 
     function contactDisplayName(item: ContactRow): string {

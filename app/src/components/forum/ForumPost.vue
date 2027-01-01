@@ -311,7 +311,14 @@ import {
   UiSpinner,
   UiTooltip,
 } from 'src/components/ui'
-import { authorDisplayProfile } from 'src/utils/author-display-profile'
+import {
+  authorDisplayProfile,
+  formatAuthorDisplayName,
+  getCachedAuthorDisplayProfile,
+  isAuthorDisplayAddress,
+  mergeAuthorDisplayProfiles,
+  prefetchAuthorDisplayProfiles,
+} from 'src/utils/author-display-profile'
 import { parseGameAnnouncement } from 'src/utils/game-announcement'
 
 import { MessageWithReplies, useForumStore } from 'src/stores/forum'
@@ -327,12 +334,10 @@ import { formatCompactAmount, formatRawAmount } from 'src/utils/chain-amount'
 import { openExternalUrl } from 'src/utils/external-url'
 import { FORUM_SLOW_MS, forumFailureText } from 'src/utils/forum-failure'
 import {
-  formatContactDisplayAddress,
   isKnownOwnAddress,
   sameCanonicalAddress,
   useReactiveOwnCanonicalAddress,
   useReactiveOwnAddresses,
-  type PubKeyInput,
 } from 'src/utils/own-address'
 
 function cleanBodyText(text?: string, title?: string): string {
@@ -440,9 +445,18 @@ export default defineComponent({
       expandedEntries: {} as Record<number, boolean>,
     }
   },
+  mounted() {
+    this.prefetchMessageAuthorProfiles()
+  },
   watch: {
     'message.payloadDigest'() {
       this.expandedEntries = {}
+    },
+    'message.poster'() {
+      this.prefetchMessageAuthorProfiles()
+    },
+    'message.replies'() {
+      this.prefetchMessageAuthorProfiles()
     },
   },
   emits: ['set-topic'],
@@ -462,6 +476,22 @@ export default defineComponent({
     }
   },
   methods: {
+    prefetchMessageAuthorProfiles() {
+      const posters: string[] = []
+      if (this.message?.poster && !this.isAuthorMe(this.message)) {
+        posters.push(this.message.poster)
+      }
+      if (Array.isArray(this.message?.replies)) {
+        for (const reply of this.message.replies) {
+          if (reply?.poster && !this.isAuthorMe(reply)) {
+            posters.push(reply.poster)
+          }
+        }
+      }
+      if (posters.length > 0) {
+        void prefetchAuthorDisplayProfiles(posters)
+      }
+    },
     formatVoteWeight(value: string) {
       return formatCompactAmount(this.stampChain, value)
     },
@@ -521,23 +551,6 @@ export default defineComponent({
     markedMessage(text?: string, title?: string) {
       return renderMarkdown(cleanBodyText(text, title), isDarkTheme.value)
     },
-    formatAddress(address?: string, pubKey?: PubKeyInput): string {
-      if (!address || typeof address !== 'string') {
-        return 'Anonymous'
-      }
-      const trimmed = address.trim()
-      if (!trimmed) {
-        return 'Anonymous'
-      }
-      const display =
-        pubKey && typeof formatContactDisplayAddress === 'function'
-          ? formatContactDisplayAddress(trimmed, pubKey)
-          : trimmed
-      if (display.length <= 14) {
-        return display
-      }
-      return `${display.slice(0, 8)}...${display.slice(-6)}`
-    },
     isAuthorMe(message?: MessageWithReplies): boolean {
       const msg = message ?? this.message
       if (!msg) return false
@@ -594,19 +607,7 @@ export default defineComponent({
         const profile = authorDisplayProfile(this.myProfile?.profile)
         return profile.name || profile?.username || 'You'
       }
-      if (msg.poster && this.haveContact(msg.poster)) {
-        const contactProfile = authorDisplayProfile(
-          this.getContactProfile(msg.poster),
-        )
-        if (contactProfile?.name) {
-          return contactProfile.name
-        }
-        return this.formatAddress(msg.poster, contactProfile?.pubKey)
-      }
-      if (msg.poster) {
-        return this.formatAddress(msg.poster)
-      }
-      return 'Anonymous'
+      return formatAuthorDisplayName(msg.poster, this.authorProfile(msg))
     },
     authorRoute(message?: MessageWithReplies): string | undefined {
       const msg = message ?? this.message
@@ -622,14 +623,7 @@ export default defineComponent({
     isAuthorAddress(message?: MessageWithReplies): boolean {
       const msg = message ?? this.message
       if (!msg || this.isAuthorMe(msg)) return false
-      if (
-        msg.poster &&
-        this.haveContact(msg.poster) &&
-        authorDisplayProfile(this.getContactProfile(msg.poster)).name
-      ) {
-        return false
-      }
-      return Boolean(msg.poster)
+      return isAuthorDisplayAddress(msg.poster, this.authorProfile(msg))
     },
     authorAddress(message?: MessageWithReplies): string {
       const msg = message ?? this.message
@@ -653,10 +647,14 @@ export default defineComponent({
       if (this.isAuthorMe(msg)) {
         return authorDisplayProfile(this.myProfile?.profile)
       }
-      if (msg?.poster && this.haveContact(msg.poster)) {
-        return authorDisplayProfile(this.getContactProfile(msg.poster))
+      if (!msg?.poster) {
+        return undefined
       }
-      return undefined
+      const contactProfile = this.haveContact(msg.poster)
+        ? authorDisplayProfile(this.getContactProfile(msg.poster))
+        : undefined
+      const cachedProfile = getCachedAuthorDisplayProfile(msg.poster)
+      return mergeAuthorDisplayProfiles(contactProfile, cachedProfile)
     },
     resolveVoteUnitValue(): bigint {
       const customDisplay = String(
