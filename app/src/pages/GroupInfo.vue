@@ -653,7 +653,6 @@
                   class="group-invite-link-pill font-mono text-caption"
                   :title="activeInvite.url"
                   data-test="group-invite-url"
-                  @click="showInviteQrDialog = true"
                 >
                   {{ activeInvite.url }}
                 </div>
@@ -2116,7 +2115,6 @@ export default defineComponent({
   text-overflow: ellipsis;
   white-space: nowrap;
   user-select: all;
-  cursor: pointer;
   padding: 6px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, currentColor 6%, transparent);

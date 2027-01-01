@@ -4,11 +4,16 @@ import { defineComponent, h } from 'vue'
 
 let mockLotusNetwork: 'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest' =
   'lotus-mainnet'
+let mockChainIdentifier = 'lotus-mainnet'
 const mockResolveUsername = jest.fn()
 const mockResolveOpenHandle = jest.fn()
 const mockConfirmedHandle = jest.fn<string | null | undefined, [string]>(
   () => undefined,
 )
+
+jest.mock('../../composables/useRelayClient', () => ({
+  getRelayClient: () => ({ chainIdentifier: mockChainIdentifier }),
+}))
 
 jest.mock('../../utils/chain-address', () => ({
   isChainAddress: (value: string) =>
@@ -47,6 +52,7 @@ jest.mock('../../stores/contacts', () => ({
   pendingRelayData: { profile: { name: 'Loading...' } },
 }))
 
+import { OpenHandleError } from '@frank/cashweb/directory'
 import ContactAddressInput from './ContactAddressInput.vue'
 import {
   buildContactDirectoryEntries,
@@ -153,6 +159,7 @@ const BOT_PUB =
 beforeEach(() => {
   jest.clearAllMocks()
   mockLotusNetwork = 'lotus-mainnet'
+  mockChainIdentifier = 'lotus-mainnet'
   mockConfirmedHandle.mockReturnValue(undefined)
   mockResolveUsername.mockResolvedValue(undefined)
   mockResolveOpenHandle.mockResolvedValue(null)
@@ -381,6 +388,141 @@ describe('ContactAddressInput.vue', () => {
           address: 'xpi1pbob00000000000000000000000000000000',
           label: 'Bob',
           username: 'bob',
+        },
+      ],
+    ])
+    wrapper.unmount()
+  })
+
+  it('invalidates stale in-flight lookups when modelValue changes so no stale select is emitted', async () => {
+    let resolveLookup!: (value: { username: string; address: string }) => void
+    mockResolveUsername.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveLookup = resolve
+        }),
+    )
+    const wrapper = mount(ContactAddressInput, {
+      props: {
+        modelValue: '@slowuser',
+        mode: 'picker',
+      },
+      global: { stubs, mocks: { $t: tMock } },
+    })
+
+    await wrapper
+      .get('[data-test="contact-address-submit-btn"]')
+      .trigger('click')
+    expect(
+      (
+        wrapper.get('[data-test="contact-address-input-field"]')
+          .element as HTMLInputElement
+      ).disabled,
+    ).toBe(true)
+
+    // Parent clears modelValue (e.g. switching conversations in GroupInfo)
+    await wrapper.setProps({ modelValue: '' })
+    expect(
+      (
+        wrapper.get('[data-test="contact-address-input-field"]')
+          .element as HTMLInputElement
+      ).disabled,
+    ).toBe(false)
+
+    // Late resolution from the old lookup must be ignored
+    resolveLookup({
+      username: 'slowuser',
+      address: 'xpi1pslow0000000000000000000000000000000',
+    })
+    await flushPromises()
+    expect(wrapper.emitted('select')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('does not bypass OpenHandleError security failures with an unauthenticated relay lookup', async () => {
+    mockResolveOpenHandle.mockRejectedValueOnce(
+      new OpenHandleError('KEY_CHANGED', 'Pinned key changed'),
+    )
+    const wrapper = mount(ContactAddressInput, {
+      props: {
+        modelValue: 'alice@example.com',
+        mode: 'picker',
+      },
+      global: { stubs, mocks: { $t: tMock } },
+    })
+
+    await wrapper
+      .get('[data-test="contact-address-submit-btn"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(mockResolveUsername).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="input-error"]').text()).toContain(
+      'alice@example.com',
+    )
+    expect(wrapper.emitted('select')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('prefers the active chain payment address from open-handle resolution and does not cap picker suggestions at 8', async () => {
+    mockChainIdentifier = 'lotus-mainnet'
+    mockResolveOpenHandle.mockResolvedValueOnce({
+      handle: {
+        local: 'alice',
+        domain: 'example.com',
+        handle: 'alice@example.com',
+      },
+      discovery: {},
+      record: {
+        payments: {
+          'monad-testnet': {
+            address: '0x1111111111111111111111111111111111111111',
+          },
+          'lotus-mainnet': {
+            address: 'xpi1palice000000000000000000000000000000',
+          },
+        },
+      },
+    })
+
+    const manyEntries: ContactDirectoryEntry[] = Array.from(
+      { length: 12 },
+      (_, idx) => ({
+        address: `xpi1puser${String(idx).padStart(2, '0')}000000000000000000000000000000`,
+        name: `User ${idx}`,
+        username: `user${idx}`,
+        displayAddress: `xpi1puser${String(idx).padStart(2, '0')}000000000000000000000000000000`,
+        shortDisplay: `xpi1pu...00${String(idx).padStart(2, '0')}`,
+        isBot: false,
+      }),
+    )
+
+    const wrapper = mount(ContactAddressInput, {
+      props: {
+        modelValue: '',
+        mode: 'picker',
+        entries: manyEntries,
+      },
+      global: { stubs, mocks: { $t: tMock } },
+    })
+
+    await wrapper
+      .get('[data-test="contact-address-input-field"]')
+      .trigger('focus')
+    expect(
+      wrapper.findAll('[data-test="contact-address-suggestion-item"]'),
+    ).toHaveLength(12)
+
+    await wrapper.setProps({ modelValue: 'alice@example.com' })
+    await wrapper
+      .get('[data-test="contact-address-submit-btn"]')
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('select')).toEqual([
+      [
+        {
+          address: 'xpi1palice000000000000000000000000000000',
+          username: 'alice@example.com',
         },
       ],
     ])

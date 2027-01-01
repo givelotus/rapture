@@ -101,6 +101,8 @@ import {
   type PropType,
 } from 'vue'
 import { isValidCanonicalUsername } from '@frank/codec'
+import { OpenHandleError } from '@frank/cashweb/directory'
+import { getRelayClient } from '../../composables/useRelayClient'
 import {
   UiAvatar,
   UiBadge,
@@ -277,7 +279,7 @@ export default defineComponent({
         props.entries,
         props.modelValue,
         props.excludeAddresses,
-      ).slice(0, 8)
+      )
     })
 
     const showDropdown = computed(
@@ -321,6 +323,8 @@ export default defineComponent({
     watch(
       () => props.modelValue,
       next => {
+        lookupSeq += 1
+        resolving.value = false
         resolutionError.value = ''
         if (!selectedEntry.value) return
         const trimmed = next.trim().toLowerCase()
@@ -416,42 +420,65 @@ export default defineComponent({
         }
       }
 
-      // Try open-handle/1 resolution first; fall back to direct relay username lookup.
-      try {
-        if (typeof resolveAppOpenHandle === 'function') {
-          const openHandle = await resolveAppOpenHandle(handle)
-          if (openHandle) {
-            const payments = openHandle.record.payments
-            if (payments) {
-              for (const entry of Object.values(payments)) {
-                if (entry?.address && isChainAddress(entry.address)) {
-                  return {
-                    address: safeCanonicalizeAddress(entry.address),
-                    username: openHandle.handle.handle,
-                  }
-                }
-              }
+      // Try open-handle/1 resolution first; never bypass OpenHandleError security/integrity errors.
+      const isLoopbackHost =
+        /^localhost(?::\d+)?$/i.test(candidate.relayHost) ||
+        /^127\.0\.0\.1(?::\d+)?$/.test(candidate.relayHost) ||
+        /^\[::1\](?::\d+)?$/.test(candidate.relayHost)
+
+      if (!isLoopbackHost && typeof resolveAppOpenHandle === 'function') {
+        let openHandle = null
+        try {
+          openHandle = await resolveAppOpenHandle(handle)
+        } catch (error) {
+          if (
+            error instanceof OpenHandleError ||
+            (error instanceof Error && error.name === 'OpenHandleError')
+          ) {
+            throw error
+          }
+          // Fall through to direct relay hostname lookup for non-OpenHandleError failures
+        }
+        if (openHandle) {
+          const payments = openHandle.record.payments
+          if (payments) {
+            let activeChainId: string | undefined
+            try {
+              activeChainId = getRelayClient?.()?.chainIdentifier
+            } catch {
+              activeChainId = undefined
             }
-            const relayEndpoint =
-              openHandle.record.messaging?.cashweb?.relay ??
-              openHandle.discovery.relay ??
-              openHandle.discovery.relays?.[0]?.endpoint
-            if (relayEndpoint) {
-              const holder = await resolveUsername(
-                openHandle.handle.local,
-                relayEndpoint,
-              )
-              if (holder) {
+            const paymentCandidates = [
+              ...(activeChainId ? [payments[activeChainId]] : []),
+              ...Object.values(payments),
+            ]
+            for (const entry of paymentCandidates) {
+              if (entry?.address && isChainAddress(entry.address)) {
                 return {
-                  address: safeCanonicalizeAddress(holder.address),
+                  address: safeCanonicalizeAddress(entry.address),
                   username: openHandle.handle.handle,
                 }
               }
             }
           }
+          const relayEndpoint =
+            openHandle.record.messaging?.cashweb?.relay ??
+            openHandle.discovery.relay ??
+            openHandle.discovery.relays?.[0]?.endpoint
+          if (relayEndpoint) {
+            const holder = await resolveUsername(
+              openHandle.handle.local,
+              relayEndpoint,
+            )
+            if (holder) {
+              return {
+                address: safeCanonicalizeAddress(holder.address),
+                username: openHandle.handle.handle,
+              }
+            }
+          }
+          return null
         }
-      } catch {
-        // Fall through to direct relay hostname lookup
       }
 
       const fallbackRelay = normalizeRelayUrlFromHost(candidate.relayHost)
