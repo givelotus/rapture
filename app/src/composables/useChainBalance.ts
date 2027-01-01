@@ -30,6 +30,7 @@ import {
 } from '@frank/wallet/chain'
 import { getMessagingChain } from './useRelayClient'
 import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
+import { parseRetryAfterMs } from '@frank/wallet/relay-upstream-cooldown'
 import { accountSession, accountStatus } from '../accounts/session'
 import { openUtxoWallet } from '../accounts/utxo-wallets'
 import { openEvmWallet } from '../accounts/evm-wallets'
@@ -407,6 +408,168 @@ const EMPTY_STATE: ChainBalanceState = {
   hasError: false,
 }
 
+export const EVM_RATE_LIMIT_MAX_RETRIES = 3
+export const EVM_RATE_LIMIT_BASE_DELAY_MS = 1_500
+export const EVM_RATE_LIMIT_MAX_DELAY_MS = 30_000
+export const EVM_BALANCE_MAX_CONCURRENCY = 2
+export const EVM_BALANCE_STAGGER_MS = 150
+
+export interface EvmRateLimitInfo {
+  readonly rateLimited: boolean
+  readonly retryAfterMs?: number
+}
+
+function readHeaderCaseInsensitive(
+  headers: unknown,
+  name: string,
+): string | undefined {
+  if (!headers || typeof headers !== 'object') return undefined
+  if (
+    'get' in headers &&
+    typeof (headers as { get?: unknown }).get === 'function'
+  ) {
+    const val = (headers as { get(k: string): string | null }).get(name)
+    return typeof val === 'string' ? val : undefined
+  }
+  const target = name.toLowerCase()
+  for (const [key, value] of Object.entries(
+    headers as Record<string, unknown>,
+  )) {
+    if (key.toLowerCase() === target && typeof value === 'string') {
+      return value
+    }
+  }
+  return undefined
+}
+
+/**
+ * Inspects an EVM balance / RPC error for HTTP 429 or `rpc_upstream_rate_limited`,
+ * extracting any `Retry-After` header (delta-seconds or HTTP-date).
+ * Relay hourly quota errors (`rpc_hourly_quota`) are intentionally excluded.
+ */
+export function parseEvmRateLimitError(
+  error: unknown,
+  now = Date.now(),
+): EvmRateLimitInfo {
+  if (!error || typeof error !== 'object') return { rateLimited: false }
+  const err = error as {
+    status?: unknown
+    statusCode?: unknown
+    code?: unknown
+    message?: unknown
+    headers?: unknown
+    body?: unknown
+    response?: {
+      status?: unknown
+      statusCode?: unknown
+      headers?: unknown
+      body?: unknown
+    }
+    info?: {
+      responseStatus?: unknown
+      responseHeaders?: unknown
+      responseBody?: unknown
+      response?: {
+        status?: unknown
+        statusCode?: unknown
+        headers?: unknown
+        body?: unknown
+      }
+      error?: { code?: unknown; message?: unknown }
+    }
+  }
+  const textParts = [
+    typeof err.message === 'string' ? err.message : '',
+    typeof err.body === 'string' ? err.body : '',
+    typeof err.response?.body === 'string' ? err.response.body : '',
+    typeof err.info?.responseBody === 'string' ? err.info.responseBody : '',
+    typeof err.info?.response?.body === 'string' ? err.info.response.body : '',
+    typeof err.info?.error?.message === 'string' ? err.info.error.message : '',
+  ]
+  const combinedText = textParts.join(' ')
+  if (combinedText.includes('rpc_hourly_quota')) {
+    return { rateLimited: false }
+  }
+
+  const status =
+    err.status ??
+    err.statusCode ??
+    err.response?.status ??
+    err.response?.statusCode ??
+    err.info?.response?.status ??
+    err.info?.response?.statusCode
+  const responseStatusStr =
+    typeof err.info?.responseStatus === 'string' ? err.info.responseStatus : ''
+  const is429 =
+    status === 429 ||
+    err.code === 429 ||
+    /^429\b/.test(responseStatusStr.trim()) ||
+    combinedText.includes('rpc_upstream_rate_limited') ||
+    /\b429\b/.test(combinedText) ||
+    /too many requests/i.test(combinedText)
+
+  if (!is429) return { rateLimited: false }
+
+  const rawRetryAfter =
+    readHeaderCaseInsensitive(err.headers, 'retry-after') ??
+    readHeaderCaseInsensitive(err.response?.headers, 'retry-after') ??
+    readHeaderCaseInsensitive(err.info?.response?.headers, 'retry-after') ??
+    readHeaderCaseInsensitive(err.info?.responseHeaders, 'retry-after')
+
+  const retryAfterMs = parseRetryAfterMs(rawRetryAfter, now)
+  return {
+    rateLimited: true,
+    ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+  }
+}
+
+/**
+ * Computes jittered exponential backoff (1.5s -> 3s -> 6s) or honours a parsed
+ * `Retry-After` delay with small jitter so concurrent retries do not synchronize.
+ */
+export function computeEvmRateLimitBackoffMs(
+  attempt: number,
+  retryAfterMs?: number,
+  random = Math.random,
+): number {
+  const jitter = Math.round(random() * 250)
+  if (
+    retryAfterMs !== undefined &&
+    Number.isFinite(retryAfterMs) &&
+    retryAfterMs >= 0
+  ) {
+    return Math.min(EVM_RATE_LIMIT_MAX_DELAY_MS, retryAfterMs) + jitter
+  }
+  const base = EVM_RATE_LIMIT_BASE_DELAY_MS * 2 ** Math.max(0, attempt)
+  const jittered = Math.round(base * (0.75 + random() * 0.5))
+  return Math.min(EVM_RATE_LIMIT_MAX_DELAY_MS, jittered)
+}
+
+// Per-chain EVM 429 follow-up retry tracking so rate-limited reads back off gracefully
+// without immediately flipping the UI to "Balance unavailable."
+const evmRateLimitRetries = new Map<
+  string,
+  { revision: number; attempts: number; timer?: ReturnType<typeof setTimeout> }
+>()
+
+function clearEvmRateLimitRetry(chainIdentifier?: string) {
+  if (chainIdentifier !== undefined) {
+    const existing = evmRateLimitRetries.get(chainIdentifier)
+    if (existing?.timer !== undefined) clearTimeout(existing.timer)
+    evmRateLimitRetries.delete(chainIdentifier)
+    return
+  }
+  for (const entry of evmRateLimitRetries.values()) {
+    if (entry.timer !== undefined) clearTimeout(entry.timer)
+  }
+  evmRateLimitRetries.clear()
+}
+
+/** Test hook: cancels pending EVM 429 retry timers. */
+export function resetEvmBalanceSchedulingForTest(): void {
+  clearEvmRateLimitRetry()
+}
+
 // Derived owner observations, keyed by canonical network, never an inventory.
 const secondaryStates = reactive<
   Record<string, ChainBalanceState & { revision: number }>
@@ -533,23 +696,59 @@ function fetchSecondaryBalances(force: boolean, ignoreDue = false) {
     chain => !requested.includes(chain) && due(chain),
   )
   if (rows.length === 0) return
-  const concurrency = Math.min(4, rows.length)
-  let cursor = 0
-  const worker = async () => {
-    while (cursor < rows.length) {
-      if (
-        batchGen !== secondaryBatchGeneration ||
-        multichainConsumers === 0 ||
-        multichainListConsumers === 0
-      ) {
-        break
-      }
-      const chain = rows[cursor++]!
-      await fetchChainBalance(chain, force)
+  const evmRows: string[] = []
+  const nonEvmRows: string[] = []
+  for (const chain of rows) {
+    if (supportedEntry(chain)?.family === 'evm') {
+      evmRows.push(chain)
+    } else {
+      nonEvmRows.push(chain)
     }
   }
-  for (let i = 0; i < concurrency; i++) {
-    void worker()
+  const isBatchActive = () =>
+    batchGen === secondaryBatchGeneration &&
+    multichainConsumers > 0 &&
+    multichainListConsumers > 0
+  if (nonEvmRows.length > 0) {
+    const concurrency = Math.min(4, nonEvmRows.length)
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < nonEvmRows.length) {
+        if (!isBatchActive()) break
+        const chain = nonEvmRows[cursor++]!
+        await fetchChainBalance(chain, force)
+      }
+    }
+    for (let i = 0; i < concurrency; i++) {
+      void worker()
+    }
+  }
+  if (evmRows.length > 0) {
+    const evmConcurrency = Math.min(EVM_BALANCE_MAX_CONCURRENCY, evmRows.length)
+    let evmCursor = 0
+    let evmStartedCount = 0
+    const evmWorker = async (workerIndex: number) => {
+      if (workerIndex > 0 && EVM_BALANCE_STAGGER_MS > 0) {
+        await new Promise<void>(resolve =>
+          setTimeout(resolve, workerIndex * EVM_BALANCE_STAGGER_MS),
+        )
+      }
+      while (evmCursor < evmRows.length) {
+        if (!isBatchActive()) break
+        const chain = evmRows[evmCursor++]!
+        const startedIndex = evmStartedCount++
+        if (startedIndex >= evmConcurrency && EVM_BALANCE_STAGGER_MS > 0) {
+          await new Promise<void>(resolve =>
+            setTimeout(resolve, EVM_BALANCE_STAGGER_MS),
+          )
+          if (!isBatchActive()) break
+        }
+        await fetchChainBalance(chain, force)
+      }
+    }
+    for (let i = 0; i < evmConcurrency; i++) {
+      void evmWorker(i)
+    }
   }
 }
 
@@ -680,11 +879,20 @@ export async function fetchChainBalance(
     secondaryPending.set(chainIdentifier, generation)
     schedulePolling()
     const revision = accountStatus.revision
+    const existingRetry = evmRateLimitRetries.get(chainIdentifier)
+    if (existingRetry?.timer !== undefined) {
+      clearTimeout(existingRetry.timer)
+      existingRetry.timer = undefined
+    }
+    if (existingRetry && existingRetry.revision !== revision) {
+      evmRateLimitRetries.delete(chainIdentifier)
+    }
     const isCurrent = () =>
       secondaryPending.get(chainIdentifier) === generation &&
       accountStatus.status === 'ready' &&
       accountStatus.revision === revision &&
       secondaryChainIdentifier(chain) === chainIdentifier
+    let isEvmEntry = false
     try {
       if (accountStatus.status !== 'ready') {
         delete secondaryStates[chainIdentifier]
@@ -692,6 +900,7 @@ export async function fetchChainBalance(
       }
       const entry = supportedEntry(chainIdentifier)
       if (!entry) throw new Error(`Wallet unavailable for ${chainIdentifier}`)
+      isEvmEntry = entry.family === 'evm'
       await requireRelayWalletRoute(
         loadMonadChainConfigFromEnv().relayBaseUrl,
         chainIdentifier,
@@ -713,6 +922,7 @@ export async function fetchChainBalance(
         )
         if (!isCurrent()) return
         adapter?.getWallet().setCachedBalance(balance)
+        clearEvmRateLimitRetry(chainIdentifier)
         noteBackgroundRead(chainIdentifier, revision, true)
         const formattedBalance = adapter
           ? `${adapter.toDisplayAmount(balance)} ${adapter.unit}`
@@ -756,6 +966,7 @@ export async function fetchChainBalance(
         ).getUnconfirmedIncomingBalance?.() ?? 0n
       const totalBalance = balance + unconfirmedIncoming
       adapter?.getWallet().setCachedBalance(balance)
+      clearEvmRateLimitRetry(chainIdentifier)
       noteBackgroundRead(chainIdentifier, revision, true)
       const confirmedFormatted = `${formatter.toDisplayAmount(balance)} ${
         formatter.unit
@@ -786,8 +997,58 @@ export async function fetchChainBalance(
       }
     } catch (err) {
       if (!isCurrent()) return
-      noteBackgroundRead(chainIdentifier, revision, false)
       const routeMissing = err instanceof RelayWalletRouteUnavailableError
+      if (isEvmEntry && !routeMissing) {
+        const rateLimit = parseEvmRateLimitError(err)
+        if (rateLimit.rateLimited) {
+          const prev = evmRateLimitRetries.get(chainIdentifier)
+          const attempts =
+            prev && prev.revision === revision ? prev.attempts : 0
+          if (attempts < EVM_RATE_LIMIT_MAX_RETRIES) {
+            const delayMs = computeEvmRateLimitBackoffMs(
+              attempts,
+              rateLimit.retryAfterMs,
+            )
+            console.debug(
+              `Rate-limited fetching ${chainIdentifier} balance (attempt ${
+                attempts + 1
+              }/${EVM_RATE_LIMIT_MAX_RETRIES}); retrying in ${delayMs}ms`,
+              err,
+            )
+            backgroundDue.set(chainIdentifier, {
+              revision,
+              failures: attempts + 1,
+              dueAtMs: Date.now() + delayMs,
+            })
+            const timer = setTimeout(() => {
+              const current = evmRateLimitRetries.get(chainIdentifier)
+              if (current?.timer === timer) {
+                current.timer = undefined
+              }
+              if (
+                isFollowerTab() ||
+                (typeof document !== 'undefined' && document.hidden) ||
+                multichainBackgrounded ||
+                accountStatus.status !== 'ready' ||
+                accountStatus.revision !== revision
+              ) {
+                return
+              }
+              void fetchChainBalance(chain, true)
+            }, delayMs)
+            evmRateLimitRetries.set(chainIdentifier, {
+              revision,
+              attempts: attempts + 1,
+              timer,
+            })
+            // Keep any cached balance or loading state while backing off instead of
+            // immediately showing "Balance unavailable."
+            return
+          }
+          clearEvmRateLimitRetry(chainIdentifier)
+        }
+      }
+      noteBackgroundRead(chainIdentifier, revision, false)
       if (isChainUnreachableError(err)) {
         console.debug(
           `Failed to fetch ${chainIdentifier} balance (chain unreachable)`,
@@ -946,6 +1207,7 @@ export async function fetchChainBalance(
 function onVisibilityChange() {
   if (document.hidden) {
     clearPollingTimer()
+    clearEvmRateLimitRetry()
   } else {
     multichainBackgrounded = false
     fetchSecondaryBalances(true)
@@ -967,6 +1229,7 @@ function onAppState(event: Event) {
   } else {
     multichainBackgrounded = true
     clearPollingTimer()
+    clearEvmRateLimitRetry()
   }
 }
 
@@ -976,6 +1239,9 @@ function attachLeaderMultichainListeners() {
     () => [accountStatus.status, accountStatus.revision, messagingState.status],
     ([newStatus, newRev, newMsg], oldVal) => {
       const [oldStatus, oldRev, oldMsg] = oldVal ?? []
+      if (newStatus !== oldStatus || newRev !== oldRev) {
+        clearEvmRateLimitRetry()
+      }
       if (
         newStatus !== oldStatus ||
         newRev !== oldRev ||
@@ -1044,6 +1310,7 @@ function releaseMultichain() {
   if (multichainConsumers > 0) return
   secondaryBatchGeneration++
   clearPollingTimer()
+  clearEvmRateLimitRetry()
   stopStatusWatch?.()
   stopStatusWatch = undefined
   stopPrimaryCacheWatch?.()
