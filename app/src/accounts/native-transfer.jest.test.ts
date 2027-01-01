@@ -300,7 +300,7 @@ it('invalidates the captured presentation synchronously when the account changes
 })
 
 describe('Bitcoin-family chains', () => {
-  it.each(['xec-mainnet'])(
+  it.each(['btc-testnet4'])(
     'refuses Send on %s, which has no wallet, without opening one',
     async chainIdentifier => {
       await expect(
@@ -312,6 +312,7 @@ describe('Bitcoin-family chains', () => {
   )
 
   it.each([
+    'xec-mainnet',
     'xec-testnet',
     'btc-testnet',
     'btc-mainnet',

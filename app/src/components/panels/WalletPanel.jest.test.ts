@@ -242,6 +242,7 @@ test('marks configured test networks and removes badges when the selected networ
       'Bitcoin',
       'Bitcoin Cash',
       'Dogecoin',
+      'eCash',
       'Solana',
       'Tempo',
       'Ethereum',
@@ -252,7 +253,7 @@ test('marks configured test networks and removes badges when the selected networ
       'Base',
       'Arbitrum One',
     ])
-    expect(view.findAll('[data-test$="wallet-balance"]')).toHaveLength(13)
+    expect(view.findAll('[data-test$="wallet-balance"]')).toHaveLength(14)
   } finally {
     view.unmount()
     setActiveChain(original)

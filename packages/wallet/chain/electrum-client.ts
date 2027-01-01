@@ -411,7 +411,10 @@ export class ElectrumClient {
   }
 
   private scheduleReconnect(): void {
-    if (this.isClosed || this.reconnectTimer) return
+    // Only keep a persistent background reconnect loop when push subscriptions exist.
+    // Request-only callers reconnect lazily on their next explicit RPC call.
+    if (this.isClosed || this.reconnectTimer || this.subscriptions.size === 0)
+      return
     const baseDelay = this.options.reconnectBaseDelayMs ?? 1_000
     const maxDelay = this.options.reconnectMaxDelayMs ?? 30_000
     const delay = Math.min(

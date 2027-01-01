@@ -10,11 +10,11 @@ it.each([
   ['solana-devnet', false, 'solana-devnet'],
   ['unknown', true, undefined],
   ['monad', true, 'monad-testnet'],
-  // Bitcoin-family testnet wallets send through the same page.
+  // Bitcoin-family testnet and mainnet wallets send through the same page.
   ['ecash', true, 'xec-testnet'],
   ['bitcoin', true, 'btc-testnet'],
   ['bitcoincash', true, 'bch-testnet'],
-  ['ecash', false, undefined],
+  ['ecash', false, 'xec-mainnet'],
   // Multi-chain wallets enabled in registry.
   ['dogecoin', true, 'doge-testnet'],
   ['ethereum', true, 'ethereum-sepolia'],

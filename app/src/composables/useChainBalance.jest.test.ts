@@ -89,6 +89,7 @@ const mockOpenUtxoWallet = jest.fn(async (chainIdentifier: string) => {
 jest.mock('../accounts/utxo-wallets', () => ({
   openUtxoWallet: (chainIdentifier: string) =>
     mockOpenUtxoWallet(chainIdentifier),
+  peekOpenedUtxoWallets: () => [],
 }))
 
 const mockEvmBalances: Record<string, jest.Mock> = {
@@ -803,6 +804,40 @@ describe('background wallet-list polling', () => {
       wrapper.unmount()
       mockUtxoBalances['btc-testnet'].mockReset()
       mockUtxoBalances['btc-testnet'].mockResolvedValue(150_000n)
+    }
+  })
+
+  it('does not open BTC Electrum wallet on Lotus chat startup, and opens it when Wallet is explicitly shown', async () => {
+    setStampChainStateForTest({ chainId: 'lotus-testnet' })
+    mockOpenUtxoWallet.mockClear()
+    const mainWrapper = shallowMount({
+      setup() {
+        return useMainBalance()
+      },
+      template: '<div />',
+    })
+    let walletWrapper: ReturnType<typeof shallowMount> | undefined
+    try {
+      await flushPromises()
+      await step(30_000)
+      // Lotus stamp chain is synced, while non-Lotus Electrum chains stay closed.
+      expect(opened('lotus-testnet')).toBeGreaterThanOrEqual(1)
+      expect(opened('btc-testnet')).toBe(0)
+      expect(opened('btc-mainnet')).toBe(0)
+
+      // Mounting the visible Wallet list opens BTC lazily on demand.
+      walletWrapper = shallowMount({
+        setup() {
+          return useMultichainBalance(() => true)
+        },
+        template: '<div />',
+      })
+      await flushPromises()
+      expect(opened('btc-testnet')).toBeGreaterThanOrEqual(1)
+    } finally {
+      walletWrapper?.unmount()
+      mainWrapper.unmount()
+      resetStampChainStateForTest()
     }
   })
 })

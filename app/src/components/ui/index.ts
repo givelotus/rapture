@@ -30,8 +30,8 @@ export function provideUiContext(options: UiContextOptions): void {
 }
 
 // Wave 1 & interactive overlay primitives
+export { default as UiDialog } from './UiDialog.vue'
 export {
-  UiDialog,
   UiTooltip,
   UiSwitch,
   UiSelect,

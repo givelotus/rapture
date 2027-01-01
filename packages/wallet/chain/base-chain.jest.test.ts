@@ -26,7 +26,7 @@ describe('base chain by configuration', () => {
       'bitcoin',
       'lotus',
       'xpi-regtest',
-      'xec-mainnet',
+      'btc-testnet4',
       'solana-devnet',
     ])
       expect(() => resolveBaseChain(id)).toThrow(UnsupportedBaseChainError)
