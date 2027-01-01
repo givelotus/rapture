@@ -24,6 +24,7 @@
 import { computed } from 'vue'
 import { useProfileStore } from 'src/stores/my-profile'
 import { ownProfileCheck } from 'src/utils/own-profile'
+import { sameIdentityKey } from 'src/utils/pubkey-identity'
 import { UiBanner, UiIcon } from './ui'
 
 /**
@@ -36,6 +37,6 @@ const store = useProfileStore()
 const unchecked = computed(
   () =>
     ownProfileCheck.unchecked !== null &&
-    ownProfileCheck.unchecked === store.owner?.toLowerCase(),
+    sameIdentityKey(ownProfileCheck.unchecked, store.owner),
 )
 </script>

@@ -125,7 +125,12 @@ it('a later saved edit survives an older in-flight publication and its queued re
     }
     const bytes = new Uint8Array(call.data)
     const decoded = identityApi.decodeProfileBytes(bytes)
-    expect(decoded.derivedAddress.toLowerCase()).toBe(store.owner)
+    expect(decoded.derivedAddress.toLowerCase()).toBe(
+      identity.address.raw.toLowerCase(),
+    )
+    expect(store.owner).toBe(
+      Buffer.from(identity.compressedPubKey).toString('hex').toLowerCase(),
+    )
     expect(decoded.network).toBe(network)
     expect(Buffer.from(decoded.pubKey)).toEqual(identity.compressedPubKey)
     writes.push(bytes)

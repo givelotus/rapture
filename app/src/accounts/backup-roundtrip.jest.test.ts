@@ -18,11 +18,11 @@ import {
   restoreRecoveredProfile,
   stageBip39Recovery,
 } from './session'
-import * as identityApi from '@frank/wallet/evm-identity'
 import { MonadIdentity } from '@frank/wallet/evm-identity'
 import { createPinia, setActivePinia } from 'pinia'
 import { useProfileStore } from '../stores/my-profile'
 import { ownProfileCheck } from '../utils/own-profile'
+import * as pubkeyIdentityApi from '@frank/wallet/pubkey-identity'
 import { CustodyError } from './custody'
 import {
   closeDevices,
@@ -286,12 +286,16 @@ test('a recovered account opens while the relay does not answer its profile look
   await originalDevice.close()
   let online = false
   const fetch = jest
-    .spyOn(identityApi, 'fetchMonadProfile')
+    .spyOn(pubkeyIdentityApi, 'fetchPubkeyProfile')
     .mockImplementation(async ({ address }) => {
       if (!online) throw new Error('relay did not answer')
-      return { address, pubKey: new Uint8Array(33), name: 'Published name' }
+      return {
+        address: address ?? { raw: original.identityAddress },
+        pubKey: new Uint8Array(33),
+        name: 'Published name',
+      }
     })
-  const publish = jest.spyOn(identityApi, 'registerMonadIdentityCbor')
+  const publish = jest.spyOn(pubkeyIdentityApi, 'registerPubkeyIdentityCbor')
   try {
     // The app's own application restoration, with only the relay's answers stood in for.
     const recovered = freshDevice({
@@ -305,9 +309,15 @@ test('a recovered account opens while the relay does not answer its profile look
     expect(recovered.state.error).toBeNull()
     expect(await describeAccount(recovered)).toEqual(original)
     const store = useProfileStore()
-    expect(ownProfileCheck.unchecked).toBe(
-      original.identityAddress.toLowerCase(),
-    )
+    expect(
+      pubkeyIdentityApi.sameIdentityKey(
+        ownProfileCheck.unchecked,
+        original.identityAddress,
+      ),
+    ).toBe(true)
+    expect(
+      pubkeyIdentityApi.isCompressedPubKeyHex(ownProfileCheck.unchecked),
+    ).toBe(true)
     expect(store.profile).toEqual({})
     online = true
     // The background retry (first one after 2 s) adopts what the relay holds.

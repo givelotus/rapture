@@ -19,7 +19,6 @@ jest.mock('../accounts/session', () => ({ accountStatus: { revision: 1 } }))
 
 import {
   registerMonadIdentityCbor,
-  fetchMonadProfile,
   MonadIdentity,
 } from '@frank/wallet/evm-identity'
 
@@ -1187,12 +1186,20 @@ describe('mounted profile during real background synchronization', () => {
         retryDelayMs: () => 60_000,
         registerProfile,
       }
-      const read = fetchMonadProfile as jest.Mock
-      read.mockResolvedValue(
-        answer === 'published'
-          ? { name: 'Alice', address: identity.address }
-          : undefined,
-      )
+      const pubkeyApi = jest.requireActual(
+        '@frank/wallet/pubkey-identity',
+      ) as typeof import('@frank/wallet/pubkey-identity')
+      const read = jest
+        .spyOn(pubkeyApi, 'fetchPubkeyProfile')
+        .mockResolvedValue(
+          answer === 'published'
+            ? {
+                name: 'Alice',
+                address: identity.address,
+                pubKey: identity.compressedPubKey,
+              }
+            : undefined,
+        )
       ;(useAccountWallet as jest.Mock).mockResolvedValue(wallet)
       ownProfileCheck.unchecked = null
       await configureMessagingForTest(deps)
@@ -1216,7 +1223,9 @@ describe('mounted profile during real background synchronization', () => {
         await (wrapper.vm as any).updateRelayData()
         expect(mockSetRelayData).not.toHaveBeenCalled()
         expect(registerMonadIdentityCbor).not.toHaveBeenCalled()
-        expect(ownProfileCheck.unchecked).toBe(owner)
+        expect(ownProfileCheck.unchecked).toBe(
+          pubkeyApi.pubkeyHexFromBytes(identity.compressedPubKey),
+        )
         expect(
           wrapper.get('[data-test="own-profile-unchecked"]').text(),
         ).toContain('accountRecovery.profile_relay_unchecked_save_waits')
@@ -1276,7 +1285,10 @@ describe('mounted profile during real background synchronization', () => {
       useStore.mockReturnValue(
         store as unknown as ReturnType<typeof useProfileStore>,
       )
-      const read = jest.spyOn(api, 'fetchEvmProfileSnapshot')
+      const pubkeyApi = jest.requireActual(
+        '@frank/wallet/pubkey-identity',
+      ) as typeof import('@frank/wallet/pubkey-identity')
+      const read = jest.spyOn(pubkeyApi, 'fetchPubkeyProfileSnapshot')
       const wrapper = mount(ProfilePage, {
         global: {
           mocks: {
