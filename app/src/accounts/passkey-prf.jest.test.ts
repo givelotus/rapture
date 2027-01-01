@@ -676,4 +676,46 @@ describe('browserWebAuthnAdapter PRF and credentialId extraction', () => {
     expect(getCredential).toHaveBeenCalledTimes(1)
     expect(fetchRelayBackupByPrf).toHaveBeenCalledTimes(1)
   })
+
+  it('propagates RelayVaultBackupError network_error and rate_limited instead of masking them as PasskeyAccountError("not_found")', async () => {
+    const { RelayVaultBackupError } = await import('./relay-vault-backup')
+    const credId = Uint8Array.of(55, 56, 57)
+    const prf = new Uint8Array(32).fill(0xaa)
+    const { store } = memoryVaultStore([])
+    const webAuthn: PasskeyWebAuthnAdapter = {
+      createCredential: jest.fn(),
+      getCredential: jest.fn(async () => ({
+        credentialId: Uint8Array.from(credId),
+        prfOutput: Uint8Array.from(prf),
+      })),
+    }
+
+    await expect(
+      getPasskeyAccountRoot('login', {
+        webAuthn,
+        vaultStore: store,
+        omitAllowCredentials: true,
+        fetchRelayBackupByPrf: async () => {
+          throw new RelayVaultBackupError('network_error')
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'RelayVaultBackupError',
+      code: 'network_error',
+    })
+
+    await expect(
+      getPasskeyAccountRoot('login', {
+        webAuthn,
+        vaultStore: store,
+        omitAllowCredentials: true,
+        fetchRelayBackupByPrf: async () => {
+          throw new RelayVaultBackupError('rate_limited')
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'RelayVaultBackupError',
+      code: 'rate_limited',
+    })
+  })
 })

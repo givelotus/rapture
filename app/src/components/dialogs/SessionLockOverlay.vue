@@ -103,7 +103,6 @@ import {
 import { accountSession, accountStatus } from 'src/accounts/session'
 import {
   PasskeyAccountError,
-  createLocalStoragePasskeyVaultStore,
   supportsPasskeyPrf,
 } from 'src/accounts/passkey-prf'
 import {
@@ -111,6 +110,7 @@ import {
   hasPasswordVault,
   hasPasswordVaultForAccount,
 } from 'src/accounts/password-vault'
+import { CustodyError } from 'src/accounts/custody'
 import { RelayVaultBackupError } from 'src/accounts/relay-vault-backup'
 import { useTabCoordinatorStore } from 'src/stores/tab-coordinator'
 import { TabRpcError } from 'src/utils/tab-rpc'
@@ -121,6 +121,10 @@ function syncInputValue(event: Event, assign: (value: string) => void): void {
   if (target && typeof target.value === 'string') {
     assign(target.value)
   }
+}
+
+function normalizeUsername(value: string): string {
+  return value.trim().replace(/^@+/, '').toLowerCase()
 }
 
 export default defineComponent({
@@ -161,10 +165,7 @@ export default defineComponent({
     const hasPasskey = computed(() => {
       if (!isLocked.value) return false
       try {
-        return (
-          supportsPasskeyPrf() &&
-          createLocalStoragePasskeyVaultStore().listVaults().length > 0
-        )
+        return supportsPasskeyPrf()
       } catch {
         return false
       }
@@ -252,7 +253,8 @@ export default defineComponent({
       if (!enteredPassword.length) return
       unlockError.value = ''
 
-      if (!hasPassword.value && !username.value.trim()) {
+      const enteredHandle = username.value.trim()
+      if (!hasPassword.value && !enteredHandle) {
         unlockError.value = t('sessionLock.usernameRequired')
         return
       }
@@ -261,28 +263,7 @@ export default defineComponent({
       unlockingMethod.value = 'password'
       try {
         const tabCoordinator = getTabCoordinator()
-        if (hasPassword.value) {
-          if (tabCoordinator?.isFollower) {
-            const rpc = getFollowerRpcClient()
-            if (rpc) {
-              await rpc.call('session.unlockPassword', {
-                password: enteredPassword,
-              })
-            } else {
-              await tabCoordinator.requestLeadership()
-              await accountSession.unlock({
-                method: 'password',
-                password: enteredPassword,
-              })
-            }
-          } else {
-            await accountSession.unlock({
-              method: 'password',
-              password: enteredPassword,
-            })
-          }
-        } else {
-          const enteredHandle = username.value.trim()
+        const unlockViaRelay = async () => {
           if (tabCoordinator?.isFollower) {
             await tabCoordinator.requestLeadership()
           }
@@ -291,6 +272,62 @@ export default defineComponent({
             handle: enteredHandle,
             password: enteredPassword,
           })
+        }
+
+        const normalizedEntered = normalizeUsername(enteredHandle)
+        const normalizedHint = normalizeUsername(accountHint.value)
+        const isDifferentUsername =
+          Boolean(normalizedEntered) &&
+          Boolean(normalizedHint) &&
+          normalizedEntered !== normalizedHint
+
+        if (hasPassword.value && !isDifferentUsername) {
+          try {
+            if (tabCoordinator?.isFollower) {
+              const rpc = getFollowerRpcClient()
+              if (rpc) {
+                await rpc.call('session.unlockPassword', {
+                  password: enteredPassword,
+                })
+              } else {
+                await tabCoordinator.requestLeadership()
+                await accountSession.unlock({
+                  method: 'password',
+                  password: enteredPassword,
+                })
+              }
+            } else {
+              await accountSession.unlock({
+                method: 'password',
+                password: enteredPassword,
+              })
+            }
+          } catch (localError) {
+            const isLocalMismatch =
+              ((localError instanceof PasswordVaultError ||
+                localError instanceof TabRpcError) &&
+                localError.code === 'wrong-password') ||
+              (localError instanceof CustodyError &&
+                localError.code === 'locked')
+            if (!isLocalMismatch || !enteredHandle) {
+              throw localError
+            }
+            try {
+              await unlockViaRelay()
+            } catch (relayError) {
+              if (
+                relayError instanceof RelayVaultBackupError &&
+                (relayError.code === 'invalid_credentials' ||
+                  relayError.code === 'not_found') &&
+                normalizedEntered === normalizedHint
+              ) {
+                throw localError
+              }
+              throw relayError
+            }
+          }
+        } else {
+          await unlockViaRelay()
         }
         password.value = ''
       } catch (error) {

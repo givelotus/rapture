@@ -286,20 +286,104 @@ describe('SessionLockOverlay.vue', () => {
     expect(mockAccountStatus.locked).toBe(false)
   })
 
-  it('hides Unlock with Passkey button when no passkey vault is available', () => {
-    mockSupportsPasskeyPrf.mockReturnValue(false)
-    const wrapper = mountOverlay()
+  it('shows Unlock with Passkey whenever supportsPasskeyPrf() is true even with empty local passkey vaults, and hides it when unsupported', () => {
+    mockSupportsPasskeyPrf.mockReturnValue(true)
+    mockListPasskeyVaults.mockReturnValue([])
+    const supportedWrapper = mountOverlay()
     expect(
-      wrapper.find('[data-test="session-unlock-passkey-btn"]').exists(),
+      supportedWrapper
+        .find('[data-test="session-unlock-passkey-btn"]')
+        .exists(),
+    ).toBe(true)
+
+    mockSupportsPasskeyPrf.mockReturnValue(false)
+    const unsupportedWrapper = mountOverlay()
+    expect(
+      unsupportedWrapper
+        .find('[data-test="session-unlock-passkey-btn"]')
+        .exists(),
     ).toBe(false)
     expect(
-      wrapper.find('[data-test="session-unlock-username-input"]').exists(),
+      unsupportedWrapper
+        .find('[data-test="session-unlock-username-input"]')
+        .exists(),
     ).toBe(true)
     expect(
-      wrapper.find('[data-test="session-unlock-password-input"]').exists(),
+      unsupportedWrapper
+        .find('[data-test="session-unlock-password-input"]')
+        .exists(),
     ).toBe(true)
-    expect(wrapper.get('[data-test="session-unlock-btn"]').text()).toBe(
-      en.sessionLock.unlock,
+    expect(
+      unsupportedWrapper.get('[data-test="session-unlock-btn"]').text(),
+    ).toBe(en.sessionLock.unlock)
+  })
+
+  it('uses relay-password directly when hasPassword is true and the user enters a different username', async () => {
+    mockHasPasswordVault.mockReturnValue(true)
+    mockAccountStatus.account = { displayName: 'alice' }
+
+    const wrapper = mountOverlay()
+    await wrapper
+      .get('[data-test="session-unlock-username-input"]')
+      .setValue('@bob')
+    await wrapper
+      .get('[data-test="session-unlock-password-input"]')
+      .setValue('bob-relay-password-2026')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockUnlock).toHaveBeenCalledTimes(1)
+    expect(mockUnlock).toHaveBeenCalledWith({
+      method: 'relay-password',
+      handle: '@bob',
+      password: 'bob-relay-password-2026',
+    })
+    expect(mockAccountStatus.locked).toBe(false)
+  })
+
+  it('falls back to relay-password when local password fails with wrong-password and preserves wrongPassword when relay also rejects the same handle', async () => {
+    mockHasPasswordVault.mockReturnValue(true)
+    mockAccountStatus.account = { displayName: 'alice' }
+
+    // Case 1: local wrong-password + relay invalid_credentials for same handle -> preserves wrongPassword
+    mockUnlock
+      .mockRejectedValueOnce(new PasswordVaultError('wrong-password'))
+      .mockRejectedValueOnce(new RelayVaultBackupError('invalid_credentials'))
+
+    const wrapper = mountOverlay()
+    await wrapper
+      .get('[data-test="session-unlock-password-input"]')
+      .setValue('bad-password-1234')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockUnlock).toHaveBeenNthCalledWith(1, {
+      method: 'password',
+      password: 'bad-password-1234',
+    })
+    expect(mockUnlock).toHaveBeenNthCalledWith(2, {
+      method: 'relay-password',
+      handle: 'alice',
+      password: 'bad-password-1234',
+    })
+    expect(wrapper.get('[data-test="session-unlock-error"]').text()).toBe(
+      en.sessionLock.wrongPassword,
     )
+    expect(mockAccountStatus.locked).toBe(true)
+
+    // Case 2: local wrong-password + relay succeeds -> unlocks cleanly
+    mockUnlock.mockRejectedValueOnce(new PasswordVaultError('wrong-password'))
+    await wrapper
+      .get('[data-test="session-unlock-password-input"]')
+      .setValue('updated-relay-password-2026')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockUnlock).toHaveBeenLastCalledWith({
+      method: 'relay-password',
+      handle: 'alice',
+      password: 'updated-relay-password-2026',
+    })
+    expect(mockAccountStatus.locked).toBe(false)
   })
 })

@@ -703,6 +703,9 @@ export async function evaluateBrowserPasskeyPrf(options?: {
       prfOutput: assertion.prfOutput,
     }
   } catch (error) {
+    if (error instanceof Error && error.name === 'RelayVaultBackupError') {
+      throw error
+    }
     throw mapWebAuthnError(error)
   } finally {
     prfSalt.fill(0)
@@ -863,7 +866,15 @@ export async function getPasskeyAccountRoot(
           relaySeed = restored.seed
         }
       }
-    } catch {
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.name === 'RelayVaultBackupError' &&
+        ((err as { code?: string }).code === 'network_error' ||
+          (err as { code?: string }).code === 'rate_limited')
+      ) {
+        throw err
+      }
       relaySeed = null
     }
     if (!relaySeed || relaySeed.byteLength !== 32) {
@@ -885,6 +896,9 @@ export async function getPasskeyAccountRoot(
     }
     return relaySeed
   } catch (error) {
+    if (error instanceof Error && error.name === 'RelayVaultBackupError') {
+      throw error
+    }
     throw mapWebAuthnError(error)
   } finally {
     prfSalt.fill(0)
@@ -946,6 +960,9 @@ export async function sealSeedWithPasskey(
     vaultStore.saveVault(vault)
     return vault
   } catch (error) {
+    if (error instanceof Error && error.name === 'RelayVaultBackupError') {
+      throw error
+    }
     throw mapWebAuthnError(error)
   } finally {
     prfSalt.fill(0)
