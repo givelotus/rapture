@@ -88,6 +88,20 @@ function scopeOf(relayBaseUrl: string): string {
     normalizedRelay(relayBaseUrl),
   ])
 }
+/** Active mainnet/testnet tier: follows the app's messaging chain tier when set, else the identity home chain. */
+function activeNetworkIsTestnet(
+  home: ReturnType<typeof getChainRegistryEntry>,
+  primaryChainIdentifier?: string,
+): boolean {
+  const messagingIsTestnet = getMessagingChain()?.isTestnet
+  if (typeof messagingIsTestnet === 'boolean') return messagingIsTestnet
+  if (home) return home.isTestnet
+  return Boolean(
+    primaryChainIdentifier &&
+    (primaryChainIdentifier.includes('testnet') ||
+      primaryChainIdentifier.includes('regtest')),
+  )
+}
 /** Explicit network facts come from the canonical registry; these are existing host policies. */
 function configured(
   chainIdentifier: string,
@@ -101,7 +115,9 @@ function configured(
     !entry.wallet ||
     entry.kind === 'tempo' ||
     entry.nativeDecimals === null ||
-    (entry.kind !== 'monad' && home && entry.isTestnet !== home.isTestnet) ||
+    (entry.kind !== 'monad' &&
+      entry.isTestnet !==
+        activeNetworkIsTestnet(home, primary.chainIdentifier)) ||
     entry.nativeChainId === undefined ||
     !entry.networkTag ||
     !entry.allowedProxyCapabilities.includes('json-rpc')
@@ -485,10 +501,7 @@ export async function recoverSecondaryEvmWallets(
       ),
     )
   const home = getChainRegistryEntry(primary.chainIdentifier)
-  const isTestnet =
-    home?.isTestnet ??
-    (primary.chainIdentifier.includes('testnet') ||
-      primary.chainIdentifier.includes('regtest'))
+  const isTestnet = activeNetworkIsTestnet(home, primary.chainIdentifier)
   const peers = Object.values(PROTOCOL_CHAINS).filter(
     entry =>
       entry.family === 'evm' &&
@@ -496,9 +509,7 @@ export async function recoverSecondaryEvmWallets(
       entry.kind !== 'tempo' &&
       entry.nativeDecimals !== null &&
       entry.wallet &&
-      (home
-        ? entry.isTestnet === home.isTestnet
-        : entry.isTestnet === isTestnet),
+      entry.isTestnet === isTestnet,
   )
   if (peers.length === 0) return
   if (accountSession.peekWallet() !== primary)

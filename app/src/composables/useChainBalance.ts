@@ -434,7 +434,11 @@ function secondaryState(chain: string): ChainBalanceState {
   const id = secondaryChainIdentifier(chain)
   if (!id || accountStatus.status !== 'ready') return EMPTY_STATE
   const state = secondaryStates[id]
-  if (state && state.revision === accountStatus.revision) {
+  if (
+    state &&
+    state.revision === accountStatus.revision &&
+    (state.loaded || state.hasError || state.indexerPending)
+  ) {
     return state
   }
   return readCachedBalanceState(id) ?? EMPTY_STATE
@@ -528,8 +532,11 @@ function fetchSecondaryBalances(force: boolean, ignoreDue = false) {
   const rows = secondaryRows(true).filter(
     chain => !requested.includes(chain) && due(chain),
   )
-  void (async () => {
-    for (const chain of rows) {
+  if (rows.length === 0) return
+  const concurrency = Math.min(4, rows.length)
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < rows.length) {
       if (
         batchGen !== secondaryBatchGeneration ||
         multichainConsumers === 0 ||
@@ -537,9 +544,13 @@ function fetchSecondaryBalances(force: boolean, ignoreDue = false) {
       ) {
         break
       }
+      const chain = rows[cursor++]!
       await fetchChainBalance(chain, force)
     }
-  })()
+  }
+  for (let i = 0; i < concurrency; i++) {
+    void worker()
+  }
 }
 
 const solanaState = ref<ChainBalanceState>({
@@ -676,11 +687,16 @@ export async function fetchChainBalance(
       secondaryChainIdentifier(chain) === chainIdentifier
     try {
       if (accountStatus.status !== 'ready') {
-        secondaryStates[chainIdentifier] = { ...EMPTY_STATE, revision }
+        delete secondaryStates[chainIdentifier]
         return
       }
       const entry = supportedEntry(chainIdentifier)
       if (!entry) throw new Error(`Wallet unavailable for ${chainIdentifier}`)
+      await requireRelayWalletRoute(
+        loadMonadChainConfigFromEnv().relayBaseUrl,
+        chainIdentifier,
+      )
+      if (!isCurrent()) return
       if (
         entry.family === 'evm' &&
         (messagingState.status === 'publishing' ||
@@ -688,11 +704,6 @@ export async function fetchChainBalance(
       ) {
         return
       }
-      await requireRelayWalletRoute(
-        loadMonadChainConfigFromEnv().relayBaseUrl,
-        chainIdentifier,
-      )
-      if (!isCurrent()) return
       const adapter = isCanonicalChainId(chainIdentifier)
         ? createChainAdapter(chainIdentifier)
         : undefined

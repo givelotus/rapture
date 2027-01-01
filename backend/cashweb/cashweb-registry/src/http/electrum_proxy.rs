@@ -60,6 +60,7 @@ const MAX_PENDING_REQUESTS: usize = 64;
 /// far above any wallet and only bounds the memory one connection can take.
 const MAX_SUBSCRIPTIONS: usize = 100_000;
 const HEADER_BYTES: usize = 80;
+const VERSION_REQUEST_ID: &str = "__cashweb_electrum_version";
 const IDENTITY_REQUEST_ID: &str = "frank-relay-identity";
 const HEADERS_SUBSCRIPTION: &str = "__headers__";
 /// JSON-RPC error code: the node refused the broadcast; the message is its reason.
@@ -383,8 +384,37 @@ impl Upstream {
         self.messages.recv().await
     }
 
-    /// Ask for the checkpoint header and compare its hash with the configured one.
+    /// Negotiate Electrum protocol 1.4, then ask for the checkpoint header and compare its hash
+    /// with the configured one. ElectrumX 2.0.1 requires `server.version` before
+    /// `blockchain.block.header`.
     async fn serves_chain(&mut self, chain: &ElectrumChain) -> bool {
+        let version_request = json!({
+            "jsonrpc": "2.0",
+            "id": VERSION_REQUEST_ID,
+            "method": "server.version",
+            "params": ["cashweb-registry", "1.4"],
+        });
+        if self.send(version_request.to_string()).await.is_err() {
+            return false;
+        }
+        let mut version_negotiated = false;
+        while let Some(text) = self.next().await {
+            let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                return false;
+            };
+            if value.get("id").and_then(Value::as_str) != Some(VERSION_REQUEST_ID) {
+                continue;
+            }
+            if value.get("error").is_some_and(|error| !error.is_null()) {
+                return false;
+            }
+            version_negotiated = true;
+            break;
+        }
+        if !version_negotiated {
+            return false;
+        }
+
         let request = json!({
             "jsonrpc": "2.0",
             "id": IDENTITY_REQUEST_ID,
@@ -917,6 +947,111 @@ mod tests {
         assert_eq!(id_key(&json!("7")).as_deref(), Some("s7"));
         assert_eq!(id_key(&Value::Null), None);
         assert_eq!(id_key(&json!([1])), None);
+    }
+
+    #[tokio::test]
+    async fn serves_chain_negotiates_server_version_before_checkpoint_header() {
+        let genesis_header = "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c";
+        let checkpoint_hash =
+            "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f".to_string();
+        let chain = ElectrumChain {
+            descriptor: cashweb_config::protocol_chain("btc-mainnet").expect("btc-mainnet"),
+            urls: Vec::new(),
+            checkpoint_height: 0,
+            checkpoint_hash,
+        };
+
+        let (client_stream, server_stream) = tokio::io::duplex(4096);
+        let (tx, messages) = mpsc::channel::<String>(8);
+        let mut upstream = Upstream::from_line_stream(client_stream, tx, messages, 64 * 1024);
+
+        let server = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server_stream);
+            let mut lines = BufReader::new(read).lines();
+
+            // 1. Must receive `server.version` with protocol 1.4 first (ElectrumX 2.0.1 requirement).
+            let first = lines.next_line().await.unwrap().expect("version request");
+            let first_json: Value = serde_json::from_str(&first).unwrap();
+            assert_eq!(first_json["id"], json!(VERSION_REQUEST_ID));
+            assert_eq!(first_json["method"], json!("server.version"));
+            assert_eq!(first_json["params"], json!(["cashweb-registry", "1.4"]));
+
+            // Send an unsolicited notification before the matching version response to ensure it is skipped.
+            write
+                .write_all(
+                    b"{\"jsonrpc\":\"2.0\",\"method\":\"blockchain.headers.subscribe\",\"params\":[]}\n",
+                )
+                .await
+                .unwrap();
+            let version_reply = json!({
+                "jsonrpc": "2.0",
+                "id": VERSION_REQUEST_ID,
+                "result": ["ElectrumX 2.0.1", "1.4"],
+            });
+            write
+                .write_all(format!("{version_reply}\n").as_bytes())
+                .await
+                .unwrap();
+            write.flush().await.unwrap();
+
+            // 2. Then receive `blockchain.block.header` for the checkpoint height.
+            let second = lines.next_line().await.unwrap().expect("header request");
+            let second_json: Value = serde_json::from_str(&second).unwrap();
+            assert_eq!(second_json["id"], json!(IDENTITY_REQUEST_ID));
+            assert_eq!(second_json["method"], json!("blockchain.block.header"));
+            assert_eq!(second_json["params"], json!([0]));
+
+            let header_reply = json!({
+                "jsonrpc": "2.0",
+                "id": IDENTITY_REQUEST_ID,
+                "result": genesis_header,
+            });
+            write
+                .write_all(format!("{header_reply}\n").as_bytes())
+                .await
+                .unwrap();
+            write.flush().await.unwrap();
+        });
+
+        assert!(upstream.serves_chain(&chain).await);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn serves_chain_fails_when_server_version_returns_error() {
+        let chain = ElectrumChain {
+            descriptor: cashweb_config::protocol_chain("btc-mainnet").expect("btc-mainnet"),
+            urls: Vec::new(),
+            checkpoint_height: 0,
+            checkpoint_hash: "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+                .to_string(),
+        };
+
+        let (client_stream, server_stream) = tokio::io::duplex(4096);
+        let (tx, messages) = mpsc::channel::<String>(8);
+        let mut upstream = Upstream::from_line_stream(client_stream, tx, messages, 64 * 1024);
+
+        let server = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server_stream);
+            let mut lines = BufReader::new(read).lines();
+            let first = lines.next_line().await.unwrap().expect("version request");
+            let first_json: Value = serde_json::from_str(&first).unwrap();
+            assert_eq!(first_json["method"], json!("server.version"));
+
+            let error_reply = json!({
+                "jsonrpc": "2.0",
+                "id": VERSION_REQUEST_ID,
+                "error": {"code": 1, "message": "unsupported protocol version"},
+            });
+            write
+                .write_all(format!("{error_reply}\n").as_bytes())
+                .await
+                .unwrap();
+            write.flush().await.unwrap();
+        });
+
+        assert!(!upstream.serves_chain(&chain).await);
+        server.await.unwrap();
     }
 }
 
