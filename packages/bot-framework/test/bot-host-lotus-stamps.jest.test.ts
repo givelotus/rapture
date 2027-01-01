@@ -408,6 +408,21 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
     expect(botLotusWallet).toBeDefined()
     expect(botLotusWallet!.chainIdentifier).toBe('lotus-regtest')
 
+    const sendNative = jest
+      .spyOn(botLotusWallet!, 'sendNative')
+      .mockResolvedValue({ txHash: 'ab'.repeat(32) } as never)
+    await expect(
+      restoredContext!.sendTransfer({
+        to: botLotusWallet!.identity.displayAddress,
+        valueWei: 1_234n,
+      }),
+    ).resolves.toEqual({ txHash: 'ab'.repeat(32) })
+    expect(sendNative).toHaveBeenCalledWith({
+      recipient: { raw: botLotusWallet!.identity.displayAddress },
+      value: 1_234n,
+    })
+    sendNative.mockRestore()
+
     // Deliver the Lotus-stamped inbound DM to the bot's mailbox.
     const inboundDigest = 'ee'.repeat(32)
     mockFetchSince.mockResolvedValueOnce([

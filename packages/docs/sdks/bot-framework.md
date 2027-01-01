@@ -9,7 +9,7 @@
 
 ## 1. Overview
 
-`@frank/bot-framework` provides a battle-tested foundation for building autonomous, headless CashWeb bots on Monad testnet and mainnet.
+`@frank/bot-framework` provides a foundation for building autonomous, headless CashWeb bots on Monad and Lotus networks.
 
 Running automated services over CashWeb requires solving complex challenges:
 - **Canonical Open Directory**: Automated generation, signing, and renewal of Revision Zero and Next Revision directory attestations via `@frank/directory-admission` to prevent `"Not Found: This address has not published itself yet"`.
@@ -146,3 +146,71 @@ You can launch the entire stack (the relay and every bot, on Monad testnet) with
 ```bash
 yarn demo
 ```
+
+---
+
+## 7. Phase 0 APIs
+
+### Lotus native transfers
+
+On a Lotus payment network, `ctx.sendTransfer({ to, valueWei })` takes a raw Lotus address and an
+integer atom amount. It uses the recovered `LotusWallet.sendNative` implementation (Nakamoto and
+Chronik), rather than the EVM-only `sendTransaction` path. Set `FRANK_PAYMENT_NETWORK` to
+`lotus-mainnet`, `lotus-testnet`, or `lotus-regtest`; unsupported values are rejected.
+
+### Groups
+
+Implement `onGroupMessage(message, ctx)` to receive verified group messages. `message.reply(items)`
+replies in the same group, and `ctx.sendGroupMessage(groupId, items)` sends proactively; `items`
+is a `MessageItem[]`. Use `ctx.listGroups()` or `ctx.getGroup(groupId)` for the current epoch,
+relay, role, and roster. The host persists group state and deduplicates messages across restarts.
+Group writes use the authenticated paid-write path; an uncertain payment outcome is retained for
+reconciliation.
+
+### Broadcast queue
+
+`ctx.broadcast(recipients, items, { delayMs })` attempts each direct message in order, with a
+configurable delay between send starts (default 1000 ms, maximum 60000 ms). Batches are serialized
+per bot, individual failures are returned without cancelling later recipients, and host shutdown
+waits for queued work. This is an operator-controlled queue, not a way to bypass consent or relay
+policy.
+
+## 8. Existing Dany account: safe local configuration
+
+The Bot SDK derives its messaging identity and wallets from a 32-byte account root. To attach an
+existing Rapture messaging account, use the explicit `importBotAccountRoot` helper once. Its
+`accountRootFile` must point to an owner-only file containing exactly 64 hexadecimal characters;
+it creates `<stateDir>/bots/dany/account-root.hex` with mode `0600`, initializes the owner marker,
+and refuses a non-empty target. Do not pass the root as a CLI argument or commit it.
+
+For the CLI account, the source is normally `$SIGNET_HOME/account/account-root.hex` (`SIGNET_HOME`
+defaults to `~/.signet`). Stop other wallets using that account before starting the bot. A local
+uncommitted environment file can hold the non-secret settings and the source **path**:
+
+```dotenv
+FRANK_BOT_STATE_DIR=/home/dany/.local/share/frank-bots
+FRANK_NETWORK_TAG=MONT
+MONAD_RELAY_BASE_URL=http://127.0.0.1:8080
+FRANK_PAYMENT_NETWORK=lotus-testnet
+DANY_ACCOUNT_ROOT_FILE=/home/dany/.signet/account/account-root.hex
+```
+
+Load that file with your service manager or dotenv loader, then run a local script:
+
+```ts
+import { importBotAccountRoot } from '@frank/bot-framework'
+
+const identity = await importBotAccountRoot({
+  stateDir: process.env.FRANK_BOT_STATE_DIR!,
+  botId: 'dany',
+  networkTag: process.env.FRANK_NETWORK_TAG!,
+  accountRootFile: process.env.DANY_ACCOUNT_ROOT_FILE!,
+})
+console.log(identity.address.raw)
+```
+
+Subsequent starts only need the same `FRANK_BOT_STATE_DIR` and a registered bot with `id: 'dany'`.
+`defaultIdentityPath` is an optional existing-file admission check, not a mnemonic importer. The
+CLI mnemonic JSON format (`{"version":1,"mnemonic":"…"}`) derives an EVM identity only; it is not
+an accepted substitute for the messaging `account-root.hex` and cannot recover that account in the
+Bot SDK. Keep all secret files owner-only and out of version control.
