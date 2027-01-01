@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 
@@ -543,5 +545,17 @@ describe('ChatLayout clickable header identity', () => {
         .get('[data-testid="chat-header-group-avatar"]')
         .attributes('size'),
     ).toBe('36px')
+
+    // .chat-header-toolbar lives inside <UiHeader>, whose ResizeObserver writes
+    // --ui-header-height (initialized to 0px, measuring toolbar + 1px border).
+    // Pinning literal 50px avoids both initial collapse and a +1px/frame loop.
+    const layoutSource = readFileSync(
+      resolve(__dirname, './ChatLayout.vue'),
+      'utf8',
+    )
+    const toolbarRule = layoutSource.match(/\.chat-header-toolbar\s*\{[^}]*\}/)
+    expect(toolbarRule?.[0]).toContain('height: 50px;')
+    expect(toolbarRule?.[0]).toContain('min-height: 50px;')
+    expect(toolbarRule?.[0]).not.toContain('--ui-header-height')
   })
 })

@@ -1065,8 +1065,8 @@ export default defineComponent({
 }
 
 .chat-header-toolbar {
-  height: var(--ui-header-height, 50px);
-  min-height: var(--ui-header-height, 50px);
+  height: 50px;
+  min-height: 50px;
 }
 
 .chat-header-identity {
@@ -1117,6 +1117,7 @@ export default defineComponent({
 }
 .chat-header-subject {
   font-weight: 400;
+  line-height: 1.2;
   opacity: 0.85;
 }
 
