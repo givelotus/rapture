@@ -3506,6 +3506,14 @@ export const rawFrFR = {
       'Votre navigateur n’a pas renvoyé de clé de déverrouillage pour cette clé d’accès. Veuillez réessayer.',
     unlockFailed:
       'Impossible de déverrouiller pour le moment. Veuillez réessayer.',
+    showAllPasskeys: 'Afficher toutes les clés d’accès',
+    signInOtherWay: 'Se connecter avec un mot de passe ou une sauvegarde',
+    signOutConfirmBody:
+      'La déconnexion efface la session verrouillée dans ce navigateur afin que vous puissiez vous reconnecter avec votre nom d’utilisateur et mot de passe ou votre code de sauvegarde. Ne vous déconnectez pas si vous n’avez pas encore enregistré votre code de sauvegarde ou vos identifiants — vous risqueriez de perdre l’accès à ce portefeuille.',
+    signOutConfirmAction: 'Se déconnecter et changer',
+    cancel: 'Annuler',
+    signOutFailed:
+      'Impossible de vous déconnecter pour le moment. Veuillez réessayer.',
   },
   vaultProtection: {
     title: 'Protéger votre portefeuille',

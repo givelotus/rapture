@@ -3388,6 +3388,13 @@ export const rawEnUS = {
     passkeyPrfFailed:
       'Your browser did not return a Passkey unlock key. Please try again.',
     unlockFailed: 'Could not unlock right now. Please try again.',
+    showAllPasskeys: 'Show all passkeys',
+    signInOtherWay: 'Sign in with password or backup instead',
+    signOutConfirmBody:
+      'Signing out clears the locked session on this browser so you can sign back in with your username and password or backup code. Do not sign out if you have not saved your backup code or sign-in details yet — you could lose access to this wallet.',
+    signOutConfirmAction: 'Sign out and switch',
+    cancel: 'Cancel',
+    signOutFailed: 'Could not sign out right now. Please try again.',
   },
   vaultProtection: {
     title: 'Protect your wallet',

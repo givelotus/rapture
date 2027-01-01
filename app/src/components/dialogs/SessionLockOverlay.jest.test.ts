@@ -6,14 +6,32 @@ import en from '../../i18n/en-us'
 import { PasswordVaultError } from '../../accounts/password-vault'
 import { PasskeyAccountError } from '../../accounts/passkey-prf'
 
-const mockAccountStatus = reactive({
+const mockRouterReplace = jest.fn(async () => undefined)
+jest.mock('vue-router', () => ({
+  useRouter: () => ({
+    replace: (...args: unknown[]) => mockRouterReplace(...args),
+  }),
+}))
+
+const mockAccountStatus = reactive<{
+  locked: boolean
+  status: string
+  account: { displayName?: string } | null
+}>({
   locked: true,
   status: 'locked',
+  account: null,
 })
 
 const mockUnlock = jest.fn(async () => {
   mockAccountStatus.locked = false
   mockAccountStatus.status = 'ready'
+})
+
+const mockReset = jest.fn(async () => {
+  mockAccountStatus.locked = false
+  mockAccountStatus.status = 'fresh'
+  mockAccountStatus.account = null
 })
 
 jest.mock('src/accounts/session', () => ({
@@ -22,6 +40,7 @@ jest.mock('src/accounts/session', () => ({
   },
   accountSession: {
     unlock: (...args: unknown[]) => mockUnlock(...args),
+    reset: (...args: unknown[]) => mockReset(...args),
   },
 }))
 
@@ -84,12 +103,18 @@ describe('SessionLockOverlay.vue', () => {
     jest.clearAllMocks()
     mockAccountStatus.locked = true
     mockAccountStatus.status = 'locked'
+    mockAccountStatus.account = null
     mockHasPasswordVault.mockReturnValue(false)
     mockSupportsPasskeyPrf.mockReturnValue(false)
     mockListPasskeyVaults.mockReturnValue([])
     mockUnlock.mockImplementation(async () => {
       mockAccountStatus.locked = false
       mockAccountStatus.status = 'ready'
+    })
+    mockReset.mockImplementation(async () => {
+      mockAccountStatus.locked = false
+      mockAccountStatus.status = 'fresh'
+      mockAccountStatus.account = null
     })
   })
 
@@ -143,6 +168,47 @@ describe('SessionLockOverlay.vue', () => {
     expect(wrapper.get('[data-test="session-unlock-error"]').text()).toBe(
       en.sessionLock.unlockCancelled,
     )
+    expect(
+      wrapper.find('[data-test="session-unlock-all-passkeys-btn"]').exists(),
+    ).toBe(true)
+  })
+
+  it('offers "Show all passkeys" after Passkey cancelled/not_found and unlocks with omitAllowCredentials: true', async () => {
+    mockSupportsPasskeyPrf.mockReturnValue(true)
+    mockListPasskeyVaults.mockReturnValue([{ vaultId: 'v1' }])
+    mockUnlock.mockRejectedValueOnce(new PasskeyAccountError('not_found'))
+
+    const wrapper = mountOverlay()
+    expect(
+      wrapper.find('[data-test="session-unlock-all-passkeys-btn"]').exists(),
+    ).toBe(false)
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="session-unlock-error"]').text()).toBe(
+      en.sessionLock.passkeyNotFound,
+    )
+    const allPasskeysBtn = wrapper.get(
+      '[data-test="session-unlock-all-passkeys-btn"]',
+    )
+    expect(allPasskeysBtn.text()).toBe(en.sessionLock.showAllPasskeys)
+
+    await allPasskeysBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockUnlock).toHaveBeenLastCalledWith({
+      method: 'passkey',
+      omitAllowCredentials: true,
+    })
+    expect(mockAccountStatus.locked).toBe(false)
+
+    mockAccountStatus.locked = true
+    mockAccountStatus.status = 'locked'
+    await flushPromises()
+    expect(
+      wrapper.find('[data-test="session-unlock-all-passkeys-btn"]').exists(),
+    ).toBe(false)
   })
 
   it('shows clear plain-English errors for Passkey not_found and prf failures', async () => {
@@ -202,5 +268,111 @@ describe('SessionLockOverlay.vue', () => {
 
     expect(mockUnlock).toHaveBeenCalledWith()
     expect(mockAccountStatus.locked).toBe(false)
+  })
+
+  it('renders a visually-hidden readonly autocomplete="username" input inside the form before the password field when hasPassword is true', () => {
+    mockHasPasswordVault.mockReturnValue(true)
+    mockAccountStatus.account = { displayName: 'alice' }
+
+    const wrapper = mountOverlay()
+    const form = wrapper.get('form')
+    const inputs = form.findAll('input')
+    expect(inputs.length).toBe(2)
+
+    const usernameHint = inputs[0]
+    expect(usernameHint.attributes('data-test')).toBe(
+      'session-unlock-username-hint',
+    )
+    expect(usernameHint.attributes('type')).toBe('text')
+    expect(usernameHint.attributes('autocomplete')).toBe('username')
+    expect(usernameHint.attributes('readonly')).toBeDefined()
+    expect(usernameHint.attributes('tabindex')).toBe('-1')
+    expect(usernameHint.attributes('aria-hidden')).toBe('true')
+    expect(usernameHint.classes()).toContain('sr-only')
+    expect((usernameHint.element as HTMLInputElement).value).toBe('alice')
+
+    expect(inputs[1].attributes('data-test')).toBe(
+      'session-unlock-password-input',
+    )
+  })
+
+  it('does not render the autocomplete="username" hint when hasPassword is false', () => {
+    mockHasPasswordVault.mockReturnValue(false)
+    mockSupportsPasskeyPrf.mockReturnValue(true)
+    mockListPasskeyVaults.mockReturnValue([{ vaultId: 'v1' }])
+
+    const wrapper = mountOverlay()
+    expect(
+      wrapper.find('[data-test="session-unlock-username-hint"]').exists(),
+    ).toBe(false)
+  })
+
+  it('escape hatch: cancelling keeps the lock overlay active without resetting session', async () => {
+    mockSupportsPasskeyPrf.mockReturnValue(true)
+    mockListPasskeyVaults.mockReturnValue([{ vaultId: 'v1' }])
+
+    const wrapper = mountOverlay()
+    expect(
+      wrapper.find('[data-test="session-unlock-sign-out-confirm"]').exists(),
+    ).toBe(false)
+
+    await wrapper
+      .get('[data-test="session-unlock-sign-in-other-btn"]')
+      .trigger('click')
+    expect(
+      wrapper.find('[data-test="session-unlock-sign-out-confirm"]').exists(),
+    ).toBe(true)
+
+    await wrapper
+      .get('[data-test="session-unlock-sign-out-cancel-btn"]')
+      .trigger('click')
+    expect(
+      wrapper.find('[data-test="session-unlock-sign-out-confirm"]').exists(),
+    ).toBe(false)
+    expect(mockReset).not.toHaveBeenCalled()
+    expect(mockRouterReplace).not.toHaveBeenCalled()
+    expect(mockAccountStatus.locked).toBe(true)
+  })
+
+  it('escape hatch: confirming clears the locked session and navigates to /setup sign-in screen', async () => {
+    mockSupportsPasskeyPrf.mockReturnValue(true)
+    mockListPasskeyVaults.mockReturnValue([{ vaultId: 'v1' }])
+
+    const wrapper = mountOverlay()
+    await wrapper
+      .get('[data-test="session-unlock-sign-in-other-btn"]')
+      .trigger('click')
+    await wrapper
+      .get('[data-test="session-unlock-sign-out-confirm-btn"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(mockReset).toHaveBeenCalledTimes(1)
+    expect(mockAccountStatus.locked).toBe(false)
+    expect(mockRouterReplace).toHaveBeenCalledWith({
+      path: '/setup',
+      query: { mode: 'restore' },
+    })
+  })
+
+  it('resets escape-hatch confirmation state if the user unlocks normally', async () => {
+    const wrapper = mountOverlay()
+    await wrapper
+      .get('[data-test="session-unlock-sign-in-other-btn"]')
+      .trigger('click')
+    expect(
+      wrapper.find('[data-test="session-unlock-sign-out-confirm"]').exists(),
+    ).toBe(true)
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mockAccountStatus.locked).toBe(false)
+
+    mockAccountStatus.locked = true
+    mockAccountStatus.status = 'locked'
+    await flushPromises()
+    expect(
+      wrapper.find('[data-test="session-unlock-sign-out-confirm"]').exists(),
+    ).toBe(false)
   })
 })

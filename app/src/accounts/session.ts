@@ -154,6 +154,7 @@ import { isTauriRuntime } from '../utils/tauri-bridge'
 export interface SessionUnlockOptions {
   readonly password?: string
   readonly method?: 'password' | 'passkey' | 'desktop-keyring'
+  readonly omitAllowCredentials?: boolean
 }
 
 export interface SessionLockOptions {
@@ -3306,7 +3307,11 @@ export function createAccountSession(deps: {
             options?.method === 'passkey' ||
             (!options?.method && hasPasskey)
           ) {
-            unsealedSecret = await getPasskeyAccountRoot('login')
+            unsealedSecret = await getPasskeyAccountRoot('login', {
+              ...(options?.omitAllowCredentials
+                ? { omitAllowCredentials: true }
+                : {}),
+            })
           } else if (
             options?.method === 'desktop-keyring' ||
             (!options?.method && hasDesktopKeyring)
