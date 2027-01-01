@@ -476,4 +476,59 @@ describe('ElectrumClient', () => {
       expect(txid).toBe('txid-1234567890abcdef')
     })
   })
+
+  describe('lazy connect and idle disconnect behavior', () => {
+    let client: ElectrumClient
+
+    afterEach(async () => {
+      await client?.close()
+    })
+
+    it('does not open a WebSocket on construction or background-reconnect when there are no subscriptions', async () => {
+      const endpoint = 'wss://lazy-electrum.example.com:50002'
+      client = new ElectrumClient({
+        endpoints: [endpoint],
+        WebSocketClass: MockWebSocket,
+        reconnectBaseDelayMs: 10,
+        reconnectMaxDelayMs: 20,
+        pingIntervalMs: 0,
+      })
+
+      // Construction alone must never open a socket.
+      expect(MockWebSocket.instances.length).toBe(0)
+      expect(client.isConnected).toBe(false)
+
+      // Explicit request connects lazily.
+      const pingPromise = client.ping()
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(MockWebSocket.instances.length).toBe(1)
+      const ws1 = MockWebSocket.instances[0]
+      const pingReq = JSON.parse(ws1.sentMessages[0])
+      ws1.simulateServerMessage({
+        jsonrpc: '2.0',
+        id: pingReq.id,
+        result: null,
+      })
+      await pingPromise
+
+      // Dropping an unsubscribed socket must NOT trigger background reconnect loops.
+      ws1.simulateDrop()
+      expect(client.isConnected).toBe(false)
+      await new Promise(resolve => setTimeout(resolve, 40))
+      expect(MockWebSocket.instances.length).toBe(1)
+
+      // A subsequent explicit request lazily reconnects.
+      const ping2 = client.ping()
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(MockWebSocket.instances.length).toBe(2)
+      const ws2 = MockWebSocket.instances[1]
+      const ping2Req = JSON.parse(ws2.sentMessages[0])
+      ws2.simulateServerMessage({
+        jsonrpc: '2.0',
+        id: ping2Req.id,
+        result: null,
+      })
+      await ping2
+    })
+  })
 })
