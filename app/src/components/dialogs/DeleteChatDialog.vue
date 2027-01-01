@@ -29,6 +29,7 @@ import { type Conversation, useChatStore } from 'src/stores/chats'
 import { defineComponent, type PropType } from 'vue'
 import { accountSession } from 'src/accounts/session'
 import { toChainDisplayAddress } from 'src/utils/chain-address'
+import { resolveIdentityKeyInRecord } from 'src/utils/pubkey-identity'
 import {
   UiAvatar,
   UiButton,
@@ -94,7 +95,11 @@ export default defineComponent({
         this.chatStore.conversations[target]
       if (!conversation) {
         try {
-          conversation = this.chatStore.chats[toChainDisplayAddress(target)]
+          const displayTarget = toChainDisplayAddress(target)
+          conversation =
+            this.chatStore.chats[displayTarget] ??
+            resolveIdentityKeyInRecord(this.chatStore.chats, displayTarget)
+              ?.value
         } catch {
           this.closeDialog()
           return

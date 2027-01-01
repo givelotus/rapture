@@ -565,6 +565,101 @@ describe('Pinia persistence barrier', () => {
       expect(migrateContactsStateV4ToV5(migratedContacts).changed).toBe(false)
     })
 
+    it('merges dual-key 0x... and <66-hex> collisions deterministically by newest timestamp regardless of key order', () => {
+      const pubKeyHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const pubKeyBinary = Buffer.from(pubKeyHex, 'hex').toString('binary')
+      const evmAddr = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+      const newerEntry = {
+        lastUpdateTime: 500,
+        notify: false,
+        relayURL: null,
+        inboundWakeupToken: 'aa'.repeat(32),
+        profile: {
+          name: 'Newer Name',
+          bio: '',
+          avatar: '',
+          pubKey: pubKeyBinary,
+        },
+        inbox: {},
+      }
+      const olderEntry = {
+        lastUpdateTime: 100,
+        notify: true,
+        relayURL: null,
+        outboundWakeupToken: 'bb'.repeat(32),
+        profile: {
+          name: 'Older Name',
+          bio: 'Preserved Bio',
+          avatar: '',
+          pubKey: pubKeyBinary,
+        },
+        inbox: {},
+      }
+
+      const forward = migrateContactsStateV4ToV5({
+        contacts: {
+          [evmAddr]: newerEntry,
+          [pubKeyHex]: olderEntry,
+        },
+        contactDecisions: {
+          [evmAddr]: { present: false, setAt: 900 },
+          [pubKeyHex]: { present: true, setAt: 300 },
+        },
+        peerProfiles: {
+          [evmAddr]: { lastUpdateTime: 800, profile: { name: 'New Peer' } },
+          [pubKeyHex]: { lastUpdateTime: 200, profile: { name: 'Old Peer' } },
+        },
+      })
+      const reverse = migrateContactsStateV4ToV5({
+        contacts: {
+          [pubKeyHex]: olderEntry,
+          [evmAddr]: newerEntry,
+        },
+        contactDecisions: {
+          [pubKeyHex]: { present: true, setAt: 300 },
+          [evmAddr]: { present: false, setAt: 900 },
+        },
+        peerProfiles: {
+          [pubKeyHex]: { lastUpdateTime: 200, profile: { name: 'Old Peer' } },
+          [evmAddr]: { lastUpdateTime: 800, profile: { name: 'New Peer' } },
+        },
+      })
+
+      for (const result of [forward, reverse]) {
+        expect(result.changed).toBe(true)
+        const contacts = result.state.contacts as Record<
+          string,
+          Record<string, unknown>
+        >
+        expect(Object.keys(contacts)).toEqual([pubKeyHex])
+        expect(contacts[pubKeyHex].lastUpdateTime).toBe(500)
+        expect(contacts[pubKeyHex].notify).toBe(false)
+        expect(contacts[pubKeyHex].inboundWakeupToken).toBe('aa'.repeat(32))
+        expect(contacts[pubKeyHex].outboundWakeupToken).toBe('bb'.repeat(32))
+        const profile = contacts[pubKeyHex].profile as Record<string, unknown>
+        expect(profile.name).toBe('Newer Name')
+        expect(profile.bio).toBe('Preserved Bio')
+
+        const decisions = result.state.contactDecisions as Record<
+          string,
+          Record<string, unknown>
+        >
+        expect(Object.keys(decisions)).toEqual([pubKeyHex])
+        expect(decisions[pubKeyHex]).toEqual({ present: false, setAt: 900 })
+
+        const peers = result.state.peerProfiles as Record<
+          string,
+          Record<string, unknown>
+        >
+        expect(Object.keys(peers)).toEqual([pubKeyHex])
+        expect(peers[pubKeyHex]).toEqual({
+          lastUpdateTime: 800,
+          profile: { name: 'New Peer' },
+        })
+      }
+    })
+
     it('auto-migrates v4 storeMetadata on resolveStoreMetadata', async () => {
       const data = new Map<string, string>([
         [

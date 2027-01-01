@@ -1,4 +1,5 @@
 import { findNonceConsumer } from '../evm-nonce-consumer'
+import { evmAddressFromCompressedPubKeyHex } from '../pubkey-identity'
 import { canonicalStampDestination } from '@frank/cashweb/relay/canonical-dm-stamp'
 import {
   fromHex as lotusFromHex,
@@ -2155,7 +2156,8 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
 
     parseAddress(input: string): ChainAddress | undefined {
       try {
-        return { raw: getAddress(input) }
+        const derivedFromPubKey = evmAddressFromCompressedPubKeyHex(input)
+        return { raw: getAddress(derivedFromPubKey ?? input) }
       } catch {
         return undefined
       }

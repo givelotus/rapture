@@ -339,6 +339,130 @@ function parseStoredPubKeyBytes(raw: unknown): Uint8Array | null {
  * `contact.profile.pubKey` (33 bytes) is present. Legacy entries without a cached 33-byte
  * pubkey are preserved intact for lazy re-keying on next profile fetch.
  */
+function numericTimestamp(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0
+    ? value
+    : undefined
+}
+
+function mergeMigratedProfile(
+  older: Record<string, unknown> | undefined,
+  newer: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const base = older ?? {}
+  const top = newer ?? {}
+  return {
+    ...base,
+    ...top,
+    name: nonEmptyString(top.name) ?? base.name ?? top.name ?? null,
+    bio: nonEmptyString(top.bio) ?? base.bio ?? top.bio ?? null,
+    avatar: nonEmptyString(top.avatar) ?? base.avatar ?? top.avatar ?? null,
+    username:
+      nonEmptyString(top.username) ?? base.username ?? top.username ?? null,
+    addedByUsername:
+      nonEmptyString(top.addedByUsername) ??
+      base.addedByUsername ??
+      top.addedByUsername ??
+      null,
+    pubKey: top.pubKey ?? base.pubKey ?? null,
+  }
+}
+
+function mergeMigratedContact(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): Record<string, unknown> {
+  const existingTs = numericTimestamp(existing.lastUpdateTime)
+  const incomingTs = numericTimestamp(incoming.lastUpdateTime)
+  const newer = incomingTs > existingTs ? incoming : existing
+  const older = newer === incoming ? existing : incoming
+  const newerProfile =
+    newer.profile && typeof newer.profile === 'object'
+      ? (newer.profile as Record<string, unknown>)
+      : undefined
+  const olderProfile =
+    older.profile && typeof older.profile === 'object'
+      ? (older.profile as Record<string, unknown>)
+      : undefined
+  return {
+    ...older,
+    ...newer,
+    lastUpdateTime: Math.max(existingTs, incomingTs),
+    notify:
+      typeof newer.notify === 'boolean'
+        ? newer.notify
+        : typeof older.notify === 'boolean'
+          ? older.notify
+          : true,
+    inboundWakeupToken:
+      nonEmptyString(newer.inboundWakeupToken) ??
+      nonEmptyString(older.inboundWakeupToken),
+    outboundWakeupToken:
+      nonEmptyString(newer.outboundWakeupToken) ??
+      nonEmptyString(older.outboundWakeupToken),
+    pinnedAddress:
+      nonEmptyString(newer.pinnedAddress) ??
+      nonEmptyString(older.pinnedAddress),
+    masterPublicKeyHex:
+      nonEmptyString(newer.masterPublicKeyHex) ??
+      nonEmptyString(older.masterPublicKeyHex) ??
+      null,
+    lastRotationSequence: Math.max(
+      numericTimestamp(newer.lastRotationSequence),
+      numericTimestamp(older.lastRotationSequence),
+    ),
+    profile: mergeMigratedProfile(olderProfile, newerProfile),
+  }
+}
+
+function mergeMigratedDecision(existing: unknown, incoming: unknown): unknown {
+  if (!existing || typeof existing !== 'object') return incoming
+  if (!incoming || typeof incoming !== 'object') return existing
+  const a = existing as Record<string, unknown>
+  const b = incoming as Record<string, unknown>
+  const aAt = numericTimestamp(a.setAt)
+  const bAt = numericTimestamp(b.setAt)
+  const bWins = bAt !== aAt ? bAt > aAt : Boolean(a.present) && !b.present
+  const winner = bWins ? b : a
+  const loser = bWins ? a : b
+  return {
+    ...winner,
+    ...((nonEmptyString(winner.inboundWakeupToken) ??
+    nonEmptyString(loser.inboundWakeupToken))
+      ? {
+          inboundWakeupToken:
+            nonEmptyString(winner.inboundWakeupToken) ??
+            nonEmptyString(loser.inboundWakeupToken),
+        }
+      : {}),
+    ...((nonEmptyString(winner.outboundWakeupToken) ??
+    nonEmptyString(loser.outboundWakeupToken))
+      ? {
+          outboundWakeupToken:
+            nonEmptyString(winner.outboundWakeupToken) ??
+            nonEmptyString(loser.outboundWakeupToken),
+        }
+      : {}),
+  }
+}
+
+function mergeMigratedPeerProfile(
+  existing: unknown,
+  incoming: unknown,
+): unknown {
+  if (!existing || typeof existing !== 'object') return incoming
+  if (!incoming || typeof incoming !== 'object') return existing
+  const a = existing as Record<string, unknown>
+  const b = incoming as Record<string, unknown>
+  return numericTimestamp(b.lastUpdateTime) > numericTimestamp(a.lastUpdateTime)
+    ? b
+    : a
+}
+
 export function migrateContactsStateV4ToV5(rawState: Record<string, unknown>): {
   state: Record<string, unknown>
   changed: boolean
@@ -354,15 +478,24 @@ export function migrateContactsStateV4ToV5(rawState: Record<string, unknown>): {
   const keyMap = new Map<string, string>()
   const nextContacts: Record<string, Record<string, unknown>> = {}
 
-  for (const [key, contact] of Object.entries(rawContacts)) {
-    if (!contact || typeof contact !== 'object') {
-      nextContacts[key] = contact
-      continue
+  const upsertContact = (
+    targetKey: string,
+    contact: Record<string, unknown>,
+  ) => {
+    const existing = nextContacts[targetKey]
+    if (existing) {
+      changed = true
+      nextContacts[targetKey] = mergeMigratedContact(existing, contact)
+    } else {
+      nextContacts[targetKey] = contact
     }
+  }
+
+  // Pass 1: discover every known 0x... -> <66-hex> mapping regardless of object key order.
+  for (const [key, contact] of Object.entries(rawContacts)) {
+    if (!contact || typeof contact !== 'object') continue
     const existingPub = normalizeCompressedPubKeyHex(key)
     if (existingPub) {
-      if (existingPub !== key) changed = true
-      nextContacts[existingPub] = contact
       keyMap.set(key.toLowerCase(), existingPub)
       const derivedEvm = evmAddressFromCompressedPubKeyHex(existingPub)
       if (derivedEvm) keyMap.set(derivedEvm, existingPub)
@@ -375,14 +508,22 @@ export function migrateContactsStateV4ToV5(rawState: Record<string, unknown>): {
     const pubKeyBytes = parseStoredPubKeyBytes(profile?.pubKey)
     const pubKeyHex = pubkeyHexFromBytes(pubKeyBytes)
     if (pubKeyHex) {
-      changed = true
-      nextContacts[pubKeyHex] = contact
       keyMap.set(key.toLowerCase(), pubKeyHex)
       const derivedEvm = evmAddressFromCompressedPubKeyHex(pubKeyHex)
       if (derivedEvm) keyMap.set(derivedEvm, pubKeyHex)
-    } else {
-      nextContacts[key] = contact
     }
+  }
+
+  // Pass 2: re-key and deterministically merge any dual-key collisions.
+  for (const [key, contact] of Object.entries(rawContacts)) {
+    if (!contact || typeof contact !== 'object') {
+      nextContacts[key] = contact
+      continue
+    }
+    const existingPub = normalizeCompressedPubKeyHex(key)
+    const targetKey = existingPub ?? keyMap.get(key.toLowerCase()) ?? key
+    if (targetKey !== key) changed = true
+    upsertContact(targetKey, contact)
   }
 
   const mapKey = (k: string): string => {
@@ -403,7 +544,10 @@ export function migrateContactsStateV4ToV5(rawState: Record<string, unknown>): {
     for (const [k, v] of Object.entries(rawDecisions)) {
       const mapped = mapKey(k)
       if (mapped !== k) changed = true
-      if (!(mapped in nextDecisions)) {
+      if (mapped in nextDecisions) {
+        changed = true
+        nextDecisions[mapped] = mergeMigratedDecision(nextDecisions[mapped], v)
+      } else {
         nextDecisions[mapped] = v
       }
     }
@@ -421,7 +565,13 @@ export function migrateContactsStateV4ToV5(rawState: Record<string, unknown>): {
     for (const [k, v] of Object.entries(rawPeerProfiles)) {
       const mapped = mapKey(k)
       if (mapped !== k) changed = true
-      if (!(mapped in nextPeerProfiles)) {
+      if (mapped in nextPeerProfiles) {
+        changed = true
+        nextPeerProfiles[mapped] = mergeMigratedPeerProfile(
+          nextPeerProfiles[mapped],
+          v,
+        )
+      } else {
         nextPeerProfiles[mapped] = v
       }
     }

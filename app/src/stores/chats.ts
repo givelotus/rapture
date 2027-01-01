@@ -213,6 +213,7 @@ import {
   getOwnCanonicalAddress,
   sameCanonicalAddress,
 } from '../utils/own-address'
+import { evmAddressFromCompressedPubKeyHex } from '../utils/pubkey-identity'
 import { shortDisplayAddress } from '../utils/short-address'
 import {
   mentionsSelf,
@@ -1634,8 +1635,12 @@ function allocateOpeningConversationIdFor(peer: string): string {
     throw new Error(
       'No conversation-ID salt is installed: a chat can be opened only once the account is active',
     )
+  // Normalize 66-char compressed pubkey hex to its deterministic 20-byte partition address so
+  // migrated contacts always open the exact same conversationId as legacy 0x... peers.
+  const canonicalPeer =
+    evmAddressFromCompressedPubKeyHex(peer) ?? peer.toLowerCase()
   return formatConversationId(
-    allocateOpeningConversationId(salt, peer.toLowerCase()),
+    allocateOpeningConversationId(salt, canonicalPeer),
   )
 }
 
@@ -2685,11 +2690,20 @@ function openDefaultConversation(
   }
   const existing = peerThread(conversations, peer)
   if (existing) {
+    const sameParticipants =
+      makeParticipantsKey(existing.participants) ===
+        makeParticipantsKey(members) ||
+      (existing.participants.length === members.length &&
+        existing.participants.every(p =>
+          members.some(m => sameCanonicalAddress(p, m)),
+        ) &&
+        members.every(m =>
+          existing.participants.some(p => sameCanonicalAddress(p, m)),
+        ))
     if (
       members.length === 2 &&
       existing.participants.length === 2 &&
-      makeParticipantsKey(existing.participants) !==
-        makeParticipantsKey(members)
+      !sameParticipants
     ) {
       throw new Error(`Conversation ${existing.id} has different participants`)
     }

@@ -162,7 +162,9 @@ export function formatContactDisplayAddress(
   if (isLotusKeyhashAddress(trimmed)) {
     return trimmed
   }
-  const compressed = extractCompressedPubKeyBytes(pubKeyHexOrBytes)
+  const compressed =
+    extractCompressedPubKeyBytes(pubKeyHexOrBytes) ??
+    extractCompressedPubKeyBytes(trimmed)
   if (compressed) {
     try {
       return identityLotusAddress(
