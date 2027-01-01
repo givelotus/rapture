@@ -989,6 +989,9 @@ describe('group info and a removed member, in mounted UI', () => {
       '0.003 MONT',
     )
     await wrapper
+      .get('[data-test="group-write-price-edit-toggle"]')
+      .trigger('click')
+    await wrapper
       .get('[data-test="group-write-price-input"] input')
       .setValue('0.005')
     await wrapper.get('[data-test="group-write-price-btn"]').trigger('click')
@@ -996,6 +999,9 @@ describe('group info and a removed member, in mounted UI', () => {
     expect(change).toHaveBeenCalledWith(CONVERSATION, 5_000_000_000_000_000n)
     // The typed price is read back in the unit; a tenfold raise or more is confirmed first.
     change.mockClear()
+    await wrapper
+      .get('[data-test="group-write-price-edit-toggle"]')
+      .trigger('click')
     await wrapper
       .get('[data-test="group-write-price-input"] input')
       .setValue('1')
@@ -1034,6 +1040,9 @@ describe('group info and a removed member, in mounted UI', () => {
     expect(member.get('[data-test="group-info-write-price"]').text()).toBe(
       '0.003 MONT',
     )
+    expect(
+      member.find('[data-test="group-write-price-edit-toggle"]').exists(),
+    ).toBe(false)
     expect(member.find('[data-test="group-write-price-input"]').exists()).toBe(
       false,
     )

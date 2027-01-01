@@ -64,6 +64,72 @@
             class="group-info-section"
             data-test="group-edit-profile-section"
           >
+            <div
+              class="group-edit-avatar-row"
+              data-test="group-edit-avatar-row"
+            >
+              <button
+                type="button"
+                class="group-edit-avatar-trigger"
+                :disabled="busy"
+                :aria-label="$t('groupChat.changeAvatarBtn')"
+                data-test="group-edit-avatar-preview-btn"
+                @click="triggerAvatarPicker"
+              >
+                <UiAvatar
+                  rounded
+                  :color="pendingAvatarSrc ? undefined : 'primary'"
+                  :text-color="pendingAvatarSrc ? undefined : 'white'"
+                  :icon="pendingAvatarSrc ? undefined : 'group'"
+                  size="56px"
+                  data-test="group-edit-avatar-preview"
+                >
+                  <img
+                    v-if="pendingAvatarSrc"
+                    :src="pendingAvatarSrc"
+                    data-test="group-edit-avatar-preview-img"
+                  />
+                </UiAvatar>
+                <span class="group-edit-avatar-badge" aria-hidden="true">
+                  <UiIcon name="add_a_photo" size="14px" />
+                </span>
+              </button>
+              <div class="group-edit-avatar-controls">
+                <input
+                  ref="avatarFileInput"
+                  type="file"
+                  accept="image/webp,image/png,image/jpeg"
+                  class="hidden"
+                  data-test="group-avatar-file-input"
+                  @change="onAvatarFileSelected"
+                />
+                <UiButton
+                  outline
+                  dense
+                  no-caps
+                  size="sm"
+                  color="primary"
+                  icon="add_a_photo"
+                  :disable="busy"
+                  :label="$t('groupChat.changeAvatarBtn')"
+                  data-test="group-avatar-upload-btn"
+                  @click="triggerAvatarPicker"
+                />
+                <UiButton
+                  v-if="pendingAvatarSrc"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  color="negative"
+                  icon="delete"
+                  :disable="busy"
+                  :label="$t('groupChat.removeAvatarBtn')"
+                  data-test="group-avatar-remove-btn"
+                  @click="removePendingAvatar"
+                />
+              </div>
+            </div>
             <UiInput
               v-model="editName"
               filled
@@ -80,49 +146,10 @@
               maxlength="512"
               data-test="group-edit-description-input"
             />
-            <div class="row items-center q-gutter-xs">
-              <input
-                ref="avatarFileInput"
-                type="file"
-                accept="image/webp,image/png,image/jpeg"
-                class="hidden"
-                data-test="group-avatar-file-input"
-                @change="onAvatarFileSelected"
-              />
-              <UiButton
-                flat
-                dense
-                no-caps
-                size="sm"
-                icon="add_a_photo"
-                :disable="busy"
-                :label="$t('groupChat.changeAvatarBtn')"
-                data-test="group-avatar-upload-btn"
-                @click="triggerAvatarPicker"
-              />
-              <UiButton
-                v-if="pendingAvatarSrc"
-                flat
-                dense
-                no-caps
-                size="sm"
-                color="negative"
-                icon="delete"
-                :disable="busy"
-                :label="$t('groupChat.removeAvatarBtn')"
-                data-test="group-avatar-remove-btn"
-                @click="removePendingAvatar"
-              />
-              <div class="col" />
-              <UiButton
-                flat
-                dense
-                no-caps
-                size="sm"
-                :label="$t('groupChat.cancel')"
-                data-test="group-edit-profile-cancel"
-                @click="cancelEditProfile"
-              />
+            <div
+              class="group-edit-actions"
+              data-test="group-edit-profile-actions"
+            >
               <UiButton
                 color="primary"
                 unelevated
@@ -134,6 +161,15 @@
                 :label="$t('groupChat.saveProfileBtn')"
                 data-test="group-save-profile-btn"
                 @click="saveProfile"
+              />
+              <UiButton
+                flat
+                dense
+                no-caps
+                size="sm"
+                :label="$t('groupChat.cancel')"
+                data-test="group-edit-profile-cancel"
+                @click="cancelEditProfile"
               />
             </div>
           </UiCardSection>
@@ -187,16 +223,32 @@
             </div>
 
             <div class="group-info-field">
-              <div class="text-caption group-info-muted">
-                {{ $t('groupChat.writePriceLabel') }}
-              </div>
-              <div class="text-caption" data-test="group-info-write-price">
-                {{ writePriceDisplay || $t('groupChat.writePriceUnknown') }}
+              <div class="row items-center justify-between no-wrap">
+                <div>
+                  <div class="text-caption group-info-muted">
+                    {{ $t('groupChat.writePriceLabel') }}
+                  </div>
+                  <div class="text-caption" data-test="group-info-write-price">
+                    {{ writePriceDisplay || $t('groupChat.writePriceUnknown') }}
+                  </div>
+                </div>
+                <UiButton
+                  v-if="canSetPrice && !editingPrice"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  icon="edit"
+                  color="primary"
+                  :label="$t('groupChat.editWritePriceBtn')"
+                  data-test="group-write-price-edit-toggle"
+                  @click="startEditPrice"
+                />
               </div>
             </div>
 
             <div
-              v-if="canSetPrice"
+              v-if="canSetPrice && editingPrice"
               class="group-info-inline-action items-end"
               data-test="group-write-price-row"
             >
@@ -220,18 +272,29 @@
               <UiButton
                 color="primary"
                 unelevated
+                dense
                 no-caps
                 class="group-info-inline-action__btn"
                 :disable="newPriceWei === undefined || busy"
                 :loading="busy"
-                :label="$t('groupChat.changeWritePriceBtn')"
+                :label="$t('groupChat.saveWritePriceBtn')"
                 data-test="group-write-price-btn"
                 @click="requestPriceChange"
+              />
+              <UiButton
+                flat
+                dense
+                no-caps
+                class="group-info-inline-action__btn"
+                :disable="busy"
+                :label="$t('groupChat.cancel')"
+                data-test="group-write-price-cancel-btn"
+                @click="cancelEditPrice"
               />
             </div>
             <!-- The typed price, read back in the network's unit with what it is now. -->
             <div
-              v-if="canSetPrice && newPriceWei !== undefined"
+              v-if="canSetPrice && editingPrice && newPriceWei !== undefined"
               class="text-caption"
               data-test="group-write-price-preview"
             >
@@ -538,26 +601,17 @@
               class="group-info-inline-action items-end q-mt-md"
               data-test="group-invite-member-row"
             >
-              <UiInput
+              <ContactAddressInput
                 v-model="inviteeAddress"
-                filled
-                dense
-                class="group-info-inline-action__input"
+                mode="picker"
+                :entries="inviteDirectoryEntries"
+                :exclude-addresses="conversation.participants ?? []"
                 :label="$t('groupChat.inviteMemberLabel')"
-                :placeholder="$t('groupChat.inviteMemberPlaceholder')"
-                data-test="invite-group-member-input"
-                @keydown.enter.prevent="inviteMember"
-              />
-              <UiButton
-                color="primary"
-                unelevated
-                no-caps
-                class="group-info-inline-action__btn"
-                :disable="!canInvite || busy"
-                :loading="busy"
-                :label="$t('groupChat.inviteMemberBtn')"
-                data-test="invite-group-member-btn"
-                @click="inviteMember"
+                :action-label="$t('groupChat.inviteMemberBtn')"
+                :busy="busy"
+                input-data-test="invite-group-member-input"
+                button-data-test="invite-group-member-btn"
+                @select="onSelectInvitee"
               />
             </div>
           </UiCardSection>
@@ -590,46 +644,54 @@
                 />
               </div>
 
-              <div v-if="activeInvite" class="group-info-subsection">
-                <div class="row justify-center q-py-xs">
-                  <qrcode-vue
-                    :value="activeInvite.url"
-                    :size="152"
-                    level="M"
-                    data-test="group-invite-qr"
-                  />
-                </div>
+              <div
+                v-if="activeInvite"
+                class="group-invite-link-row"
+                data-test="group-invite-link-row"
+              >
                 <div
-                  class="font-mono text-caption break-word"
+                  class="group-invite-link-pill font-mono text-caption"
+                  :title="activeInvite.url"
                   data-test="group-invite-url"
                 >
                   {{ activeInvite.url }}
                 </div>
-                <div class="group-info-btn-row">
-                  <UiButton
-                    flat
-                    dense
-                    no-caps
-                    size="sm"
-                    color="primary"
-                    icon="content_copy"
-                    :label="$t('groupChat.copyInviteLinkBtn')"
-                    data-test="copy-group-invite-btn"
-                    @click="copyInviteLink"
-                  />
-                  <UiButton
-                    flat
-                    dense
-                    no-caps
-                    size="sm"
-                    color="negative"
-                    icon="delete"
-                    :disable="busy"
-                    :label="$t('groupChat.revokeInviteLinkBtn')"
-                    data-test="revoke-group-invite-btn"
-                    @click="revokeInviteLink"
-                  />
-                </div>
+                <UiButton
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  color="primary"
+                  icon="content_copy"
+                  :aria-label="$t('groupChat.copyInviteLinkBtn')"
+                  :title="$t('groupChat.copyInviteLinkBtn')"
+                  data-test="copy-group-invite-btn"
+                  @click="copyInviteLink"
+                />
+                <UiButton
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  color="primary"
+                  icon="qr_code_2"
+                  :aria-label="$t('groupChat.showInviteQrBtn')"
+                  :title="$t('groupChat.showInviteQrBtn')"
+                  data-test="show-group-invite-qr-btn"
+                  @click="showInviteQrDialog = true"
+                />
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  color="negative"
+                  icon="delete"
+                  :disable="busy"
+                  :label="$t('groupChat.revokeInviteLinkShortBtn')"
+                  data-test="revoke-group-invite-btn"
+                  @click="revokeInviteLink"
+                />
               </div>
 
               <div class="row items-center justify-between">
@@ -751,12 +813,107 @@
             <UiButton
               flat
               no-caps
-              :label="$t('groupChat.cancel')"
+              :label="$t('groupChat.close')"
               data-test="close-group-info-btn"
-              @click="back"
+              @click="requestBack"
             />
           </UiCardActions>
         </UiCard>
+
+        <UiDialog
+          :open="showInviteQrDialog && Boolean(activeInvite)"
+          :title="$t('groupChat.inviteQrDialogTitle')"
+          size="sm"
+          data-test="group-invite-qr-dialog"
+          @update:open="showInviteQrDialog = $event"
+        >
+          <div v-if="activeInvite" class="group-invite-qr-modal">
+            <div class="group-invite-qr-frame">
+              <qrcode-vue
+                :value="activeInvite.url"
+                :size="220"
+                level="M"
+                data-test="group-invite-qr"
+              />
+            </div>
+            <div
+              class="font-mono text-caption break-word group-invite-qr-url"
+              data-test="group-invite-qr-url"
+            >
+              {{ activeInvite.url }}
+            </div>
+          </div>
+          <template #footer="{ close }">
+            <div
+              class="row items-center justify-between full-width q-gutter-xs"
+            >
+              <UiButton
+                flat
+                dense
+                no-caps
+                color="negative"
+                icon="delete"
+                :disable="busy"
+                :label="$t('groupChat.revokeInviteLinkBtn')"
+                data-test="group-invite-qr-revoke-btn"
+                @click="revokeInviteLink"
+              />
+              <div class="row items-center q-gutter-xs">
+                <UiButton
+                  color="primary"
+                  unelevated
+                  dense
+                  no-caps
+                  icon="content_copy"
+                  :label="$t('groupChat.copyInviteLinkBtn')"
+                  data-test="group-invite-qr-copy-btn"
+                  @click="copyInviteLink"
+                />
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  :label="$t('groupChat.close')"
+                  data-test="group-invite-qr-close-btn"
+                  @click="close()"
+                />
+              </div>
+            </div>
+          </template>
+        </UiDialog>
+
+        <UiDialog
+          :open="showUnsavedChangesDialog"
+          :title="$t('groupChat.unsavedChangesTitle')"
+          size="sm"
+          data-test="group-unsaved-changes-dialog"
+          @update:open="onUnsavedDialogOpenChange"
+        >
+          <div class="text-body2">
+            {{ $t('groupChat.unsavedChangesBody') }}
+          </div>
+          <template #footer>
+            <div class="row items-center justify-end full-width q-gutter-xs">
+              <UiButton
+                flat
+                dense
+                no-caps
+                :label="$t('groupChat.keepEditingBtn')"
+                data-test="unsaved-changes-keep-btn"
+                @click="keepEditing"
+              />
+              <UiButton
+                color="negative"
+                unelevated
+                dense
+                no-caps
+                :label="$t('groupChat.discardChangesBtn')"
+                data-test="unsaved-changes-discard-btn"
+                @click="confirmDiscardChanges"
+              />
+            </div>
+          </template>
+        </UiDialog>
       </UiPage>
     </UiPageContainer>
   </div>
@@ -764,7 +921,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import {
   UiAvatar,
   UiBadge,
@@ -773,6 +930,8 @@ import {
   UiCard,
   UiCardActions,
   UiCardSection,
+  UiDialog,
+  UiIcon,
   UiInput,
   UiList,
   UiListItem,
@@ -781,6 +940,13 @@ import {
   UiSeparator,
   type UiPageStyleFn,
 } from '../components/ui'
+import ContactAddressInput, {
+  type ContactAddressSelection,
+} from '../components/common/ContactAddressInput.vue'
+import {
+  buildContactDirectoryEntries,
+  type ContactDirectoryEntry,
+} from '../utils/contact-directory-entries'
 import { getRelayClient } from '../composables/useRelayClient'
 import { accountStatus } from '../accounts/session'
 import { goBack } from '../utils/navigation'
@@ -840,6 +1006,7 @@ interface MemberRow {
 export default defineComponent({
   name: 'GroupInfoPage',
   components: {
+    ContactAddressInput,
     QrcodeVue,
     UiAvatar,
     UiBadge,
@@ -848,6 +1015,8 @@ export default defineComponent({
     UiCard,
     UiCardActions,
     UiCardSection,
+    UiDialog,
+    UiIcon,
     UiInput,
     UiList,
     UiListItem,
@@ -889,6 +1058,12 @@ export default defineComponent({
     const editDescription = ref('')
     const pendingAvatar = ref<GroupAvatar | null | undefined>(undefined)
     const avatarFileInput = ref<HTMLInputElement | null>(null)
+    const editingPrice = ref(false)
+    const showInviteQrDialog = ref(false)
+    const showUnsavedChangesDialog = ref(false)
+    let pendingDiscardAction: 'cancel-edit' | 'back' | 'route-leave' | null =
+      null
+    let routeLeaveResolver: ((allow: boolean) => void) | null = null
 
     const conversation = computed<Conversation | null>(() => {
       const candidate = chatStore.conversations[props.conversationId]
@@ -1063,6 +1238,21 @@ export default defineComponent({
       void openChat(router, address)
     }
 
+    const inviteDirectoryEntries = computed<ContactDirectoryEntry[]>(() => {
+      const contacts = (contactStore?.contacts ??
+        contactStore?.getContacts ??
+        {}) as Record<
+        string,
+        import('../stores/contacts').ContactState | undefined
+      >
+      return buildContactDirectoryEntries({
+        contacts,
+        conversations: chatStore.conversations,
+        getContact: contactStore?.getContact,
+        ownAddress: ownAddress.value,
+      })
+    })
+
     const canInvite = computed<boolean>(() => {
       const trimmed = inviteeAddress.value.trim()
       return Boolean(
@@ -1134,6 +1324,18 @@ export default defineComponent({
         }
       return { key: 'groupChat.writePriceNotSet' }
     })
+    const startEditPrice = () => {
+      newPrice.value = ''
+      priceError.value = undefined
+      confirmingRaise.value = false
+      editingPrice.value = true
+    }
+    const cancelEditPrice = () => {
+      newPrice.value = ''
+      priceError.value = undefined
+      confirmingRaise.value = false
+      editingPrice.value = false
+    }
     const changePrice = async () => {
       const conv = conversation.value
       const price = newPriceWei.value
@@ -1143,7 +1345,11 @@ export default defineComponent({
       priceError.value = undefined
       try {
         await chatStore.setGroupWritePrice(conv.id, price)
-        if (isCurrent(started)) newPrice.value = ''
+        if (isCurrent(started)) {
+          newPrice.value = ''
+          confirmingRaise.value = false
+          editingPrice.value = false
+        }
       } catch (err) {
         if (!isCurrent(started)) return
         const refusal = groupWritePriceRefusalMessage(
@@ -1189,8 +1395,16 @@ export default defineComponent({
         priceError.value = undefined
         pendingRemoval.value = null
         confirmingRaise.value = false
+        editingPrice.value = false
         editingProfile.value = false
         pendingAvatar.value = undefined
+        showInviteQrDialog.value = false
+        showUnsavedChangesDialog.value = false
+        pendingDiscardAction = null
+        if (routeLeaveResolver) {
+          routeLeaveResolver(false)
+          routeLeaveResolver = null
+        }
         busy.value = false
         const conv = conversation.value
         // The existing price read belongs to this exact group; opening Info never selects it.
@@ -1242,14 +1456,16 @@ export default defineComponent({
       }
     }
 
-    const inviteMember = async () => {
-      if (!conversation.value || !canInvite.value || busy.value) return
+    const inviteMember = async (resolvedAddress?: string) => {
+      const targetAddress = (resolvedAddress ?? inviteeAddress.value).trim()
+      if (!conversation.value || !targetAddress || busy.value) return
+      if (!resolvedAddress && !canInvite.value) return
       const started = context()
       busy.value = true
       try {
         await chatStore.inviteMemberToGroup({
           conversationId: started.id,
-          memberAddress: inviteeAddress.value.trim(),
+          memberAddress: targetAddress,
         })
         if (isCurrent(started)) inviteeAddress.value = ''
       } catch (err) {
@@ -1258,6 +1474,10 @@ export default defineComponent({
       } finally {
         if (isCurrent(started)) busy.value = false
       }
+    }
+
+    const onSelectInvitee = (selection: ContactAddressSelection) => {
+      void inviteMember(selection.address)
     }
 
     const removeMember = async (memberAddress: string) => {
@@ -1308,18 +1528,78 @@ export default defineComponent({
     const displayedAvatarSrc = computed<string | null>(() =>
       editingProfile.value ? pendingAvatarSrc.value : groupAvatarSrc.value,
     )
-    const toggleEditProfile = () => {
-      editingProfile.value = !editingProfile.value
-      if (editingProfile.value) {
-        editName.value = conversation.value?.name || ''
-        editDescription.value =
-          conversation.value?.groupState?.description || ''
-        pendingAvatar.value = undefined
-      } else {
-        pendingAvatar.value = undefined
+    const isProfileDirty = computed<boolean>(() => {
+      if (!editingProfile.value || !conversation.value) return false
+      const currentName = conversation.value.name || ''
+      const currentDesc = conversation.value.groupState?.description || ''
+      return (
+        editName.value !== currentName ||
+        editDescription.value !== currentDesc ||
+        pendingAvatar.value !== undefined
+      )
+    })
+    const openUnsavedPrompt = (
+      action: 'cancel-edit' | 'back' | 'route-leave',
+    ) => {
+      pendingDiscardAction = action
+      showUnsavedChangesDialog.value = true
+    }
+    const keepEditing = () => {
+      showUnsavedChangesDialog.value = false
+      pendingDiscardAction = null
+      if (routeLeaveResolver) {
+        routeLeaveResolver(false)
+        routeLeaveResolver = null
       }
     }
+    const onUnsavedDialogOpenChange = (open: boolean) => {
+      if (!open) keepEditing()
+    }
+    const confirmDiscardChanges = () => {
+      const action = pendingDiscardAction
+      const resolveLeave = routeLeaveResolver
+      showUnsavedChangesDialog.value = false
+      pendingDiscardAction = null
+      routeLeaveResolver = null
+      editingProfile.value = false
+      pendingAvatar.value = undefined
+      if (action === 'back') {
+        back()
+      } else if (action === 'route-leave' && resolveLeave) {
+        resolveLeave(true)
+      }
+    }
+    const requestBack = () => {
+      if (isProfileDirty.value) {
+        openUnsavedPrompt('back')
+        return
+      }
+      back()
+    }
+    if (typeof onBeforeRouteLeave === 'function') {
+      onBeforeRouteLeave(() => {
+        if (!isProfileDirty.value) return true
+        return new Promise<boolean>(resolve => {
+          routeLeaveResolver = resolve
+          openUnsavedPrompt('route-leave')
+        })
+      })
+    }
+    const toggleEditProfile = () => {
+      if (editingProfile.value) {
+        cancelEditProfile()
+        return
+      }
+      editingProfile.value = true
+      editName.value = conversation.value?.name || ''
+      editDescription.value = conversation.value?.groupState?.description || ''
+      pendingAvatar.value = undefined
+    }
     const cancelEditProfile = () => {
+      if (isProfileDirty.value) {
+        openUnsavedPrompt('cancel-edit')
+        return
+      }
       editingProfile.value = false
       pendingAvatar.value = undefined
     }
@@ -1503,6 +1783,7 @@ export default defineComponent({
           conversationId: started.id,
           inviteId,
         })
+        if (isCurrent(started)) showInviteQrDialog.value = false
       } catch (err) {
         if (!isCurrent(started)) return
         errorNotify(err instanceof Error ? err : new Error(String(err)))
@@ -1579,10 +1860,22 @@ export default defineComponent({
       isSelfAdmin,
       isSelfFounder,
       editingProfile,
+      isProfileDirty,
       editName,
       editDescription,
       pendingAvatarSrc,
       avatarFileInput,
+      editingPrice,
+      startEditPrice,
+      cancelEditPrice,
+      showInviteQrDialog,
+      showUnsavedChangesDialog,
+      keepEditing,
+      onUnsavedDialogOpenChange,
+      confirmDiscardChanges,
+      requestBack,
+      inviteDirectoryEntries,
+      onSelectInvitee,
       toggleEditProfile,
       cancelEditProfile,
       triggerAvatarPicker,
@@ -1755,5 +2048,95 @@ export default defineComponent({
 .group-info-member-trigger:focus-visible {
   outline: 2px solid var(--q-primary, currentColor);
   outline-offset: 2px;
+}
+
+.group-edit-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.group-edit-avatar-trigger {
+  position: relative;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 10px;
+  line-height: 0;
+}
+
+.group-edit-avatar-trigger:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.group-edit-avatar-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--q-primary, #1976d2);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.group-edit-avatar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-invite-link-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.group-invite-link-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.group-invite-qr-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.group-invite-qr-frame {
+  padding: 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  display: inline-flex;
+}
+
+.group-invite-qr-url {
+  width: 100%;
+  text-align: center;
+  user-select: all;
 }
 </style>
