@@ -379,3 +379,28 @@ it('opens a journal of the earlier format: finished rows go, an unhandled messag
   expect(error).toHaveBeenCalledTimes(1)
   expect(await state.get('cursor:lastPollTimestamp')).toBe('102')
 })
+
+it('accepts a 66-char compressed pubkey hex in payments[].destinationAddress on reopen', async () => {
+  await store.retain(input)
+  const compressedDest =
+    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  expect(
+    await store.start(input, 10n, [
+      {
+        txHash: '0x' + 'ab'.repeat(32),
+        destinationAddress: compressedDest,
+        valueWei: '10',
+        network: 'lotus-testnet',
+      },
+    ]),
+  ).toBe(true)
+  await reopen()
+  expect(store.get(input.digest)?.payments).toEqual([
+    {
+      txHash: '0x' + 'ab'.repeat(32),
+      destinationAddress: compressedDest,
+      valueWei: '10',
+      network: 'lotus-testnet',
+    },
+  ])
+})

@@ -12,7 +12,16 @@ import {
 import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 
 import { fetchMonadProfile } from '@frank/wallet/evm-identity'
-import { usernamesOfAddresses } from '@frank/cashweb/relay/username-client'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  fetchPubkeyProfile,
+  normalizeCompressedPubKeyHex,
+  sameIdentityKey,
+} from '@frank/wallet/pubkey-identity'
+import {
+  usernamesOfAddresses,
+  usernamesOfSubjects,
+} from '@frank/cashweb/relay/username-client'
 import { toChainAddress, type DirectoryPeerInfo } from './types'
 import type { DirectoryFetch } from '@frank/cashweb/relay/directory-client'
 
@@ -138,16 +147,25 @@ export class DirectoryManager {
   }
 
   async lookupPeer(rawAddress: string): Promise<DirectoryPeerInfo | undefined> {
-    const address = rawAddress.toLowerCase()
+    const normalizedInputSubject = normalizeCompressedPubKeyHex(rawAddress)
+    const address = normalizedInputSubject
+      ? (evmAddressFromCompressedPubKeyHex(normalizedInputSubject) ??
+        rawAddress.toLowerCase())
+      : rawAddress.toLowerCase()
     let current
     try {
-      current = await this.directory.peerCurrent({ address })
+      current = await this.directory.peerCurrent(
+        normalizedInputSubject
+          ? { subject: normalizedInputSubject }
+          : { address },
+      )
     } catch {
       return undefined
     }
     if (!current) return undefined
 
     const subject = current.subject
+    const validSubject = normalizeCompressedPubKeyHex(subject)
     const pubKey = fromHex(subject)
 
     let displayName: string | undefined
@@ -155,10 +173,16 @@ export class DirectoryManager {
     let isBot: boolean | undefined
 
     try {
-      const profile = await fetchMonadProfile({
-        relayBaseUrl: this.relayBaseUrl,
-        address: toChainAddress(address),
-      })
+      const profile = validSubject
+        ? await fetchPubkeyProfile({
+            relayBaseUrl: this.relayBaseUrl,
+            subject: validSubject,
+            address: toChainAddress(address),
+          })
+        : await fetchMonadProfile({
+            relayBaseUrl: this.relayBaseUrl,
+            address: toChainAddress(address),
+          })
       if (profile) {
         displayName = profile.name
         bio = profile.bio
@@ -171,12 +195,20 @@ export class DirectoryManager {
     // The @username comes from the relay's name store only: a profile cannot claim one.
     let username: string | undefined
     try {
-      username = (
-        await usernamesOfAddresses({
-          relayBaseUrl: this.relayBaseUrl,
-          addresses: [address],
-        })
-      ).find(entry => entry.address === address)?.username
+      const entries = validSubject
+        ? await usernamesOfSubjects({
+            relayBaseUrl: this.relayBaseUrl,
+            subjects: [validSubject],
+          })
+        : await usernamesOfAddresses({
+            relayBaseUrl: this.relayBaseUrl,
+            addresses: [address],
+          })
+      username = entries.find(
+        entry =>
+          (validSubject && sameIdentityKey(entry.subject, validSubject)) ||
+          entry.address.toLowerCase() === address,
+      )?.username
     } catch {
       // A name lookup failure does not invalidate the directory entry either.
     }

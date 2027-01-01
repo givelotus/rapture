@@ -1,6 +1,11 @@
 import * as bip39 from 'bip39'
 
 import { fetchMonadProfile, MonadIdentity } from '@frank/wallet/evm-identity'
+import { identityLotusAddress } from '@frank/wallet/lotus/network'
+import {
+  fetchPubkeyProfile,
+  pubkeyHexFromBytes,
+} from '@frank/wallet/pubkey-identity'
 import {
   loadConfig,
   loadIdentity,
@@ -28,6 +33,7 @@ export async function createIdentityCommand(
 ): Promise<void> {
   try {
     const dataDir = resolveDataDir(options.dataDir)
+    const config = loadConfig(dataDir)
     const mnemonic = bip39.generateMnemonic()
     const identity = MonadIdentity.fromSeed({ mnemonic })
 
@@ -37,8 +43,13 @@ export async function createIdentityCommand(
       password: options.password,
     })
 
+    const lotusNetwork = config.networkTag === 'MON1' ? 'mainnet' : 'testnet'
     const result = {
       address: identity.displayAddress,
+      lotusAddress: identityLotusAddress(
+        identity.compressedPubKey,
+        lotusNetwork,
+      ),
       encryptionPublicKey: identity.compressedPubKey.toString('hex'),
       mnemonic,
       storagePath: savedPath,
@@ -50,6 +61,7 @@ export async function createIdentityCommand(
       () => {
         console.log('Generated new identity:')
         console.log(`  Public Address:         ${result.address}`)
+        console.log(`  Lotus Address:          ${result.lotusAddress}`)
         console.log(`  Encryption Public Key:  ${result.encryptionPublicKey}`)
         console.log(`  Mnemonic Seed:          ${result.mnemonic}`)
         console.log(`  Keystore Path:          ${result.storagePath}`)
@@ -77,11 +89,18 @@ export async function showIdentityCommand(
     )
 
     let profile = null
+    const subjectHex = pubkeyHexFromBytes(identity.compressedPubKey)
     try {
-      const fetched = await fetchMonadProfile({
-        relayBaseUrl: config.relayUrl,
-        address: identity.address,
-      })
+      const fetched = subjectHex
+        ? await fetchPubkeyProfile({
+            relayBaseUrl: config.relayUrl,
+            subject: subjectHex,
+            address: identity.address,
+          })
+        : await fetchMonadProfile({
+            relayBaseUrl: config.relayUrl,
+            address: identity.address,
+          })
       if (fetched) {
         profile = {
           name: fetched.name,
@@ -95,15 +114,22 @@ export async function showIdentityCommand(
       // Profile fetch can fail if relay is unreachable; show as unregistered
     }
 
-    const account = cliAccountAddresses(dataDir)
+    const lotusNetwork = config.networkTag === 'MON1' ? 'mainnet' : 'testnet'
+    const account = cliAccountAddresses(dataDir, config.networkTag)
     const result = {
       address,
+      lotusAddress: identityLotusAddress(
+        identity.compressedPubKey,
+        lotusNetwork,
+      ),
       encryptionPublicKey,
       relayUrl: config.relayUrl,
       registered: profile !== null,
       profile,
       // Messages are sent and received as a separate account with its own address.
       messagingAddress: account?.address ?? null,
+      messagingSubject: account?.subject ?? null,
+      messagingLotusAddress: account?.lotusAddress ?? null,
       // A paid message is paid from here: it has to hold the stamp and its fee.
       messagingFundingAddress: account?.mainAccount ?? null,
     }
@@ -113,6 +139,7 @@ export async function showIdentityCommand(
       () => {
         console.log('Active Identity:')
         console.log(`  Address:                ${result.address}`)
+        console.log(`  Lotus Address:          ${result.lotusAddress}`)
         console.log(`  Encryption Public Key:  ${result.encryptionPublicKey}`)
         console.log(`  Relay URL:              ${result.relayUrl}`)
         console.log(
@@ -120,6 +147,11 @@ export async function showIdentityCommand(
             result.messagingAddress ?? '(created by the first send or inbox)'
           }`,
         )
+        if (result.messagingLotusAddress) {
+          console.log(
+            `  Messaging Lotus Addr:   ${result.messagingLotusAddress}`,
+          )
+        }
         if (result.messagingFundingAddress) {
           console.log(
             `  Messaging Funding:      ${result.messagingFundingAddress}`,

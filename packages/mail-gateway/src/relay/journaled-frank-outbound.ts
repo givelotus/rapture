@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto'
 import type { EmailItem } from '@frank/cashweb/types/messages'
 import type { DirectMessageReceived } from '@frank/wallet/chain/active-chain'
+import { pubkeyHexFromBytes } from '@frank/wallet/pubkey-identity'
 import { CreditLedger } from '../ledger/credit-ledger'
 import { MailJournal } from '../ledger/mail-journal'
 import { isOperationalLocalPart } from '../mailbox/operational-local-parts'
@@ -157,6 +158,7 @@ export interface JournaledFrankOutboundOptions {
   readonly now?: () => number
   readonly resolveSenderUsername?: (
     scopeAccount: string,
+    senderSubject?: string,
   ) => Promise<string | undefined>
   readonly useUserIdFallback?: boolean
   readonly discoverRecipientWkdKey?: (
@@ -187,6 +189,7 @@ export class JournaledFrankOutbound {
   private readonly now: () => number
   private readonly resolveSenderUsername?: (
     scopeAccount: string,
+    senderSubject?: string,
   ) => Promise<string | undefined>
   private readonly useUserIdFallback: boolean
   private readonly discoverRecipientWkdKey?: (
@@ -251,10 +254,11 @@ export class JournaledFrankOutbound {
     item: EmailItem,
     scope: string,
     alias: string,
+    senderSubject?: string,
   ): Promise<string> {
     if (this.resolveSenderUsername) {
       try {
-        const resolved = await this.resolveSenderUsername(scope)
+        const resolved = await this.resolveSenderUsername(scope, senderSubject)
         if (resolved && isValidSenderUsername(resolved)) {
           const canonical = resolved.trim().toLowerCase()
           if (this.isAvailableForScope(canonical, scope)) {
@@ -385,7 +389,14 @@ export class JournaledFrankOutbound {
     const recipient = canonicalEmailAddress(item.to[0]?.address)
     if (!recipient) return reject('bad_recipient')
     const alias = replyAlias(this.salt, scope, conversationId)
-    const fromLocalPart = await this.resolveFromLocalPart(item, scope, alias)
+    const senderSubject =
+      pubkeyHexFromBytes(message.senderPublicKey) ?? undefined
+    const fromLocalPart = await this.resolveFromLocalPart(
+      item,
+      scope,
+      alias,
+      senderSubject,
+    )
     const fromAddress = `${fromLocalPart}@${this.domain}`
     const replyToAddress = fromAddress
     const openPgpUrl = `https://${this.domain}/.well-known/openpgpkey/hu/${wkdHashLocalPart(fromLocalPart)}?l=${encodeURIComponent(fromLocalPart)}`

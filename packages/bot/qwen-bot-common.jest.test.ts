@@ -363,4 +363,46 @@ describe('#703/#778 canonical Qwen composition on the open directory', () => {
     expect(readFileSync(path, 'utf8')).toBe(bad)
     expect(logs).toEqual([])
   })
+
+  it('registerAndLog uses fetchPubkeyProfile and registerPubkeyIdentityCbor when compressedPubKey is present', async () => {
+    const pubkeyMod = await import('@frank/wallet/pubkey-identity')
+    const evmMod = await import('@frank/wallet/evm-identity')
+    const { registerAndLog } = await import('./qwen-bot-common')
+    const subjectHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const identity = {
+      address: { raw: '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf' },
+      displayAddress: '0x7e5f...5bdf',
+      compressedPubKey: Buffer.from(subjectHex, 'hex'),
+    } as any
+
+    const fetchPubSpy = jest
+      .spyOn(pubkeyMod, 'fetchPubkeyProfile')
+      .mockResolvedValueOnce(undefined)
+    const regPubSpy = jest
+      .spyOn(pubkeyMod, 'registerPubkeyIdentityCbor')
+      .mockResolvedValueOnce(undefined)
+    const fetchEvmSpy = jest.spyOn(evmMod, 'fetchMonadProfile')
+    const regEvmSpy = jest.spyOn(evmMod, 'registerMonadIdentityCbor')
+
+    await registerAndLog({
+      relayBaseUrl: 'https://relay.example',
+      identity,
+      label: 'qwen',
+      profile: { name: 'Qwen', bio: 'Assistant' },
+    })
+
+    expect(fetchPubSpy).toHaveBeenCalledWith({
+      relayBaseUrl: 'https://relay.example',
+      subject: subjectHex,
+      address: identity.address,
+    })
+    expect(regPubSpy).toHaveBeenCalledWith({
+      relayBaseUrl: 'https://relay.example',
+      identity,
+      profile: { name: 'Qwen', bio: 'Assistant', bot: true },
+    })
+    expect(fetchEvmSpy).not.toHaveBeenCalled()
+    expect(regEvmSpy).not.toHaveBeenCalled()
+  })
 })

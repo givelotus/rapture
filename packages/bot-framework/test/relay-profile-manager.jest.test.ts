@@ -1,10 +1,17 @@
 import { RelayProfileManager } from '../src/relay-profile-manager'
 import * as monadIdentity from '@frank/wallet/evm-identity'
+import * as pubkeyIdentity from '@frank/wallet/pubkey-identity'
 
 jest.mock('@frank/wallet/evm-identity', () => ({
   fetchMonadProfile: jest.fn(),
   registerMonadIdentity: jest.fn(),
   registerMonadIdentityCbor: jest.fn(),
+}))
+
+jest.mock('@frank/wallet/pubkey-identity', () => ({
+  ...jest.requireActual('@frank/wallet/pubkey-identity'),
+  fetchPubkeyProfile: jest.fn(),
+  registerPubkeyIdentityCbor: jest.fn(),
 }))
 
 jest.mock('@frank/cashweb/relay/username-client', () => ({
@@ -266,6 +273,51 @@ describe('RelayProfileManager', () => {
         profile: { name: 'Qwen' },
       })
       expect(claimUsername).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('pubkey-native profile endpoints', () => {
+    const pubkeyHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const pubkeyBotIdentity = {
+      address: { raw: '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf' },
+      displayAddress: '0x7e5f...5bdf',
+      compressedPubKey: Buffer.from(pubkeyHex, 'hex'),
+    } as any
+
+    it('uses fetchPubkeyProfile and registerPubkeyIdentityCbor when compressedPubKey is available', async () => {
+      ;(pubkeyIdentity.fetchPubkeyProfile as jest.Mock).mockResolvedValueOnce(
+        undefined,
+      )
+      ;(
+        pubkeyIdentity.registerPubkeyIdentityCbor as jest.Mock
+      ).mockResolvedValueOnce(undefined)
+
+      await RelayProfileManager.registerProfile({
+        relayBaseUrl: 'https://relay.example.com',
+        identity: pubkeyBotIdentity,
+        label: 'PubkeyBot',
+        profile: { name: 'Pubkey Bot', bio: 'Uses 66-hex URLs', bot: true },
+      })
+
+      expect(pubkeyIdentity.fetchPubkeyProfile).toHaveBeenCalledWith({
+        relayBaseUrl: 'https://relay.example.com',
+        subject: pubkeyHex,
+        address: pubkeyBotIdentity.address,
+      })
+      expect(pubkeyIdentity.registerPubkeyIdentityCbor).toHaveBeenCalledWith({
+        relayBaseUrl: 'https://relay.example.com',
+        identity: pubkeyBotIdentity,
+        profile: {
+          name: 'Pubkey Bot',
+          bio: 'Uses 66-hex URLs',
+          avatar: undefined,
+          bot: true,
+        },
+        network: undefined,
+      })
+      expect(monadIdentity.fetchMonadProfile).not.toHaveBeenCalled()
+      expect(monadIdentity.registerMonadIdentityCbor).not.toHaveBeenCalled()
     })
   })
 })

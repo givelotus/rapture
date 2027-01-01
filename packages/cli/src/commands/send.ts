@@ -1,6 +1,12 @@
 import { computeAddress, getAddress } from 'ethers'
 
-import { openCliAccount, type CliAccount } from '../account'
+import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
+import { normalizeCompressedPubKeyHex } from '@frank/wallet/pubkey-identity'
+import {
+  openCliAccount,
+  resolveLotusRecipient,
+  type CliAccount,
+} from '../account'
 import { loadConfig, resolveDataDir } from '../config'
 import {
   formatMonAndWei,
@@ -45,15 +51,19 @@ export async function sendCommand(
       ? parseMonOrWei(options.stamp)
       : 10000000000000000n // 0.01 MON default
 
-    // The recipient is an account address, or the account's compressed public key.
+    // The recipient is an account address, compressed public key, or Lotus keyhash address.
     let toAddress: string
-    if (/^0x[0-9a-fA-F]{40}$/.test(trimmedRecipient)) {
+    const normalizedPubKey = normalizeCompressedPubKeyHex(trimmedRecipient)
+    if (normalizedPubKey) {
+      toAddress = computeAddress('0x' + normalizedPubKey)
+    } else if (/^0x[0-9a-fA-F]{40}$/.test(trimmedRecipient)) {
       toAddress = getAddress(trimmedRecipient)
-    } else if (/^(02|03)[0-9a-fA-F]{64}$/.test(trimmedRecipient)) {
-      toAddress = computeAddress('0x' + trimmedRecipient)
+    } else if (parseLotusKeyhashAddress(trimmedRecipient)) {
+      const resolved = await resolveLotusRecipient(trimmedRecipient, relayUrl)
+      toAddress = resolved.address
     } else {
       throw new Error(
-        `Recipient must be an Ethereum/Monad address (0x...) or a 33-byte compressed hex public key (02.../03...), got: "${recipientInput}"`,
+        `Recipient must be a Lotus identity address (xpi1p.../txpi1p...), a 33-byte compressed hex public key (02.../03...), or an Ethereum/Monad address (0x...), got: "${recipientInput}"`,
       )
     }
 

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
+import { normalizeCompressedPubKeyHex } from '@frank/wallet/pubkey-identity'
 import type {
   ActiveChain,
   DirectMessageLotusWallets,
@@ -100,30 +101,46 @@ export interface JournaledMailHost {
   close(): Promise<void>
 }
 
-function createRelaySenderUsernameLookup(
+export function createRelaySenderUsernameLookup(
   relayBaseUrl: string,
   fetcher: typeof fetch = fetch,
-): (scopeAccount: string) => Promise<string | undefined> {
+): (
+  scopeAccount: string,
+  senderSubject?: string,
+) => Promise<string | undefined> {
   const base = relayBaseUrl.replace(/\/+$/, '')
-  return async (scopeAccount: string) => {
+  return async (scopeAccount: string, senderSubject?: string) => {
     const normalized = scopeAccount.trim().toLowerCase()
-    if (!/^0x[0-9a-f]{40}$/.test(normalized)) return undefined
+    const subject =
+      normalizeCompressedPubKeyHex(senderSubject) ??
+      normalizeCompressedPubKeyHex(normalized)
+    if (!subject && !/^0x[0-9a-f]{40}$/.test(normalized)) return undefined
+    const url = subject
+      ? `${base}/api/v1/directory/users?subjects=${encodeURIComponent(subject)}`
+      : `${base}/api/v1/directory/users?addresses=${encodeURIComponent(normalized)}`
     try {
-      const response = await fetcher(
-        `${base}/api/v1/directory/users?addresses=${encodeURIComponent(normalized)}`,
-        {
-          method: 'GET',
-          headers: { 'ngrok-skip-browser-warning': '1' },
-        },
-      )
+      const response = await fetcher(url, {
+        method: 'GET',
+        headers: { 'ngrok-skip-browser-warning': '1' },
+      })
       if (!response.ok) return undefined
       const body = (await response.json().catch(() => undefined)) as
-        { users?: Array<{ username?: unknown; address?: unknown }> } | undefined
+        | {
+            users?: Array<{
+              username?: unknown
+              address?: unknown
+              subject?: unknown
+            }>
+          }
+        | undefined
       const entry =
         body?.users?.find(
           u =>
-            typeof u?.address === 'string' &&
-            u.address.toLowerCase() === normalized,
+            (subject &&
+              typeof u?.subject === 'string' &&
+              u.subject.toLowerCase() === subject) ||
+            (typeof u?.address === 'string' &&
+              u.address.toLowerCase() === normalized),
         ) ?? body?.users?.[0]
       return typeof entry?.username === 'string'
         ? entry.username.trim().toLowerCase()

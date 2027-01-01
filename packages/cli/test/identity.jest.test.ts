@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import * as monadIdentityModule from '@frank/wallet/evm-identity'
+import * as pubkeyIdentityModule from '@frank/wallet/pubkey-identity'
 
 import {
   createIdentityCommand,
@@ -56,31 +56,40 @@ describe('Identity Commands', () => {
     const lastCall = logSpy.mock.calls[logSpy.mock.calls.length - 1][0]
     const parsed = JSON.parse(lastCall)
     expect(parsed.address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+    expect(parsed.lotusAddress).toMatch(/^txpi1p[0-9a-z]+$/)
     expect(parsed.encryptionPublicKey).toMatch(/^[0-9a-f]{66}$/)
     expect(typeof parsed.mnemonic).toBe('string')
     expect(parsed.mnemonic.split(' ').length).toBe(12)
   })
 
-  it('shows active identity with registered profile', async () => {
+  it('shows active identity with registered profile via pubkey-native metadata lookup', async () => {
     // Create an identity first
     await createIdentityCommand({ dataDir: testDataDir, json: true })
     const created = JSON.parse(
       logSpy.mock.calls[logSpy.mock.calls.length - 1][0],
     )
 
-    // Mock fetchMonadProfile
-    jest.spyOn(monadIdentityModule, 'fetchMonadProfile').mockResolvedValueOnce({
-      address: { raw: created.address },
-      pubKey: Buffer.from(created.encryptionPublicKey, 'hex'),
-      name: 'Alice',
-      bio: 'Frank tester',
-      bot: false,
-    } as any)
+    // Mock fetchPubkeyProfile
+    const fetchSpy = jest
+      .spyOn(pubkeyIdentityModule, 'fetchPubkeyProfile')
+      .mockResolvedValueOnce({
+        address: { raw: created.address },
+        pubKey: Buffer.from(created.encryptionPublicKey, 'hex'),
+        name: 'Alice',
+        bio: 'Frank tester',
+        bot: false,
+      } as any)
 
     await showIdentityCommand({ dataDir: testDataDir })
 
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: created.encryptionPublicKey,
+      }),
+    )
     const allLogs = logSpy.mock.calls.map(c => c.join(' ')).join('\n')
     expect(allLogs).toContain(`Address:                ${created.address}`)
+    expect(allLogs).toContain(`Lotus Address:          ${created.lotusAddress}`)
     expect(allLogs).toContain('Relay Profile:          Registered')
     expect(allLogs).toContain('Name:                 Alice')
     expect(allLogs).toContain('Bio:                  Frank tester')
@@ -93,7 +102,7 @@ describe('Identity Commands', () => {
     )
 
     jest
-      .spyOn(monadIdentityModule, 'fetchMonadProfile')
+      .spyOn(pubkeyIdentityModule, 'fetchPubkeyProfile')
       .mockResolvedValueOnce(undefined)
 
     await showIdentityCommand({ dataDir: testDataDir, json: true })
@@ -101,11 +110,14 @@ describe('Identity Commands', () => {
     const lastCall = logSpy.mock.calls[logSpy.mock.calls.length - 1][0]
     const parsed = JSON.parse(lastCall)
     expect(parsed.address).toBe(created.address)
+    expect(parsed.lotusAddress).toBe(created.lotusAddress)
     expect(parsed.encryptionPublicKey).toBe(created.encryptionPublicKey)
     expect(parsed.registered).toBe(false)
     expect(parsed.profile).toBeNull()
     // No message command has run, so there is no messaging account yet.
     expect(parsed.messagingAddress).toBeNull()
+    expect(parsed.messagingSubject).toBeNull()
+    expect(parsed.messagingLotusAddress).toBeNull()
     expect(parsed.messagingFundingAddress).toBeNull()
   })
 
@@ -120,7 +132,7 @@ describe('Identity Commands', () => {
       '11'.repeat(32),
     )
     jest
-      .spyOn(monadIdentityModule, 'fetchMonadProfile')
+      .spyOn(pubkeyIdentityModule, 'fetchPubkeyProfile')
       .mockResolvedValueOnce(undefined)
 
     await showIdentityCommand({ dataDir: testDataDir, json: true })
@@ -128,6 +140,8 @@ describe('Identity Commands', () => {
       logSpy.mock.calls[logSpy.mock.calls.length - 1][0],
     )
     expect(parsed.messagingAddress).toMatch(/^0x[0-9a-fA-F]{40}$/)
+    expect(parsed.messagingSubject).toMatch(/^(?:02|03)[0-9a-f]{64}$/)
+    expect(parsed.messagingLotusAddress).toMatch(/^txpi1p[0-9a-z]+$/)
     expect(parsed.messagingAddress).not.toBe(created.address)
     // The address that pays for stamps is the account's own, and is neither of the others.
     expect(parsed.messagingFundingAddress).toMatch(/^0x[0-9a-fA-F]{40}$/)
@@ -135,9 +149,15 @@ describe('Identity Commands', () => {
       parsed.messagingAddress.toLowerCase(),
     )
 
+    jest
+      .spyOn(pubkeyIdentityModule, 'fetchPubkeyProfile')
+      .mockResolvedValueOnce(undefined)
     await showIdentityCommand({ dataDir: testDataDir })
     const text = logSpy.mock.calls.map(call => call[0]).join('\n')
     expect(text).toContain(`Messaging Address:      ${parsed.messagingAddress}`)
+    expect(text).toContain(
+      `Messaging Lotus Addr:   ${parsed.messagingLotusAddress}`,
+    )
     expect(text).toContain(
       `Messaging Funding:      ${parsed.messagingFundingAddress}`,
     )

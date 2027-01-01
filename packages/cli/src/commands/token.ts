@@ -24,6 +24,9 @@ import {
 } from '@frank/cashweb/relay/conversation-id'
 import { serializeMessageItems } from '@frank/wallet/chain/evm-chain'
 import { fetchMonadProfile } from '@frank/wallet/evm-identity'
+import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
+import { normalizeCompressedPubKeyHex } from '@frank/wallet/pubkey-identity'
+import { resolveLotusRecipient } from '../account'
 
 import { loadConfig, loadIdentity, resolveDataDir } from '../config'
 import { outputError, outputResult } from '../util'
@@ -473,9 +476,15 @@ export async function tokenSendCommand(
     let toAddress: string
     let toPubKey: Buffer
     const trimmedRecipient = recipientInput.trim()
-    if (/^(02|03)[0-9a-fA-F]{64}$/.test(trimmedRecipient)) {
-      toPubKey = Buffer.from(trimmedRecipient, 'hex')
-      toAddress = computeAddress('0x' + trimmedRecipient)
+    const normalizedPubKey = normalizeCompressedPubKeyHex(trimmedRecipient)
+    if (normalizedPubKey) {
+      toPubKey = Buffer.from(normalizedPubKey, 'hex')
+      toAddress = computeAddress('0x' + normalizedPubKey)
+    } else if (parseLotusKeyhashAddress(trimmedRecipient)) {
+      const relayUrl = (options.relay ?? config.relayUrl).replace(/\/+$/, '')
+      const resolved = await resolveLotusRecipient(trimmedRecipient, relayUrl)
+      toAddress = resolved.address
+      toPubKey = Buffer.from(resolved.pubKey)
     } else if (/^0x[0-9a-fA-F]{40}$/.test(trimmedRecipient)) {
       toAddress = getAddress(trimmedRecipient)
       try {
@@ -494,7 +503,7 @@ export async function tokenSendCommand(
       }
     } else {
       throw new Error(
-        `Recipient must be an Ethereum/Monad address (0x...) or compressed pubkey hex, got: "${recipientInput}"`,
+        `Recipient must be a Lotus identity address (xpi1p.../txpi1p...), a 33-byte compressed pubkey hex (02.../03...), or an Ethereum/Monad address (0x...), got: "${recipientInput}"`,
       )
     }
 
