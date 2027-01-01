@@ -90,6 +90,16 @@ it('restricts wallet support to the matching network environment tier for second
   expect(walletSupport('tempo', false).entry?.id).toBe('tempo-mainnet')
   expect(walletSupport('tempo-mainnet', false).status).toBe('available')
   expect(walletSupport('tempo-testnet', false).status).toBe('unsupported')
+
+  expect(walletSupport('ecash', true).status).toBe('available')
+  expect(walletSupport('ecash', true).entry?.id).toBe('xec-testnet')
+  expect(walletSupport('xec-testnet', true).status).toBe('available')
+  expect(walletSupport('xec-mainnet', true).status).toBe('unsupported')
+
+  expect(walletSupport('ecash', false).status).toBe('available')
+  expect(walletSupport('ecash', false).entry?.id).toBe('xec-mainnet')
+  expect(walletSupport('xec-mainnet', false).status).toBe('available')
+  expect(walletSupport('xec-testnet', false).status).toBe('unsupported')
 })
 
 it('flips monad between monad-mainnet and monad-testnet when isTestnet toggles even on a monad-testnet messaging build', () => {
