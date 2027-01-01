@@ -13,7 +13,7 @@ import {
   saveIdentity,
 } from '../config'
 import { outputError, outputResult } from '../util'
-import { cliAccountAddresses } from '../account'
+import { cliAccountAddresses, lotusNetworkForTag } from '../account'
 
 export interface IdentityCreateOptions {
   json?: boolean
@@ -43,7 +43,7 @@ export async function createIdentityCommand(
       password: options.password,
     })
 
-    const lotusNetwork = config.networkTag === 'MON1' ? 'mainnet' : 'testnet'
+    const lotusNetwork = lotusNetworkForTag(config.networkTag)
     const result = {
       address: identity.displayAddress,
       lotusAddress: identityLotusAddress(
@@ -114,7 +114,7 @@ export async function showIdentityCommand(
       // Profile fetch can fail if relay is unreachable; show as unregistered
     }
 
-    const lotusNetwork = config.networkTag === 'MON1' ? 'mainnet' : 'testnet'
+    const lotusNetwork = lotusNetworkForTag(config.networkTag)
     const account = cliAccountAddresses(dataDir, config.networkTag)
     const result = {
       address,
