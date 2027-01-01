@@ -175,7 +175,7 @@
         v-bind="panelAttrs('wallet')"
       >
         <wallet-panel
-          v-if="$status.setup && (!isExtensionPopup || tab == 'wallet')"
+          v-if="$status.setup && tab == 'wallet'"
           :shown="tab == 'wallet'"
         />
       </div>

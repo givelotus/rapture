@@ -183,6 +183,64 @@ describe('UiDialog', () => {
     await nextTick()
     expect(persistentWrapper.emitted('update:open')).toBeUndefined()
   })
+
+  it('silences Reka UI a11y warnings when hide-header or title/description are omitted', async () => {
+    const warnSpy = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined)
+    try {
+      const hiddenHeaderWrapper = mountInBody(UiDialog, {
+        props: {
+          open: true,
+          hideHeader: true,
+        },
+        slots: {
+          default: '<p data-test="hidden-body">Hidden header content</p>',
+        },
+      })
+      await flushPromises()
+
+      const dialog = document.body.querySelector('[role="dialog"]')
+      expect(dialog).not.toBeNull()
+      const labelledBy = dialog?.getAttribute('aria-labelledby')
+      const describedBy = dialog?.getAttribute('aria-describedby')
+      expect(labelledBy).toBeTruthy()
+      expect(describedBy).toBeTruthy()
+      const titleEl = labelledBy ? document.getElementById(labelledBy) : null
+      const descEl = describedBy ? document.getElementById(describedBy) : null
+      expect(titleEl).not.toBeNull()
+      expect(titleEl?.textContent?.trim()).toBe('Dialog')
+      expect(descEl).not.toBeNull()
+      expect(dialog?.querySelector('[data-test="hidden-body"]')).not.toBeNull()
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      hiddenHeaderWrapper.unmount()
+      await flushPromises()
+
+      mountInBody(UiDialog, {
+        props: {
+          open: true,
+          hideHeader: true,
+          title: 'Custom Hidden Title',
+        },
+        slots: {
+          default: '<p>Body</p>',
+        },
+      })
+      await flushPromises()
+
+      const titledDialog = document.body.querySelector('[role="dialog"]')
+      const customLabelId = titledDialog?.getAttribute('aria-labelledby')
+      expect(
+        customLabelId
+          ? document.getElementById(customLabelId)?.textContent?.trim()
+          : undefined,
+      ).toBe('Custom Hidden Title')
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })
 
 describe('UiTooltip', () => {
