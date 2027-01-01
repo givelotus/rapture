@@ -13,7 +13,7 @@ import { PasswordVaultError } from '../accounts/password-vault'
 import { useAccountWallet } from '../composables/useAccountWallet'
 import { useBalance } from '../composables/useBalance'
 import { fetchChainBalance } from '../composables/useChainBalance'
-import { useChatStore } from '../stores/chats'
+import { normalizeGroupJoinRequestInput, useChatStore } from '../stores/chats'
 import { useContactStore } from '../stores/contacts'
 import { useLeaderStore } from '../stores/leader'
 import { useProfileStore } from '../stores/my-profile'
@@ -348,14 +348,14 @@ export function startLeaderRpcServer(
 
     'chats.submitGroupJoinRequest': async params => {
       const input = asRecord(params)
-      const groupId = requireString(input.groupId, 'groupId')
-      const homeRelay = requireString(input.homeRelay, 'homeRelay')
-      const inviteToken = requireString(input.inviteToken, 'inviteToken')
+      const normalized = normalizeGroupJoinRequestInput({
+        groupId: input.groupId,
+        homeRelay: input.homeRelay,
+        inviteToken: input.inviteToken,
+      })
       const wallet = await tryResolveLeaderWallet()
       return useChatStore().submitGroupJoinRequest({
-        groupId,
-        homeRelay,
-        inviteToken,
+        ...normalized,
         wallet,
       })
     },

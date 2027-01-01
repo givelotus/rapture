@@ -1861,6 +1861,53 @@ function validateStoredGroupConversation(conv: Conversation): void {
   }
 }
 
+const GROUP_JOIN_HEX_32_BYTES_RE = /^[0-9a-f]{64}$/i
+
+export function normalizeGroupJoinRequestInput(input: {
+  groupId: unknown
+  homeRelay: unknown
+  inviteToken: unknown
+}): {
+  groupId: string
+  homeRelay: string
+  inviteToken: string
+} {
+  if (
+    typeof input.groupId !== 'string' ||
+    !GROUP_JOIN_HEX_32_BYTES_RE.test(input.groupId)
+  ) {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "groupId" parameter', {
+      retryable: false,
+    })
+  }
+  if (
+    typeof input.inviteToken !== 'string' ||
+    !GROUP_JOIN_HEX_32_BYTES_RE.test(input.inviteToken)
+  ) {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "inviteToken" parameter', {
+      retryable: false,
+    })
+  }
+  if (typeof input.homeRelay !== 'string' || !input.homeRelay.length) {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "homeRelay" parameter', {
+      retryable: false,
+    })
+  }
+  let homeRelay: string
+  try {
+    homeRelay = normalizeGroupRelayOrigin(input.homeRelay)
+  } catch {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "homeRelay" parameter', {
+      retryable: false,
+    })
+  }
+  return {
+    groupId: input.groupId.toLowerCase(),
+    homeRelay,
+    inviteToken: input.inviteToken.toLowerCase(),
+  }
+}
+
 function activeIdentityPrivateKey(wallet?: WalletHandle): Uint8Array | null {
   const candidate = (wallet ?? messagingWallet()) as unknown as {
     identity?: { toPrivateKeyHex?: () => string }
@@ -10362,14 +10409,11 @@ export const useChatStore = defineStore('chats', {
       wallet?: WalletHandle
       relayClient?: GroupRelayClient
     }): Promise<GroupJoinRequestWire> {
+      const normalized = normalizeGroupJoinRequestInput(input)
       if (isFollowerTab()) {
         return requireFollowerRpcClient().call<GroupJoinRequestWire>(
           'chats.submitGroupJoinRequest',
-          {
-            groupId: input.groupId,
-            homeRelay: input.homeRelay,
-            inviteToken: input.inviteToken,
-          },
+          normalized,
         )
       }
       const identityPrivateKey =
@@ -10383,9 +10427,9 @@ export const useChatStore = defineStore('chats', {
         )
       }
       const client =
-        input.relayClient ?? this.getGroupRelayClient(input.homeRelay)
-      return client.submitGroupJoinRequest(input.groupId, {
-        inviteToken: hexToBytes(input.inviteToken),
+        input.relayClient ?? new GroupRelayClient(normalized.homeRelay)
+      return client.submitGroupJoinRequest(normalized.groupId, {
+        inviteToken: hexToBytes(normalized.inviteToken),
         identityPrivateKey,
       })
     },

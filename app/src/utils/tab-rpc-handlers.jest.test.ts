@@ -679,4 +679,66 @@ describe('tab-rpc-handlers & follower store proxying', () => {
       code: 'IDENTITY_UNAVAILABLE',
     })
   })
+
+  it('rejects malformed chats.submitGroupJoinRequest params with INVALID_PARAMS before invoking store or wallet', async () => {
+    const channelName = 'rapture:tab-rpc:test-submit-group-join-invalid'
+    const chats = useChatStore()
+    const leaderSpy = jest
+      .spyOn(chats, 'submitGroupJoinRequest')
+      .mockResolvedValue({
+        requestId: 'ee'.repeat(32),
+        inviteId: 'ff'.repeat(16),
+      } as never)
+
+    const server = startLeaderRpcServer({
+      tabId: 'leader-tab',
+      getEpoch: () => 10,
+      channelName,
+    })
+    const client = createTabRpcClient({
+      tabId: 'follower-tab',
+      getExpectedEpoch: () => 10,
+      channelName,
+    })
+
+    try {
+      const invalidCases = [
+        {
+          groupId: 'not-a-valid-hex-id',
+          homeRelay: 'https://relay.rapture.im',
+          inviteToken: 'ab'.repeat(32),
+        },
+        {
+          groupId: 'cd'.repeat(32),
+          homeRelay: 'http://relay.rapture.im',
+          inviteToken: 'ab'.repeat(32),
+        },
+        {
+          groupId: 'cd'.repeat(32),
+          homeRelay: 'https://relay.rapture.im/extra/path',
+          inviteToken: 'ab'.repeat(32),
+        },
+        {
+          groupId: 'cd'.repeat(32),
+          homeRelay: 'https://relay.rapture.im',
+          inviteToken: 'ab'.repeat(16),
+        },
+      ]
+
+      for (const params of invalidCases) {
+        await expect(
+          client.call('chats.submitGroupJoinRequest', params),
+        ).rejects.toMatchObject({
+          name: 'TabRpcError',
+          code: 'INVALID_PARAMS',
+          retryable: false,
+        })
+      }
+
+      expect(leaderSpy).not.toHaveBeenCalled()
+    } finally {
+      client.close()
+      server.close()
+    }
+  })
 })
