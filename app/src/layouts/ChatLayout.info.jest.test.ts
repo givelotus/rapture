@@ -503,4 +503,45 @@ describe('ChatLayout clickable header identity', () => {
     await flushPromises()
     expect(push).not.toHaveBeenCalled()
   })
+
+  it('keeps the chat header toolbar fixed-height with 36px contact and group avatars', async () => {
+    const dm = mountHeader({
+      params: { address: '0x1111111111111111111111111111111111111111' },
+      query: {},
+    })
+    await flushPromises()
+
+    expect(dm.wrapper.find('.chat-header-toolbar').exists()).toBe(true)
+    const contactAvatar = dm.wrapper.get(
+      '[data-testid="chat-header-identity"] > div',
+    )
+    expect(contactAvatar.attributes('size')).toBe('36px')
+
+    const groupId = 'group-conv-height'
+    mockChatStoreState.conversations = {
+      [groupId]: {
+        id: groupId,
+        kind: 'group',
+        name: 'Builders',
+        address: groupId,
+        participants: [
+          '0x1111111111111111111111111111111111111111',
+          '0x2222222222222222222222222222222222222222',
+          '0x9999999999999999999999999999999999999999',
+        ],
+      },
+    }
+    const group = mountHeader({
+      params: { address: groupId },
+      query: {},
+    })
+    await flushPromises()
+
+    expect(group.wrapper.find('.chat-header-toolbar').exists()).toBe(true)
+    expect(
+      group.wrapper
+        .get('[data-testid="chat-header-group-avatar"]')
+        .attributes('size'),
+    ).toBe('36px')
+  })
 })

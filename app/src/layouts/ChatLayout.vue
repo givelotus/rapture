@@ -1,7 +1,7 @@
 <template>
   <div class="chat-layout-root column no-wrap full-height overflow-hidden">
     <UiHeader>
-      <UiToolbar class="q-pl-sm">
+      <UiToolbar class="q-pl-sm chat-header-toolbar">
         <template v-if="isGroupInfoPage">
           <UiButton
             flat
@@ -114,6 +114,7 @@
             <UiAvatar
               v-if="isGroup"
               rounded
+              size="36px"
               class="chat-header-group-avatar"
               :text-color="groupAvatarSrc ? undefined : 'primary'"
               :icon="groupAvatarSrc ? undefined : 'group'"
@@ -125,7 +126,7 @@
                 data-testid="chat-header-group-avatar-img"
               />
             </UiAvatar>
-            <UiAvatar v-else rounded :style="contactColorStyle">
+            <UiAvatar v-else rounded size="36px" :style="contactColorStyle">
               <img
                 :src="
                   profileAvatar(presentedAvatar, effectiveAddress || address)
@@ -1063,6 +1064,11 @@ export default defineComponent({
   overflow: hidden;
 }
 
+.chat-header-toolbar {
+  height: var(--ui-header-height, 50px);
+  min-height: var(--ui-header-height, 50px);
+}
+
 .chat-header-identity {
   flex: 1 1 0%;
   min-width: 0;
@@ -1075,7 +1081,7 @@ export default defineComponent({
   color: inherit;
   font: inherit;
   text-align: left;
-  padding: 4px 6px;
+  padding: 3px 6px;
   margin: 0 4px 0 0;
   cursor: pointer;
   transition: background-color 0.15s ease;
