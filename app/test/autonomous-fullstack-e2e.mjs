@@ -920,7 +920,7 @@ async function financialScenarios(funds) {
     const tag = Date.now() % 100000
     const qwen = await openConversation('Qwen')
     await sendChatMessage(`quick A ${tag}`)
-    const lobby = await openConversation('Lobby')
+    const pictureShop = await openConversation('Picture Shop')
     await sendChatMessage(`quick B ${tag}`)
     await call('Page.reload', {})
     await new Promise(r => setTimeout(r, 6000))
@@ -940,11 +940,11 @@ async function financialScenarios(funds) {
     }
     let a = await settled(qwen, `quick A ${tag}`)
     await captureScreenshot('06_after_reload_qwen.png')
-    const b = await settled(lobby, `quick B ${tag}`)
-    await captureScreenshot('06_after_reload_lobby.png')
+    const b = await settled(pictureShop, `quick B ${tag}`)
+    await captureScreenshot('06_after_reload_picture_shop.png')
     for (const [name, state] of [
       ['Qwen', a],
-      ['Lobby', b],
+      ['Picture Shop', b],
     ]) {
       if (state.copies !== 1)
         throw new Error(`${name}: ${state.copies} copies after reload`)
@@ -972,14 +972,14 @@ async function financialScenarios(funds) {
       )} s before it was delivered`
       a = await settled(qwen, `quick A ${tag}`)
     }
-    await evaluate(`location.hash = ${JSON.stringify(lobby)}`)
+    await evaluate(`location.hash = ${JSON.stringify(pictureShop)}`)
     await until(
       `document.querySelector('.chat-input-field')`,
       15000,
-      'lobby chat',
+      'picture shop chat',
     )
     await new Promise(r => setTimeout(r, 1500))
-    // An interrupted message is offered for resend; resend the one still open (Lobby).
+    // An interrupted message is offered for resend; resend the one still open (Picture Shop).
     if (b.failed) {
       await evaluate(
         `[...document.querySelectorAll('.chat-message-list .q-btn')].find(e => e.innerText.includes('replay'))?.click()`,
@@ -1001,7 +1001,7 @@ async function financialScenarios(funds) {
     await captureScreenshot('06_send_again.png')
     if (again.reply === undefined)
       throw new Error('no reply to a send after reload')
-    return `after reload: Qwen ${JSON.stringify(a)}, Lobby ${JSON.stringify(
+    return `after reload: Qwen ${JSON.stringify(a)}, Picture Shop ${JSON.stringify(
       b,
     )}; resend and a new send both delivered${pendingNote}`
   })
@@ -1022,7 +1022,6 @@ async function financialScenarios(funds) {
   // SCENARIO 8: the other hosted bots
   // Each must answer with what its command produces, not just with something.
   for (const [name, text, expected] of [
-    ['Lobby', '/help', /Lobby Group Chat Commands/i],
     ['Satoshi Dice', '/roll 0.01', /roll|dice|win|lose|lost|won/i],
     ['RPS Arena', '/rps', /rock|paper|scissors/i],
   ]) {

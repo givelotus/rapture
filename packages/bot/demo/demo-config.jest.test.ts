@@ -151,7 +151,6 @@ describe('resolveDemoConfig', () => {
       'vendor',
       'qwen',
       'faucet',
-      'lobby',
       'rps',
       'dice',
       'poker',

@@ -12,7 +12,6 @@
     "target:vendor": "tsx targets/vendor.ts",
     "target:qwen": "tsx targets/qwen.ts",
     "target:faucet": "tsx targets/faucet.ts",
-    "target:lobby": "tsx targets/lobby.ts",
     "target:rps": "tsx targets/rps.ts",
     "target:dice": "tsx targets/dice.ts",
     "target:poker": "tsx targets/poker.ts",
