@@ -1193,6 +1193,49 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     ])
   })
 
+  it('keeps concurrent group burns on distinct UTXOs and chains accepted change', async () => {
+    const { wallet, mock } = await createFundedWallet({
+      seedFill: 0x72,
+      initialAtoms: 100_000n,
+    })
+    const root = [...mock.utxosByRoot.keys()][0]!
+    const initial = mock.utxosByRoot.get(root)!
+    mock.utxosByRoot.set(root, [
+      ...initial,
+      { ...initial[0]!, txid: 'bb'.repeat(32), value: 100_000n },
+    ])
+    await wallet.sync()
+    const groupIdHex = '23'.repeat(32)
+    const build = (fill: number) =>
+      buildLotusGroupWriteBurn({
+        wallet,
+        groupIdHex,
+        epoch: 4,
+        signingDigest: new Uint8Array(32).fill(fill),
+        burnAtoms: 2_500n,
+        skipSync: true,
+      })
+    const inputTxids = (rawBytes: Uint8Array) =>
+      decodeLotusTransaction(lotusChain('regtest'), rawBytes).inputs.map(
+        input => {
+          if (input.kind !== 'spend') throw new Error('unexpected input kind')
+          return toHex(input.prevTxid)
+        },
+      )
+
+    const [first, second] = await Promise.all([build(0x01), build(0x02)])
+    const firstInputs = inputTxids(first.rawBytes)
+    const secondInputs = inputTxids(second.rawBytes)
+    expect(firstInputs).toHaveLength(1)
+    expect(secondInputs).toHaveLength(1)
+    expect(secondInputs[0]).not.toBe(firstInputs[0])
+
+    await wallet.markRelaySubmitted(first.txid)
+    await wallet.markRelaySubmitted(second.txid)
+    const third = await build(0x03)
+    expect([first.txid, second.txid]).toContain(inputTxids(third.rawBytes)[0])
+  })
+
   it('persists slotIndex on ClaimedStampRecord, supports async multi-slot LotusStampKeyDeriver, and keeps legacy records without slotIndex spendable as slot 0', async () => {
     const sender = await createFundedWallet({
       seedFill: 0x33,

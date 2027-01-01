@@ -3565,6 +3565,129 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
         ),
       ).toEqual(['group-welcome'])
     })
+
+    it('converges out-of-order epoch controls, roster, and read token in one sync', async () => {
+      const { chats, group, client } = await makeGroup()
+      const { chats: bobChats } = await inviteBob(group, client)
+      await bobChats.approveGroupInvite(group.id)
+
+      const expiredRead = Object.assign(new Error('HTTP 401'), {
+        response: { status: 401 },
+      })
+      const expiredTokenRead = jest
+        .spyOn(client, 'fetchGroupMessages')
+        .mockRejectedValueOnce(expiredRead)
+      await expect(
+        bobChats.syncGroupConversation(group.id, {
+          relayClient: client,
+          ownAddress: BOB,
+        }),
+      ).rejects.toBe(expiredRead)
+      expiredTokenRead.mockRestore()
+
+      currentOwnAddress = ALICE
+
+      await chats.inviteMemberToGroup({
+        conversationId: group.id,
+        memberAddress: CHARLIE,
+        relayClient: client,
+      })
+      const epoch1 = group.groupState!.pendingMemberDeliveries![BOB]!.at(-1)!
+        .items[0] as GroupControlItem
+      await chats.inviteMemberToGroup({
+        conversationId: group.id,
+        memberAddress: DAVE,
+        relayClient: client,
+      })
+      const epoch2 = group.groupState!.pendingMemberDeliveries![BOB]!.at(-1)!
+        .items[0] as GroupControlItem
+      await paidSend(
+        client,
+        group.groupId!,
+        sealGroupMessage({
+          epochKeys: deriveEpochKeys(
+            hexToBytes(group.groupState!.epochSecretHex),
+            group.groupId!,
+            2,
+          ),
+          senderIndex: 0,
+          senderEpochKeyPair: groupTestSigningKey(ALICE, group.groupId!, 2),
+          payload: encodeGroupItems([{ type: 'text', text: 'epoch two' }]),
+        }),
+      )
+
+      // Without the epoch controls the replacement read token cannot be derived locally.
+      await expect(
+        bobChats.syncGroupConversation(group.id, { relayClient: client }),
+      ).rejects.toThrow('membership update required')
+
+      const deliver = async (control: GroupControlItem, fill: string) => {
+        currentOwnAddress = BOB
+        await bobChats.receiveMessages(
+          [
+            {
+              index: fill,
+              conversationId: '11111111-1111-4111-8111-111111111111',
+              outbound: false,
+              senderAddress: ALICE,
+              copartyAddress: ALICE,
+              copartyPubKey: {
+                toBuffer: () => GROUP_TEST_ACCOUNTS[0].publicKey,
+              },
+              stampValue: 0,
+              message: {
+                outbound: false,
+                status: 'confirmed',
+                senderAddress: ALICE,
+                destinationAddress: BOB,
+                items: [control],
+                conversationId: '11111111-1111-4111-8111-111111111111',
+                serverTime: 1000 + control.epoch,
+                receivedTime: 1000 + control.epoch,
+                outpoints: [],
+              },
+            },
+          ],
+          BOB,
+        )
+      }
+
+      await deliver(epoch2, '72')
+      const bobGroup = bobChats.conversations[group.id]!
+      expect(bobGroup.groupState!.epoch).toBe(0)
+      expect(
+        Object.keys(bobGroup.groupState!.pendingControls ?? {}),
+      ).toHaveLength(1)
+
+      await deliver(epoch1, '71')
+      expect(bobGroup.groupState!.epoch).toBe(2)
+      expect(
+        Object.keys(bobGroup.groupState!.pendingControls ?? {}),
+      ).toHaveLength(0)
+      expect(bobGroup.groupState!.roster.map(member => member.address)).toEqual(
+        [ALICE, BOB, CHARLIE, DAVE],
+      )
+
+      const reading = jest.spyOn(client, 'fetchGroupMessages')
+      await bobChats.syncGroupConversation(group.id, { relayClient: client })
+      const expectedKeys = deriveEpochKeys(
+        hexToBytes(bobGroup.groupState!.epochSecretHex),
+        group.groupId!,
+        2,
+      )
+      expect(reading).toHaveBeenCalledWith(
+        group.groupId,
+        expectedKeys.readTokenHex,
+        0,
+      )
+      expect(
+        bobGroup.messages.some(message =>
+          message.items.some(
+            item => item.type === 'text' && item.text === 'epoch two',
+          ),
+        ),
+      ).toBe(true)
+    })
   })
 })
 

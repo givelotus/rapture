@@ -29,6 +29,7 @@ const documentListeners: Record<string, () => void> = {}
 }
 
 import { useMailboxStatusStore } from '../stores/mailbox-status'
+import { useChatStore } from '../stores/chats'
 import {
   BACKGROUND_DIRECT_MESSAGE_POLL_INTERVAL_MS,
   DEFAULT_DIRECT_MESSAGE_POLL_INTERVAL_MS,
@@ -43,7 +44,11 @@ import {
   MonadMailboxError,
   MonadMailboxUnavailableError,
 } from '@frank/cashweb/relay/mailbox-client'
-import { activeChain, type WalletHandle } from '@frank/wallet/chain'
+import {
+  activeChain,
+  type DirectMessageReceived,
+  type WalletHandle,
+} from '@frank/wallet/chain'
 
 jest.mock('axios', () => ({ __esModule: true, default: jest.fn() }))
 jest.mock('../utils/notifications', () => ({ desktopNotify: jest.fn() }))
@@ -225,6 +230,48 @@ describe('direct-message polling: cadence, backoff and status', () => {
     await jest.advanceTimersByTimeAsync(7_000)
     expect(sync).toHaveBeenCalledTimes(2)
     polling.stop()
+  })
+
+  it('applies direct epoch controls before group sync in the same poll', async () => {
+    const { wallet } = setup()
+    const chats = useChatStore()
+    const order: string[] = []
+    jest.spyOn(chats, 'receiveMessages').mockImplementation(async () => {
+      order.push('direct')
+      return { cancelled: false }
+    })
+    jest.spyOn(chats, 'syncAllJoinedGroups').mockImplementation(async () => {
+      order.push('group')
+    })
+    const received: DirectMessageReceived = {
+      senderAddress: {
+        raw: '0x4C4C4C4C4C4c4C4C4C4C4c4C4C4c4C4c4C4C4c4C',
+      },
+      senderPublicKey: Uint8Array.from(
+        Buffer.from(
+          '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+          'hex',
+        ),
+      ),
+      recipientAddress: {
+        raw: '0x5d5d5d5D5D5D5d5d5d5d5D5d5D5D5d5D5D5d5d5D',
+      },
+      items: [{ type: 'text', text: 'epoch control' }],
+      conversationId: '11111111-2222-4333-8444-555555555555',
+      payloadDigest: 'ab'.repeat(32),
+      stampValueWei: 1n,
+      stampPayments: [],
+      receivedTime: 1_700_000_000_000,
+    }
+    jest
+      .spyOn(activeChain.directMessages, 'fetchSince')
+      .mockResolvedValue([received])
+
+    const polling = startDirectMessagePolling({ wallet })
+    await polling.firstRead
+    polling.stop()
+
+    expect(order).toEqual(['direct', 'group'])
   })
 
   it('steady state at the default 7 s cadence reads once per poll, about nine times a minute', async () => {

@@ -386,14 +386,17 @@ export function startDirectMessagePolling({
       void useContactStore()
         .noteContactStates(wallet)
         .catch(() => undefined)
-      void chats
-        .syncAllJoinedGroups({ ownAddress: wallet.identity.displayAddress })
-        .catch(() => undefined)
+      const syncJoinedGroups = () => {
+        void chats
+          .syncAllJoinedGroups({ ownAddress: wallet.identity.displayAddress })
+          .catch(() => undefined)
+      }
       if (
         received.length === 0 &&
         quarantined.length === 0 &&
         incompleteTimestamps.length === 0
       ) {
+        syncJoinedGroups()
         mailboxStatus.settleInitialPoll(pollSession, 'ready')
         initialPollSettled = true
         settleFirstRead()
@@ -526,6 +529,9 @@ export function startDirectMessagePolling({
         // advance -- the replacement poller replays this window from its own cursor.
         if (receiveResult.cancelled) return
       }
+      // Epoch controls arrive in the direct inbox. Apply them before reading group relays so a
+      // rotation and its replacement read token take effect in this poll, not the next one.
+      syncJoinedGroups()
       if (stopped) return
       if (quarantined.length > 0) {
         // Terminal rows are anchored durably before the in-session replay moves past them, so a
