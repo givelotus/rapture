@@ -760,6 +760,10 @@ body.body--dark .ui-tabs--horizontal .ui-tabs__trigger[data-state='active'] {
 
 @media (max-width: 768px) {
   .ui-toast__viewport {
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    width: auto;
+    max-width: calc(100vw - 1.5rem);
     bottom: calc(
       max(68px, var(--frank-bottom-nav-offset, 68px)) +
         env(safe-area-inset-bottom, 0px)
@@ -768,6 +772,8 @@ body.body--dark .ui-tabs--horizontal .ui-tabs__trigger[data-state='active'] {
 }
 
 .ui-toast {
+  box-sizing: border-box;
+  max-width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;

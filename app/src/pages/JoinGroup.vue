@@ -143,7 +143,7 @@ import {
 import { accountStatus } from '../accounts/session'
 import { getActiveBrand } from '../config/brand'
 import { useChatStore } from '../stores/chats'
-import { messagingWallet } from '../utils/identity-session'
+import { TabRpcError } from '../utils/tab-rpc'
 import {
   decryptGroupInvitePreview,
   groupAvatarDataUrl,
@@ -258,24 +258,21 @@ export default defineComponent({
       submitting.value = true
       requestError.value = ''
       try {
-        const wallet = messagingWallet() as unknown as {
-          identity?: { toPrivateKeyHex?: () => string }
-        }
-        const identityKeyHex = wallet?.identity?.toPrivateKeyHex?.()
-        if (!identityKeyHex) {
-          throw new Error(t('groupChat.inviteIdentityUnavailable'))
-        }
-        const client = new GroupRelayClient(payload.value.homeRelay)
-        await client.submitGroupJoinRequest(payload.value.groupId, {
-          inviteToken: hexToBytes(payload.value.inviteToken),
-          identityPrivateKey: hexToBytes(identityKeyHex),
+        await chatStore.submitGroupJoinRequest({
+          groupId: payload.value.groupId,
+          homeRelay: payload.value.homeRelay,
+          inviteToken: payload.value.inviteToken,
         })
         requestSubmitted.value = true
       } catch (err) {
-        requestError.value =
-          err instanceof Error && err.message
-            ? err.message
-            : t('groupChat.inviteRequestFailed')
+        if (err instanceof TabRpcError && err.code === 'IDENTITY_UNAVAILABLE') {
+          requestError.value = t('groupChat.inviteIdentityUnavailable')
+        } else {
+          requestError.value =
+            err instanceof Error && err.message
+              ? err.message
+              : t('groupChat.inviteRequestFailed')
+        }
       } finally {
         submitting.value = false
       }

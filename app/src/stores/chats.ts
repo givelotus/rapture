@@ -52,6 +52,7 @@ import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
 import assert from 'assert'
 import { defineStore } from 'pinia'
 import { shallowRef, toRaw, watch } from 'vue'
+import { TabRpcError } from '../utils/tab-rpc'
 import {
   generateRpcIdempotencyKey,
   getFollowerRpcClient,
@@ -1857,6 +1858,53 @@ function validateStoredGroupConversation(conv: Conversation): void {
       expectedPreviousHash: state.epochFrame.epoch_hash,
       expectedEpoch: state.epoch + 1,
     })
+  }
+}
+
+const GROUP_JOIN_HEX_32_BYTES_RE = /^[0-9a-f]{64}$/i
+
+export function normalizeGroupJoinRequestInput(input: {
+  groupId: unknown
+  homeRelay: unknown
+  inviteToken: unknown
+}): {
+  groupId: string
+  homeRelay: string
+  inviteToken: string
+} {
+  if (
+    typeof input.groupId !== 'string' ||
+    !GROUP_JOIN_HEX_32_BYTES_RE.test(input.groupId)
+  ) {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "groupId" parameter', {
+      retryable: false,
+    })
+  }
+  if (
+    typeof input.inviteToken !== 'string' ||
+    !GROUP_JOIN_HEX_32_BYTES_RE.test(input.inviteToken)
+  ) {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "inviteToken" parameter', {
+      retryable: false,
+    })
+  }
+  if (typeof input.homeRelay !== 'string' || !input.homeRelay.length) {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "homeRelay" parameter', {
+      retryable: false,
+    })
+  }
+  let homeRelay: string
+  try {
+    homeRelay = normalizeGroupRelayOrigin(input.homeRelay)
+  } catch {
+    throw new TabRpcError('INVALID_PARAMS', 'Invalid "homeRelay" parameter', {
+      retryable: false,
+    })
+  }
+  return {
+    groupId: input.groupId.toLowerCase(),
+    homeRelay,
+    inviteToken: input.inviteToken.toLowerCase(),
   }
 }
 
@@ -10352,6 +10400,38 @@ export const useChatStore = defineStore('chats', {
       conv.groupState.pendingJoinRequests = (
         conv.groupState.pendingJoinRequests ?? []
       ).filter(r => r.requestId !== input.requestId)
+    },
+    /** Submit a signed join request for an invite link (`C3`), proxying to the leader tab when called from a follower tab. */
+    async submitGroupJoinRequest(input: {
+      groupId: string
+      homeRelay: string
+      inviteToken: string
+      wallet?: WalletHandle
+      relayClient?: GroupRelayClient
+    }): Promise<GroupJoinRequestWire> {
+      const normalized = normalizeGroupJoinRequestInput(input)
+      if (isFollowerTab()) {
+        return requireFollowerRpcClient().call<GroupJoinRequestWire>(
+          'chats.submitGroupJoinRequest',
+          normalized,
+        )
+      }
+      const identityPrivateKey =
+        activeIdentityPrivateKey(input.wallet) ??
+        (input.wallet ? activeIdentityPrivateKey() : null)
+      if (!identityPrivateKey) {
+        throw new TabRpcError(
+          'IDENTITY_UNAVAILABLE',
+          'Unlock your account to request joining.',
+          { retryable: false },
+        )
+      }
+      const client =
+        input.relayClient ?? new GroupRelayClient(normalized.homeRelay)
+      return client.submitGroupJoinRequest(normalized.groupId, {
+        inviteToken: hexToBytes(normalized.inviteToken),
+        identityPrivateKey,
+      })
     },
     /** Sync this device's blinded group WebPush subscription & mute state (`C8`). */
     async syncGroupPushState(

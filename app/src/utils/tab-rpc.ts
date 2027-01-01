@@ -32,6 +32,7 @@ export const TAB_RPC_METHODS = [
   'chats.discardGroupMessage',
   'chats.leaveGroupConversation',
   'chats.updateGroupProfile',
+  'chats.submitGroupJoinRequest',
   'contacts.addContact',
   'contacts.addContactByHandle',
   'contacts.updateContact',
