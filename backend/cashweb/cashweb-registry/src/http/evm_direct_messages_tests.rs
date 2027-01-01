@@ -2072,6 +2072,457 @@ async fn mailbox_challenge_and_inbox_accept_both_evm_and_lotus_v2_addresses() {
     fixture.stop().await;
 }
 
+#[tokio::test]
+async fn pubkey_native_mailbox_routes_v4_auth_v3_compat_and_mismatch_rejection() {
+    use crate::evm_mailbox::{
+        mailbox_auth_preimage, mailbox_auth_preimage_v4, MailboxChallenge, MailboxRequestBinding,
+        MailboxResource, MAILBOX_AUTH_DOMAIN, MAILBOX_AUTH_DOMAIN_V4, MAILBOX_AUTH_VERSION_HEADER,
+    };
+    use bitcoinsuite_core::Sha256;
+
+    let fixture = NativeDirectoryFixture::new().await;
+    let rpc = axum::Router::new().route(
+        "/",
+        axum::routing::post(|Json(query): Json<serde_json::Value>| async move {
+            Json(serde_json::json!({"jsonrpc":"2.0","id":query["id"],"result":crate::evm_rpc::Hash32([7;32]).to_hex()}))
+        }),
+    );
+    let (rpc_url, rpc_stop, rpc_task) = serve_http(rpc).await;
+    let runtime_server = server(&fixture, &rpc_url);
+    let (url, http_stop, http_task) =
+        serve_http(runtime_server.into_router_with_directory(Some(fixture.directory.clone())))
+            .await;
+
+    let secp = secp256k1_abc::Secp256k1::new();
+    let secret_n: u32 = 61;
+    let mut sk_bytes = [0u8; 32];
+    sk_bytes[28..].copy_from_slice(&secret_n.to_be_bytes());
+    let sk = secp256k1_abc::SecretKey::from_slice(&sk_bytes).unwrap();
+    let entry = crate::http::directory::tests::entry(secret_n, |_| ());
+    let subject_bytes: [u8; 33] = hex::decode(&entry.subject).unwrap().try_into().unwrap();
+    let subject_hex = entry.subject.clone();
+    let recipient_evm =
+        crate::account_address::evm_address_from_compressed_pubkey(&subject_bytes).unwrap();
+
+    // A second keypair for mismatch tests.
+    let other_entry = crate::http::directory::tests::entry(62, |_| ());
+    let other_subject_hex = other_entry.subject.clone();
+
+    let client = reqwest::Client::new();
+    let pub_resp = client
+        .put(format!(
+            "{url}/api/v1/directory/monad-testnet/{subject_hex}/head"
+        ))
+        .header("content-type", "application/vnd.frank.cbor")
+        .body(entry.attestation)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pub_resp.status(), StatusCode::OK);
+
+    let query = format!("since=0&limit=50&max_bytes={MAX_REQUEST_BYTES}");
+    let mailbox_binding = MailboxRequestBinding {
+        resource: MailboxResource::Mailbox,
+        recipient: recipient_evm,
+        since: 0,
+        cursor: None,
+        limit: 50,
+        max_bytes: MAX_REQUEST_BYTES,
+    };
+
+    // 1. Pubkey route challenge defaults to v4 signing_domain, even without x-frank-mailbox-subject.
+    let challenge_resp = client
+        .post(format!(
+            "{url}/api/v1/message/auth/{subject_hex}?resource=mailbox&{query}"
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(challenge_resp.status(), StatusCode::OK);
+    let challenge: serde_json::Value =
+        serde_json::from_slice(&challenge_resp.bytes().await.unwrap()).unwrap();
+    assert_eq!(
+        challenge["signing_domain"].as_str(),
+        Some(MAILBOX_AUTH_DOMAIN_V4)
+    );
+    let token = MailboxChallenge {
+        epoch: hash_hex(challenge["epoch"].as_str().unwrap()).unwrap(),
+        nonce: hash_hex(challenge["nonce"].as_str().unwrap()).unwrap(),
+        token: hash_hex(challenge["token"].as_str().unwrap()).unwrap(),
+        expires_at_ms: challenge["expires_at_ms"].as_i64().unwrap(),
+    };
+
+    // Sign v4 preimage (33-byte pubkey) and GET /api/v1/message/mailbox/<66-hex> without header.
+    let digest_v4 = Sha256::digest(
+        mailbox_auth_preimage_v4(
+            token,
+            &mailbox_binding,
+            &subject_bytes,
+            b"MONT",
+            &fixture.config.endpoint,
+        )
+        .into(),
+    );
+    let sig_v4 = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(digest_v4.as_slice()).unwrap(),
+            &sk,
+        )
+        .serialize_der();
+    let mailbox_v4_resp = client
+        .get(format!(
+            "{url}/api/v1/message/mailbox/{subject_hex}?{query}"
+        ))
+        .header(MAILBOX_AUTH_VERSION_HEADER, "v4")
+        .header(
+            "x-frank-mailbox-epoch",
+            challenge["epoch"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-nonce",
+            challenge["nonce"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-token",
+            challenge["token"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-expires-at-ms",
+            token.expires_at_ms.to_string(),
+        )
+        .header("x-frank-mailbox-signature", hex::encode(sig_v4))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(mailbox_v4_resp.status(), StatusCode::OK);
+
+    // 2. Legacy 0x... route still defaults to v3 signing_domain and accepts v3 signature.
+    let legacy_challenge_resp = client
+        .post(format!(
+            "{url}/api/v1/message/auth/{}?resource=mailbox&{query}",
+            recipient_evm.to_hex()
+        ))
+        .header("x-frank-mailbox-subject", &subject_hex)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(legacy_challenge_resp.status(), StatusCode::OK);
+    let legacy_challenge: serde_json::Value =
+        serde_json::from_slice(&legacy_challenge_resp.bytes().await.unwrap()).unwrap();
+    assert_eq!(
+        legacy_challenge["signing_domain"].as_str(),
+        Some(MAILBOX_AUTH_DOMAIN)
+    );
+    let legacy_token = MailboxChallenge {
+        epoch: hash_hex(legacy_challenge["epoch"].as_str().unwrap()).unwrap(),
+        nonce: hash_hex(legacy_challenge["nonce"].as_str().unwrap()).unwrap(),
+        token: hash_hex(legacy_challenge["token"].as_str().unwrap()).unwrap(),
+        expires_at_ms: legacy_challenge["expires_at_ms"].as_i64().unwrap(),
+    };
+    let digest_v3 = Sha256::digest(
+        mailbox_auth_preimage(
+            legacy_token,
+            &mailbox_binding,
+            b"MONT",
+            &fixture.config.endpoint,
+        )
+        .into(),
+    );
+    let sig_v3 = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(digest_v3.as_slice()).unwrap(),
+            &sk,
+        )
+        .serialize_der();
+    // Compat shim: v3 signature is also accepted on the pubkey route when version header is omitted.
+    let compat_resp = client
+        .get(format!(
+            "{url}/api/v1/message/mailbox/{subject_hex}?{query}"
+        ))
+        .header("x-frank-mailbox-subject", &subject_hex)
+        .header(
+            "x-frank-mailbox-epoch",
+            legacy_challenge["epoch"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-nonce",
+            legacy_challenge["nonce"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-token",
+            legacy_challenge["token"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-expires-at-ms",
+            legacy_token.expires_at_ms.to_string(),
+        )
+        .header("x-frank-mailbox-signature", hex::encode(sig_v3))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(compat_resp.status(), StatusCode::OK);
+
+    // 3. Explicit v4 header rejects a v3-signed request (no downgrade).
+    let no_downgrade_challenge_resp = client
+        .post(format!(
+            "{url}/api/v1/message/auth/{subject_hex}?resource=mailbox&{query}"
+        ))
+        .send()
+        .await
+        .unwrap();
+    let no_downgrade_challenge: serde_json::Value =
+        serde_json::from_slice(&no_downgrade_challenge_resp.bytes().await.unwrap()).unwrap();
+    let nd_token = MailboxChallenge {
+        epoch: hash_hex(no_downgrade_challenge["epoch"].as_str().unwrap()).unwrap(),
+        nonce: hash_hex(no_downgrade_challenge["nonce"].as_str().unwrap()).unwrap(),
+        token: hash_hex(no_downgrade_challenge["token"].as_str().unwrap()).unwrap(),
+        expires_at_ms: no_downgrade_challenge["expires_at_ms"].as_i64().unwrap(),
+    };
+    let nd_digest_v3 = Sha256::digest(
+        mailbox_auth_preimage(
+            nd_token,
+            &mailbox_binding,
+            b"MONT",
+            &fixture.config.endpoint,
+        )
+        .into(),
+    );
+    let nd_sig_v3 = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(nd_digest_v3.as_slice()).unwrap(),
+            &sk,
+        )
+        .serialize_der();
+    let rejected_downgrade = client
+        .get(format!(
+            "{url}/api/v1/message/mailbox/{subject_hex}?{query}"
+        ))
+        .header(MAILBOX_AUTH_VERSION_HEADER, "v4")
+        .header(
+            "x-frank-mailbox-epoch",
+            no_downgrade_challenge["epoch"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-nonce",
+            no_downgrade_challenge["nonce"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-token",
+            no_downgrade_challenge["token"].as_str().unwrap(),
+        )
+        .header(
+            "x-frank-mailbox-expires-at-ms",
+            nd_token.expires_at_ms.to_string(),
+        )
+        .header("x-frank-mailbox-signature", hex::encode(nd_sig_v3))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected_downgrade.status(), StatusCode::UNAUTHORIZED);
+
+    // 4. Mismatched `x-frank-mailbox-subject` header on a pubkey route is rejected with 400.
+    let mismatch_resp = client
+        .post(format!(
+            "{url}/api/v1/message/auth/{subject_hex}?resource=inbox&{query}"
+        ))
+        .header("x-frank-mailbox-subject", &other_subject_hex)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(mismatch_resp.status(), StatusCode::BAD_REQUEST);
+
+    let ws_mismatch_resp = client
+        .get(format!(
+            "{url}/api/v1/message/mailbox/{subject_hex}/ws?subject={other_subject_hex}"
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ws_mismatch_resp.status(), StatusCode::BAD_REQUEST);
+
+    // 5. Notification policy PUT via `<66-hex>` and GET via `0x...` share the exact same partition.
+    let policy_body = serde_json::to_vec(&serde_json::json!({
+        "enabled": true,
+        "min_notification_value_wei": "0",
+        "min_notification_avu_micros": 0,
+        "allow_contact_bypass": true,
+        "contact_wakeup_tokens": [],
+        "coalesce_window_seconds": 60,
+        "updated_at_ms": 123456,
+        "require_stamp_from_strangers": true,
+        "allow_free_from": [other_subject_hex],
+        "min_stranger_stamp_atoms": 500
+    }))
+    .unwrap();
+    let put_policy_challenge = client
+        .put(format!(
+            "{url}/api/v1/mailbox/{subject_hex}/notification-policy"
+        ))
+        .body(policy_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_policy_challenge.status(), StatusCode::UNAUTHORIZED);
+    let pc_json: serde_json::Value =
+        serde_json::from_slice(&put_policy_challenge.bytes().await.unwrap()).unwrap();
+    let pc = &pc_json["challenge"];
+    let pc_token = MailboxChallenge {
+        epoch: hash_hex(pc["epoch"].as_str().unwrap()).unwrap(),
+        nonce: hash_hex(pc["nonce"].as_str().unwrap()).unwrap(),
+        token: hash_hex(pc["token"].as_str().unwrap()).unwrap(),
+        expires_at_ms: pc["expires_at_ms"].as_i64().unwrap(),
+    };
+    let pc_digest = Sha256::digest(
+        notification_policy_auth_preimage(pc_token, "PUT", recipient_evm, b"MONT", &policy_body)
+            .into(),
+    );
+    let pc_sig = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(pc_digest.as_slice()).unwrap(),
+            &sk,
+        )
+        .serialize_der();
+    let put_policy_ok = client
+        .put(format!(
+            "{url}/api/v1/mailbox/{subject_hex}/notification-policy"
+        ))
+        .header("x-frank-mailbox-epoch", pc["epoch"].as_str().unwrap())
+        .header("x-frank-mailbox-nonce", pc["nonce"].as_str().unwrap())
+        .header("x-frank-mailbox-token", pc["token"].as_str().unwrap())
+        .header(
+            "x-frank-mailbox-expires-at-ms",
+            pc_token.expires_at_ms.to_string(),
+        )
+        .header("x-frank-mailbox-signature", hex::encode(pc_sig))
+        .body(policy_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_policy_ok.status(), StatusCode::OK);
+
+    // Now GET the policy via the legacy 0x... address and confirm the exact same policy is returned.
+    let get_policy_challenge = client
+        .get(format!(
+            "{url}/api/v1/mailbox/{}/notification-policy",
+            recipient_evm.to_hex()
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get_policy_challenge.status(), StatusCode::UNAUTHORIZED);
+    let gc_json: serde_json::Value =
+        serde_json::from_slice(&get_policy_challenge.bytes().await.unwrap()).unwrap();
+    let gc = &gc_json["challenge"];
+    let gc_token = MailboxChallenge {
+        epoch: hash_hex(gc["epoch"].as_str().unwrap()).unwrap(),
+        nonce: hash_hex(gc["nonce"].as_str().unwrap()).unwrap(),
+        token: hash_hex(gc["token"].as_str().unwrap()).unwrap(),
+        expires_at_ms: gc["expires_at_ms"].as_i64().unwrap(),
+    };
+    let gc_digest = Sha256::digest(
+        notification_policy_auth_preimage(gc_token, "GET", recipient_evm, b"MONT", &[]).into(),
+    );
+    let gc_sig = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(gc_digest.as_slice()).unwrap(),
+            &sk,
+        )
+        .serialize_der();
+    let get_policy_ok = client
+        .get(format!(
+            "{url}/api/v1/mailbox/{}/notification-policy",
+            recipient_evm.to_hex()
+        ))
+        .header("x-frank-mailbox-subject", &subject_hex)
+        .header("x-frank-mailbox-epoch", gc["epoch"].as_str().unwrap())
+        .header("x-frank-mailbox-nonce", gc["nonce"].as_str().unwrap())
+        .header("x-frank-mailbox-token", gc["token"].as_str().unwrap())
+        .header(
+            "x-frank-mailbox-expires-at-ms",
+            gc_token.expires_at_ms.to_string(),
+        )
+        .header("x-frank-mailbox-signature", hex::encode(gc_sig))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get_policy_ok.status(), StatusCode::OK);
+    let policy_json: serde_json::Value =
+        serde_json::from_slice(&get_policy_ok.bytes().await.unwrap()).unwrap();
+    assert_eq!(policy_json["require_stamp_from_strangers"], true);
+    assert_eq!(policy_json["min_stranger_stamp_atoms"], 500);
+    assert_eq!(
+        policy_json["allow_free_from"],
+        serde_json::json!([other_subject_hex])
+    );
+
+    // 6. Push subscriptions PUT via `<66-hex>` succeeds and binds the same partition as `0x...`.
+    let mut p256dh_bytes = [0u8; 65];
+    p256dh_bytes[0] = 0x04;
+    let p256dh_b64 = base64::encode_config(p256dh_bytes, base64::URL_SAFE_NO_PAD);
+    let auth_b64 = base64::encode_config([0x77u8; 16], base64::URL_SAFE_NO_PAD);
+    let push_body = serde_json::to_vec(&serde_json::json!({
+        "device_id": "dev-pubkey-1",
+        "endpoint": "https://push.example.com/sub/1",
+        "p256dh": p256dh_b64,
+        "auth": auth_b64
+    }))
+    .unwrap();
+    let push_challenge = client
+        .put(format!(
+            "{url}/api/v1/mailbox/{subject_hex}/push-subscriptions"
+        ))
+        .body(push_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(push_challenge.status(), StatusCode::UNAUTHORIZED);
+    let push_c_json: serde_json::Value =
+        serde_json::from_slice(&push_challenge.bytes().await.unwrap()).unwrap();
+    let push_c = &push_c_json["challenge"];
+    let push_token = MailboxChallenge {
+        epoch: hash_hex(push_c["epoch"].as_str().unwrap()).unwrap(),
+        nonce: hash_hex(push_c["nonce"].as_str().unwrap()).unwrap(),
+        token: hash_hex(push_c["token"].as_str().unwrap()).unwrap(),
+        expires_at_ms: push_c["expires_at_ms"].as_i64().unwrap(),
+    };
+    let push_digest = Sha256::digest(
+        notification_policy_auth_preimage(push_token, "PUT", recipient_evm, b"MONT", &push_body)
+            .into(),
+    );
+    let push_sig = secp
+        .sign(
+            &secp256k1_abc::Message::from_slice(push_digest.as_slice()).unwrap(),
+            &sk,
+        )
+        .serialize_der();
+    let push_ok = client
+        .put(format!(
+            "{url}/api/v1/mailbox/{subject_hex}/push-subscriptions"
+        ))
+        .header("x-frank-mailbox-epoch", push_c["epoch"].as_str().unwrap())
+        .header("x-frank-mailbox-nonce", push_c["nonce"].as_str().unwrap())
+        .header("x-frank-mailbox-token", push_c["token"].as_str().unwrap())
+        .header(
+            "x-frank-mailbox-expires-at-ms",
+            push_token.expires_at_ms.to_string(),
+        )
+        .header("x-frank-mailbox-signature", hex::encode(push_sig))
+        .body(push_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(push_ok.status(), StatusCode::OK);
+    let push_resp_json: serde_json::Value =
+        serde_json::from_slice(&push_ok.bytes().await.unwrap()).unwrap();
+    assert_eq!(push_resp_json["count"], 1);
+
+    http_stop.send(()).unwrap();
+    http_task.await.unwrap();
+    rpc_stop.send(()).unwrap();
+    rpc_task.await.unwrap();
+    fixture.stop().await;
+}
+
 #[test]
 fn sanitize_log_detail_strips_control_chars_and_bounds_length() {
     assert_eq!(

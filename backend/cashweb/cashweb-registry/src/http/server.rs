@@ -1020,6 +1020,9 @@ impl RegistryServer {
                         header::HeaderName::from_static("x-frank-mailbox-signature"),
                         header::HeaderName::from_static("x-frank-mailbox-token"),
                         header::HeaderName::from_static("x-frank-mailbox-subject"),
+                        header::HeaderName::from_static(
+                            crate::evm_mailbox::MAILBOX_AUTH_VERSION_HEADER,
+                        ),
                         header::HeaderName::from_static("x-cashweb-auth-pubkey"),
                         header::HeaderName::from_static("x-cashweb-auth-timestamp"),
                         header::HeaderName::from_static("x-cashweb-auth-signature"),
@@ -1861,6 +1864,10 @@ mod spa_tests {
             .to_ascii_lowercase();
         assert!(allowed.contains("if-match"), "allowed: {allowed}");
         assert!(allowed.contains("if-none-match"), "allowed: {allowed}");
+        assert!(
+            allowed.contains(crate::evm_mailbox::MAILBOX_AUTH_VERSION_HEADER),
+            "allowed: {allowed}"
+        );
 
         let response = router
             .oneshot(

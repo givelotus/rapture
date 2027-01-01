@@ -134,6 +134,9 @@ async fn lookup(
                     .subject_for_lotus_keyhash(&network, &keyhash)
                     .await
             }
+            crate::account_address::ParsedAccountAddress::Pubkey(pubkey) => {
+                Some(hex::encode(pubkey))
+            }
         };
         let Some(subject) = subject else {
             return error(RuntimeError::NotFound);

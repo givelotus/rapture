@@ -124,6 +124,10 @@ pub fn build_curated_defaults(
 pub struct CuratedDefaultContactEntry {
     /// `0x`-prefixed, 20-byte Monad address.
     pub address: String,
+    /// 66-char lowercase compressed secp256k1 public key hex, when known from the directory or
+    /// profile store. Omitted when unknown so legacy clients and configs remain compatible.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
     /// Display name shown to the user before they've ever messaged this contact.
     pub name: String,
 }
@@ -146,16 +150,47 @@ pub struct CuratedDefaultContactsQuery {
     pub payment_network: Option<String>,
 }
 
+/// Resolve the 66-char lowercase compressed secp256k1 public key (`subject`) for a curated
+/// default contact's 20-byte address from the directory or profile store, if known.
+async fn resolve_curated_subject(server: &RegistryServer, address: Address) -> Option<String> {
+    if let Some(directory) = server.registry.canonical_dm().directory() {
+        if let Some(subject) = directory
+            .subject_for_address(&directory.info().network, &address.0)
+            .await
+        {
+            if let Some(pubkey) = crate::account_address::parse_compressed_pubkey_hex(&subject) {
+                return Some(hex::encode(pubkey));
+            }
+        }
+    }
+    if let Ok(Some(raw)) = server.registry.get_evm_profile_raw(address) {
+        if let Some(pubkey_bytes) = crate::store::evm_profiles::extract_pubkey_from_raw(&raw) {
+            if let Ok(pubkey) = <[u8; 33]>::try_from(pubkey_bytes.as_slice()) {
+                if secp256k1_abc::PublicKey::from_slice(&pubkey).is_ok() {
+                    return Some(hex::encode(pubkey));
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Return this relay's operator-curated contacts for the requested stamp network.
 pub async fn handle_get_curated_default_contacts(
     Extension(server): Extension<RegistryServer>,
     Query(query): Query<CuratedDefaultContactsQuery>,
 ) -> Result<Json<CuratedDefaultContactsResponse>, StatusCode> {
-    Ok(Json(curated_defaults_for_network(
+    let mut response = curated_defaults_for_network(
         &server.curated_defaults,
         &server.accepted_payment_networks(),
         query.payment_network.as_deref(),
-    )?))
+    )?;
+    for entry in &mut response.entries {
+        if let Ok(address) = Address::from_str(&entry.address) {
+            entry.subject = resolve_curated_subject(&server, address).await;
+        }
+    }
+    Ok(Json(response))
 }
 
 fn curated_defaults_for_network(
@@ -180,6 +215,7 @@ fn curated_defaults_for_network(
             })
             .map(|contact| CuratedDefaultContactEntry {
                 address: contact.address.to_hex(),
+                subject: None,
                 name: contact.name.clone(),
             })
             .collect()
@@ -456,5 +492,100 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(wrong_network.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn includes_subject_when_known_in_profile_store_and_omits_when_unknown() {
+        use bitcoinsuite_core::{ecc::Ecc, Hashed, Sha256};
+        use bitcoinsuite_ecc_secp256k1::EccSecp256k1;
+        use cashweb_payload::payload::SignatureScheme;
+        use prost::Message;
+
+        let (_tempdir, registry) = test_registry();
+        let ecc = EccSecp256k1::default();
+        let seckey = ecc.seckey_from_array([0x21; 32]).unwrap();
+        let pubkey = ecc.derive_pubkey(&seckey);
+        let known_subject = hex::encode(pubkey.as_slice());
+        let known_address =
+            crate::account_address::evm_address_from_compressed_pubkey(&pubkey.array()).unwrap();
+
+        let profile = crate::proto::MonadProfile {
+            timestamp: 100,
+            ttl: 60_000,
+            entries: vec![crate::proto::AddressEntry {
+                kind: "display_name".to_string(),
+                headers: Default::default(),
+                body: b"Known Bot".to_vec(),
+            }],
+        };
+        let payload = profile.encode_to_vec();
+        let payload_hash = Sha256::digest(payload.clone().into());
+        let sig = ecc.sign(&seckey, payload_hash.byte_array().clone());
+        let signed = cashweb_payload::proto::SignedPayload {
+            pubkey: pubkey.as_slice().to_vec(),
+            sig: sig.to_vec(),
+            sig_scheme: SignatureScheme::Ecdsa.into(),
+            payload,
+            payload_hash: payload_hash.as_slice().to_vec(),
+            burn_amount: 0,
+            burn_txs: vec![],
+        };
+        registry.put_evm_profile(known_address, signed).unwrap();
+
+        let unknown_address = addr(0x44);
+        let curated = vec![
+            CuratedDefaultContact {
+                address: known_address,
+                name: "Known Bot".to_string(),
+                payment_networks: Some(vec!["monad-testnet".into()]),
+            },
+            CuratedDefaultContact {
+                address: unknown_address,
+                name: "Unknown Bot".to_string(),
+                payment_networks: Some(vec!["monad-testnet".into()]),
+            },
+        ];
+        let mut server = test_server(registry, curated);
+        let session = crate::evm_mailbox::SessionSecret::random();
+        server.evm_mailbox = crate::evm_mailbox::EvmMailboxRuntime::enabled(
+            Arc::new(crate::chains::EvmChainAdapter::assume_verified(
+                "monad-testnet",
+                vec!["http://127.0.0.1:1".parse().unwrap()],
+            )),
+            crate::evm_mailbox::MailboxConfig::default(),
+            1,
+            &session,
+            crate::store::notification_policy::VapidKeyPair::generate(),
+        );
+        let router = server.into_router();
+
+        let response = router
+            .oneshot(
+                Request::get("/api/v1/profiles/curated-defaults?payment_network=monad-testnet")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body_bytes = hyper::body::to_bytes(response.into_body()).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "payment_network": "monad-testnet",
+                "entries": [
+                    {
+                        "address": known_address.to_hex(),
+                        "subject": known_subject,
+                        "name": "Known Bot",
+                    },
+                    {
+                        "address": unknown_address.to_hex(),
+                        "name": "Unknown Bot",
+                    },
+                ],
+            })
+        );
     }
 }
