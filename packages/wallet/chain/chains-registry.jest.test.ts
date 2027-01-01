@@ -947,6 +947,7 @@ describe('wallet support', () => {
       'solana-mainnet': { indexer: 'json-rpc' },
       'xec-testnet': { indexer: 'chronik' },
       'xec-regtest': { indexer: 'chronik' },
+      'xec-mainnet': { indexer: 'chronik' },
       'lotus-regtest': { indexer: 'chronik' },
       'lotus-mainnet': { indexer: 'chronik' },
       'lotus-testnet': { indexer: 'chronik' },
