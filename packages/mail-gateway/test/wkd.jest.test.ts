@@ -17,6 +17,7 @@ import {
   armorOpenPgpPublicKey,
   buildSecp256k1OpenPgpPublicKey,
   computeOpenPgpV4Fingerprint,
+  createWkdHttpHandler,
   dearmorOpenPgpPublicKey,
   decryptOpenPgpMessage,
   deriveDeterministicOpenPgpKeypair,
@@ -711,6 +712,53 @@ describe('OpenPGP Web Key Directory (WKD) server & client discovery', () => {
         ledger.sqlite?.close()
         fs.rmSync(dir, { recursive: true, force: true })
       }
+    })
+  })
+
+  describe('pubkey-native relay directory lookup', () => {
+    it('queries /api/v1/directory/users?subjects=<66-hex> when scopeAccount is a compressed pubkey', async () => {
+      const subjectHex =
+        '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+      const requestedUrls: string[] = []
+      const fakeFetch = jest.fn(async (url: string | URL | Request) => {
+        requestedUrls.push(String(url))
+        return {
+          ok: true,
+          json: async () => ({
+            users: [
+              {
+                username: 'alice',
+                address: '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf',
+                subject: subjectHex,
+              },
+            ],
+          }),
+        } as unknown as Response
+      })
+
+      const handler = createWkdHttpHandler({
+        gatewayDomain: 'signet.mx',
+        relayUrl: 'https://relay.example.com',
+        fetcher: fakeFetch as unknown as typeof fetch,
+        issuedMailboxLookup: async localPart =>
+          localPart === 'alice'
+            ? {
+                accountAddress: subjectHex,
+              }
+            : undefined,
+      })
+
+      const hu = wkdHashLocalPart('alice')
+      const res = await handler({
+        method: 'GET',
+        pathname: `/.well-known/openpgpkey/hu/${hu}`,
+        searchParams: new URLSearchParams({ l: 'alice' }),
+      })
+
+      expect(res?.status).toBe(200)
+      expect(requestedUrls[0]).toBe(
+        `https://relay.example.com/api/v1/directory/users?subjects=${subjectHex}`,
+      )
     })
   })
 })

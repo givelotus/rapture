@@ -6,6 +6,11 @@ import {
   type MonadProfileFields,
 } from '@frank/wallet/evm-identity'
 import {
+  fetchPubkeyProfile,
+  pubkeyHexFromBytes,
+  registerPubkeyIdentityCbor,
+} from '@frank/wallet/pubkey-identity'
+import {
   UsernameError,
   claimUsername,
 } from '@frank/cashweb/relay/username-client'
@@ -89,12 +94,20 @@ export class RelayProfileManager {
       botRole: params.profile.botRole,
     }
 
+    const subjectHex = pubkeyHexFromBytes(params.identity.compressedPubKey)
+
     if (!params.force) {
       try {
-        const existing = await fetchMonadProfile({
-          relayBaseUrl: params.relayBaseUrl,
-          address: params.identity.address,
-        })
+        const existing = subjectHex
+          ? await fetchPubkeyProfile({
+              relayBaseUrl: params.relayBaseUrl,
+              subject: subjectHex,
+              address: params.identity.address,
+            })
+          : await fetchMonadProfile({
+              relayBaseUrl: params.relayBaseUrl,
+              address: params.identity.address,
+            })
         if (
           existing &&
           (existing.name ?? '') === (wanted.name ?? '') &&
@@ -114,12 +127,21 @@ export class RelayProfileManager {
     }
 
     try {
-      await registerMonadIdentityCbor({
-        relayBaseUrl: params.relayBaseUrl,
-        identity: params.identity,
-        profile: wanted,
-        network: params.statementNetwork,
-      })
+      if (subjectHex) {
+        await registerPubkeyIdentityCbor({
+          relayBaseUrl: params.relayBaseUrl,
+          identity: params.identity,
+          profile: wanted,
+          network: params.statementNetwork,
+        })
+      } else {
+        await registerMonadIdentityCbor({
+          relayBaseUrl: params.relayBaseUrl,
+          identity: params.identity,
+          profile: wanted,
+          network: params.statementNetwork,
+        })
+      }
     } catch (cborErr) {
       const responseData =
         typeof cborErr === 'object' && cborErr !== null && 'response' in cborErr

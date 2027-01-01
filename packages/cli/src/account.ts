@@ -10,6 +10,8 @@
  * so the account has its own address. A paid message is paid from the account's own main address,
  * which has to hold the stamp and its fee.
  */
+import axios from 'axios'
+import { computeAddress, hexlify } from 'ethers'
 import { installGroupMessageItemPlugins } from '@frank/group-messaging/groups/plugin'
 import { createHash, randomBytes, randomUUID } from 'crypto'
 import {
@@ -32,8 +34,13 @@ import {
   installCanonicalDirectory,
   loadMonadChainConfigFromEnv,
 } from '@frank/wallet/chain/evm-chain'
+import { decodeProfileBytes, isCborFrame } from '@frank/wallet/evm-identity'
 import type { EvmChainWalletHandle } from '@frank/wallet/evm-wallet-handle'
 import { createMonadWalletMaterial } from '@frank/wallet/evm-wallet-material'
+import {
+  identityLotusAddress,
+  parseLotusKeyhashAddress,
+} from '@frank/wallet/lotus/network'
 import { createDefaultMessageItemRegistry } from '@frank/wallet/message-item-plugins/default-registry'
 import { pluginCapabilitiesNotYetAvailable } from '@frank/cashweb/message-items/registry'
 
@@ -42,6 +49,10 @@ import type { SignetConfig } from './config'
 export interface CliAccount {
   /** The account's address: what a correspondent sends to. */
   address: string
+  /** The account's 66-char compressed secp256k1 identity public key hex. */
+  subject?: string
+  /** The account's Lotus v2 Type-1 keyhash identity address (`xpi1p...` / `txpi1p...`). */
+  lotusAddress?: string
   /** The address that pays for this account's stamps. */
   mainAccount: string
   /** Sends one message and waits until the relay has delivered it. Returns its payload digest.
@@ -75,21 +86,86 @@ function rootsOf(rootHex: string) {
 /** The messaging account's address and the address that pays for its stamps, or undefined when
  * no message command has run yet (the account is created by the first one). Reads the root
  * file; contacts nothing. */
+export function lotusNetworkForTag(
+  networkTag?: string,
+): 'mainnet' | 'testnet' | 'regtest' {
+  if (networkTag === 'MON1') return 'mainnet'
+  if (networkTag === 'MONR') return 'regtest'
+  return 'testnet'
+}
+
 export function cliAccountAddresses(
   dataDir: string,
-): { address: string; mainAccount: string } | undefined {
+  networkTag?: string,
+):
+  | {
+      address: string
+      subject: string
+      lotusAddress: string
+      mainAccount: string
+    }
+  | undefined {
   const rootFile = accountRootFile(dataDir)
   if (!existsSync(rootFile)) return undefined
   const rootHex = readFileSync(rootFile, 'utf8').trim()
   if (!/^[0-9a-f]{64}$/i.test(rootHex)) return undefined
   const material = createMonadWalletMaterial(rootsOf(rootHex))
   try {
+    const lotusNetwork = lotusNetworkForTag(networkTag)
     return {
       address: material.identity.address.raw,
+      subject: Buffer.from(material.identity.compressedPubKey).toString('hex'),
+      lotusAddress: identityLotusAddress(
+        material.identity.compressedPubKey,
+        lotusNetwork,
+      ),
       mainAccount: material.mainAccount.address,
     }
   } finally {
     material.dispose()
+  }
+}
+
+/**
+ * Resolve a Lotus v2 Type-1 keyhash identity address (`xpi1p...` / `txpi1p...` / `rxpi1p...`)
+ * via `GET /api/v1/metadata/<lotusAddr>` and cryptographically verify that the signed CBOR
+ * profile's compressed public key (including its parity byte) is subject-signed and derives
+ * that exact Lotus address.
+ */
+export async function resolveLotusRecipient(
+  lotusAddress: string,
+  relayBaseUrl: string,
+): Promise<{ address: string; pubKey: Uint8Array; subject: string }> {
+  const parsed = parseLotusKeyhashAddress(lotusAddress)
+  if (!parsed) {
+    throw new Error(`Invalid Lotus identity address: "${lotusAddress}"`)
+  }
+  const base = relayBaseUrl.replace(/\/+$/, '')
+  const response = await axios({
+    method: 'get',
+    url: `${base}/api/v1/metadata/${parsed.address}`,
+    responseType: 'arraybuffer',
+  })
+  const raw = new Uint8Array(response.data)
+  if (!isCborFrame(raw)) {
+    throw new Error(
+      `Refusing unauthenticated non-CBOR profile for ${parsed.address}`,
+    )
+  }
+  const decoded = decodeProfileBytes(raw)
+  if (decoded.expiresAtMs !== undefined && decoded.expiresAtMs <= Date.now()) {
+    throw new Error(`Profile for ${parsed.address} has expired`)
+  }
+  const derivedLotus = identityLotusAddress(decoded.pubKey, parsed.network)
+  if (derivedLotus !== parsed.address) {
+    throw new Error(
+      `Lotus address mismatch: expected ${parsed.address}, derived ${derivedLotus}`,
+    )
+  }
+  return {
+    address: computeAddress(hexlify(decoded.pubKey)),
+    pubKey: decoded.pubKey,
+    subject: Buffer.from(decoded.pubKey).toString('hex'),
   }
 }
 
@@ -299,8 +375,14 @@ export async function openCliAccount(params: {
     console.log = log
   }
 
+  const lotusNetwork = lotusNetworkForTag(networkTag)
   return {
     address: handle.identity.address.raw,
+    subject: Buffer.from(handle.identity.compressedPubKey).toString('hex'),
+    lotusAddress: identityLotusAddress(
+      handle.identity.compressedPubKey,
+      lotusNetwork,
+    ),
     mainAccount: (await handle.getReceiveAddress()).raw,
     send(to, items, stampValueWei) {
       return sendOrResume({

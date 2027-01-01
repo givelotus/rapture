@@ -29,6 +29,11 @@ import {
   isBotAccount,
   isBotProfileSignedPayload,
 } from '@frank/wallet/evm-identity'
+import {
+  evmAddressFromCompressedPubKeyHex,
+  fetchPubkeyProfile,
+  normalizeCompressedPubKeyHex,
+} from '@frank/wallet/pubkey-identity'
 import type { SignedPayload } from '@frank/cashweb/signed_payload/payload_pb'
 
 export const DEFAULT_MAX_REPLIES_PER_PEER = 20
@@ -52,12 +57,25 @@ export interface BotLoopGuardOptions {
   now?: () => number
 }
 
+function canonicalPeerKey(value: string): string {
+  const pub = normalizeCompressedPubKeyHex(value)
+  if (pub) {
+    const derived = evmAddressFromCompressedPubKeyHex(pub)
+    if (derived) return canonicalMonadEnvelopeAddress(derived)
+  }
+  return canonicalMonadEnvelopeAddress(value)
+}
+
 export class BotLoopGuard {
   private readonly self: string
   private readonly denylist: Set<string>
   private readonly maxReplies: number
   private readonly windowMs: number
-  private readonly lookupIsBot: (address: string) => Promise<boolean>
+  private readonly lookupIsBot: (
+    address: string,
+    subject?: string,
+  ) => Promise<boolean>
+  private readonly hasCustomLookup: boolean
   private readonly now: () => number
   private readonly replies = new Map<string, number[]>()
   private readonly lookups = new Map<
@@ -66,20 +84,27 @@ export class BotLoopGuard {
   >()
 
   constructor(options: BotLoopGuardOptions) {
-    this.self = canonicalMonadEnvelopeAddress(options.selfAddress)
-    this.denylist = new Set(
-      (options.denylist ?? []).map(canonicalMonadEnvelopeAddress),
-    )
+    this.self = canonicalPeerKey(options.selfAddress)
+    this.denylist = new Set((options.denylist ?? []).map(canonicalPeerKey))
     this.maxReplies = options.maxRepliesPerPeer ?? DEFAULT_MAX_REPLIES_PER_PEER
     this.windowMs = options.windowMs ?? DEFAULT_REPLY_WINDOW_MS
     this.now = options.now ?? Date.now
+    this.hasCustomLookup = options.lookupIsBot !== undefined
     this.lookupIsBot =
       options.lookupIsBot ??
-      (async address => {
-        const profile = await fetchMonadProfile({
-          relayBaseUrl: options.relayBaseUrl,
-          address: { raw: address },
-        })
+      (async (address, subject) => {
+        const subjectHex =
+          normalizeCompressedPubKeyHex(subject) ??
+          normalizeCompressedPubKeyHex(address)
+        const profile = subjectHex
+          ? await fetchPubkeyProfile({
+              relayBaseUrl: options.relayBaseUrl,
+              subject: subjectHex,
+            })
+          : await fetchMonadProfile({
+              relayBaseUrl: options.relayBaseUrl,
+              address: { raw: address },
+            })
         return isBotAccount(profile)
       })
   }
@@ -87,7 +112,7 @@ export class BotLoopGuard {
   /** Synchronous checks that need no network: ourselves and the operator denylist. Also what the
    * greeter uses (it already holds the profile payload, so it adds its own marker check). */
   staticBlockReason(address: string): PeerBlockReason | undefined {
-    const key = canonicalMonadEnvelopeAddress(address)
+    const key = canonicalPeerKey(address)
     if (key === this.self) return 'self'
     if (this.denylist.has(key)) return 'denylisted'
     return undefined
@@ -107,10 +132,13 @@ export class BotLoopGuard {
 
   /** Why `address` must not be engaged, or `undefined` if it may be. Call before doing any work
    * (or spending anything) on behalf of an inbound message. */
-  async peerBlockReason(address: string): Promise<PeerBlockReason | undefined> {
+  async peerBlockReason(
+    address: string,
+    subject?: string,
+  ): Promise<PeerBlockReason | undefined> {
     const stat = this.staticBlockReason(address)
     if (stat) return stat
-    const key = canonicalMonadEnvelopeAddress(address)
+    const key = canonicalPeerKey(address)
     const cached = this.lookups.get(key)
     const now = this.now()
     if (cached && cached.expiresAt > now) {
@@ -118,7 +146,9 @@ export class BotLoopGuard {
     }
     let isBot: boolean
     try {
-      isBot = await this.lookupIsBot(address)
+      isBot = this.hasCustomLookup
+        ? await this.lookupIsBot(address)
+        : await this.lookupIsBot(address, subject)
     } catch {
       console.warn(
         '[loop-guard] profile lookup failed -- treating as automated',
@@ -138,7 +168,7 @@ export class BotLoopGuard {
    * `maxRepliesPerPeer` replies were reserved inside the trailing `windowMs`. Reserve BEFORE
    * sending so a failed send still counts: retries cannot exceed the bound. */
   reserveReply(address: string): boolean {
-    const key = canonicalMonadEnvelopeAddress(address)
+    const key = canonicalPeerKey(address)
     const now = this.now()
     const recent = (this.replies.get(key) ?? []).filter(
       t => t > now - this.windowMs,

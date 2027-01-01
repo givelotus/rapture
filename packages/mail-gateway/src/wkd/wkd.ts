@@ -4,6 +4,7 @@ import {
   OPENPGP_CANONICAL_CREATION_TIMESTAMP,
 } from '@frank/domain-roots'
 import { SigningKey } from 'ethers'
+import { normalizeCompressedPubKeyHex } from '@frank/wallet/pubkey-identity'
 import type { InboundRecipientResolution } from '../smtp/inbound-server'
 
 /**
@@ -1318,9 +1319,13 @@ function extractPublicKeyFromRelayPayload(
       record.users.find(
         (u): u is Record<string, unknown> =>
           Boolean(u && typeof u === 'object') &&
-          typeof (u as Record<string, unknown>).address === 'string' &&
-          ((u as Record<string, unknown>).address as string).toLowerCase() ===
-            normalizedTarget,
+          ((typeof (u as Record<string, unknown>).subject === 'string' &&
+            ((u as Record<string, unknown>).subject as string).toLowerCase() ===
+              normalizedTarget) ||
+            (typeof (u as Record<string, unknown>).address === 'string' &&
+              (
+                (u as Record<string, unknown>).address as string
+              ).toLowerCase() === normalizedTarget)),
       ) ?? (record.users[0] as Record<string, unknown> | undefined)
     if (matched) {
       return extractPublicKeyFromRelayPayload(matched)
@@ -1335,6 +1340,7 @@ function extractPublicKeyFromRelayPayload(
     return record.openPgpPublicKey.trim()
   }
   const candidates = [
+    record.subject,
     record.publicKey,
     record.pubKey,
     record.signingPublicKey,
@@ -1359,8 +1365,11 @@ async function fetchAccountPublicKeyFromRelay(
   fetcher: typeof fetch,
 ): Promise<string | undefined> {
   const base = relayUrl.replace(/\/+$/, '')
+  const normalizedSubject = normalizeCompressedPubKeyHex(accountAddress)
   const urls = [
-    `${base}/api/v1/directory/users?addresses=${encodeURIComponent(accountAddress)}`,
+    normalizedSubject
+      ? `${base}/api/v1/directory/users?subjects=${encodeURIComponent(normalizedSubject)}`
+      : `${base}/api/v1/directory/users?addresses=${encodeURIComponent(accountAddress)}`,
     ...(localPart
       ? [`${base}/api/v1/directory/user/${encodeURIComponent(localPart)}`]
       : []),

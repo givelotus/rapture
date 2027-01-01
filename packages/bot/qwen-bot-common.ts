@@ -17,6 +17,11 @@ import {
   MonadProfileFields,
   registerMonadIdentityCbor,
 } from '@frank/wallet/evm-identity'
+import {
+  fetchPubkeyProfile,
+  pubkeyHexFromBytes,
+  registerPubkeyIdentityCbor,
+} from '@frank/wallet/pubkey-identity'
 import type { ProfileInfo } from '@frank/wallet/chain/active-chain'
 import { randomBytes } from 'crypto'
 import { loadMonadChainConfigFromEnv } from '@frank/wallet/chain/evm-chain'
@@ -115,24 +120,39 @@ export async function registerAndLog(params: {
     ...params.profile,
     bot: params.bot ?? true,
   }
+  const subjectHex = pubkeyHexFromBytes(params.identity.compressedPubKey)
   // Idempotent (#317): every re-PUT bumps the profile's registration timestamp, which shows up as
   // a "new registration" to anything watching the profile feed. Skip it when the relay already
   // holds exactly this profile.
-  const existing = await fetchMonadProfile({
-    relayBaseUrl: params.relayBaseUrl,
-    address: params.identity.address,
-  })
+  const existing = subjectHex
+    ? await fetchPubkeyProfile({
+        relayBaseUrl: params.relayBaseUrl,
+        subject: subjectHex,
+        address: params.identity.address,
+      })
+    : await fetchMonadProfile({
+        relayBaseUrl: params.relayBaseUrl,
+        address: params.identity.address,
+      })
   if (existing && profileMatches(existing, wanted)) {
     console.log(
       `[${params.label}] profile for ${params.identity.displayAddress} already registered and unchanged`,
     )
     return
   }
-  await registerMonadIdentityCbor({
-    relayBaseUrl: params.relayBaseUrl,
-    identity: params.identity,
-    profile: wanted,
-  })
+  if (subjectHex) {
+    await registerPubkeyIdentityCbor({
+      relayBaseUrl: params.relayBaseUrl,
+      identity: params.identity,
+      profile: wanted,
+    })
+  } else {
+    await registerMonadIdentityCbor({
+      relayBaseUrl: params.relayBaseUrl,
+      identity: params.identity,
+      profile: wanted,
+    })
+  }
   console.log(
     `[${params.label}] registered identity ${
       params.identity.displayAddress

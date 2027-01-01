@@ -1,8 +1,26 @@
-import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createServer, type Server } from 'http'
+import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { sendOrResume } from '../src/account'
+import __pb_signed_payload_payload_pb from '@frank/cashweb/signed_payload/payload_pb'
+import __pb_registry_metadata_pb from '@frank/cashweb/registry/metadata_pb'
+import {
+  buildSignedDirectoryStatement,
+  MonadIdentity,
+} from '@frank/wallet/evm-identity'
+import { identityLotusAddress } from '@frank/wallet/lotus/network'
+
+import {
+  cliAccountAddresses,
+  lotusNetworkForTag,
+  resolveLotusRecipient,
+  sendOrResume,
+} from '../src/account'
+
+const { SignedPayload } = __pb_signed_payload_payload_pb
+const { AddressMetadata } = __pb_registry_metadata_pb
 
 const TO = '0x' + '12'.repeat(20)
 const ITEMS = [{ type: 'text' as const, text: 'hello' }]
@@ -188,5 +206,129 @@ describe('sendOrResume: a message is never sent twice for one request', () => {
     const send = jest.fn(async () => 'cd'.repeat(32))
     await request({ send })
     expect(send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('lotusNetworkForTag and resolveLotusRecipient', () => {
+  let server: Server
+  let baseUrl: string
+  let payloadToServe: Uint8Array = new Uint8Array()
+
+  beforeAll(async () => {
+    server = createServer((_req, res) => {
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/cbor')
+      res.end(Buffer.from(payloadToServe))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+
+  afterAll(async () => {
+    await new Promise(resolve => server.close(resolve))
+  })
+
+  it('maps MON1 -> mainnet, MONR -> regtest, and MONT/default -> testnet', () => {
+    expect(lotusNetworkForTag('MON1')).toBe('mainnet')
+    expect(lotusNetworkForTag('MONR')).toBe('regtest')
+    expect(lotusNetworkForTag('MONT')).toBe('testnet')
+    expect(lotusNetworkForTag(undefined)).toBe('testnet')
+
+    const dir = mkdtempSync(join(tmpdir(), 'cli-account-regtest-'))
+    try {
+      mkdirSync(join(dir, 'account'), { recursive: true })
+      writeFileSync(join(dir, 'account', 'account-root.hex'), '22'.repeat(32))
+      expect(cliAccountAddresses(dir, 'MONR')?.lotusAddress).toMatch(
+        /^rxpi1p[0-9a-z]+$/,
+      )
+      expect(cliAccountAddresses(dir, 'MON1')?.lotusAddress).toMatch(
+        /^xpi1p[0-9a-z]+$/,
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  const testRelay = () => ({
+    relayId: new Uint8Array(32).fill(1),
+    endpoint: 'https://relay.example.com/',
+    identityKey: MonadIdentity.generate().compressedPubKey,
+    expiry: {
+      seconds: BigInt(Math.floor(Date.now() / 1000) + 3600),
+      nanoseconds: 0,
+    },
+  })
+
+  it('resolves a valid signed CBOR profile for a Lotus keyhash address', async () => {
+    const identity = MonadIdentity.generate()
+    const lotusAddr = identityLotusAddress(identity.compressedPubKey, 'testnet')
+    payloadToServe = buildSignedDirectoryStatement(identity, {
+      network: 'monad-testnet',
+      relay: testRelay(),
+      profile: { name: 'Alice' },
+      timestampMs: Date.now(),
+      ttlMs: 60_000,
+    })
+
+    const resolved = await resolveLotusRecipient(lotusAddr, baseUrl)
+    expect(resolved.address.toLowerCase()).toBe(
+      identity.address.raw.toLowerCase(),
+    )
+    expect(resolved.subject).toBe(
+      Buffer.from(identity.compressedPubKey).toString('hex'),
+    )
+  })
+
+  it('rejects a signed CBOR profile whose pubkey does not match the requested Lotus address', async () => {
+    const target = MonadIdentity.generate()
+    const other = MonadIdentity.generate()
+    const targetLotus = identityLotusAddress(target.compressedPubKey, 'testnet')
+    payloadToServe = buildSignedDirectoryStatement(other, {
+      network: 'monad-testnet',
+      relay: testRelay(),
+      profile: { name: 'Impostor' },
+      timestampMs: Date.now(),
+      ttlMs: 60_000,
+    })
+
+    await expect(resolveLotusRecipient(targetLotus, baseUrl)).rejects.toThrow(
+      /Lotus address mismatch/,
+    )
+  })
+
+  it('rejects an expired signed CBOR profile', async () => {
+    const identity = MonadIdentity.generate()
+    const lotusAddr = identityLotusAddress(identity.compressedPubKey, 'testnet')
+    payloadToServe = buildSignedDirectoryStatement(identity, {
+      network: 'monad-testnet',
+      relay: testRelay(),
+      profile: { name: 'Expired' },
+      timestampMs: Date.now() - 120_000,
+      ttlMs: 1_000,
+    })
+
+    await expect(resolveLotusRecipient(lotusAddr, baseUrl)).rejects.toThrow(
+      /has expired/,
+    )
+  })
+
+  it('rejects an unsigned / parity-flipped legacy protobuf payload even when x-coordinate matches', async () => {
+    const identity = MonadIdentity.generate()
+    const lotusAddr = identityLotusAddress(identity.compressedPubKey, 'testnet')
+    // Flip the parity prefix byte (0x02 <-> 0x03): same x-coordinate => same txpi1p... address,
+    // but different derived 0x... EVM address.
+    const flippedPubKey = Uint8Array.from(identity.compressedPubKey)
+    flippedPubKey[0] = flippedPubKey[0] === 0x02 ? 0x03 : 0x02
+    expect(identityLotusAddress(flippedPubKey, 'testnet')).toBe(lotusAddr)
+
+    const metadata = new AddressMetadata()
+    const signed = new SignedPayload()
+    signed.setPublicKey(flippedPubKey)
+    signed.setPayload(metadata.serializeBinary())
+    payloadToServe = signed.serializeBinary()
+
+    await expect(resolveLotusRecipient(lotusAddr, baseUrl)).rejects.toThrow(
+      /Refusing unauthenticated non-CBOR profile/,
+    )
   })
 })

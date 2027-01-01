@@ -1,11 +1,10 @@
 import { inflateSync } from 'zlib'
 
+import { MonadIdentity } from '@frank/wallet/evm-identity'
 import {
-  fetchMonadProfile,
-  MonadIdentity,
-  registerMonadIdentity,
-  registerMonadIdentityCbor,
-} from '@frank/wallet/evm-identity'
+  fetchPubkeyProfile,
+  registerPubkeyIdentityCbor,
+} from '@frank/wallet/pubkey-identity'
 import { validateProfileDisplayName } from '@frank/wallet/profile-display-name'
 
 import {
@@ -28,15 +27,13 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-jest.mock('@frank/wallet/evm-identity', () => ({
-  ...jest.requireActual('@frank/wallet/evm-identity'),
-  fetchMonadProfile: jest.fn(),
-  registerMonadIdentity: jest.fn(),
-  registerMonadIdentityCbor: jest.fn(),
+jest.mock('@frank/wallet/pubkey-identity', () => ({
+  ...jest.requireActual('@frank/wallet/pubkey-identity'),
+  fetchPubkeyProfile: jest.fn(),
+  registerPubkeyIdentityCbor: jest.fn(),
 }))
-const mockFetch = fetchMonadProfile as jest.Mock
-const mockRegister = registerMonadIdentity as jest.Mock
-const mockRegisterCbor = registerMonadIdentityCbor as jest.Mock
+const mockFetch = fetchPubkeyProfile as jest.Mock
+const mockRegisterCbor = registerPubkeyIdentityCbor as jest.Mock
 
 describe('bot profiles (#317)', () => {
   it('gives every bot a valid, distinct display name, a bio and the bot marker', () => {
@@ -111,7 +108,6 @@ describe('registerAndLog idempotency (#317)', () => {
 
   beforeEach(() => {
     mockFetch.mockReset()
-    mockRegister.mockReset()
     mockRegisterCbor.mockReset()
     jest.spyOn(console, 'log').mockImplementation(() => undefined)
   })

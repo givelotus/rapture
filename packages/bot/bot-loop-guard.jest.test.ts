@@ -220,3 +220,78 @@ describe('two bots exchanging a greeting', () => {
     expect(sent).toBeGreaterThan(1) // the budget, not the marker, is what stopped it
   })
 })
+
+describe('BotLoopGuard pubkey-native identity support', () => {
+  const PEER_PUBKEY =
+    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  const PEER_ADDR = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+
+  it('deduplicates 66-hex compressed pubkey and derived 0x address for self, denylist, and reply budget', () => {
+    const guard = new BotLoopGuard({
+      selfAddress: PEER_PUBKEY,
+      relayBaseUrl: 'http://relay.test',
+      maxRepliesPerPeer: 1,
+    })
+    expect(guard.staticBlockReason(PEER_ADDR)).toBe('self')
+    expect(guard.staticBlockReason(PEER_PUBKEY)).toBe('self')
+
+    const denyGuard = new BotLoopGuard({
+      selfAddress: A,
+      relayBaseUrl: 'http://relay.test',
+      denylist: [PEER_PUBKEY],
+      maxRepliesPerPeer: 1,
+    })
+    expect(denyGuard.staticBlockReason(PEER_ADDR)).toBe('denylisted')
+
+    const budgetGuard = new BotLoopGuard({
+      selfAddress: A,
+      relayBaseUrl: 'http://relay.test',
+      maxRepliesPerPeer: 1,
+    })
+    expect(budgetGuard.reserveReply(PEER_PUBKEY)).toBe(true)
+    expect(budgetGuard.reserveReply(PEER_ADDR)).toBe(false)
+  })
+
+  it('uses fetchPubkeyProfile when given a compressed pubkey subject and falls back to fetchMonadProfile for 0x-only', async () => {
+    const pubkeyMod = await import('@frank/wallet/pubkey-identity')
+    const evmMod = await import('@frank/wallet/evm-identity')
+    const pubkeySpy = jest
+      .spyOn(pubkeyMod, 'fetchPubkeyProfile')
+      .mockResolvedValueOnce({
+        address: { raw: PEER_ADDR },
+        pubKey: Buffer.from(PEER_PUBKEY, 'hex'),
+        bot: true,
+      } as any)
+    const evmSpy = jest
+      .spyOn(evmMod, 'fetchMonadProfile')
+      .mockResolvedValueOnce({
+        address: { raw: HUMAN },
+        pubKey: new Uint8Array(33),
+        bot: false,
+      } as any)
+
+    try {
+      const guard = new BotLoopGuard({
+        selfAddress: A,
+        relayBaseUrl: 'http://relay.test',
+      })
+      expect(await guard.peerBlockReason(PEER_ADDR, PEER_PUBKEY)).toBe(
+        'bot-profile',
+      )
+      expect(pubkeySpy).toHaveBeenCalledWith({
+        relayBaseUrl: 'http://relay.test',
+        subject: PEER_PUBKEY,
+      })
+      expect(evmSpy).not.toHaveBeenCalled()
+
+      expect(await guard.peerBlockReason(HUMAN)).toBeUndefined()
+      expect(evmSpy).toHaveBeenCalledWith({
+        relayBaseUrl: 'http://relay.test',
+        address: { raw: HUMAN },
+      })
+    } finally {
+      pubkeySpy.mockRestore()
+      evmSpy.mockRestore()
+    }
+  })
+})

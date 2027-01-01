@@ -3,6 +3,10 @@ import {
   registerMonadIdentityCbor,
   type MonadIdentity,
 } from '@frank/wallet/evm-identity'
+import {
+  pubkeyHexFromBytes,
+  registerPubkeyIdentityCbor,
+} from '@frank/wallet/pubkey-identity'
 
 // Frank's existing 32px app icon, embedded so standalone gateway builds do not depend on app files.
 const AVATAR =
@@ -25,7 +29,10 @@ export function startGatewayProfilePublication(options: {
   let closed = false
   const attempt = () => {
     if (closed || active) return
-    active = registerMonadIdentityCbor({
+    const register = pubkeyHexFromBytes(options.identity.compressedPubKey)
+      ? registerPubkeyIdentityCbor
+      : registerMonadIdentityCbor
+    active = register({
       identity: options.identity,
       relayBaseUrl: options.relayBaseUrl,
       network: options.chainIdentifier,

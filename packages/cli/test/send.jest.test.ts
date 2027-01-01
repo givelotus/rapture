@@ -92,6 +92,36 @@ describe('send', () => {
     )
   })
 
+  it('accepts a Lotus v2 Type-1 keyhash address (txpi1p...) by resolving via relay metadata', async () => {
+    const { identityLotusAddress } = await import('@frank/wallet/lotus/network')
+    const lotusAddr = identityLotusAddress(
+      Buffer.from(RECIPIENT_KEY, 'hex'),
+      'testnet',
+    )
+    const resolveSpy = jest
+      .spyOn(accountModule, 'resolveLotusRecipient')
+      .mockResolvedValueOnce({
+        address: RECIPIENT_KEY_ADDRESS,
+        pubKey: Buffer.from(RECIPIENT_KEY, 'hex'),
+        subject: RECIPIENT_KEY,
+      })
+    const { account } = stubAccount(async () => 'ef'.repeat(32))
+
+    await sendCommand(lotusAddr, 'hello lotus', {
+      dataDir,
+      json: true,
+      stamp: '0',
+      relay: 'http://relay.test/',
+    })
+
+    expect(resolveSpy).toHaveBeenCalledWith(lotusAddr, 'http://relay.test')
+    expect(account.send).toHaveBeenCalledWith(
+      RECIPIENT_KEY_ADDRESS,
+      [{ type: 'text', text: 'hello lotus' }],
+      0n,
+    )
+  })
+
   it('refuses a malformed recipient before opening the account', async () => {
     const { open } = stubAccount(async () => '')
     await sendCommand('not-an-address', 'x', { dataDir, json: true })

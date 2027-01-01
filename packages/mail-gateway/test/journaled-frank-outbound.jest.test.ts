@@ -457,4 +457,71 @@ describe('journaled Frank outbound bridge', () => {
     expect(admission.kind).toBe('queued')
     expect(ledger.getThreadAllowance('recipient@example.test', SCOPE)).toBe(2)
   })
+
+  it('passes senderSubject to resolveSenderUsername and createRelaySenderUsernameLookup queries ?subjects= when available', async () => {
+    const { createRelaySenderUsernameLookup } =
+      await import('../src/host/journaled-mail-host')
+    const senderPubKeyHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const senderAddr = '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf'
+    const requestedUrls: string[] = []
+    const fakeFetch = jest.fn(async (url: string | URL | Request) => {
+      requestedUrls.push(String(url))
+      return {
+        ok: true,
+        json: async () => ({
+          users: [
+            {
+              username: 'alice',
+              address: senderAddr,
+              subject: senderPubKeyHex,
+            },
+          ],
+        }),
+      } as unknown as Response
+    })
+
+    const lookup = createRelaySenderUsernameLookup(
+      'https://relay.example.com',
+      fakeFetch as unknown as typeof fetch,
+    )
+
+    const outboundWithLookup = new JournaledFrankOutbound({
+      journal,
+      ledger,
+      gatewayDomain: 'gw.example',
+      mailboxSalt: SALT,
+      now: () => 1000,
+      resolveSenderUsername: lookup,
+    })
+
+    const message: DirectMessageReceived = {
+      ...received(),
+      senderAddress: { raw: senderAddr },
+      senderPublicKey: Buffer.from(senderPubKeyHex, 'hex'),
+      payloadDigest: 'b'.repeat(64),
+    }
+
+    await outboundWithLookup.handle(message)
+    expect(requestedUrls).toEqual([
+      `https://relay.example.com/api/v1/directory/users?subjects=${senderPubKeyHex}`,
+    ])
+    expect(journal.issuedMailbox('alice')).toMatchObject({
+      scopeAccount: senderAddr,
+    })
+    const jobs = journal.listDueOutboundJobs(1000, 10)
+    expect(jobs).toHaveLength(1)
+    if (jobs[0].signedRfc822.kind !== 'inline')
+      throw new Error('Expected inline mail')
+    expect(Buffer.from(jobs[0].signedRfc822.bytes).toString('utf8')).toContain(
+      'From: alice@gw.example',
+    )
+
+    // Legacy 0x-only fallback when no senderSubject is supplied
+    const fallbackName = await lookup(senderAddr)
+    expect(fallbackName).toBe('alice')
+    expect(requestedUrls[1]).toBe(
+      `https://relay.example.com/api/v1/directory/users?addresses=${encodeURIComponent(senderAddr)}`,
+    )
+  })
 })
