@@ -27,7 +27,7 @@
               <slot name="title">{{ title }}</slot>
             </DialogTitle>
             <VisuallyHidden v-else>
-              <DialogTitle>Dialog</DialogTitle>
+              <DialogTitle>{{ resolvedFallbackTitle }}</DialogTitle>
             </VisuallyHidden>
             <DialogDescription
               v-if="description || $slots.description"
@@ -63,7 +63,7 @@
         </div>
         <template v-else>
           <VisuallyHidden>
-            <DialogTitle>{{ title || 'Dialog' }}</DialogTitle>
+            <DialogTitle>{{ resolvedFallbackTitle }}</DialogTitle>
           </VisuallyHidden>
           <VisuallyHidden>
             <DialogDescription>{{ description || '' }}</DialogDescription>
@@ -163,6 +163,10 @@ const showVisibleHeader = computed(
 
 const resolvedCloseLabel = computed(() =>
   translate('close', props.closeLabel, 'Close'),
+)
+
+const resolvedFallbackTitle = computed(
+  () => props.title || translate('dialog', undefined, 'Dialog'),
 )
 
 function handleOpenChange(nextOpen: boolean) {

@@ -175,7 +175,7 @@
         v-bind="panelAttrs('wallet')"
       >
         <wallet-panel
-          v-if="$status.setup && tab == 'wallet'"
+          v-if="$status.setup && (!isExtensionPopup || tab == 'wallet')"
           :shown="tab == 'wallet'"
         />
       </div>
@@ -1065,6 +1065,17 @@ export default defineComponent({
           class: 'settings-rail-tab',
         },
       ]
+    },
+    isExtensionPopup(): boolean {
+      return (
+        typeof window !== 'undefined' &&
+        Boolean(
+          window.location?.search?.includes('extMode=') ||
+          /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
+            window.location?.protocol || '',
+          ),
+        )
+      )
     },
     relayConnected(): boolean {
       if (!this.legacyRelayEnabled) return true
