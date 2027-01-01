@@ -129,10 +129,9 @@ const stubs = {
 
 const tMock = (key: string, params?: Record<string, string>) => {
   if (key === 'contactAddressInput.placeholder') {
-    return enUS.contactAddressInput.placeholder.replace(
-      '{prefix}',
-      params?.prefix ?? '',
-    )
+    return enUS.contactAddressInput.placeholder
+      .replace("{'@'}", '@')
+      .replace('{prefix}', params?.prefix ?? '')
   }
   if (key === 'contactAddressInput.notFound') {
     return enUS.contactAddressInput.notFound.replace(

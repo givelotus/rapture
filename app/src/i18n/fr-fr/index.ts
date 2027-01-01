@@ -3263,7 +3263,7 @@ export const rawFrFR = {
     groupNamePlaceholder: 'ex. Ingénierie protocole',
     selectMembersLabel: 'Ajouter des contacts',
     searchContactsPlaceholder:
-      'Filtrer les contacts, utilisateur@relais ou adresse xpi1...',
+      "Filtrer les contacts, utilisateur{'@'}relais ou adresse xpi1...",
     addByAddressBtn: 'Ajouter l’adresse',
     selectedMembersCount: '{count} sélectionné(s)',
     hostingRelayLabel: 'Relais hébergeur',
@@ -3384,14 +3384,15 @@ export const rawFrFR = {
     inviteRequestFailed: 'Impossible d’envoyer la demande d’adhésion.',
   },
   contactAddressInput: {
-    placeholder: 'Filtrer les contacts, utilisateur@relais ou adresse {prefix}',
+    placeholder:
+      "Filtrer les contacts, utilisateur{'@'}relais ou adresse {prefix}",
     addAction: 'Ajouter',
     resolving: 'Recherche du pseudonyme…',
     notFound: 'Aucun compte trouvé pour « {query} ».',
     lookupFailed:
       'Impossible de rechercher « {query} ». Vérifiez le pseudonyme ou l’adresse et réessayez.',
     noMatches: 'Aucun contact correspondant',
-    botBadge: 'Bot',
+    botBadge: 'Robot',
   },
   extensionDownload: {
     chromeLabel: 'Télécharger l’extension Chrome / Brave (.zip)',

@@ -3154,7 +3154,7 @@ export const rawEnUS = {
     groupNamePlaceholder: 'e.g. Core Protocol Engineering',
     selectMembersLabel: 'Add Contacts',
     searchContactsPlaceholder:
-      'Filter contacts, username@relay, or xpi1... address',
+      "Filter contacts, username{'@'}relay, or xpi1... address",
     addByAddressBtn: 'Add Address',
     selectedMembersCount: '{count} selected',
     hostingRelayLabel: 'Hosting Relay',
@@ -3271,7 +3271,7 @@ export const rawEnUS = {
     inviteRequestFailed: 'Could not submit join request.',
   },
   contactAddressInput: {
-    placeholder: 'Filter contacts, username@relay, or {prefix} address',
+    placeholder: "Filter contacts, username{'@'}relay, or {prefix} address",
     addAction: 'Add',
     resolving: 'Looking up handle…',
     notFound: 'No account found for "{query}".',
