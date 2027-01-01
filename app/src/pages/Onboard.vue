@@ -130,7 +130,7 @@
                 <strong>{{ $t('onboard.bearerClaim.senderLabel') }} </strong>
                 <span data-test="onboard-bearer-claim-sender">{{
                   bearerClaim.senderName ||
-                  shortAddress(bearerClaim.senderAddress)
+                  shortDisplayAddress(bearerClaim.senderAddress)
                 }}</span>
               </div>
               <div class="text-caption">
@@ -525,7 +525,7 @@ import {
 } from '../accounts/identity-hotswap'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { fetchContactProfile } from '../utils/directory-peer'
-import { shortAddress } from '../utils/short-address'
+import { shortDisplayAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress, isOwnAddress } from '../utils/own-address'
 import { START_TAB } from '../utils/navigation'
 import {
@@ -1012,9 +1012,9 @@ const hasThreadToImport = computed(
 const peerDisplayLabel = computed(() => {
   if (peerNameParam.value) return peerNameParam.value
   if (bearerClaim.value?.senderName) return bearerClaim.value.senderName
-  if (peerParam.value) return shortAddress(peerParam.value)
+  if (peerParam.value) return shortDisplayAddress(peerParam.value)
   if (bearerClaim.value?.senderAddress) {
-    return shortAddress(bearerClaim.value.senderAddress)
+    return shortDisplayAddress(bearerClaim.value.senderAddress)
   }
   return ''
 })
