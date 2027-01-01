@@ -1733,4 +1733,57 @@ describe('persistent account-scoped balance cache', () => {
       }
     })
   })
+
+  it('hydrates cached secondary balance after status transitions from loading to ready at the same revision', async () => {
+    mockAccountStatus.account = makeAccount('acct-same-rev')
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.revision += 1
+    await fetchChainBalance('hyperliquid', true)
+    expect(useMultichainBalance().getFormattedBalance('hyperliquid')).toBe(
+      '42 tHYPE',
+    )
+
+    // Simulate reload: status starts as 'loading', a fetch runs before 'ready', then status flips to 'ready' at the same revision.
+    mockAccountStatus.status = 'loading'
+    await fetchChainBalance('hyperliquid', true)
+    mockAccountStatus.status = 'ready'
+
+    const multichain = useMultichainBalance()
+    expect(multichain.isChainLoaded('hyperliquid')).toBe(true)
+    expect(multichain.getFormattedBalance('hyperliquid')).toBe('42 tHYPE')
+    expect(multichain.getPresentation('hyperliquid')).toMatchObject({
+      status: 'available',
+      observation: {
+        balance: 42_000_000_000_000_000_000n,
+        stale: true,
+      },
+    })
+  })
+
+  it('marks unadvertised Tempo as relay-unavailable even while messaging is publishing', async () => {
+    const { RelayWalletRouteUnavailableError } =
+      await import('../accounts/relay-wallet-route')
+    const { messagingState } = await import('../utils/messaging-state')
+    const previousStatus = messagingState.status
+    const previousReason = messagingState.reason
+    mockAccountStatus.account = makeAccount('acct-tempo-unadvertised')
+    mockAccountStatus.status = 'ready'
+    mockAccountStatus.revision += 1
+    messagingState.status = 'publishing'
+    messagingState.reason = undefined
+    mockRequireRelayWalletRoute.mockRejectedValueOnce(
+      new RelayWalletRouteUnavailableError('tempo-testnet'),
+    )
+    try {
+      await fetchChainBalance('tempo', true)
+      expect(useMultichainBalance().getPresentation('tempo')).toMatchObject({
+        status: 'unavailable',
+        reason: 'relay-unavailable',
+      })
+      expect(mockReadTempoPathUsdBalance).not.toHaveBeenCalled()
+    } finally {
+      messagingState.status = previousStatus
+      messagingState.reason = previousReason
+    }
+  })
 })

@@ -1212,3 +1212,31 @@ describe('secondary recovery opens only peers with local state', () => {
     }
   })
 })
+
+it('opens mainnet secondary EVM wallets when active network is mainnet even if legacy primary identity is monad-testnet', async () => {
+  mockEnabledPeerNetworks.add('ethereum-mainnet')
+  mockEnabledPeerNetworks.add('base-mainnet')
+  mockEnabledPeerNetworks.add('ethereum-sepolia')
+  const previousIsTestnet = activeChain.isTestnet
+  activeChain.isTestnet = false
+  try {
+    const eth = await openEvmWallet('ethereum-mainnet')
+    const base = await openEvmWallet('base-mainnet')
+    expect(eth.wallet.chainIdentifier).toBe('ethereum-mainnet')
+    expect(base.wallet.chainIdentifier).toBe('base-mainnet')
+    expect(mockCreate.mock.calls[0][0].config).toMatchObject({
+      chainIdentifier: 'ethereum-mainnet',
+      chainId: 1n,
+      relayAuthNetworkTag: 'MONT',
+    })
+    expect(mockCreate.mock.calls[1][0].config).toMatchObject({
+      chainIdentifier: 'base-mainnet',
+      chainId: 8453n,
+      relayAuthNetworkTag: 'MONT',
+    })
+    // Testnet peers remain refused while the active app network is mainnet.
+    expect(() => openEvmWallet('ethereum-sepolia')).toThrow(/unavailable/)
+  } finally {
+    activeChain.isTestnet = previousIsTestnet
+  }
+})
