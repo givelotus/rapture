@@ -90,6 +90,8 @@ import { LoopGuard } from './loop-guard'
 import { PeerLaneQueue } from './peer-queue'
 import { LevelSubscriptionManager } from './subscription-manager'
 import { BotScheduler } from './scheduler'
+import { BroadcastQueue } from './broadcast-queue'
+import { BotGroupRuntime } from './group-runtime'
 import {
   LOTUS_DEFAULT_REPLY_STAMP_ATOMS,
   claimStoredBotLotusStamps,
@@ -309,6 +311,8 @@ interface ActiveBotInstance {
   loopGuard: LoopGuard
   peerQueue: PeerLaneQueue
   context: BotContext
+  broadcasts: BroadcastQueue
+  groups: BotGroupRuntime
   lastPollTimestamp: number
   /** This bot's poll pass, while one runs. */
   polling?: Promise<void>
@@ -838,50 +842,52 @@ export class FrankBotHost {
         await this.ensureLotusTreasury(lotusConfig)
       }
       bitcoinRoot?.bytes.fill(0)
-      const lotusStampPayerForNetwork: ActiveBotInstance['lotusStampPayerForNetwork'] =
-        async network => {
-          if (openedLotus?.payer.chainIdentifier === network)
-            return openedLotus.payer
-          if (!isBotLotusPaymentNetwork(network)) return undefined
-          let recovery = recoveryWallets.get(network)
-          if (!recovery) {
-            recovery = (async () => {
-              const config = await discoverRelayLotusPaymentConfig({
+      const lotusRuntimeForNetwork = async (
+        network: string,
+      ): Promise<BotLotusRuntime | undefined> => {
+        if (openedLotus?.payer.chainIdentifier === network) return openedLotus
+        if (!isBotLotusPaymentNetwork(network)) return undefined
+        let recovery = recoveryWallets.get(network)
+        if (!recovery) {
+          recovery = (async () => {
+            const config = await discoverRelayLotusPaymentConfig({
+              relayBaseUrl: this.options.relayBaseUrl,
+              configured: network,
+              fetch: this.options.lotusFetch,
+            })
+            const deriveStampKey = this.options.lotusStampKeyDeriver
+              ? this.options.lotusStampKeyDeriver(wallet)
+              : lotusStampKeyDeriverOf(wallet)
+            if (!config || !deriveStampKey) return undefined
+            const root = reopenBitcoinRoot()
+            try {
+              return await openBotLotusRuntime({
+                network,
+                checkpoint: config.checkpoint,
                 relayBaseUrl: this.options.relayBaseUrl,
-                configured: network,
-                fetch: this.options.lotusFetch,
+                botStateDir,
+                bitcoinRoot: root.bytes,
+                deriveStampKey,
+                indexer: this.options.lotusIndexer,
+                stampReserveAtoms: definition.lotusStampReserveAtoms,
               })
-              const deriveStampKey = this.options.lotusStampKeyDeriver
-                ? this.options.lotusStampKeyDeriver(wallet)
-                : lotusStampKeyDeriverOf(wallet)
-              if (!config || !deriveStampKey) return undefined
-              const root = reopenBitcoinRoot()
-              try {
-                return await openBotLotusRuntime({
-                  network,
-                  checkpoint: config.checkpoint,
-                  relayBaseUrl: this.options.relayBaseUrl,
-                  botStateDir,
-                  bitcoinRoot: root.bytes,
-                  deriveStampKey,
-                  indexer: this.options.lotusIndexer,
-                  stampReserveAtoms: definition.lotusStampReserveAtoms,
-                })
-              } finally {
-                root.bytes.fill(0)
-              }
-            })()
-            recoveryWallets.set(network, recovery)
-          }
-          try {
-            const runtime = await recovery
-            if (!runtime) recoveryWallets.delete(network)
-            return runtime?.payer
-          } catch (error) {
-            recoveryWallets.delete(network)
-            throw error
-          }
+            } finally {
+              root.bytes.fill(0)
+            }
+          })()
+          recoveryWallets.set(network, recovery)
         }
+        try {
+          const runtime = await recovery
+          if (!runtime) recoveryWallets.delete(network)
+          return runtime
+        } catch (error) {
+          recoveryWallets.delete(network)
+          throw error
+        }
+      }
+      const lotusStampPayerForNetwork: ActiveBotInstance['lotusStampPayerForNetwork'] =
+        async network => (await lotusRuntimeForNetwork(network))?.payer
 
       // 4. Open and publish Open Directory entry
       const directory = DirectoryManager.create({
@@ -1035,6 +1041,20 @@ export class FrankBotHost {
 
       // Handler tasks and side tasks of this bot (`runInBackground`): stop waits for all of them.
       const tasks = new Set<Promise<unknown>>()
+      const groups = new BotGroupRuntime({
+        state,
+        identity: wallet.identity,
+        messageItems,
+        wallet,
+        lotusRuntimeForNetwork,
+        onGroupMessage: async event => {
+          const current = this.instances.get(definition.id)
+          if (current) await this.handleGroupMessage(current, event)
+        },
+        onError: (error, message) =>
+          console.error(`[${definition.id}] ${message}:`, error),
+      })
+      const broadcasts = new BroadcastQueue()
       const context: BotContext = {
         botId: definition.id,
         address: botAddress,
@@ -1107,6 +1127,25 @@ export class FrankBotHost {
             options,
           )
         },
+
+        sendGroupMessage: (groupId, items, options) =>
+          groups.sendGroupMessage(groupId, items, options),
+        getGroup: groupId => groups.getGroup(groupId),
+        listGroups: () => groups.listGroups(),
+        broadcast: (recipients, items, options) =>
+          broadcasts.enqueue(
+            recipients,
+            items,
+            (recipient, capturedItems, sendOptions) =>
+              this.sendCanonicalMessage(
+                wallet,
+                recipient,
+                [...capturedItems],
+                undefined,
+                sendOptions,
+              ),
+            options,
+          ),
 
         onNewUserRegistered: cb => {
           this.registrationListeners.add(cb)
@@ -1200,6 +1239,13 @@ export class FrankBotHost {
         },
 
         sendTransfer: async ({ to, valueWei }) => {
+          if (openedLotus) {
+            const tx = await openedLotus.wallet.sendNative({
+              recipient: { raw: to },
+              value: valueWei,
+            })
+            return { txHash: tx.txHash }
+          }
           return context.sendTransaction({ to, data: '0x', valueWei })
         },
 
@@ -1386,6 +1432,8 @@ export class FrankBotHost {
         loopGuard,
         peerQueue,
         context,
+        broadcasts,
+        groups,
         lastPollTimestamp:
           savedCursor > 0 ? savedCursor : Date.now() - 24 * 3600_000,
         inFlightDigests: new Set<string>(),
@@ -2144,9 +2192,8 @@ export class FrankBotHost {
     )
       held = true
     if (this.closing) return
-    if (instance.lotus) {
-      void this.enqueueLotusReconcile(id, instance)
-    }
+    // Lotus reconciliation is queued at the start of pollOnce, before these wallet questions,
+    // so registration order determines the host-wide serialized queue.
     // Idle (no reply being handled or asked about): the EVM wallet may merge the small coins
     // stamps and payouts left (owner, 2026-10-26). Skipped when Lotus payments are active so
     // bots do not poll Monad EVM RPC unnecessarily.
@@ -2242,6 +2289,11 @@ export class FrankBotHost {
         if (instance.operations.isFaulted)
           await this.recoverJournal(id, instance)
         instance.operations.assertOpen()
+        // Queue Lotus reconciliation before any asynchronous group or wallet work. Poll passes
+        // start in registration order; enqueueing here keeps that order deterministic while the
+        // actual wallet work still runs beside each bot's mailbox read.
+        if (instance.lotus) void this.enqueueLotusReconcile(id, instance)
+        await instance.groups.pollAll()
         this.topUp(id, instance)
         const now = Date.now()
         for (const row of instance.operations.listStarted()) {
@@ -3280,6 +3332,21 @@ export class FrankBotHost {
     }
   }
 
+  private async handleGroupMessage(
+    instance: ActiveBotInstance,
+    event: Omit<import('./types').BotGroupMessageContext, 'reply'>,
+  ): Promise<void> {
+    if (!instance.definition.onGroupMessage) return
+    const message = Object.freeze({
+      ...event,
+      reply: (
+        items: MessageItem[],
+        options?: import('./types').BotGroupSendOptions,
+      ) => instance.groups.sendGroupMessage(event.groupId, items, options),
+    })
+    await instance.definition.onGroupMessage(message, instance.context)
+  }
+
   private async dispatch(
     instance: ActiveBotInstance,
     identity: InboundIdentity,
@@ -3295,6 +3362,7 @@ export class FrankBotHost {
       paidWei: bigint
     },
   ): Promise<void> {
+    await instance.groups.ingestDirectItems(items)
     const replies: Promise<DirectMessageSendResult>[] = []
     let accepting = true
     // Whether the wallet holds an attempt for a reply this handler sent itself.
@@ -3575,6 +3643,7 @@ export class FrankBotHost {
           instance.mailboxRead,
           instance.walletQuestions,
           instance.topicReconcile,
+          instance.broadcasts?.idle() ?? Promise.resolve(),
         ]),
       )
       await Promise.allSettled([

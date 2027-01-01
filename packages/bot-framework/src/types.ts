@@ -15,6 +15,7 @@ import type { TableSecretCapability } from '@frank/wallet/table-preimage'
 
 import type { AccountType, BotRole } from '@frank/codec'
 import type { AmountFormat } from './amounts'
+import type { BotBroadcastOptions, BotBroadcastReport } from './broadcast-queue'
 export type {
   MessageItem,
   DirectMessageSendResult,
@@ -99,6 +100,53 @@ export interface BotMessageContext {
     items: MessageItem[],
     options?: BotSendOptions,
   ): Promise<DirectMessageSendResult>
+}
+
+export interface BotGroupMember {
+  readonly memberIndex: number
+  readonly address: string
+  readonly identityPubkeyHex: string
+  readonly epochSigningPubkeyHex: string
+  readonly role: 'admin' | 'member'
+}
+
+export interface BotGroupMetadata {
+  /** Canonical `group:<64 lowercase hex>` identifier. */
+  readonly groupId: string
+  readonly name: string
+  readonly homeRelay: string
+  readonly epoch: number
+  readonly members: readonly BotGroupMember[]
+}
+
+export interface BotGroupSendOptions {
+  /** Refuse the write without signing when the relay price exceeds this bound. */
+  readonly maxPriceWei?: bigint
+}
+
+export interface BotGroupSendResult {
+  readonly groupId: string
+  readonly messageId: string
+  readonly epoch: number
+  readonly seq: number
+  readonly settled: boolean
+  readonly paymentTxHash: string
+}
+
+export interface BotGroupMessageContext {
+  readonly groupId: string
+  readonly messageId: string
+  readonly senderAddress: string
+  readonly senderMemberIndex: number
+  readonly epoch: number
+  readonly seq: number
+  readonly timestampMs: number
+  readonly items: MessageItem[]
+  readonly group: BotGroupMetadata
+  reply(
+    items: MessageItem[],
+    options?: BotGroupSendOptions,
+  ): Promise<BotGroupSendResult>
 }
 
 export type InterruptedMessage = Pick<
@@ -213,6 +261,20 @@ export interface BotContext {
     conversationId?: string,
     options?: BotSendOptions,
   ): Promise<DirectMessageSendResult>
+  /** Send the same items to each recipient on this bot's serial, paced broadcast queue. */
+  broadcast(
+    recipients: readonly string[],
+    items: MessageItem[],
+    options?: BotBroadcastOptions,
+  ): Promise<BotBroadcastReport>
+  /** Current membership and metadata for a group this bot has joined. */
+  getGroup(groupId: string): Promise<BotGroupMetadata | undefined>
+  listGroups(): Promise<readonly BotGroupMetadata[]>
+  sendGroupMessage(
+    groupId: string,
+    items: MessageItem[],
+    options?: BotGroupSendOptions,
+  ): Promise<BotGroupSendResult>
   onNewUserRegistered(
     callback: (user: NewUserEvent) => void | Promise<void>,
   ): void
@@ -301,6 +363,12 @@ export interface FrankBotDefinition {
     message: BotMessageContext,
     ctx: BotContext,
   ): Promise<MessageItem[] | PreparedReply | void>
+  /** Called once for each newly read shared-mailbox group message, after group welcome/control
+   * items have updated the bot's durable membership state. */
+  onGroupMessage?(
+    message: BotGroupMessageContext,
+    ctx: BotContext,
+  ): Promise<void>
   onNewUser?(user: NewUserEvent, ctx: BotContext): Promise<void>
   /** A message whose handler was started and never finished (the process died), handed back
    * once after restart with the transfers it came with. The handler is not run again. A bot

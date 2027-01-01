@@ -73,6 +73,10 @@ async function main() {
         throw new Error('unused livecheck capability')
       },
       sendTransfer: unsupported,
+      broadcast: unsupported,
+      getGroup: unsupported,
+      listGroups: unsupported,
+      sendGroupMessage: unsupported,
       sendTransaction: unsupported,
       buildAndSignTransfer: unsupported,
       waitForReceipt: (hash, timeout = 30_000) =>
