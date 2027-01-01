@@ -1066,17 +1066,6 @@ export default defineComponent({
         },
       ]
     },
-    isExtensionPopup(): boolean {
-      return (
-        typeof window !== 'undefined' &&
-        Boolean(
-          window.location?.search?.includes('extMode=') ||
-          /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
-            window.location?.protocol || '',
-          ),
-        )
-      )
-    },
     relayConnected(): boolean {
       if (!this.legacyRelayEnabled) return true
       return Boolean(

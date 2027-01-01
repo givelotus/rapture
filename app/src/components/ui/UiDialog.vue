@@ -103,13 +103,13 @@ import {
   DialogTrigger,
   VisuallyHidden,
 } from 'reka-ui'
-import type { UiDialogSize } from '@givelotus/ui'
 import {
   coordinateOverlayEscape,
   providePopupClose,
   resolveOverlayElement,
-} from '@givelotus/ui/popup-close'
-import { useUiTranslate } from '@givelotus/ui/context'
+  useUiTranslate,
+  type UiDialogSize,
+} from '@givelotus/ui'
 
 const props = withDefaults(
   defineProps<{

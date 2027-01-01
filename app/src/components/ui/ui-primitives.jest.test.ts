@@ -10,6 +10,7 @@ import {
   uiOverlayShowing,
 } from 'src/utils/navigation'
 import { UiDialog, UiSelect, UiSwitch, UiTooltip } from './index'
+import { usePopupClose } from './popup-close'
 
 const originalResizeObserver = global.ResizeObserver
 
@@ -240,6 +241,43 @@ describe('UiDialog', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('provides popup close context to dialog children via usePopupClose()', async () => {
+    const ChildButton = defineComponent({
+      setup() {
+        const closePopup = usePopupClose()
+        return { closePopup }
+      },
+      template:
+        '<button type="button" data-test="child-close" @click="closePopup?.()">Done</button>',
+    })
+
+    const Host = defineComponent({
+      components: { UiDialog, ChildButton },
+      setup() {
+        const open = ref(true)
+        return { open }
+      },
+      template: `
+        <UiDialog v-model:open="open" hide-header>
+          <ChildButton />
+        </UiDialog>
+      `,
+    })
+
+    const hostWrapper = mountInBody(Host)
+    await flushPromises()
+
+    const btn = document.body.querySelector<HTMLButtonElement>(
+      '[data-test="child-close"]',
+    )
+    expect(btn).not.toBeNull()
+    btn?.click()
+    await flushPromises()
+
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(hostWrapper.vm.open).toBe(false)
   })
 })
 
