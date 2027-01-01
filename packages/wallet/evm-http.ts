@@ -27,7 +27,12 @@
  * RPC URL is injected via the constructor. Browser/Electron/Capacitor callers use the relay's
  * `/chain-rpc/:chain/rpc` URL; Node-only smoke tests may still inject a provider URL directly.
  */
-import { JsonRpcProvider, Log as EthersLog, TransactionReceipt } from 'ethers'
+import {
+  JsonRpcProvider,
+  Log as EthersLog,
+  Network,
+  TransactionReceipt,
+} from 'ethers'
 import { MonadRelayRpcAuth, createMonadJsonRpcProvider } from './evm-provider'
 
 /** A block range/topic filter for `eth_getLogs`, decoupled from ethers' own `Filter` type so
@@ -171,6 +176,7 @@ export interface MonadHttpClientOptions {
   chainId?: number | bigint
   relayAuth?: MonadRelayRpcAuth
   demoOnlyAbortOnDestroy?: boolean
+  staticNetwork?: boolean | Network
 }
 
 export class MonadHttpClient {
@@ -184,6 +190,7 @@ export class MonadHttpClient {
     chainId,
     relayAuth,
     demoOnlyAbortOnDestroy,
+    staticNetwork,
   }: MonadHttpClientOptions) {
     this.provider = createMonadJsonRpcProvider({
       rpcUrl,
@@ -191,6 +198,7 @@ export class MonadHttpClient {
       chainId,
       relayAuth,
       demoOnlyAbortOnDestroy,
+      staticNetwork,
     })
   }
 

@@ -152,6 +152,7 @@ export function heldPeerNotesSettled(wallet: object): Promise<void> {
  * Paid actions reconcile retained canonical operations under wallet admission before funding.
  */
 import {
+  Network,
   Transaction,
   Wallet,
   computeAddress,
@@ -2502,6 +2503,7 @@ export function createEvmChain(config: EvmChainConfig): ActiveChain {
             rpcUrl,
             chainId: config.chainId,
             relayAuth,
+            staticNetwork: Network.from(config.chainId),
           })
           destroyHttpClient = () => httpClient.destroy()
           // The coin list: one-time accounts money arrived at, with their keys, in one durable
