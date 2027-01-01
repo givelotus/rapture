@@ -1,10 +1,27 @@
 /** @jest-environment jsdom */
 import { shallowMount } from '@vue/test-utils'
 import { ref } from 'vue'
+import { fromHex } from '@frank/codec'
+import { identityLotusAddress } from '@frank/wallet/lotus/network'
 import type { MessageWithReplies } from 'src/stores/forum'
+import * as relayClientModule from 'src/composables/useRelayClient'
+import * as contactUsernameModule from 'src/utils/contact-username'
+import {
+  clearAuthorDisplayProfileCache,
+  fetchAuthorDisplayProfile,
+  getCachedAuthorDisplayProfile,
+} from 'src/utils/author-display-profile'
+import { evmAddressFromCompressedPubKeyHex } from 'src/utils/pubkey-identity'
+import { resolveActiveLotusNetwork } from 'src/utils/own-address'
+import { shortAddress } from 'src/utils/short-address'
 import ForumMessage from './ForumMessage.vue'
 import ForumPost from './ForumPost.vue'
 import AccountBadge from '../contacts/AccountBadge.vue'
+
+const TEST_PUBKEY_HEX =
+  '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+const TEST_PUBKEY_BYTES = fromHex(TEST_PUBKEY_HEX)
+const TEST_PUBKEY_EVM = evmAddressFromCompressedPubKeyHex(TEST_PUBKEY_HEX)!
 
 const ADDRESS = '0x2222222222222222222222222222222222222222'
 const mockOwnAddress = ref<string | null>(null)
@@ -69,6 +86,7 @@ function message(poster = ADDRESS): MessageWithReplies {
 const mountedCards: ReturnType<typeof shallowMount>[] = []
 afterEach(() => {
   for (const wrapper of mountedCards.splice(0)) wrapper.unmount()
+  clearAuthorDisplayProfileCache()
 })
 
 const components = [ForumMessage, ForumPost]
@@ -142,7 +160,7 @@ describe.each(components)('author display in $name', component => {
       isBot: 'true',
     })
     const wrapper = mountAuthor()
-    expect(wrapper.get('.author-btn').text()).toBe('0x222222...222222')
+    expect(wrapper.get('.author-btn').text()).toBe('0x2222...2222')
     expect(wrapper.get('.author-btn .text-weight-bold').classes()).toContain(
       'font-mono',
     )
@@ -190,7 +208,7 @@ describe.each(components)('author display in $name', component => {
       mockHasContact = true
       mockContactProfile = profile
       const wrapper = mountAuthor()
-      expect(wrapper.get('.author-btn').text()).toBe('0x222222...222222')
+      expect(wrapper.get('.author-btn').text()).toBe('0x2222...2222')
       expect(wrapper.get('.author-btn .text-weight-bold').classes()).toContain(
         'font-mono',
       )
@@ -204,6 +222,78 @@ describe.each(components)('author display in $name', component => {
     expect(wrapper.get('.author-btn').attributes('to')).toBeUndefined()
     expect(wrapper.findComponent(AccountBadge).exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('caches pubKey-only relay profiles across 0x and 66-hex aliases and renders Lotus xpi1p... instead of raw 0x...', async () => {
+    const fetchProfile = jest
+      .fn()
+      .mockResolvedValue({ name: '', pubKey: TEST_PUBKEY_BYTES })
+    const relaySpy = jest
+      .spyOn(relayClientModule, 'getRelayClient')
+      .mockReturnValue({
+        parseAddress: (raw: string) => ({ raw }),
+        fetchProfile,
+      } as unknown as ReturnType<typeof relayClientModule.getRelayClient>)
+    const handleSpy = jest
+      .spyOn(contactUsernameModule, 'relayHandleOf')
+      .mockResolvedValue(undefined)
+
+    try {
+      const resolved = await fetchAuthorDisplayProfile(TEST_PUBKEY_EVM)
+      expect(resolved?.pubKey).toEqual(TEST_PUBKEY_BYTES)
+      expect(getCachedAuthorDisplayProfile(TEST_PUBKEY_EVM)?.pubKey).toEqual(
+        TEST_PUBKEY_BYTES,
+      )
+      expect(getCachedAuthorDisplayProfile(TEST_PUBKEY_HEX)?.pubKey).toEqual(
+        TEST_PUBKEY_BYTES,
+      )
+
+      const expectedLotus = identityLotusAddress(
+        TEST_PUBKEY_BYTES,
+        resolveActiveLotusNetwork(),
+      )
+      const wrapper = mountAuthor(TEST_PUBKEY_EVM)
+      const label = wrapper.get('.author-btn').text()
+      expect(label).toBe(shortAddress(expectedLotus))
+      expect(label).toMatch(/^[tr]?xpi1p/)
+      expect(label).not.toMatch(/^0x/i)
+      expect(wrapper.get('.author-btn .text-weight-bold').classes()).toContain(
+        'font-mono',
+      )
+      wrapper.unmount()
+    } finally {
+      relaySpy.mockRestore()
+      handleSpy.mockRestore()
+    }
+  })
+
+  it('renders cached profile name for non-contact posters', async () => {
+    const fetchProfile = jest.fn().mockResolvedValue({
+      name: 'Cached Poster',
+      pubKey: TEST_PUBKEY_BYTES,
+    })
+    const relaySpy = jest
+      .spyOn(relayClientModule, 'getRelayClient')
+      .mockReturnValue({
+        parseAddress: (raw: string) => ({ raw }),
+        fetchProfile,
+      } as unknown as ReturnType<typeof relayClientModule.getRelayClient>)
+    const handleSpy = jest
+      .spyOn(contactUsernameModule, 'relayHandleOf')
+      .mockResolvedValue(undefined)
+
+    try {
+      await fetchAuthorDisplayProfile(TEST_PUBKEY_EVM)
+      const wrapper = mountAuthor(TEST_PUBKEY_EVM)
+      expect(wrapper.get('.author-btn').text()).toBe('Cached Poster')
+      expect(
+        wrapper.get('.author-btn .text-weight-bold').classes(),
+      ).not.toContain('font-mono')
+      wrapper.unmount()
+    } finally {
+      relaySpy.mockRestore()
+      handleSpy.mockRestore()
+    }
   })
 })
 

@@ -565,7 +565,7 @@ describe('ForumMessage author resolution and display (#1046)', () => {
     mockOwnAddress.value = null
     const longAddress = '0x1234567890abcdef1234567890abcdef12345678'
     const wrapper = mountCard({ poster: longAddress })
-    expect(wrapper.find('.author-btn').text()).toBe('0x123456...345678')
+    expect(wrapper.find('.author-btn').text()).toBe('0x1234...5678')
     expect(wrapper.find('.author-btn .font-mono').exists()).toBe(true)
     expect(wrapper.find('.author-btn').attributes('to')).toBe(
       `/chat/${longAddress}`,

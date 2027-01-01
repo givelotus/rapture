@@ -2,10 +2,19 @@
 
 import { shallowMount } from '@vue/test-utils'
 import { ref } from 'vue'
+import { fromHex } from '@frank/codec'
+import { identityLotusAddress } from '@frank/wallet/lotus/network'
 
 import ForumPost from './ForumPost.vue'
 import { BurnRefreshError } from 'src/utils/burn-refresh-error'
 import { errorNotify, infoNotify } from 'src/utils/notifications'
+import * as contactUsernameModule from 'src/utils/contact-username'
+import {
+  clearAuthorDisplayProfileCache,
+  getCachedAuthorDisplayProfile,
+} from 'src/utils/author-display-profile'
+import { evmAddressFromCompressedPubKeyHex } from 'src/utils/pubkey-identity'
+import { shortAddress } from 'src/utils/short-address'
 
 const mockAddOffering = jest.fn()
 const mockSetStampPreparationStatus = jest.fn()
@@ -542,7 +551,7 @@ describe('ForumPost author resolution and display (#1046)', () => {
     mockOwnAddress.value = null
     const longAddress = '0x1234567890abcdef1234567890abcdef12345678'
     const wrapper = mountCard({ poster: longAddress })
-    expect(wrapper.find('.author-btn').text()).toBe('0x123456...345678')
+    expect(wrapper.find('.author-btn').text()).toBe('0x1234...5678')
     expect(wrapper.find('.author-btn .font-mono').exists()).toBe(true)
     expect(wrapper.find('.author-btn').attributes('to')).toBe(
       `/chat/${longAddress}`,
@@ -586,6 +595,45 @@ describe('ForumPost author resolution and display (#1046)', () => {
     // restore
     mockProfile.profile.name = 'Alice Local'
     mockOwnPostDigests.length = 0
+  })
+
+  it('proactively loads cached relay profile name and Lotus xpi1p... address for non-contact posters', async () => {
+    clearAuthorDisplayProfileCache()
+    mockOwnAddress.value = null
+    const pubKeyHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const pubKeyBytes = fromHex(pubKeyHex)
+    const evmAddr = evmAddressFromCompressedPubKeyHex(pubKeyHex)!
+    const expectedLotus = shortAddress(
+      identityLotusAddress(pubKeyBytes, 'lotus-mainnet'),
+    )
+    const chain = jest.requireMock('@frank/wallet/chain').activeChain
+    const mockFetchProfile = jest.fn().mockResolvedValue({
+      name: '',
+      pubKey: pubKeyBytes,
+    })
+    chain.fetchProfile = mockFetchProfile
+    const relayHandleSpy = jest
+      .spyOn(contactUsernameModule, 'relayHandleOf')
+      .mockResolvedValue(undefined)
+
+    try {
+      const wrapper = mountCard({ poster: evmAddr })
+      await new Promise(resolve => setTimeout(resolve, 25))
+      await wrapper.vm.$nextTick()
+
+      expect(mockFetchProfile).toHaveBeenCalledTimes(1)
+      expect(getCachedAuthorDisplayProfile(evmAddr)?.pubKey).toEqual(
+        pubKeyBytes,
+      )
+      expect(wrapper.find('.author-btn').text()).toBe(expectedLotus)
+      expect(wrapper.find('.author-btn').text()).not.toMatch(/^0x/i)
+      expect(wrapper.find('.author-btn .font-mono').exists()).toBe(true)
+    } finally {
+      delete chain.fetchProfile
+      relayHandleSpy.mockRestore()
+      clearAuthorDisplayProfileCache()
+    }
   })
 
   it('formats vote weights and resolves vote unit from stampChain (Bug #17)', () => {
