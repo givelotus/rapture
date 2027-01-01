@@ -503,4 +503,65 @@ describe('InvitesPage', () => {
     ).toBe(true)
     wrapper.unmount()
   })
+
+  it('reuses recently fetched Lotus sweep fee rate and runs balance/fee/fund inside a single withFundingPass', async () => {
+    const callOrder: string[] = []
+    const sweepFeeRate = jest.fn(async () => ({
+      relayAtomsPerKcu: 8000n,
+      floorAtomsPerKcu: 2000n,
+      dustLimitAtoms: 546n,
+      height: 200,
+    }))
+    const getBalance = jest.fn(async () => {
+      callOrder.push('getBalance')
+      return 25_000_000n
+    })
+    const estimateFundingFee = jest.fn(async () => {
+      callOrder.push('estimateFundingFee')
+      return 200n
+    })
+    const fundBearer = jest.fn(async () => {
+      callOrder.push('fundBearer')
+      return { txHash: '77'.repeat(32) }
+    })
+    const withFundingPass = jest.fn(async <T>(fn: () => Promise<T>) => {
+      callOrder.push('pass:start')
+      try {
+        return await fn()
+      } finally {
+        callOrder.push('pass:end')
+      }
+    })
+
+    const wrapper = mountPage({
+      chainIdentifier: 'lotus-testnet',
+      claimFundingExecutor: {
+        getBalance,
+        estimateFundingFee,
+        sweepFeeRate,
+        withFundingPass,
+        fundBearer,
+      },
+    })
+    await flushPromises()
+    // Page mount fetched sweepFeeRate once.
+    expect(sweepFeeRate).toHaveBeenCalledTimes(1)
+
+    await wrapper
+      .get('[data-test="claim-link-amount-input"] input')
+      .setValue('5')
+    await wrapper.get('[data-test="generate-claim-link-btn"]').trigger('click')
+    await flushPromises()
+
+    // Clicking Generate within 60s reuses the fresh sweepFeeRate without re-fetching.
+    expect(sweepFeeRate).toHaveBeenCalledTimes(1)
+    expect(withFundingPass).toHaveBeenCalledTimes(1)
+    expect(callOrder[0]).toBe('pass:start')
+    expect(callOrder[callOrder.length - 1]).toBe('pass:end')
+    expect(callOrder).toContain('getBalance')
+    expect(callOrder).toContain('estimateFundingFee')
+    expect(callOrder).toContain('fundBearer')
+    expect(fundBearer).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
 })

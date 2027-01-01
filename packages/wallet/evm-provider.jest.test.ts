@@ -1,3 +1,4 @@
+import { Network } from 'ethers'
 import { describeWalletFailure } from './wallet-failure'
 import { createServer, Server } from 'http'
 import { AddressInfo } from 'net'
@@ -12,6 +13,7 @@ import {
   RpcCooldownTracker,
 } from './evm-provider'
 import {
+  parseRetryAfterMs,
   relayUpstreamCooldownRemainingMs,
   resetRelayUpstreamCooldownsForTest,
 } from './relay-upstream-cooldown'
@@ -198,6 +200,24 @@ describe('MonadJsonRpcProvider (#534)', () => {
         m => m === 'eth_chainId',
       )
       expect(chainIdQueriesAfter.length).toBe(1)
+    } finally {
+      provider.destroy()
+    }
+  })
+
+  it('skips eth_chainId when staticNetwork is a matching Network instance', async () => {
+    const provider = createMonadJsonRpcProvider({
+      rpcUrl,
+      chainId: DEFAULT_MONAD_CHAIN_ID,
+      staticNetwork: Network.from(DEFAULT_MONAD_CHAIN_ID),
+    })
+
+    try {
+      const balance = await provider.getBalance(
+        '0x0000000000000000000000000000000000000001',
+      )
+      expect(balance).toBe(42n)
+      expect(requestMethods).toEqual(['eth_getBalance'])
     } finally {
       provider.destroy()
     }
@@ -2368,5 +2388,25 @@ describe('relay upstream rate limit (rpc_upstream_rate_limited)', () => {
     const response = await request(node.url, 'eth_getBalance', balance)
     expect(response.statusCode).toBe(429)
     expect(node.attempts()).toBe(1)
+  })
+
+  it('parses Retry-After in both delta-seconds and HTTP-date formats', async () => {
+    const now = Date.UTC(2027, 0, 1, 12, 0, 0)
+    expect(parseRetryAfterMs('2', now)).toBe(2_000)
+    expect(parseRetryAfterMs('0', now)).toBe(0)
+    expect(parseRetryAfterMs('Fri, 01 Jan 2027 12:00:05 GMT', now)).toBe(5_000)
+    expect(parseRetryAfterMs('Fri, 01 Jan 2027 11:59:50 GMT', now)).toBe(0)
+    expect(parseRetryAfterMs('-5', now)).toBeUndefined()
+    expect(parseRetryAfterMs('not-a-date', now)).toBeUndefined()
+
+    const httpDate = new Date(Date.now() + 1_000).toUTCString()
+    const node = await relay(attempt =>
+      attempt === 1
+        ? throttled({ 'Retry-After': httpDate })
+        : { status: 200, body: '0x42' },
+    )
+    const response = await request(node.url, 'eth_getBalance', balance)
+    expect(response.statusCode).toBe(200)
+    expect(node.attempts()).toBe(2)
   })
 })

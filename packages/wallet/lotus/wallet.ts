@@ -909,6 +909,10 @@ export class LotusWallet implements NativeWalletHandle {
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
   private readonly inFlight = new Set<string>()
   private discovered = false
+  private inFlightSync: Promise<void> | null = null
+  private syncSnapshotDepth = 0
+  private syncSnapshotFresh = false
+  private snapshotFeeRate: LotusFeeRate | null = null
   private paymentCodeScanKey: string | undefined
   private recoveredPaymentCodeCoins: LotusCoin[] = []
   private state: StoredState
@@ -1297,6 +1301,28 @@ export class LotusWallet implements NativeWalletHandle {
     return { raw: this.addressAt(0, this.state.receiveIndex) }
   }
 
+  /**
+   * Runs `fn` while reusing a single UTXO discovery sync (and fee rate at the same tip) across
+   * consecutive operations in one pass (for example, balance check + fee quote + send inside
+   * funded-invite generation). A broadcast or refusal immediately invalidates freshness.
+   */
+  async withSyncSnapshot<T>(fn: () => Promise<T>): Promise<T> {
+    this.syncSnapshotDepth++
+    if (this.syncSnapshotDepth === 1) {
+      this.syncSnapshotFresh = false
+      this.snapshotFeeRate = null
+    }
+    try {
+      return await fn()
+    } finally {
+      this.syncSnapshotDepth--
+      if (this.syncSnapshotDepth === 0) {
+        this.syncSnapshotFresh = false
+        this.snapshotFeeRate = null
+      }
+    }
+  }
+
   /** Mined, unclaimed coins. A pending send's change is counted once it is mined. */
   async getBalance(): Promise<bigint> {
     await this.finishPending().catch(() => undefined)
@@ -1382,8 +1408,26 @@ export class LotusWallet implements NativeWalletHandle {
    * call it inside the critical section. Throws `LotusFeeUnavailableError` when the node
    * reports none, before anything is signed.
    */
-  private currentFeeRate(): Promise<LotusFeeRate> {
-    return requireLotusFeeRate(this.indexer, this.chainBinding())
+  private async currentFeeRate(): Promise<LotusFeeRate> {
+    if (
+      this.syncSnapshotDepth > 0 &&
+      this.syncSnapshotFresh &&
+      this.snapshotFeeRate !== null
+    ) {
+      const tip = this.confirmedCoinTip
+      if (
+        !tip ||
+        (this.snapshotFeeRate.height === tip.height &&
+          this.snapshotFeeRate.blockId === tip.blockId)
+      ) {
+        return this.snapshotFeeRate
+      }
+    }
+    const rate = await requireLotusFeeRate(this.indexer, this.chainBinding())
+    if (this.syncSnapshotDepth > 0 && this.syncSnapshotFresh) {
+      this.snapshotFeeRate = rate
+    }
+    return rate
   }
 
   private assertFeeRateMatchesCoinTip(feeRate: LotusFeeRate): void {
@@ -1412,7 +1456,7 @@ export class LotusWallet implements NativeWalletHandle {
     const refusal = lotusFeeRefusal(reason)
     if (!refusal) return new NativeTransactionRefusedError(reason)
     try {
-      await this.sync()
+      await this.sync(true)
       const feeRate = await this.currentFeeRate()
       const requote = await this.exclusive(async () => {
         this.assertFeeRateMatchesCoinTip(feeRate)
@@ -1583,6 +1627,8 @@ export class LotusWallet implements NativeWalletHandle {
           ],
         })
         this.inFlight.add(tx.txid)
+        this.syncSnapshotFresh = false
+        this.snapshotFeeRate = null
         this.rebuildCoinList()
         return {
           signed: tx,
@@ -2902,20 +2948,41 @@ export class LotusWallet implements NativeWalletHandle {
   }
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
-  private async sync(): Promise<void> {
-    try {
-      await this.syncOnce()
-    } catch (err) {
-      // A block mined mid-scan invalidates the snapshot view; retry once on the fresh tip.
-      if (
-        err instanceof Error &&
-        err.message ===
-          'Lotus Chronik confirmed view changed during the wallet read'
-      ) {
+  private async sync(force = false): Promise<void> {
+    if (!force && this.syncSnapshotDepth > 0 && this.syncSnapshotFresh) {
+      return
+    }
+    if (!force && this.inFlightSync) {
+      await this.inFlightSync
+      return
+    }
+    const run = (async () => {
+      this.snapshotFeeRate = null
+      try {
         await this.syncOnce()
-        return
+      } catch (err) {
+        // A block mined mid-scan invalidates the snapshot view; retry once on the fresh tip.
+        if (
+          err instanceof Error &&
+          err.message ===
+            'Lotus Chronik confirmed view changed during the wallet read'
+        ) {
+          await this.syncOnce()
+        } else {
+          throw err
+        }
       }
-      throw err
+      if (this.syncSnapshotDepth > 0) {
+        this.syncSnapshotFresh = true
+      }
+    })()
+    this.inFlightSync = run
+    try {
+      await run
+    } finally {
+      if (this.inFlightSync === run) {
+        this.inFlightSync = null
+      }
     }
   }
 

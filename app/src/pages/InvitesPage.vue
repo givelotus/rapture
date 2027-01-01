@@ -311,10 +311,12 @@ export default defineComponent({
     const claimFundingError = ref('')
     const fundingTxHash = ref('')
     // Lotus only: the network's fee rate (atoms per 1,000 cost units) the claim reserve is
-    // priced at, with the chain it was read for. Null until read, or when none is reported.
+    // priced at, with the chain it was read for and when it was fetched. Null until read, or when none is reported.
+    const LOTUS_SWEEP_FEE_RATE_FRESH_MS = 60_000
     const lotusSweepFeeRate = ref<{
       chainId: string
       rate: LotusFeeRate
+      fetchedAtMs: number
     } | null>(null)
     const enrollmentMinBurnAtoms = ref<bigint>(0n)
     let claimAmountUserEdited = false
@@ -386,7 +388,10 @@ export default defineComponent({
       }
       const next = rate ?? null
       if (!disposed && effectiveChainIdentifier.value === chainId) {
-        lotusSweepFeeRate.value = next === null ? null : { chainId, rate: next }
+        lotusSweepFeeRate.value =
+          next === null
+            ? null
+            : { chainId, rate: next, fetchedAtMs: Date.now() }
       }
       return next
     }
@@ -565,23 +570,31 @@ export default defineComponent({
       claimFundingError.value = ''
       fundingTxHash.value = ''
 
-      // The claim reserve is priced at the network's fee now, read again for this link.
+      // Reuse the sweep fee rate if it was just fetched for this chain within the freshness window;
+      // otherwise refresh it before pricing and funding the invite.
       const feeChainId = effectiveChainIdentifier.value
       if (isLotusChain(feeChainId)) {
-        // Held while the fee is read, so a second press cannot fund a second link.
-        fundingClaimLink.value = true
-        const rate = await refreshLotusSweepFeeRate(feeChainId)
-        if (disposed) return
-        fundingClaimLink.value = false
-        if (rate === null) {
-          const msg = t('identityQr.networkFeeUnavailable')
-          claimFundingError.value = msg
-          errorNotify(new Error(msg), {
-            fallbackKey: 'identityQr.networkFeeUnavailable',
-          })
-          return
+        const cachedFee = lotusSweepFeeRate.value
+        const isFresh =
+          cachedFee !== null &&
+          cachedFee.chainId === feeChainId &&
+          Date.now() - cachedFee.fetchedAtMs < LOTUS_SWEEP_FEE_RATE_FRESH_MS
+        if (!isFresh) {
+          // Held while the fee is read, so a second press cannot fund a second link.
+          fundingClaimLink.value = true
+          const rate = await refreshLotusSweepFeeRate(feeChainId)
+          if (disposed) return
+          fundingClaimLink.value = false
+          if (rate === null) {
+            const msg = t('identityQr.networkFeeUnavailable')
+            claimFundingError.value = msg
+            errorNotify(new Error(msg), {
+              fallbackKey: 'identityQr.networkFeeUnavailable',
+            })
+            return
+          }
+          if (effectiveChainIdentifier.value !== feeChainId) return
         }
-        if (effectiveChainIdentifier.value !== feeChainId) return
       }
 
       const current = computedFundingBreakdown.value
@@ -611,25 +624,43 @@ export default defineComponent({
         const executor =
           props.claimFundingExecutor ??
           (await buildDefaultFundingExecutor(chainId))
-        const [availableBalanceAtomic, fundingTxFeeAtomic] = await Promise.all([
-          executor.getBalance(),
-          executor.estimateFundingFee
-            ? executor
-                .estimateFundingFee(
-                  created.bearerDestination.address,
-                  current.breakdown.totalFundingRequiredAtomic,
-                )
-                .catch(() => 0n)
-            : Promise.resolve(0n),
-        ])
+        const runFundingPass = async () => {
+          const [availableBalanceAtomic, fundingTxFeeAtomic] =
+            await Promise.all([
+              executor.getBalance(),
+              executor.estimateFundingFee
+                ? executor
+                    .estimateFundingFee(
+                      created.bearerDestination.address,
+                      current.breakdown.totalFundingRequiredAtomic,
+                    )
+                    .catch(() => 0n)
+                : Promise.resolve(0n),
+            ])
 
-        const headroom = validateClaimFundingHeadroom({
-          breakdown: current.breakdown,
-          availableBalanceAtomic,
-          fundingTxFeeAtomic,
-        })
+          const headroom = validateClaimFundingHeadroom({
+            breakdown: current.breakdown,
+            availableBalanceAtomic,
+            fundingTxFeeAtomic,
+          })
 
-        if (!headroom.ok) {
+          if (!headroom.ok) {
+            return { ok: false as const, headroom }
+          }
+
+          const funded = await executor.fundBearer(
+            created.bearerDestination.address,
+            current.breakdown.totalFundingRequiredAtomic,
+          )
+          return { ok: true as const, funded }
+        }
+
+        const passResult = executor.withFundingPass
+          ? await executor.withFundingPass(runFundingPass)
+          : await runFundingPass()
+
+        if (!passResult.ok) {
+          const { headroom } = passResult
           let msg: string
           if (
             headroom.reason === 'below_dust_floor' &&
@@ -653,10 +684,7 @@ export default defineComponent({
         }
 
         const inviteScope = activeInviteScope.value
-        const funded = await executor.fundBearer(
-          created.bearerDestination.address,
-          current.breakdown.totalFundingRequiredAtomic,
-        )
+        const { funded } = passResult
         const amountDisplay = `${formatBaseUnit(
           current.breakdown.giftAmountAtomic,
           current.decimals,

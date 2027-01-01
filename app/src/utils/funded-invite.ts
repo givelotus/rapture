@@ -11,6 +11,11 @@ export interface ClaimLinkFundingExecutor {
    */
   sweepFeeRate?(): Promise<LotusFeeRate | undefined>
   estimateFundingFee?(recipient: string, amountAtomic: bigint): Promise<bigint>
+  /**
+   * Optional single-pass scope wrapper (e.g. Lotus UTXO snapshot) so balance lookup,
+   * fee estimation, and funding share one discovery scan for one invite generation.
+   */
+  withFundingPass?<T>(fn: () => Promise<T>): Promise<T>
   fundBearer(
     recipient: string,
     amountAtomic: bigint,
@@ -50,7 +55,17 @@ export async function buildDefaultFundingExecutor(
 ): Promise<ClaimLinkFundingExecutor> {
   const transferCtx = await createNativeTransferContext(chainId)
   const binding = await transferCtx.captureWallet()
+  const walletWithSnapshot = binding.wallet as typeof binding.wallet & {
+    withSyncSnapshot?: <T>(fn: () => Promise<T>) => Promise<T>
+  }
   return {
+    ...(typeof walletWithSnapshot.withSyncSnapshot === 'function'
+      ? {
+          withFundingPass<T>(fn: () => Promise<T>): Promise<T> {
+            return walletWithSnapshot.withSyncSnapshot!(fn)
+          },
+        }
+      : {}),
     async getBalance() {
       await binding.assertCurrent()
       return transferCtx.chain.nativeTransfers.getBalance({
