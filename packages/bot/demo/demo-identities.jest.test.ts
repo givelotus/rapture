@@ -30,7 +30,6 @@ const BOTS = [
   'vendor',
   'qwen',
   'faucet',
-  'lobby',
   'rps',
   'dice',
   'poker',

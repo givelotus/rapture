@@ -72,11 +72,7 @@ export function inferCuratedBotAttributes(name: string): InferredBotAttributes {
     }
   }
   // Chat rooms / Moderator
-  if (
-    lower === 'lobby' ||
-    lower.includes('moderator') ||
-    lower.includes('chat room')
-  ) {
+  if (lower.includes('moderator') || lower.includes('chat room')) {
     return {
       accountType: ACCOUNT_TYPE_BOT,
       botRole: BOT_ROLE_MODERATOR,

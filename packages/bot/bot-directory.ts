@@ -14,7 +14,6 @@ import {
   BOT_ROLE_FAUCET,
   BOT_ROLE_GAME,
   BOT_ROLE_MERCHANT,
-  BOT_ROLE_MODERATOR,
   type AccountType,
   type BotRole,
 } from '@frank/codec'
@@ -26,7 +25,6 @@ export type BotKey =
   | 'vendor'
   | 'qwen'
   | 'faucet'
-  | 'lobby'
   | 'rps'
   | 'dice'
   | 'poker'
@@ -96,16 +94,6 @@ export const BOT_PROFILES: readonly BotProfileSpec[] = [
     accent: [40, 160, 220],
     accountType: ACCOUNT_TYPE_SERVICE,
     botRole: BOT_ROLE_FAUCET,
-  },
-  {
-    key: 'lobby',
-    name: 'Lobby',
-    bio: 'Community group chat rooms. Send /join to enter #general, /rooms to list rooms, /help for commands.',
-    identityEnv: 'LOBBY_BOT_IDENTITY_JSON',
-    identityDefaultPath: '/tmp/lobby-bot-identity.json',
-    accent: [30, 140, 220],
-    accountType: ACCOUNT_TYPE_BOT,
-    botRole: BOT_ROLE_MODERATOR,
   },
   {
     key: 'rps',
