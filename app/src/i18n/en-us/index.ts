@@ -3261,6 +3261,14 @@ export const rawEnUS = {
     reviewJoinRequestsBtn: 'Review',
     refreshJoinRequestsBtn: 'Refresh',
     approveJoinRequestBtn: 'Approve',
+    approveAndFundJoinRequestBtn: 'Approve & Fund ({amount} {unit})',
+    starterCoinsLabel: 'Starter coins for new members',
+    starterCoinsHint:
+      'Optional balance sent when you choose Approve & Fund so new members can activate their account right away.',
+    starterCoinsInvalid: 'Enter a valid non-negative amount.',
+    starterCoinsInlineLabel: 'Starter amount',
+    approveFundedPartialError:
+      'Member was approved, but sending {amount} {unit} failed: {reason}',
     declineJoinRequestBtn: 'Decline',
     rejectJoinRequestBtn: 'Reject',
     inviteLinkInvalid: 'This group invite link is invalid or malformed.',

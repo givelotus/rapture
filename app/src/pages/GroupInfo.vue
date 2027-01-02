@@ -649,6 +649,29 @@
                 </div>
               </div>
 
+              <div
+                class="group-join-fund-setting"
+                data-test="group-join-fund-setting"
+              >
+                <UiInput
+                  v-model="joinFundInput"
+                  dense
+                  outlined
+                  inputmode="decimal"
+                  :disable="busy"
+                  :label="$t('groupChat.starterCoinsLabel')"
+                  :suffix="lotusUnit"
+                  :error="Boolean(joinFundError)"
+                  :error-message="joinFundError"
+                  data-test="group-join-fund-input"
+                  @blur="saveJoinRequestFundAmount"
+                  @keyup.enter="saveJoinRequestFundAmount"
+                />
+                <div class="text-caption group-info-muted">
+                  {{ $t('groupChat.starterCoinsHint') }}
+                </div>
+              </div>
+
               <div class="row items-center justify-between">
                 <div class="text-subtitle2">
                   {{
@@ -720,13 +743,29 @@
                     </div>
                   </div>
                   <template #side>
-                    <div class="row no-wrap q-gutter-xs">
+                    <div class="group-join-request-actions">
+                      <UiButton
+                        v-if="effectiveFundAtoms > 0n"
+                        unelevated
+                        dense
+                        no-caps
+                        size="sm"
+                        color="primary"
+                        class="group-join-request-action-btn"
+                        :disable="busy"
+                        :label="approveAndFundLabel"
+                        data-test="approve-and-fund-join-request-btn"
+                        @click.stop="
+                          approveJoinRequest(req, effectiveFundAtoms)
+                        "
+                      />
                       <UiButton
                         flat
                         dense
                         no-caps
                         size="sm"
                         color="primary"
+                        class="group-join-request-action-btn"
                         :disable="busy"
                         :label="$t('groupChat.approveJoinRequestBtn')"
                         data-test="approve-join-request-btn"
@@ -738,8 +777,9 @@
                         no-caps
                         size="sm"
                         color="negative"
+                        class="group-join-request-action-btn"
                         :disable="busy"
-                        :label="$t('groupChat.rejectJoinRequestBtn')"
+                        :label="$t('groupChat.declineJoinRequestBtn')"
                         data-test="reject-join-request-btn"
                         @click.stop="rejectJoinRequest(req.requestId)"
                       />
@@ -933,12 +973,21 @@ import { directoryAddress } from '@frank/cashweb/relay/open-directory'
 import type { GroupAvatar } from '@frank/cashweb/groups/group-crypto'
 import type { GroupJoinRequestWire } from '@frank/cashweb/groups/group-relay-client'
 import { compressGroupAvatarFile } from '../utils/group-avatar'
+import { useTranslate } from '../composables/useTranslate'
 import { groupAvatarDataUrl } from '../utils/group-invite-link'
 import {
   formatJoinRequestAddress,
   formatJoinRequestName as resolveJoinRequestName,
   joinRequestDirectoryAddress,
 } from '../utils/group-join-request'
+import { getRelayEnrollmentPolicy } from '../accounts/lotus-enrollment'
+import {
+  activeLotusUnit,
+  defaultJoinRequestFundAtoms,
+  formatXpiAtoms,
+  parseNonNegativeXpiAtoms,
+  resolveGroupJoinFundAtoms,
+} from '../utils/group-join-funding'
 import {
   groupWritePriceLabel,
   groupWritePriceRefusalMessage,
@@ -990,6 +1039,7 @@ export default defineComponent({
   },
   setup(props) {
     const router = useRouter()
+    const t = useTranslate()
     const chatStore = useChatStore()
     let contactStore: ReturnType<typeof useContactStore> | null = null
     try {
@@ -1647,6 +1697,109 @@ export default defineComponent({
     const pendingJoinRequests = computed(
       () => conversation.value?.groupState?.pendingJoinRequests ?? [],
     )
+    const defaultFundAtoms = ref<bigint>(defaultJoinRequestFundAtoms())
+    const joinFundInput = ref(formatXpiAtoms(defaultFundAtoms.value))
+    const joinFundError = ref('')
+    const lotusUnit = computed(() => activeLotusUnit())
+    const effectiveFundAtoms = computed<bigint>(() => {
+      const parsed = parseNonNegativeXpiAtoms(joinFundInput.value)
+      if (parsed !== null) return parsed
+      return resolveGroupJoinFundAtoms(
+        conversation.value?.groupState?.joinRequestFundAtoms,
+        defaultFundAtoms.value,
+      )
+    })
+    const approveAndFundLabel = computed(() =>
+      t('groupChat.approveAndFundJoinRequestBtn', {
+        amount: formatXpiAtoms(effectiveFundAtoms.value),
+        unit: lotusUnit.value,
+      }),
+    )
+    const syncJoinFundInputFromState = () => {
+      const resolved = resolveGroupJoinFundAtoms(
+        conversation.value?.groupState?.joinRequestFundAtoms,
+        defaultFundAtoms.value,
+      )
+      joinFundInput.value = formatXpiAtoms(resolved)
+      joinFundError.value = ''
+    }
+    watch(
+      () => [
+        conversation.value?.id,
+        conversation.value?.groupState?.homeRelay,
+        isSelfAdmin.value,
+      ],
+      async ([convId, homeRelay, admin]) => {
+        if (!convId || !admin) return
+        try {
+          const policy = await getRelayEnrollmentPolicy(
+            typeof homeRelay === 'string' ? homeRelay : undefined,
+          )
+          if (conversation.value?.id !== convId) return
+          defaultFundAtoms.value = defaultJoinRequestFundAtoms(policy)
+        } catch {
+          if (conversation.value?.id !== convId) return
+          defaultFundAtoms.value = defaultJoinRequestFundAtoms()
+        }
+        syncJoinFundInputFromState()
+      },
+      { immediate: true },
+    )
+    watch(
+      () => conversation.value?.groupState?.joinRequestFundAtoms,
+      () => {
+        syncJoinFundInputFromState()
+      },
+    )
+    const saveJoinRequestFundAmount = async () => {
+      if (!conversation.value || busy.value) return
+      const trimmed = joinFundInput.value.trim()
+      if (!trimmed) {
+        joinFundError.value = ''
+        const started = context()
+        try {
+          if (typeof chatStore.setGroupJoinRequestFundAtoms === 'function') {
+            await chatStore.setGroupJoinRequestFundAtoms({
+              conversationId: started.id,
+              fundAtoms: undefined,
+            })
+          } else if (conversation.value.groupState) {
+            conversation.value.groupState.joinRequestFundAtoms = undefined
+          }
+          if (isCurrent(started)) syncJoinFundInputFromState()
+        } catch (err) {
+          if (!isCurrent(started)) return
+          errorNotify(err instanceof Error ? err : new Error(String(err)))
+        }
+        return
+      }
+      const parsed = parseNonNegativeXpiAtoms(trimmed)
+      if (parsed === null) {
+        joinFundError.value = t('groupChat.starterCoinsInvalid')
+        return
+      }
+      joinFundError.value = ''
+      const atomsStr = parsed.toString()
+      if (conversation.value.groupState?.joinRequestFundAtoms === atomsStr) {
+        joinFundInput.value = formatXpiAtoms(parsed)
+        return
+      }
+      const started = context()
+      try {
+        if (typeof chatStore.setGroupJoinRequestFundAtoms === 'function') {
+          await chatStore.setGroupJoinRequestFundAtoms({
+            conversationId: started.id,
+            fundAtoms: atomsStr,
+          })
+        } else if (conversation.value.groupState) {
+          conversation.value.groupState.joinRequestFundAtoms = atomsStr
+        }
+        if (isCurrent(started)) joinFundInput.value = formatXpiAtoms(parsed)
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      }
+    }
     watch(
       () => [
         accountStatus.status,
@@ -1750,7 +1903,10 @@ export default defineComponent({
         if (isCurrent(started)) busy.value = false
       }
     }
-    const approveJoinRequest = async (req: GroupJoinRequestWire) => {
+    const approveJoinRequest = async (
+      req: GroupJoinRequestWire,
+      fundAmountAtoms?: bigint,
+    ) => {
       if (!conversation.value || busy.value) return
       const started = context()
       busy.value = true
@@ -1761,10 +1917,29 @@ export default defineComponent({
           conversationId: started.id,
           request: req,
           memberAddress,
+          ...(fundAmountAtoms !== undefined && fundAmountAtoms > 0n
+            ? { fundAmountAtoms }
+            : {}),
         })
       } catch (err) {
         if (!isCurrent(started)) return
-        errorNotify(err instanceof Error ? err : new Error(String(err)))
+        if (
+          err &&
+          typeof err === 'object' &&
+          (err as { name?: string }).name === 'GroupJoinRequestFundingError'
+        ) {
+          const cause = (err as { cause?: unknown }).cause
+          const reason =
+            cause instanceof Error ? cause.message : String(cause ?? '')
+          const msg = t('groupChat.approveFundedPartialError', {
+            amount: formatXpiAtoms(fundAmountAtoms ?? 0n),
+            unit: lotusUnit.value,
+            reason,
+          })
+          errorNotify(new Error(msg))
+        } else {
+          errorNotify(err instanceof Error ? err : new Error(String(err)))
+        }
       } finally {
         if (isCurrent(started)) busy.value = false
       }
@@ -1822,6 +1997,12 @@ export default defineComponent({
       activeInvite,
       autoApproveInviteLink,
       toggleAutoApproveInviteLink,
+      joinFundInput,
+      joinFundError,
+      lotusUnit,
+      effectiveFundAtoms,
+      approveAndFundLabel,
+      saveJoinRequestFundAmount,
       pendingJoinRequests,
       joinRequestAddress,
       openJoinRequestProfile,
@@ -2062,6 +2243,25 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.group-join-fund-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group-join-request-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.group-join-request-action-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .group-invite-qr-modal {

@@ -1555,6 +1555,42 @@ describe('pending group join requests banner', () => {
       '+1 more',
     )
 
+    // Inline Approve & Fund button and inline starter amount input work cleanly
+    const inlineInput = wrapper.get('[data-testid="chat-join-fund-input"]')
+    await inlineInput.setValue('15')
+    await inlineInput.trigger('change')
+    await flushPromises()
+    const approveAndFundBtn = wrapper.get(
+      '[data-testid="chat-approve-and-fund-join-request"]',
+    )
+    expect(approveAndFundBtn.classes()).toContain(
+      'chat-join-request-action-btn',
+    )
+    expect(approveAndFundBtn.text()).toContain('15')
+
+    approveSpy.mockClear()
+    await approveAndFundBtn.trigger('click')
+    await flushPromises()
+    expect(approveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: CONVERSATION,
+        fundAmountAtoms: 15_000_000n,
+      }),
+    )
+
+    // Setting inline amount to 0 hides Approve & Fund while keeping Approve and Decline
+    await inlineInput.setValue('0')
+    await inlineInput.trigger('change')
+    await flushPromises()
+    expect(
+      wrapper
+        .find('[data-testid="chat-approve-and-fund-join-request"]')
+        .exists(),
+    ).toBe(false)
+    expect(
+      wrapper.find('[data-testid="chat-approve-join-request"]').exists(),
+    ).toBe(true)
+
     wrapper.unmount()
   })
 })

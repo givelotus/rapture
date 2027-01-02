@@ -149,6 +149,10 @@ import {
   createIdleAutoLockController,
   onAutoLockMinutesChange,
 } from './accounts/auto-lock'
+import {
+  createEnrollmentFundingWatcher,
+  type EnrollmentFundingWatcher,
+} from './accounts/enrollment-watcher'
 import { totalInactiveIdentityUnread } from './accounts/identity-unread-poller'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
 import { onCustomRelayChange } from '@frank/wallet/chain'
@@ -867,7 +871,37 @@ export default defineComponent({
       },
       { immediate: true },
     )
+    let enrollmentWatcher: EnrollmentFundingWatcher | null = null
+    const stopEnrollmentWatcher = () => {
+      if (enrollmentWatcher) {
+        enrollmentWatcher.stop()
+        enrollmentWatcher = null
+      }
+    }
+    watch(
+      [
+        () => accountStatus.status,
+        () => accountStatus.revision,
+        () => messagingState.status,
+        () => messagingState.reason,
+      ],
+      ([account, _revision, messaging, reason]) => {
+        if (
+          account === 'ready' &&
+          messaging !== 'ready' &&
+          reason === 'enrollment-required'
+        ) {
+          stopEnrollmentWatcher()
+          enrollmentWatcher = createEnrollmentFundingWatcher()
+          enrollmentWatcher.start()
+        } else {
+          stopEnrollmentWatcher()
+        }
+      },
+      { immediate: true },
+    )
     onBeforeUnmount(() => {
+      stopEnrollmentWatcher()
       autoLock.stop()
       offRemoteActivity?.()
       offAutoLockMinutes()

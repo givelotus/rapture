@@ -126,16 +126,35 @@
                       })
                 }}
               </span>
-              <UiButton
-                flat
-                dense
-                no-caps
-                size="sm"
-                class="chat-join-requests-banner__review"
-                :label="$t('groupChat.reviewJoinRequestsBtn')"
-                data-testid="review-group-join-requests"
-                @click="openGroupInfo"
-              />
+              <div class="chat-join-requests-banner__header-controls">
+                <label class="chat-join-fund-inline">
+                  <span class="text-caption chat-join-fund-inline__label">
+                    {{ $t('groupChat.starterCoinsInlineLabel') }}
+                  </span>
+                  <input
+                    v-model="inlineJoinFundInput"
+                    type="text"
+                    inputmode="decimal"
+                    class="chat-join-fund-inline__input"
+                    :aria-label="$t('groupChat.starterCoinsLabel')"
+                    data-testid="chat-join-fund-input"
+                    @change="persistInlineJoinFundAmount"
+                  />
+                  <span class="text-caption chat-join-fund-inline__unit">
+                    {{ lotusUnit }}
+                  </span>
+                </label>
+                <UiButton
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  class="chat-join-requests-banner__review"
+                  :label="$t('groupChat.reviewJoinRequestsBtn')"
+                  data-testid="review-group-join-requests"
+                  @click="openGroupInfo"
+                />
+              </div>
             </div>
             <div
               class="chat-join-requests-list"
@@ -164,7 +183,27 @@
                 </div>
                 <div class="chat-join-request-actions">
                   <UiButton
+                    v-if="effectiveInlineJoinFundAtoms > 0n"
                     unelevated
+                    dense
+                    no-caps
+                    size="sm"
+                    color="primary"
+                    class="chat-join-request-action-btn"
+                    :disable="Boolean(joinRequestBusyIds[req.requestId])"
+                    :loading="Boolean(joinRequestBusyIds[req.requestId])"
+                    :label="inlineApproveAndFundLabel"
+                    data-testid="chat-approve-and-fund-join-request"
+                    @click="
+                      approveGroupJoinRequestInline(
+                        req,
+                        effectiveInlineJoinFundAtoms,
+                      )
+                    "
+                  />
+                  <UiButton
+                    :unelevated="effectiveInlineJoinFundAtoms === 0n"
+                    :flat="effectiveInlineJoinFundAtoms > 0n"
                     dense
                     no-caps
                     size="sm"
@@ -771,6 +810,14 @@ import {
   formatJoinRequestName as resolveJoinRequestName,
   joinRequestDirectoryAddress,
 } from '../utils/group-join-request'
+import { getRelayEnrollmentPolicy } from '../accounts/lotus-enrollment'
+import {
+  activeLotusUnit,
+  defaultJoinRequestFundAtoms,
+  formatXpiAtoms,
+  parseNonNegativeXpiAtoms,
+  resolveGroupJoinFundAtoms,
+} from '../utils/group-join-funding'
 
 import { errorNotify, insufficientStampNotify } from '../utils/notifications'
 import { defaultAcceptancePrice } from '../utils/constants'
@@ -1217,6 +1264,8 @@ export default defineComponent({
       groupJoinRequestsTimer: undefined as
         ReturnType<typeof setInterval> | undefined,
       joinRequestBusyIds: {} as Record<string, boolean>,
+      defaultJoinFundAtoms: defaultJoinRequestFundAtoms(),
+      inlineJoinFundInput: formatXpiAtoms(defaultJoinRequestFundAtoms()),
       sendingMessage: false,
       activeSendCount: 0,
       blackjackDialog: false,
@@ -3543,7 +3592,64 @@ export default defineComponent({
     formatJoinRequestAddress(identityPubKeyHex: string): string {
       return resolveJoinRequestAddress(identityPubKeyHex)
     },
-    async approveGroupJoinRequestInline(req: GroupJoinRequestWire) {
+    async refreshJoinFundPolicy() {
+      const convId = this.conversation?.id
+      if (!convId || !this.canManageGroupJoinRequests) return
+      const homeRelay = this.conversation?.groupState?.homeRelay
+      try {
+        const policy = await getRelayEnrollmentPolicy(
+          typeof homeRelay === 'string' ? homeRelay : undefined,
+        )
+        if (this.conversation?.id !== convId) return
+        this.defaultJoinFundAtoms = defaultJoinRequestFundAtoms(policy)
+      } catch {
+        if (this.conversation?.id !== convId) return
+        this.defaultJoinFundAtoms = defaultJoinRequestFundAtoms()
+      }
+      this.syncInlineJoinFundInput()
+    },
+    syncInlineJoinFundInput() {
+      const resolved = resolveGroupJoinFundAtoms(
+        this.conversation?.groupState?.joinRequestFundAtoms,
+        this.defaultJoinFundAtoms,
+      )
+      this.inlineJoinFundInput = formatXpiAtoms(resolved)
+    },
+    async persistInlineJoinFundAmount() {
+      const conversationId = this.conversation?.id
+      if (!conversationId) return
+      const trimmed = this.inlineJoinFundInput.trim()
+      if (!trimmed) {
+        if (typeof this.chatStore.setGroupJoinRequestFundAtoms === 'function') {
+          await this.chatStore
+            .setGroupJoinRequestFundAtoms({
+              conversationId,
+              fundAtoms: undefined,
+            })
+            .catch(() => undefined)
+        }
+        this.syncInlineJoinFundInput()
+        return
+      }
+      const parsed = parseNonNegativeXpiAtoms(trimmed)
+      if (parsed === null) {
+        this.syncInlineJoinFundInput()
+        return
+      }
+      if (typeof this.chatStore.setGroupJoinRequestFundAtoms === 'function') {
+        await this.chatStore
+          .setGroupJoinRequestFundAtoms({
+            conversationId,
+            fundAtoms: parsed.toString(),
+          })
+          .catch(() => undefined)
+      }
+      this.inlineJoinFundInput = formatXpiAtoms(parsed)
+    },
+    async approveGroupJoinRequestInline(
+      req: GroupJoinRequestWire,
+      fundAmountAtoms?: bigint,
+    ) {
       const conversationId = this.conversation?.id
       if (!conversationId || this.joinRequestBusyIds[req.requestId]) return
       this.joinRequestBusyIds = {
@@ -3557,9 +3663,28 @@ export default defineComponent({
           conversationId,
           request: req,
           memberAddress,
+          ...(fundAmountAtoms !== undefined && fundAmountAtoms > 0n
+            ? { fundAmountAtoms }
+            : {}),
         })
       } catch (err) {
-        errorNotify(err instanceof Error ? err : new Error(String(err)))
+        if (
+          err &&
+          typeof err === 'object' &&
+          (err as { name?: string }).name === 'GroupJoinRequestFundingError'
+        ) {
+          const cause = (err as { cause?: unknown }).cause
+          const reason =
+            cause instanceof Error ? cause.message : String(cause ?? '')
+          const msg = this.$t('groupChat.approveFundedPartialError', {
+            amount: formatXpiAtoms(fundAmountAtoms ?? 0n),
+            unit: this.lotusUnit,
+            reason,
+          })
+          errorNotify(new Error(msg))
+        } else {
+          errorNotify(err instanceof Error ? err : new Error(String(err)))
+        }
       } finally {
         const next = { ...this.joinRequestBusyIds }
         delete next[req.requestId]
@@ -3998,6 +4123,23 @@ export default defineComponent({
     },
     showPendingJoinRequestsBanner(): boolean {
       return this.canManageGroupJoinRequests && this.pendingJoinRequestCount > 0
+    },
+    lotusUnit(): string {
+      return activeLotusUnit()
+    },
+    effectiveInlineJoinFundAtoms(): bigint {
+      const parsed = parseNonNegativeXpiAtoms(this.inlineJoinFundInput)
+      if (parsed !== null) return parsed
+      return resolveGroupJoinFundAtoms(
+        this.conversation?.groupState?.joinRequestFundAtoms,
+        this.defaultJoinFundAtoms,
+      )
+    },
+    inlineApproveAndFundLabel(): string {
+      return this.$t('groupChat.approveAndFundJoinRequestBtn', {
+        amount: formatXpiAtoms(this.effectiveInlineJoinFundAtoms),
+        unit: this.lotusUnit,
+      })
     },
     canPinInCurrentChat(): boolean {
       if (!this.conversation) return true
@@ -4483,10 +4625,17 @@ export default defineComponent({
     'activeDevice'(active: boolean) {
       if (active) void this.runBlackjackDealer()
     },
-    'canManageGroupJoinRequests'(canManage: boolean) {
-      if (canManage) {
-        void this.refreshGroupJoinRequestsIfAdmin()
-      }
+    'canManageGroupJoinRequests': {
+      immediate: true,
+      handler(canManage: boolean) {
+        if (canManage) {
+          void this.refreshGroupJoinRequestsIfAdmin()
+          void this.refreshJoinFundPolicy()
+        }
+      },
+    },
+    'conversation.groupState.joinRequestFundAtoms'() {
+      this.syncInlineJoinFundInput()
     },
     'pendingJoinRequests': {
       immediate: true,
@@ -4699,8 +4848,40 @@ html.frank-keyboard-open .chat-input-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+}
+
+.chat-join-requests-banner__header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chat-join-fund-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.chat-join-fund-inline__label,
+.chat-join-fund-inline__unit {
+  white-space: nowrap;
+  opacity: 0.82;
+}
+
+.chat-join-fund-inline__input {
+  width: 56px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: right;
 }
 
 .chat-join-requests-banner__review {
