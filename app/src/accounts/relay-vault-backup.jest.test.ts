@@ -14,6 +14,7 @@ import {
   fetchRelayVaultBackupByPasskey,
   getRelayVaultBackupStatus,
   registerOrChangeOpaqueRelayBackup,
+  RELAY_VAULT_ENVELOPE_AAD,
   RELAY_VAULT_ENVELOPE_POLICY,
   RelayVaultBackupError,
   restoreRelayVaultBackupWithOpaquePassword,
@@ -24,7 +25,14 @@ import {
   type OpaqueClientModule,
   type VaultBackupAuthSigner,
 } from './relay-vault-backup'
-import { bytesToBase64Url, derivePasskeyBackupId } from './passkey-prf'
+import {
+  bytesToBase64Url,
+  derivePasskeyBackupId,
+  getPasskeyAccountRoot,
+  PASSKEY_PRF_SALT_DOMAIN,
+  type PasskeyVaultStore,
+  type PasskeyWrappedSeedVault,
+} from './passkey-prf'
 
 if (
   typeof globalThis.crypto === 'undefined' ||
@@ -842,5 +850,182 @@ describe('relay-vault-backup', () => {
         value: originalLocation,
       })
     }
+  })
+
+  test('restoring a relay backup with a webauthn-prf wrap hydrates PasskeyVaultStore and unlocks locally without a network round-trip', async () => {
+    const { signer } = makeTestSigner(0x74)
+    const mock = createMockOpaqueAndRelay({ ownedHandle: 'alice' })
+    const seed = new Uint8Array(32).map((_, i) => (i * 23 + 9) & 0xff)
+    const prfOutput = new Uint8Array(32).fill(0x5a)
+    const password = 'correct horse battery staple'
+    const relayUrl = 'https://relay.example.test'
+
+    await syncPasskeyRelayVaultBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      seed,
+      prfOutput,
+      options: { fetchImpl: mock.fetchImpl },
+    })
+    await addOpaquePasswordToPasskeyRelayBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      handle: 'alice',
+      password,
+      prfOutput,
+      options: { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    })
+
+    const savedVaults: PasskeyWrappedSeedVault[] = []
+    const passkeyVaultStore: PasskeyVaultStore = {
+      listVaults: () => [...savedVaults],
+      saveVault: vault => {
+        const idx = savedVaults.findIndex(v => v.vaultId === vault.vaultId)
+        if (idx >= 0) savedVaults[idx] = vault
+        else savedVaults.push(vault)
+      },
+    }
+
+    const restored = await restoreRelayVaultBackupWithOpaquePassword(
+      relayUrl,
+      'alice',
+      password,
+      {
+        fetchImpl: mock.fetchImpl,
+        opaqueClient: mock.opaqueClient,
+        passkeyVaultStore,
+      },
+    )
+    expect(restored.seed).toEqual(seed)
+    restored.seed.fill(0)
+
+    expect(savedVaults).toHaveLength(1)
+    const hydrated = savedVaults[0]!
+    expect(hydrated.version).toBe(2)
+    expect(hydrated.domain).toBe(PASSKEY_PRF_SALT_DOMAIN)
+    expect(hydrated.envelopeAad).toBe(RELAY_VAULT_ENVELOPE_AAD)
+    const prfWrap = restored.envelope.Wraps.find(w => w.Kind === 'webauthn-prf')
+    expect(prfWrap).toBeDefined()
+    expect(hydrated.slots).toHaveLength(1)
+    expect(hydrated.slots[0]!.wrapId).toBe(prfWrap!.CredentialID)
+    expect(hydrated.slots[0]!.keyEpoch).toBe(prfWrap!.KeyEpoch)
+
+    // Verify local unlock works offline (no fetchRelayBackupByPrf call) and
+    // binds the real WebAuthn credentialId so subsequent unlocks pass allowCredentialIds.
+    const originalIsSecureContext = globalThis.isSecureContext
+    const originalPublicKeyCredential = globalThis.PublicKeyCredential
+    const originalNavigator = globalThis.navigator
+    const originalLocation = globalThis.location
+    try {
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: true,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: function PublicKeyCredential() {},
+      })
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { hostname: 'app.rapture.im' },
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {
+          credentials: {
+            create: jest.fn(),
+            get: jest.fn(),
+          },
+        },
+      })
+
+      const credId = Uint8Array.of(9, 8, 7, 6, 5, 4)
+      const getCredential = jest.fn(async () => ({
+        credentialId: Uint8Array.from(credId),
+        prfOutput: Uint8Array.from(prfOutput),
+      }))
+      const fetchRelayBackupByPrf = jest.fn(async () => null)
+
+      const firstUnlock = await getPasskeyAccountRoot('login', {
+        vaultStore: passkeyVaultStore,
+        webAuthn: { createCredential: jest.fn(), getCredential },
+        fetchRelayBackupByPrf,
+      })
+      expect(firstUnlock).toEqual(seed)
+      firstUnlock.fill(0)
+      expect(fetchRelayBackupByPrf).not.toHaveBeenCalled()
+      // First unlock must not pass the unbound relay wrap UUID in allowCredentialIds
+      expect(
+        getCredential.mock.calls[0]?.[0]?.allowCredentialIds,
+      ).toBeUndefined()
+
+      // Second unlock now has the bound WebAuthn credentialId and passes allowCredentialIds
+      const secondUnlock = await getPasskeyAccountRoot('login', {
+        vaultStore: passkeyVaultStore,
+        webAuthn: { createCredential: jest.fn(), getCredential },
+        fetchRelayBackupByPrf,
+      })
+      expect(secondUnlock).toEqual(seed)
+      secondUnlock.fill(0)
+      expect(
+        getCredential.mock.calls[1]?.[0]?.allowCredentialIds?.map(id =>
+          Array.from(id),
+        ),
+      ).toEqual([Array.from(credId)])
+    } finally {
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: originalIsSecureContext,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: originalPublicKeyCredential,
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: originalNavigator,
+      })
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: originalLocation,
+      })
+    }
+  })
+
+  test('restoring a password-only relay backup without webauthn-prf wraps leaves PasskeyVaultStore empty', async () => {
+    const { signer } = makeTestSigner(0x75)
+    const mock = createMockOpaqueAndRelay({ ownedHandle: 'alice' })
+    const seed = new Uint8Array(32).map((_, i) => (i * 11 + 5) & 0xff)
+    const password = 'correct horse battery staple'
+    const relayUrl = 'https://relay.example.test'
+
+    await registerOrChangeOpaqueRelayBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      handle: 'alice',
+      password,
+      seed,
+      options: { fetchImpl: mock.fetchImpl, opaqueClient: mock.opaqueClient },
+    })
+
+    const savedVaults: PasskeyWrappedSeedVault[] = []
+    const passkeyVaultStore: PasskeyVaultStore = {
+      listVaults: () => [...savedVaults],
+      saveVault: vault => savedVaults.push(vault),
+    }
+
+    const restored = await restoreRelayVaultBackupWithOpaquePassword(
+      relayUrl,
+      'alice',
+      password,
+      {
+        fetchImpl: mock.fetchImpl,
+        opaqueClient: mock.opaqueClient,
+        passkeyVaultStore,
+      },
+    )
+    expect(restored.seed).toEqual(seed)
+    restored.seed.fill(0)
+    expect(savedVaults).toHaveLength(0)
   })
 })

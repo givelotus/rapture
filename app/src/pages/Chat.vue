@@ -163,10 +163,10 @@
             />
           </template>
         </UiBanner>
-        <!-- Tollbooth Screener Triage Banner for Inbound Paid-Stranger Requests -->
+        <!-- Screener Triage Banner for Inbound Paid-Stranger Requests -->
         <div
           v-if="isScreenerThread"
-          class="screener-triage-banner q-px-md q-py-sm row wrap items-center justify-between q-gutter-xs"
+          class="screener-triage-banner q-px-md q-py-sm row wrap items-center justify-between"
           data-test="screener-triage-banner"
           data-testid="screener-triage-banner"
         >
@@ -226,7 +226,7 @@
           class="chat-pinned-banner q-px-md q-py-xs row items-center no-wrap q-gutter-x-xs"
           data-testid="chat-pinned-banner"
         >
-          <UiIcon name="tag" size="16px" color="primary" />
+          <UiIcon :name="pushPinIcon" size="16px" color="primary" />
           <template v-if="!pinnedBannerCollapsed">
             <button
               type="button"
@@ -268,7 +268,7 @@
               dense
               round
               size="sm"
-              icon="tag"
+              :icon="pushPinIcon"
               data-testid="chat-pinned-banner-unpin"
               :aria-label="$t('chat.unpinMessage')"
               @click="
@@ -765,6 +765,7 @@ import type {
 
 import { debounce } from 'src/utils/debounce'
 import {
+  PUSH_PIN_ICON,
   UiBanner,
   UiButton,
   UiCard,
@@ -1098,6 +1099,7 @@ export default defineComponent({
     const initialDraft = loadChatDraft(initialAddress)
     return {
       address: initialAddress,
+      pushPinIcon: PUSH_PIN_ICON,
       restoringDraft: false,
       lastHandledFocusNonce: 0,
       composeFocusTimers: [] as ReturnType<typeof setTimeout>[],
@@ -4376,6 +4378,9 @@ export default defineComponent({
 // The banners take what they need; the conversation (chat page, email thread, reader) the rest.
 .chat-banners {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .chat-container > :deep(.ui-page-container > :not(.chat-banners)) {
@@ -4478,11 +4483,13 @@ html.frank-keyboard-open .chat-input-bar {
 
 .screener-triage-banner {
   background: rgba(245, 158, 11, 0.12);
+  border-top: 1px solid rgba(245, 158, 11, 0.25);
   border-bottom: 1px solid rgba(245, 158, 11, 0.35);
   z-index: 2;
   min-width: 0;
   flex-wrap: wrap;
   row-gap: 6px;
+  column-gap: 8px;
 }
 
 .screener-triage-banner__title {

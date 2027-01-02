@@ -309,10 +309,11 @@ function normalizeTriageOptions(
 }
 
 /**
- * Determines whether a conversation belongs in the Paid-Stranger Screener Queue ("The Tollbooth"):
+ * Determines whether a conversation belongs in the Paid-Stranger Screener Queue:
  * - Must not be deleted (`!conversation.deletedAt`).
  * - Must not be explicitly approved or dismissed (`screenerStatus !== 'approved' && screenerStatus !== 'dismissed'`).
- * - Must have at least one unanswered inbound message since the most recent outbound reply.
+ * - Must not have any outbound message sent by the user (`lastOutboundIndex < 0`).
+ * - Must have at least one inbound message (or explicit `screenerStatus === 'pending'`).
  * - Must have a positive verified stamp value attached to the pending unanswered inbound batch (`stampValue > 0`).
  * - The sender must not be the user's own address and must not already be in `useContactStore()`.
  */
@@ -341,13 +342,13 @@ export function isScreenerConversation(
     }
   }
 
-  // If the user has replied and no new inbound messages have arrived since, it is not in the screener
-  const hasPendingInboundMessage = messages
-    .slice(lastOutboundIndex + 1)
-    .some(m => m && !m.outbound)
-  if (lastOutboundIndex >= 0 && !hasPendingInboundMessage) {
+  // If the user has ever sent an outbound message in this conversation, it is
+  // not an unsolicited screener thread.
+  if (lastOutboundIndex >= 0) {
     return false
   }
+
+  const hasPendingInboundMessage = messages.some(m => m && !m.outbound)
   if (!hasPendingInboundMessage && status !== 'pending') {
     return false
   }

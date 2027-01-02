@@ -188,7 +188,7 @@ describe('screener-triage ("The Tollbooth")', () => {
       expect(getPendingScreenerStampValueWei(repliedConv)).toBe(0n)
     })
 
-    it('re-admits non-contact conversations when a new stamped inbound message arrives after an outbound reply (#1696)', () => {
+    it('excludes conversations once the user has sent any outbound message, even if a stamped inbound reply arrives later', () => {
       const followUpConv = makeConversation({
         messages: [
           makeMessage({
@@ -211,11 +211,30 @@ describe('screener-triage ("The Tollbooth")', () => {
 
       expect(getConversationStampValueWei(followUpConv)).toBe(350_000_000n)
       expect(getPendingScreenerStampValueWei(followUpConv)).toBe(250_000_000n)
-      expect(isScreenerConversation(followUpConv, () => false)).toBe(true)
+      expect(isScreenerConversation(followUpConv, () => false)).toBe(false)
 
       const summary = summarizeScreenerQueue([followUpConv], () => false, 2.0)
-      expect(summary.count).toBe(1)
-      expect(summary.totalValueWei).toBe(250_000_000n)
+      expect(summary.count).toBe(0)
+      expect(summary.totalValueWei).toBe(0n)
+    })
+
+    it('excludes user-initiated conversations when the peer replies with a stamp', () => {
+      const userInitiatedConv = makeConversation({
+        messages: [
+          makeMessage({
+            payloadDigest: 'out-1',
+            outbound: true,
+            stampValueWei: 0n,
+          }),
+          makeMessage({
+            payloadDigest: 'in-1',
+            outbound: false,
+            stampValueWei: 100_000_000n,
+          }),
+        ],
+      })
+
+      expect(isScreenerConversation(userInitiatedConv, () => false)).toBe(false)
     })
 
     it('excludes zero-stamp, approved, dismissed, or deleted conversations', () => {

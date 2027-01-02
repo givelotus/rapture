@@ -85,6 +85,8 @@ export interface PasskeyWrappedSeedVault {
   readonly domain: typeof PASSKEY_PRF_SALT_DOMAIN
   /** Non-secret identifier bound into envelope AAD. */
   readonly vaultId: string
+  /** Optional explicit envelope AAD (used for relay backup envelopes hydrated locally). */
+  readonly envelopeAad?: string
   readonly envelope: WalletEnvelope
   readonly slots: readonly PasskeyCredentialSlotMeta[]
 }
@@ -126,9 +128,9 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer
 }
 
-function envelopePolicy(vaultId: string) {
+function envelopePolicy(vaultId: string, envelopeAad?: string) {
   return {
-    aad: `${PASSKEY_PRF_SALT_DOMAIN}|${vaultId}`,
+    aad: envelopeAad ?? `${PASSKEY_PRF_SALT_DOMAIN}|${vaultId}`,
     requireOpaqueWrap: false,
   } as const
 }
@@ -267,7 +269,7 @@ export async function unlockPasskeyWrappedVault(
         keyEpoch: slot.keyEpoch,
         secret: prfOutput,
       },
-      envelopePolicy(vault.vaultId),
+      envelopePolicy(vault.vaultId, vault.envelopeAad),
     )
     unlocked.dek.fill(0)
     return unlocked.seed
@@ -308,7 +310,7 @@ export async function addPasskeyKekSlot(
   if (!existingSlot) {
     throw new PasskeyAccountError('not_found')
   }
-  const policy = envelopePolicy(vault.vaultId)
+  const policy = envelopePolicy(vault.vaultId, vault.envelopeAad)
   const unlocked = await unlockWalletEnvelope(
     null,
     vault.envelope,
@@ -376,7 +378,7 @@ export async function removePasskeyKekSlot(
   if (!authSlot || !targetSlot) {
     throw new PasskeyAccountError('not_found')
   }
-  const policy = envelopePolicy(vault.vaultId)
+  const policy = envelopePolicy(vault.vaultId, vault.envelopeAad)
   const unlocked = await unlockWalletEnvelope(
     null,
     vault.envelope,
@@ -418,6 +420,9 @@ function isValidVault(entry: unknown): entry is PasskeyWrappedSeedVault {
     typeof v.vaultId !== 'string' ||
     !Array.isArray(v.slots)
   ) {
+    return false
+  }
+  if (v.envelopeAad !== undefined && typeof v.envelopeAad !== 'string') {
     return false
   }
   try {
@@ -806,6 +811,10 @@ export async function getPasskeyAccountRoot(
     if (!options.omitAllowCredentials) {
       for (const vault of candidateVaults) {
         for (const slot of vault.slots) {
+          // Relay-hydrated slots start with wrap UUID as credentialId until
+          // first asserted in this browser; never pass wrap UUIDs as WebAuthn
+          // allowCredentials.
+          if (vault.envelopeAad && slot.credentialId === slot.wrapId) continue
           if (seenCredentialIds.has(slot.credentialId)) continue
           seenCredentialIds.add(slot.credentialId)
           try {
@@ -840,6 +849,42 @@ export async function getPasskeyAccountRoot(
         credentialIdB64,
         prfOutput,
       )
+    }
+
+    // Try locally hydrated relay backup vaults whose slots are indexed by
+    // wrap UUID rather than this browser's WebAuthn credentialId yet.
+    for (const vault of candidateVaults) {
+      if (!vault.envelopeAad) continue
+      const policy = envelopePolicy(vault.vaultId, vault.envelopeAad)
+      for (const slot of vault.slots) {
+        try {
+          const unlocked = await unlockWalletEnvelope(
+            null,
+            vault.envelope,
+            {
+              kind: 'webauthn-prf',
+              credentialId: slot.wrapId,
+              keyEpoch: slot.keyEpoch,
+              secret: prfOutput,
+            },
+            policy,
+          )
+          unlocked.dek.fill(0)
+          try {
+            const updatedSlots = vault.slots.map(s =>
+              s.wrapId === slot.wrapId
+                ? { ...s, credentialId: credentialIdB64 }
+                : s,
+            )
+            vaultStore.saveVault({ ...vault, slots: updatedSlots })
+          } catch {
+            // Non-fatal: the local hydrated vault is already unwrapped.
+          }
+          return unlocked.seed
+        } catch {
+          // Try next slot or vault
+        }
+      }
     }
 
     // No local vault matched this credential ID: try the encrypted relay passkey

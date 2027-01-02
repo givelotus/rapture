@@ -1052,7 +1052,7 @@ export const rawFrFR = {
     screenerFilterEmpty: 'Aucune demande payante d’inconnu en attente.',
     allConversationsFilter: 'Tous',
     screenerBannerTitle:
-      'Péage de filtrage : L’expéditeur a payé {value} en timbres pour vous joindre',
+      'Demande de message : L’expéditeur a payé {value} en timbres pour vous joindre',
     screenerApprove: 'Approuver et ajouter aux contacts',
     screenerReplyOnce: 'Répondre une fois',
     screenerDismissKeepStamp: 'Ignorer et garder le timbre',

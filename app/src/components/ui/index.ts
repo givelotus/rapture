@@ -117,6 +117,7 @@ export {
 } from './popup-close'
 
 export {
+  PUSH_PIN_ICON,
   UI_ICON_REGISTRY,
   isRawSvgPathSpec,
   resolveSvgIcon,
