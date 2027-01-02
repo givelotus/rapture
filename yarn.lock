@@ -1812,10 +1812,10 @@
     "@noble/curves" "1.9.1"
     "@noble/hashes" "1.8.0"
 
-"@givelotus/passkey-envelope@^0.1.0":
-  version "0.1.0"
-  resolved "https://registry.yarnpkg.com/@givelotus/passkey-envelope/-/passkey-envelope-0.1.0.tgz#ad3e3127d66cd2c26230e9fe39c4cc1324829180"
-  integrity sha512-5wPnIVT2cTZL+1LP7Zx/jEeWD7jGV4V9T6cKQzgCjzjPhRk2rN1f1xhCUswoZABK+6TBlNwLWt2Vrb73yxlqkg==
+"@givelotus/passkey-envelope@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@givelotus/passkey-envelope/-/passkey-envelope-0.2.0.tgz#7ac977cae793f115beca74e6582e4d5e1a22ac08"
+  integrity sha512-3YSZ9lWYKZwwFXOEm6n3MS3/xA2I2OZiJmdbieVaPmkPQMzJbhQfc532um9qFIKaw4VbPVukpC0JIYPkddeW9w==
 
 "@givelotus/recovery-code@^0.2.0":
   version "0.2.0"
