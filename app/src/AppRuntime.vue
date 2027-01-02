@@ -149,6 +149,7 @@ import {
   createIdleAutoLockController,
   onAutoLockMinutesChange,
 } from './accounts/auto-lock'
+import { bindEnrollmentFundingWatcher } from './accounts/enrollment-watcher'
 import { totalInactiveIdentityUnread } from './accounts/identity-unread-poller'
 import { messagingState, messagingWallet } from 'src/utils/identity-session'
 import { onCustomRelayChange } from '@frank/wallet/chain'
@@ -867,7 +868,9 @@ export default defineComponent({
       },
       { immediate: true },
     )
+    const stopEnrollmentWatcher = bindEnrollmentFundingWatcher()
     onBeforeUnmount(() => {
+      stopEnrollmentWatcher()
       autoLock.stop()
       offRemoteActivity?.()
       offAutoLockMinutes()

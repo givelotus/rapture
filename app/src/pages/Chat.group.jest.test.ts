@@ -243,6 +243,10 @@ async function openConversation(
   // With no peer given, the conversation is opened by a stranger's first message.
   else await chats.receiveMessages([received(STRANGER, 'first', 9)] as never)
   const push = jest.fn()
+  const route = reactive({
+    params: { address: CONVERSATION },
+    fullPath: `/chat/${CONVERSATION}`,
+  })
   const wrapper = mount(ChatPage as never, {
     global: {
       plugins: [pinia],
@@ -259,10 +263,7 @@ async function openConversation(
         },
       },
       mocks: {
-        $route: {
-          params: { address: CONVERSATION },
-          fullPath: `/chat/${CONVERSATION}`,
-        },
+        $route: route,
         $router: { push },
         $t: translator(table),
       },
@@ -275,7 +276,7 @@ async function openConversation(
     await chats.receiveMessages(wrappers as never)
     await flushPromises()
   }
-  return { wrapper, chats, contacts, bubbles, receive, push }
+  return { wrapper, chats, contacts, bubbles, receive, push, route }
 }
 
 beforeEach(() => {
@@ -1463,7 +1464,7 @@ describe('pending group join requests banner', () => {
       '02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5'
     const addr1 = directoryAddress(pubKey1) as string
 
-    const { wrapper, chats } = await openConversation(en)
+    const { wrapper, chats, route } = await openConversation(en)
     const { useContactStore } = require('../stores/contacts')
     const contactStore = useContactStore()
     contactStore.contacts[addr1] = {
@@ -1554,6 +1555,71 @@ describe('pending group join requests banner', () => {
     expect(wrapper.get('[data-testid="chat-join-requests-more"]').text()).toBe(
       '+1 more',
     )
+
+    // Inline Approve & Fund button and inline starter amount input work cleanly
+    const inlineInput = wrapper.get('[data-testid="chat-join-fund-input"]')
+    await inlineInput.setValue('15')
+    await inlineInput.trigger('change')
+    await flushPromises()
+    const approveAndFundBtn = wrapper.get(
+      '[data-testid="chat-approve-and-fund-join-request"]',
+    )
+    expect(approveAndFundBtn.classes()).toContain(
+      'chat-join-request-action-btn',
+    )
+    expect(approveAndFundBtn.text()).toContain('15')
+
+    approveSpy.mockClear()
+    await approveAndFundBtn.trigger('click')
+    await flushPromises()
+    expect(approveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: CONVERSATION,
+        fundAmountAtoms: 15_000_000n,
+      }),
+    )
+
+    // Setting inline amount to 0 hides Approve & Fund while keeping Approve and Decline
+    await inlineInput.setValue('0')
+    await inlineInput.trigger('change')
+    await flushPromises()
+    expect(
+      wrapper
+        .find('[data-testid="chat-approve-and-fund-join-request"]')
+        .exists(),
+    ).toBe(false)
+    expect(
+      wrapper.find('[data-testid="chat-approve-join-request"]').exists(),
+    ).toBe(true)
+
+    // Switching directly from Group A (admin, with an unblurred inline edit) to Group B (admin)
+    // resets inlineJoinFundInput to Group B's state immediately.
+    await inlineInput.setValue('99')
+    const SECOND_GROUP = '22222222-2222-4222-8222-222222222222'
+    chats.conversations[SECOND_GROUP] = {
+      ...conversation,
+      id: SECOND_GROUP,
+      name: 'Second Admin Group',
+      groupState: {
+        roster: [{ address: mockOwn, role: 'admin' }],
+        joinRequestFundAtoms: '20000000',
+        pendingJoinRequests: [
+          { ...sampleRequest('req-group-b'), identityPubKey: pubKey1 },
+        ],
+      },
+    } as never
+    route.params.address = SECOND_GROUP
+    route.fullPath = `/chat/${SECOND_GROUP}`
+    await flushPromises()
+    expect(
+      (
+        wrapper.get('[data-testid="chat-join-fund-input"]')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('20')
+    expect(
+      wrapper.get('[data-testid="chat-approve-and-fund-join-request"]').text(),
+    ).toContain('20')
 
     wrapper.unmount()
   })

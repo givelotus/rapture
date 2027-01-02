@@ -14,10 +14,13 @@ import {
   bytesToHex,
   computeOuterWriteSigningHash,
   deriveEpochKeys,
+  groupInviteProofDigest,
+  groupJoinRequestDigest,
   hexToBytes,
   sealGroupMessage,
   openGroupMessage,
 } from '@frank/cashweb/groups/group-crypto'
+import { directoryAddress } from '@frank/cashweb/relay/open-directory'
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { encodeGroupItems } from '../utils/group-message-items'
@@ -971,6 +974,149 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
       expect(approveSpy).toHaveBeenCalledTimes(1)
     } finally {
       warn.mockRestore()
+    }
+  })
+
+  it('persists joinRequestFundAtoms across epoch rotation, approves unenrolled joiners using req.identityPubKey, and handles Approve & Fund cleanly', async () => {
+    const { GroupJoinRequestFundingError } = await import('./chats')
+    const alice = await makeGroup()
+    currentOwnAddress = ALICE
+
+    // Persist starter coin amount and reject malformed values
+    await alice.chats.setGroupJoinRequestFundAtoms({
+      conversationId: alice.group.id,
+      fundAtoms: '15000000',
+    })
+    expect(alice.group.groupState!.joinRequestFundAtoms).toBe('15000000')
+    await expect(
+      alice.chats.setGroupJoinRequestFundAtoms({
+        conversationId: alice.group.id,
+        fundAtoms: '-5',
+      }),
+    ).rejects.toThrow(/Invalid starter coin amount/i)
+
+    // Create a brand-new unenrolled joiner (no directory profile on relay!)
+    const joinerPriv = new Uint8Array(32).fill(7)
+    const joinerPub = secp256k1.getPublicKey(joinerPriv, true)
+    const joinerPubHex = bytesToHex(joinerPub)
+    const joinerAddress = directoryAddress(joinerPubHex)!
+    const invitePriv = new Uint8Array(32).fill(9)
+    const invitePubHex = bytesToHex(secp256k1.getPublicKey(invitePriv, true))
+    const requestNonce = '11'.repeat(16)
+    const inviteId = 'aa'.repeat(16)
+    const groupIdHex = alice.group.groupState!.groupIdHex
+
+    const inviteProof = secp256k1
+      .sign(
+        groupInviteProofDigest({
+          groupIdHex,
+          pkInviteHex: invitePubHex,
+          identityPubKeyHex: joinerPubHex,
+          requestNonceHex: requestNonce,
+        }),
+        invitePriv,
+        { lowS: true, prehash: false },
+      )
+      .toCompactHex()
+    const joinerSig = secp256k1
+      .sign(
+        groupJoinRequestDigest({
+          groupIdHex,
+          inviteIdHex: inviteId,
+          pkInviteHex: invitePubHex,
+          identityPubKeyHex: joinerPubHex,
+          requestNonceHex: requestNonce,
+          inviteProofHex: inviteProof,
+        }),
+        joinerPriv,
+        { lowS: true, prehash: false },
+      )
+      .toCompactHex()
+    const req = {
+      requestId: 'req-unenrolled-1',
+      inviteId,
+      pkInvite: invitePubHex,
+      identityPubKey: joinerPubHex,
+      requestNonce,
+      inviteProof,
+      joinerSig,
+      createdMs: Date.now(),
+      expiresMs: Date.now() + 60_000,
+    }
+    alice.group.groupState!.pendingJoinRequests = [req]
+    jest
+      .spyOn(alice.client, 'deleteGroupJoinRequest')
+      .mockResolvedValue(undefined)
+
+    // Ensure fetchContactProfile returns null (unenrolled joiner!)
+    const fetchProfileMock = fetchContactProfile as jest.Mock
+    const prevImpl = fetchProfileMock.getMockImplementation()
+    fetchProfileMock.mockImplementation(async (addr: { raw?: string }) => {
+      if (addr?.raw?.toLowerCase() === joinerAddress.toLowerCase()) {
+        return null
+      }
+      return prevImpl ? prevImpl(addr) : null
+    })
+
+    const fundBearer = jest.fn(async () => ({ txHash: '0xfunded' }))
+    try {
+      // 1. Bad signature fails BEFORE spending any XPI
+      await expect(
+        alice.chats.approveGroupJoinRequest({
+          conversationId: alice.group.id,
+          request: { ...req, joinerSig: '00'.repeat(64) },
+          memberAddress: joinerAddress,
+          relayClient: alice.client,
+          fundAmountAtoms: 15_000_000n,
+          fundingExecutor: { fundBearer },
+          fundingNetwork: 'lotus-mainnet',
+        }),
+      ).rejects.toThrow()
+      expect(fundBearer).not.toHaveBeenCalled()
+
+      // 2. Valid unenrolled joiner is approved without directory entry, joinRequestFundAtoms survives rotation,
+      //    and starter XPI is sent to the derived Lotus address
+      await alice.chats.approveGroupJoinRequest({
+        conversationId: alice.group.id,
+        request: req,
+        memberAddress: joinerAddress,
+        relayClient: alice.client,
+        fundAmountAtoms: 15_000_000n,
+        fundingExecutor: { fundBearer },
+        fundingNetwork: 'lotus-mainnet',
+      })
+      const expectedLotus = identityLotusAddress(joinerPub, 'lotus-mainnet')
+      expect(fundBearer).toHaveBeenCalledTimes(1)
+      expect(fundBearer).toHaveBeenCalledWith(expectedLotus, 15_000_000n)
+      expect(
+        alice.group.groupState!.roster.some(
+          m => m.address.toLowerCase() === joinerAddress.toLowerCase(),
+        ),
+      ).toBe(true)
+      expect(alice.group.groupState!.pendingJoinRequests).toEqual([])
+      expect(alice.group.groupState!.joinRequestFundAtoms).toBe('15000000')
+
+      // 3. When approval succeeds (already on roster or newly added) and funding fails,
+      //    throws GroupJoinRequestFundingError so admin knows member was approved but funding failed
+      const failingFundBearer = jest.fn(async () => {
+        throw new Error('Insufficient Lotus balance')
+      })
+      alice.group.groupState!.pendingJoinRequests = [req]
+      await expect(
+        alice.chats.approveGroupJoinRequest({
+          conversationId: alice.group.id,
+          request: req,
+          memberAddress: joinerAddress,
+          relayClient: alice.client,
+          fundAmountAtoms: 10_000_000n,
+          fundingExecutor: { fundBearer: failingFundBearer },
+          fundingNetwork: 'lotus-mainnet',
+        }),
+      ).rejects.toThrow(GroupJoinRequestFundingError)
+      expect(failingFundBearer).toHaveBeenCalledTimes(1)
+      expect(alice.group.groupState!.pendingJoinRequests).toEqual([])
+    } finally {
+      if (prevImpl) fetchProfileMock.mockImplementation(prevImpl)
     }
   })
 

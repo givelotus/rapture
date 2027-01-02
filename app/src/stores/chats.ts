@@ -48,7 +48,10 @@ import {
   wrapDirectMessagesWithLotusPayer,
 } from '../accounts/lotus-payments'
 import { directoryAddress } from '@frank/cashweb/relay/open-directory'
-import { parseLotusKeyhashAddress } from '@frank/wallet/lotus/network'
+import {
+  identityLotusAddress,
+  parseLotusKeyhashAddress,
+} from '@frank/wallet/lotus/network'
 import assert from 'assert'
 import { defineStore } from 'pinia'
 import { shallowRef, toRaw, watch } from 'vue'
@@ -211,8 +214,30 @@ import { useBalance } from '../composables/useBalance'
 import { STORE_SCHEMA_VERSION } from 'src/boot/pinia'
 import {
   getOwnCanonicalAddress,
+  resolveActiveLotusNetwork,
   sameCanonicalAddress,
 } from '../utils/own-address'
+import {
+  buildDefaultFundingExecutor,
+  type ClaimLinkFundingExecutor,
+} from '../utils/funded-invite'
+import type { LotusPaymentNetwork } from '../accounts/relay-wallet-route'
+
+export class GroupJoinRequestFundingError extends Error {
+  readonly approved = true
+  readonly recipientAddress: string
+  readonly amountAtoms: bigint
+  readonly cause: unknown
+
+  constructor(recipientAddress: string, amountAtoms: bigint, cause: unknown) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    super(`Member was approved, but sending starter coins failed: ${detail}`)
+    this.name = 'GroupJoinRequestFundingError'
+    this.recipientAddress = recipientAddress
+    this.amountAtoms = amountAtoms
+    this.cause = cause
+  }
+}
 import { evmAddressFromCompressedPubKeyHex } from '../utils/pubkey-identity'
 import { shortDisplayAddress } from '../utils/short-address'
 import {
@@ -388,6 +413,8 @@ export interface GroupConversationState {
   }
   /** Admin-only local preference: automatically approve valid pending join requests while online. */
   autoApproveInviteLink?: boolean
+  /** Admin-only local preference: optional Lotus starter-coin amount in atoms for Approve & Fund. */
+  joinRequestFundAtoms?: string
   /** Cached pending join requests fetched by an admin from the relay. */
   pendingJoinRequests?: GroupJoinRequestWire[]
   epochFrame: GroupEpochCertificate
@@ -2169,6 +2196,7 @@ function applyAuthenticatedGroupEpoch(
     epochHeaders: nextHeaders.length > 0 ? nextHeaders : undefined,
     activeInvite: previous?.activeInvite,
     autoApproveInviteLink: previous?.autoApproveInviteLink,
+    joinRequestFundAtoms: previous?.joinRequestFundAtoms,
     pendingJoinRequests: previous?.pendingJoinRequests,
     epochFrame: certificate,
     epochHistory: history,
@@ -9457,6 +9485,7 @@ export const useChatStore = defineStore('chats', {
     async inviteMemberToGroup(input: {
       conversationId: string
       memberAddress: string
+      memberIdentityPubKeyHex?: string
       wallet?: WalletHandle
       relayClient?: GroupRelayClient
       /** Applies the change only while it is still the superseded one on record. */
@@ -9472,12 +9501,14 @@ export const useChatStore = defineStore('chats', {
     async inviteMemberToGroupOnce({
       conversationId,
       memberAddress,
+      memberIdentityPubKeyHex,
       wallet,
       relayClient,
       retrying,
     }: {
       conversationId: string
       memberAddress: string
+      memberIdentityPubKeyHex?: string
       wallet?: WalletHandle
       relayClient?: GroupRelayClient
       retrying?: GroupMemberChange
@@ -9493,7 +9524,7 @@ export const useChatStore = defineStore('chats', {
       const parsedLotus = parseLotusKeyhashAddress(trimmedMember)
       let canonicalNewMember =
         safeChainDisplayAddress(trimmedMember) || trimmedMember
-      let preResolvedLotusMember:
+      let preResolvedMember:
         | { address: string; identityPubKeyHex: string; role: 'member' }
         | undefined
       if (parsedLotus) {
@@ -9506,9 +9537,23 @@ export const useChatStore = defineStore('chats', {
           throw new Error('Group member has no authenticated identity')
         canonicalNewMember =
           safeChainDisplayAddress(resolvedDirAddr) || resolvedDirAddr
-        preResolvedLotusMember = {
+        preResolvedMember = {
           address: resolvedDirAddr,
           identityPubKeyHex,
+          role: 'member' as const,
+        }
+      } else if (memberIdentityPubKeyHex) {
+        const normalizedPubKey = memberIdentityPubKeyHex.trim().toLowerCase()
+        const resolvedDirAddr = directoryAddress(normalizedPubKey)
+        if (!resolvedDirAddr)
+          throw new Error('Group member has no authenticated identity')
+        if (!sameCanonicalAddress(resolvedDirAddr, canonicalNewMember))
+          throw new Error('Group member identity mismatch')
+        canonicalNewMember =
+          safeChainDisplayAddress(resolvedDirAddr) || resolvedDirAddr
+        preResolvedMember = {
+          address: resolvedDirAddr,
+          identityPubKeyHex: normalizedPubKey,
           role: 'member' as const,
         }
       }
@@ -9527,10 +9572,10 @@ export const useChatStore = defineStore('chats', {
           )
           if (existingMember) return existingMember
           if (
-            preResolvedLotusMember &&
-            sameCanonicalAddress(preResolvedLotusMember.address, address)
+            preResolvedMember &&
+            sameCanonicalAddress(preResolvedMember.address, address)
           ) {
-            return preResolvedLotusMember
+            return preResolvedMember
           }
           const parsed = getRelayClient().parseAddress(address)
           if (!parsed) throw new Error('Invalid group member address')
@@ -10350,6 +10395,26 @@ export const useChatStore = defineStore('chats', {
       }
       await this.flushPersistence?.()
     },
+    /** Admin-only: persist the default Lotus starter-coin amount (in atoms) for Approve & Fund. */
+    async setGroupJoinRequestFundAtoms(input: {
+      conversationId: string
+      fundAtoms: string | undefined
+    }): Promise<void> {
+      const conv = this.conversations[input.conversationId]
+      if (!conv || conv.kind !== 'group' || !conv.groupState) {
+        throw new Error('Group conversation not found')
+      }
+      if (input.fundAtoms === undefined) {
+        conv.groupState.joinRequestFundAtoms = undefined
+      } else {
+        const trimmed = input.fundAtoms.trim()
+        if (!/^\d+$/.test(trimmed)) {
+          throw new Error('Invalid starter coin amount')
+        }
+        conv.groupState.joinRequestFundAtoms = trimmed
+      }
+      await this.flushPersistence?.()
+    },
     /** Admin-only: toggle automatic approval of valid pending join requests for this group. */
     async setGroupAutoApproveInviteLink(input: {
       conversationId: string
@@ -10508,17 +10573,23 @@ export const useChatStore = defineStore('chats', {
           ?.pendingJoinRequests ?? requests
       )
     },
-    /** Admin-only: verify `inviteProof` + `joinerSig`, invite the joiner, and delete the request (`C3`). */
+    /** Admin-only: verify `inviteProof` + `joinerSig`, invite the joiner, delete the request, and optionally fund starter XPI (`C3`). */
     async approveGroupJoinRequest(input: {
       conversationId: string
       request: GroupJoinRequestWire
       memberAddress: string
       relayClient?: GroupRelayClient
       wallet?: WalletHandle
+      fundAmountAtoms?: bigint
+      fundingExecutor?: Pick<ClaimLinkFundingExecutor, 'fundBearer'>
+      fundingNetwork?: LotusPaymentNetwork
     }): Promise<Conversation> {
       const conv = this.conversations[input.conversationId]
       if (!conv || conv.kind !== 'group' || !conv.groupState) {
         throw new Error('Group conversation not found')
+      }
+      if (input.fundAmountAtoms !== undefined && input.fundAmountAtoms < 0n) {
+        throw new Error('Starter coin amount cannot be negative')
       }
       const ownAddress = await getOwnCanonicalAddress()
       const adminKey = await resolveGroupAdminAuthorityKeyAsync(
@@ -10573,6 +10644,7 @@ export const useChatStore = defineStore('chats', {
         await this.inviteMemberToGroup({
           conversationId: input.conversationId,
           memberAddress: input.memberAddress,
+          memberIdentityPubKeyHex: req.identityPubKey,
           wallet: input.wallet,
           relayClient: input.relayClient,
         })
@@ -10589,6 +10661,28 @@ export const useChatStore = defineStore('chats', {
       conv.groupState.pendingJoinRequests = (
         conv.groupState.pendingJoinRequests ?? []
       ).filter(r => r.requestId !== req.requestId)
+      if (input.fundAmountAtoms !== undefined && input.fundAmountAtoms > 0n) {
+        const network = input.fundingNetwork ?? resolveActiveLotusNetwork()
+        const recipientLotusAddress = identityLotusAddress(
+          hexToBytes(req.identityPubKey),
+          network,
+        )
+        try {
+          const executor =
+            input.fundingExecutor ??
+            (await buildDefaultFundingExecutor(network))
+          await executor.fundBearer(
+            recipientLotusAddress,
+            input.fundAmountAtoms,
+          )
+        } catch (err) {
+          throw new GroupJoinRequestFundingError(
+            recipientLotusAddress,
+            input.fundAmountAtoms,
+            err,
+          )
+        }
+      }
       return conv
     },
     /** Admin-only: reject and delete a pending join request (`C3`). */

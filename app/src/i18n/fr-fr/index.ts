@@ -3374,6 +3374,14 @@ export const rawFrFR = {
     reviewJoinRequestsBtn: 'Examiner',
     refreshJoinRequestsBtn: 'Actualiser',
     approveJoinRequestBtn: 'Approuver',
+    approveAndFundJoinRequestBtn: 'Approuver et envoyer ({amount} {unit})',
+    starterCoinsLabel: 'Pièces de départ pour les nouveaux membres',
+    starterCoinsHint:
+      'Solde facultatif envoyé lorsque vous choisissez Approuver et envoyer afin que les nouveaux membres puissent activer leur compte immédiatement.',
+    starterCoinsInvalid: 'Saisissez un montant positif ou nul valide.',
+    starterCoinsInlineLabel: 'Montant de départ',
+    approveFundedPartialError:
+      'Le membre a été approuvé, mais l’envoi de {amount} {unit} a échoué : {reason}',
     declineJoinRequestBtn: 'Refuser',
     rejectJoinRequestBtn: 'Refuser',
     inviteLinkInvalid: 'Ce lien d’invitation de groupe est invalide.',

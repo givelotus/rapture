@@ -30,6 +30,23 @@ const mockStore = {
   leaveGroupConversation: jest.fn(async (): Promise<void> => undefined),
   updateGroupProfile: jest.fn(async (): Promise<void> => undefined),
   revokeGroupInviteLink: jest.fn(async (): Promise<void> => undefined),
+  approveGroupJoinRequest: jest.fn(async (): Promise<void> => undefined),
+  rejectGroupJoinRequest: jest.fn(async (): Promise<void> => undefined),
+  setGroupJoinRequestFundAtoms: jest.fn(
+    async ({
+      conversationId,
+      fundAtoms,
+    }: {
+      conversationId: string
+      fundAtoms: string | undefined
+    }): Promise<void> => {
+      const conv = mockStore.conversations[conversationId]
+      if (conv?.groupState) {
+        ;(conv.groupState as Record<string, unknown>).joinRequestFundAtoms =
+          fundAtoms
+      }
+    },
+  ),
   setGroupAutoApproveInviteLink: jest.fn(
     async ({
       conversationId,
@@ -84,6 +101,7 @@ jest.mock('../utils/own-address', () => ({
   useReactiveOwnCanonicalAddress: () => jest.requireActual('vue').ref(mockOwn),
   useReactiveOwnLotusIdentityAddress: () =>
     jest.requireActual('vue').ref(mockOwnLotus),
+  resolveActiveLotusNetwork: () => 'lotus-mainnet',
   formatContactDisplayAddress: (address: string, pubKey?: unknown) =>
     pubKey === MEMBER_PUBKEY
       ? MEMBER_LOTUS
@@ -96,6 +114,14 @@ jest.mock('../utils/group-avatar', () => ({
   compressGroupAvatarFile: () => mockCompressAvatar(),
 }))
 jest.mock('../utils/notifications', () => ({ errorNotify: jest.fn() }))
+const mockGetRelayEnrollmentPolicy = jest.fn(async () => ({
+  minEnrollmentBurnAtoms: 10_000_000n,
+  lotusPaymentNetwork: 'lotus-mainnet',
+}))
+jest.mock('../accounts/lotus-enrollment', () => ({
+  DEFAULT_INVITE_STARTER_COINS_ATOMS: 5_000_000n,
+  getRelayEnrollmentPolicy: () => mockGetRelayEnrollmentPolicy(),
+}))
 
 import GroupInfo from './GroupInfo.vue'
 import enUS from '../i18n/en-us'
@@ -936,6 +962,123 @@ it('keeps invite link action buttons non-wrapping, omits bulky mute section, and
   expect(enUS.groupChat.declineJoinRequestBtn).toBe('Decline')
   expect(frFR.groupChat.declineJoinRequestBtn).not.toBe(
     enUS.groupChat.declineJoinRequestBtn,
+  )
+  wrapper.unmount()
+})
+
+test('GroupInfo lets admins configure starter XPI amount, Approve & Fund join requests, hide Approve & Fund at 0, and surface partial funding errors', async () => {
+  const VALID_JOINER_PUBKEY =
+    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  mockStore.conversations[FIRST] = group(FIRST, 'Starter Coin Crew')
+  ;(
+    mockStore.conversations[FIRST].groupState as Record<string, unknown>
+  ).pendingJoinRequests = [
+    {
+      requestId: 'req-fund-1',
+      inviteId: 'inv-1',
+      pkInvite: VALID_JOINER_PUBKEY,
+      identityPubKey: VALID_JOINER_PUBKEY,
+      requestNonce: '00'.repeat(16),
+      inviteProof: '00'.repeat(64),
+      joinerSig: '00'.repeat(64),
+      createdMs: Date.now(),
+      expiresMs: Date.now() + 60_000,
+    },
+  ]
+
+  const wrapper = mount(GroupInfo, {
+    props: { conversationId: FIRST },
+    global: {
+      stubs,
+      mocks: {
+        $t: (key: string, params?: Record<string, unknown>) => {
+          if (key === 'groupChat.approveAndFundJoinRequestBtn' && params) {
+            return `Approve & Fund (${params.amount} ${params.unit})`
+          }
+          if (key === 'groupChat.approveFundedPartialError' && params) {
+            return `Member was approved, but sending ${params.amount} ${params.unit} failed: ${params.reason}`
+          }
+          return key
+        },
+      },
+    },
+  })
+  await flushPromises()
+
+  // Default suggested amount is minEnrollmentBurnAtoms (10) + starter (5) = 15 XPI
+  const fundInput = wrapper.get('[data-test="group-join-fund-input"]')
+  expect((fundInput.element as HTMLInputElement).value).toBe('15')
+
+  const approveFundBtn = wrapper.get(
+    '[data-test="approve-and-fund-join-request-btn"]',
+  )
+  expect(approveFundBtn.text()).toBe('Approve & Fund (15 XPI)')
+  expect(approveFundBtn.classes()).toContain('group-join-request-action-btn')
+
+  // Clicking Approve & Fund passes fundAmountAtoms = 15_000_000n
+  await approveFundBtn.trigger('click')
+  await flushPromises()
+  expect(mockStore.approveGroupJoinRequest).toHaveBeenCalledWith(
+    expect.objectContaining({
+      conversationId: FIRST,
+      fundAmountAtoms: 15_000_000n,
+    }),
+  )
+
+  // Clicking plain Approve omits fundAmountAtoms
+  mockStore.approveGroupJoinRequest.mockClear()
+  await wrapper.get('[data-test="approve-join-request-btn"]').trigger('click')
+  await flushPromises()
+  expect(mockStore.approveGroupJoinRequest).toHaveBeenCalledWith(
+    expect.not.objectContaining({ fundAmountAtoms: expect.anything() }),
+  )
+
+  // Changing starter amount to 25 persists via setGroupJoinRequestFundAtoms
+  await fundInput.setValue('25')
+  await fundInput.trigger('blur')
+  await flushPromises()
+  expect(mockStore.setGroupJoinRequestFundAtoms).toHaveBeenCalledWith({
+    conversationId: FIRST,
+    fundAtoms: '25000000',
+  })
+  expect(
+    wrapper.get('[data-test="approve-and-fund-join-request-btn"]').text(),
+  ).toBe('Approve & Fund (25 XPI)')
+
+  // Partial funding error surfaces clear errorNotify
+  const partialErr = Object.assign(new Error('partial'), {
+    name: 'GroupJoinRequestFundingError',
+    cause: new Error('Not enough XPI'),
+  })
+  mockStore.approveGroupJoinRequest.mockRejectedValueOnce(partialErr)
+  await wrapper
+    .get('[data-test="approve-and-fund-join-request-btn"]')
+    .trigger('click')
+  await flushPromises()
+  expect(errorNotify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: 'Member was approved, but sending 25 XPI failed: Not enough XPI',
+    }),
+  )
+
+  // Setting amount to 0 hides Approve & Fund while keeping Approve and Decline
+  await fundInput.setValue('0')
+  await fundInput.trigger('blur')
+  await flushPromises()
+  expect(
+    wrapper.find('[data-test="approve-and-fund-join-request-btn"]').exists(),
+  ).toBe(false)
+  expect(wrapper.find('[data-test="approve-join-request-btn"]').exists()).toBe(
+    true,
+  )
+  expect(wrapper.find('[data-test="reject-join-request-btn"]').exists()).toBe(
+    true,
+  )
+
+  // i18n parity check for new keys
+  expect(enUS.groupChat.approveAndFundJoinRequestBtn).toContain('{amount}')
+  expect(frFR.groupChat.approveAndFundJoinRequestBtn).not.toBe(
+    enUS.groupChat.approveAndFundJoinRequestBtn,
   )
   wrapper.unmount()
 })
