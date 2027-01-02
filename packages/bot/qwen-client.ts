@@ -16,9 +16,30 @@
 import axios from 'axios'
 import { StringDecoder } from 'string_decoder'
 
+export interface QwenToolDefinition {
+  type: 'function'
+  function: {
+    name: string
+    description: string
+    parameters: Record<string, unknown>
+  }
+}
+
+export interface QwenToolCall {
+  id: string
+  type: 'function'
+  function: {
+    name: string
+    arguments: string
+  }
+}
+
 export interface QwenChatMessage {
-  role: 'system' | 'user' | 'assistant'
+  role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  tool_calls?: QwenToolCall[]
+  tool_call_id?: string
+  name?: string
 }
 
 export interface QwenChatResult {
@@ -26,8 +47,21 @@ export interface QwenChatResult {
   content: string
   /** The concatenated `choices[0].delta.reasoning_content` across every chunk -- Qwen's visible
    * chain-of-thought for this turn (surfaced for logging/write-up purposes only; never sent back
-   * over Frank as part of the reply itself). */
+   * over Rapture as part of the reply itself). */
   reasoning: string
+  /** Structured tool calls assembled from streaming `delta.tool_calls` chunks, when requested. */
+  toolCalls?: QwenToolCall[]
+  /** True when `enableSearch` was requested, rejected with HTTP 400 by the provider, and the
+   * call succeeded on retry without web search. */
+  searchFallback?: boolean
+}
+
+export interface QwenChatOptions {
+  signal?: AbortSignal
+  /** Passes `enable_search: true` in the request body; gracefully retries without it on HTTP 400. */
+  enableSearch?: boolean
+  /** OpenAI-compatible function tool definitions. */
+  tools?: QwenToolDefinition[]
 }
 
 export interface QwenClientOptions {
@@ -46,6 +80,16 @@ export interface QwenClientOptions {
   topP?: number
 }
 
+interface QwenStreamToolCallDelta {
+  index?: number
+  id?: string | null
+  type?: string | null
+  function?: {
+    name?: string | null
+    arguments?: string | null
+  } | null
+}
+
 interface QwenStreamChunk {
   id?: string
   error?: unknown
@@ -55,8 +99,18 @@ interface QwenStreamChunk {
     delta?: {
       content?: string | null
       reasoning_content?: string | null
+      tool_calls?: QwenStreamToolCallDelta[] | null
     }
   }>
+}
+
+function isHttpBadRequest(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const candidate = error as {
+    response?: { status?: unknown }
+    status?: unknown
+  }
+  return candidate.response?.status === 400 || candidate.status === 400
 }
 
 export class QwenClient {
@@ -84,7 +138,7 @@ export class QwenClient {
    * request and its stream are torn down, so nothing is left waiting. */
   async chat(
     messages: QwenChatMessage[],
-    options: { signal?: AbortSignal } = {},
+    options: QwenChatOptions = {},
   ): Promise<QwenChatResult> {
     const controller = new AbortController()
     let stream:
@@ -114,14 +168,35 @@ export class QwenClient {
     const aborted = () => end(new Error('Qwen model call aborted'))
     if (options.signal?.aborted) aborted()
     else options.signal?.addEventListener('abort', aborted, { once: true })
-    try {
-      return await Promise.race([
-        ended,
-        this.stream(messages, controller.signal, opened => {
+    const runStream = (enableSearch: boolean) =>
+      this.stream(
+        messages,
+        controller.signal,
+        opened => {
           stream = opened
           // The limit passed while the response was arriving: nothing reads this stream.
           if (controller.signal.aborted) stream.destroy?.()
-        }),
+        },
+        { enableSearch, tools: options.tools },
+      )
+    try {
+      return await Promise.race([
+        ended,
+        (async () => {
+          try {
+            return await runStream(Boolean(options.enableSearch))
+          } catch (error) {
+            if (
+              options.enableSearch &&
+              !controller.signal.aborted &&
+              isHttpBadRequest(error)
+            ) {
+              const fallbackResult = await runStream(false)
+              return { ...fallbackResult, searchFallback: true }
+            }
+            throw error
+          }
+        })(),
       ])
     } finally {
       if (timer) clearTimeout(timer)
@@ -133,7 +208,25 @@ export class QwenClient {
     messages: QwenChatMessage[],
     signal: AbortSignal,
     opened: (stream: NodeJS.ReadableStream) => void,
+    options: {
+      enableSearch?: boolean
+      tools?: QwenToolDefinition[]
+    } = {},
   ): Promise<QwenChatResult> {
+    const requestData: Record<string, unknown> = {
+      model: this.model,
+      messages,
+      stream: true,
+      enable_thinking: this.thinking,
+      temperature: this.temperature,
+      top_p: this.topP,
+    }
+    if (options.enableSearch) {
+      requestData.enable_search = true
+    }
+    if (options.tools && options.tools.length > 0) {
+      requestData.tools = options.tools
+    }
     const response = await axios({
       method: 'post',
       url: `${this.endpoint}/chat/completions`,
@@ -141,14 +234,7 @@ export class QwenClient {
         'Authorization': `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json',
       },
-      data: {
-        model: this.model,
-        messages,
-        stream: true,
-        enable_thinking: this.thinking,
-        temperature: this.temperature,
-        top_p: this.topP,
-      },
+      data: requestData,
       responseType: 'stream',
       signal,
     })
@@ -160,6 +246,10 @@ export class QwenClient {
       let eventData: string[] = []
       let content = ''
       let reasoning = ''
+      const toolCallsByIndex = new Map<
+        number,
+        { id: string; name: string; arguments: string }
+      >()
       let completionId: string | undefined
       let finished = false
       let done = false
@@ -214,7 +304,12 @@ export class QwenClient {
           (!delta || typeof delta !== 'object' || Array.isArray(delta))
         )
           return fail('Qwen stream contained an invalid delta')
-        if (finished && (delta?.content || delta?.reasoning_content))
+        if (
+          finished &&
+          (delta?.content ||
+            delta?.reasoning_content ||
+            (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0))
+        )
           return fail('Qwen stream continued after the answer finished')
         if (delta?.content != null) {
           if (typeof delta.content !== 'string')
@@ -226,8 +321,49 @@ export class QwenClient {
             return fail('Qwen stream contained invalid reasoning content')
           reasoning += delta.reasoning_content
         }
+        if (delta?.tool_calls != null) {
+          if (!Array.isArray(delta.tool_calls))
+            return fail('Qwen stream contained invalid tool calls')
+          for (const tc of delta.tool_calls) {
+            if (!tc || typeof tc !== 'object')
+              return fail('Qwen stream contained invalid tool call entry')
+            const idx = tc.index ?? 0
+            if (!Number.isSafeInteger(idx) || idx < 0)
+              return fail('Qwen stream contained invalid tool call index')
+            const entry = toolCallsByIndex.get(idx) ?? {
+              id: '',
+              name: '',
+              arguments: '',
+            }
+            if (tc.id != null) {
+              if (typeof tc.id !== 'string')
+                return fail('Qwen stream contained invalid tool call ID')
+              entry.id += tc.id
+            }
+            if (tc.function != null) {
+              if (typeof tc.function !== 'object')
+                return fail('Qwen stream contained invalid tool call function')
+              if (tc.function.name != null) {
+                if (typeof tc.function.name !== 'string')
+                  return fail('Qwen stream contained invalid tool call name')
+                entry.name += tc.function.name
+              }
+              if (tc.function.arguments != null) {
+                if (typeof tc.function.arguments !== 'string')
+                  return fail(
+                    'Qwen stream contained invalid tool call arguments',
+                  )
+                entry.arguments += tc.function.arguments
+              }
+            }
+            toolCallsByIndex.set(idx, entry)
+          }
+        }
         if (choice.finish_reason != null) {
-          if (choice.finish_reason !== 'stop')
+          if (
+            choice.finish_reason !== 'stop' &&
+            choice.finish_reason !== 'tool_calls'
+          )
             return fail('Qwen stream did not finish a complete text answer')
           finished = true
         }
@@ -257,7 +393,24 @@ export class QwenClient {
         if (!done || buffer.length || eventData.length)
           return fail('Qwen stream ended before completion')
         settled = true
-        resolve({ content, reasoning })
+        const assembledToolCalls: QwenToolCall[] = [
+          ...toolCallsByIndex.entries(),
+        ]
+          .sort(([a], [b]) => a - b)
+          .filter(([, tc]) => tc.name.length > 0)
+          .map(([idx, tc]) => ({
+            id: tc.id || `call_${idx}`,
+            type: 'function' as const,
+            function: {
+              name: tc.name,
+              arguments: tc.arguments,
+            },
+          }))
+        resolve(
+          assembledToolCalls.length > 0
+            ? { content, reasoning, toolCalls: assembledToolCalls }
+            : { content, reasoning },
+        )
       })
       stream.on('close', () => {
         if (!settled) fail('Qwen stream closed before completion')

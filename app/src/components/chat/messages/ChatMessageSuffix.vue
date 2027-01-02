@@ -411,6 +411,7 @@ export default defineComponent({
       })
     },
     suffixPlacement(): string {
+      if (this.inline) return 'text-right'
       return this.outbound ? 'text-right' : 'text-left'
     },
   },
@@ -466,7 +467,8 @@ export default defineComponent({
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px 6px;
+  row-gap: 2px;
+  column-gap: 0;
   flex: 0 1 auto;
   margin-inline-start: auto;
 }
@@ -478,8 +480,15 @@ export default defineComponent({
 .outgoing-amount-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   min-width: 0;
+}
+[data-testid='outgoing-stamp']
+  + .outgoing-amount-actions
+  > [data-testid='outgoing-amount']:not(:empty) {
+  margin-inline-start: 6px;
+}
+[data-testid='outgoing-amount']:empty {
+  display: none;
 }
 /* In a bubble too narrow even for the amount and its actions (about 200px wide), the amount
  * breaks, inside the number if it must, rather than leave the actions alone or push them out. */
