@@ -35,7 +35,7 @@ use crate::{
     store::{
         forum::{
             invalid, time_key, time_value, ForumError, Observation, Phase, Result, Row, Store,
-            StoredRow, LAND_BOUND, STORE_SUFFIX,
+            StoredRow, LAND_BOUND, OBJECT_NAMESPACE, STORE_SUFFIX,
         },
         kv_store::{key_after, prefix_end, RelayKvStore, RocksDbKvStore},
         large_values::{ObjectStore, SweepReport},
@@ -92,6 +92,8 @@ enum Storage {
 pub(crate) struct Owner {
     storage: Storage,
     objects: Arc<dyn ObjectStore>,
+    object_namespace: &'static str,
+    fdb_subspace: &'static str,
     opened: Mutex<Option<Arc<Store>>>,
 }
 
@@ -117,14 +119,16 @@ impl Owner {
     /// The store beside the registry database at `registry_db`: its file name plus
     /// [`STORE_SUFFIX`].
     pub(crate) fn beside(registry_db: PathBuf, objects: Arc<dyn ObjectStore>) -> Self {
-        Self::beside_with_suffix(registry_db, STORE_SUFFIX, objects)
+        Self::beside_with_suffix(registry_db, STORE_SUFFIX, objects, OBJECT_NAMESPACE)
     }
 
-    /// The store beside the registry database at `registry_db` with an explicit suffix.
+    /// The store beside the registry database at `registry_db` with an explicit suffix and
+    /// large-value object namespace.
     pub(crate) fn beside_with_suffix(
         registry_db: PathBuf,
         suffix: &str,
         objects: Arc<dyn ObjectStore>,
+        object_namespace: &'static str,
     ) -> Self {
         let mut name = registry_db.as_os_str().to_owned();
         name.push(suffix);
@@ -134,15 +138,30 @@ impl Owner {
                 opened: Mutex::new(None),
             },
             objects,
+            object_namespace,
+            fdb_subspace: "forum-v1",
             opened: Mutex::new(None),
         }
     }
 
     /// The store on a transaction backend shared by every replica of a cluster.
     pub(crate) fn shared(store: Arc<dyn RelayKvStore>, objects: Arc<dyn ObjectStore>) -> Self {
+        Self::shared_with_namespace(store, objects, OBJECT_NAMESPACE, "forum-v1")
+    }
+
+    /// The store on a shared transaction backend with an explicit large-value object namespace and
+    /// FoundationDB subspace name (for diagnostics).
+    pub(crate) fn shared_with_namespace(
+        store: Arc<dyn RelayKvStore>,
+        objects: Arc<dyn ObjectStore>,
+        object_namespace: &'static str,
+        fdb_subspace: &'static str,
+    ) -> Self {
         Self {
             storage: Storage::Shared(store),
             objects,
+            object_namespace,
+            fdb_subspace,
             opened: Mutex::new(None),
         }
     }
@@ -158,21 +177,24 @@ impl Owner {
     }
 
     fn reset_text(&self) -> String {
+        let ns = self.object_namespace;
+        let subspace = self.fdb_subspace;
         match &self.storage {
             Storage::Beside { path, .. } => format!(
                 "The forum store at {} holds a format this build has no reader for. Development \
-                 reset: stop the relay and delete {} and the forum/ prefix of the large-value \
+                 reset: stop the relay and delete {} and the {ns}/ prefix of the large-value \
                  object store. It holds public forum posts and burn records only: no keys and \
                  no funds.",
                 path.display(),
                 path.display()
             ),
-            Storage::Shared(_) => "The shared forum store holds a format this build has no \
-                 reader for. Development reset: stop every relay of the cluster and clear the \
-                 FoundationDB keys under <fdb_subspace_prefix>forum-v1/ and the objects under \
-                 <bucket prefix>/forum/ in [registry.large_values]. They hold public forum posts \
-                 and burn records only: no keys and no funds."
-                .to_owned(),
+            Storage::Shared(_) => format!(
+                "The shared forum store holds a format this build has no reader for. Development \
+                 reset: stop every relay of the cluster and clear the FoundationDB keys under \
+                 <fdb_subspace_prefix>{subspace}/ and the objects under <bucket prefix>/{ns}/ in \
+                 [registry.large_values]. They hold public forum posts and burn records only: no \
+                 keys and no funds."
+            ),
         }
     }
 
@@ -242,9 +264,10 @@ impl Owner {
         };
         let reset = self.reset_text();
         let Some(store) = blocking(|| {
-            Store::open(
+            Store::open_with_namespace(
                 kv,
                 Arc::clone(&self.objects),
+                self.object_namespace,
                 network,
                 policy,
                 create,

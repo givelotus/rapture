@@ -1151,7 +1151,7 @@ impl RegistryConf {
         if self.directory.is_some() && self.hourly_quotas.driver == HourlyQuotaDriver::Local {
             owners.push(ReplicaLocalOwner::DirectoryEnrollmentQuotas);
         }
-        if self.forum.is_some() && local_driver {
+        if (self.forum.is_some() || self.lotus_payment.is_some()) && local_driver {
             owners.push(ReplicaLocalOwner::Forum);
         }
         if self.hourly_quotas.driver == HourlyQuotaDriver::Local
@@ -4668,6 +4668,32 @@ min_value_wei = "0"
         quota.timeout_ms = 100;
         quota.max_in_flight = 0;
         assert!(quota.validate().is_err());
+    }
+
+    #[test]
+    fn lotus_payment_reports_forum_as_replica_local_under_rocksdb_only() {
+        let mut conf = cluster_mode_conf();
+        conf.forum = None;
+        conf.lotus_payment = Some(super::LotusPaymentConf {
+            network: "lotus-testnet".into(),
+            exclusive: false,
+            min_value_atoms: 546,
+            group_writes_min_burn_atoms: 0,
+            group_writes_stamp_payee_branch_root: None,
+            group_writes_stamp_min_atoms: 0,
+            min_enrollment_burn_atoms: 0,
+        });
+        assert!(!conf
+            .replica_local_owners()
+            .contains(&super::ReplicaLocalOwner::Forum));
+
+        let cluster = conf.cluster.as_mut().unwrap();
+        cluster.driver = "rocksdb".into();
+        cluster.fdb_cluster_file = None;
+        cluster.fdb_subspace_prefix = None;
+        assert!(conf
+            .replica_local_owners()
+            .contains(&super::ReplicaLocalOwner::Forum));
     }
 
     #[test]
