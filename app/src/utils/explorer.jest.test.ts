@@ -2,7 +2,12 @@ import enUs from '../i18n/en-us'
 import frFr from '../i18n/fr-fr'
 import protocol from '../../../docs/protocol/chains/v1.json'
 import { PROTOCOL_CHAINS } from '@frank/wallet/chain/chains-registry'
-import { transactionExplorerUrl } from './explorer'
+import { displayTransactionId, transactionExplorerUrl } from './explorer'
+
+const MAINNET_LOTUS_WIRE_TXID =
+  '2229f1c2aa4fb4b9d14cf43b2c8ae8ec9a01fdc21b99271caf64806b549f4530'
+const MAINNET_LOTUS_DISPLAY_TXID =
+  '30459f546b8064af1c27991bc2fd019aece88a2c3bf44cd1b9b44faac2f12922'
 
 describe('transaction explorer links', () => {
   it("opens each network's own explorer, by canonical identifier", () => {
@@ -24,17 +29,61 @@ describe('transaction explorer links', () => {
     expect(transactionExplorerUrl('0x1', 'ethereum-sepolia')).toBe(
       'https://sepolia.etherscan.io/tx/0x1',
     )
-    expect(transactionExplorerUrl('ab'.repeat(32), 'lotus-mainnet')).toBe(
-      `https://explorer.lotus.net/tx/${'ab'.repeat(32)}`,
+    expect(
+      transactionExplorerUrl(MAINNET_LOTUS_WIRE_TXID, 'lotus-mainnet'),
+    ).toBe(`https://explorer.lotus.net/tx/${MAINNET_LOTUS_DISPLAY_TXID}`)
+    expect(
+      transactionExplorerUrl(MAINNET_LOTUS_WIRE_TXID, 'lotus-testnet'),
+    ).toBe(`https://explorer.lotus.net/tx/${MAINNET_LOTUS_DISPLAY_TXID}`)
+  })
+
+  it('reverses 32-byte Lotus wire txids to display order and leaves other chains unchanged', () => {
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, 'lotus-mainnet')).toBe(
+      MAINNET_LOTUS_DISPLAY_TXID,
     )
-    expect(transactionExplorerUrl('cd'.repeat(32), 'lotus-testnet')).toBe(
-      `https://explorer.lotus.net/tx/${'cd'.repeat(32)}`,
+    expect(
+      displayTransactionId(
+        `0x${MAINNET_LOTUS_WIRE_TXID.toUpperCase()}`,
+        'lotus-mainnet',
+      ),
+    ).toBe(MAINNET_LOTUS_DISPLAY_TXID)
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, 'lotus-testnet')).toBe(
+      MAINNET_LOTUS_DISPLAY_TXID,
+    )
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, 'lotus-regtest')).toBe(
+      MAINNET_LOTUS_DISPLAY_TXID,
+    )
+
+    // Non-64-hex values pass through unchanged instead of throwing.
+    expect(displayTransactionId('not-a-digest', 'lotus-mainnet')).toBe(
+      'not-a-digest',
+    )
+    expect(displayTransactionId(undefined, 'lotus-mainnet')).toBeUndefined()
+
+    // Non-Lotus chains already use display order.
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, 'monad-mainnet')).toBe(
+      MAINNET_LOTUS_WIRE_TXID,
+    )
+    expect(
+      displayTransactionId(`0x${MAINNET_LOTUS_WIRE_TXID}`, 'ethereum-mainnet'),
+    ).toBe(`0x${MAINNET_LOTUS_WIRE_TXID}`)
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, 'btc-mainnet')).toBe(
+      MAINNET_LOTUS_WIRE_TXID,
+    )
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, 'xec-mainnet')).toBe(
+      MAINNET_LOTUS_WIRE_TXID,
+    )
+    expect(displayTransactionId(MAINNET_LOTUS_WIRE_TXID, undefined)).toBe(
+      MAINNET_LOTUS_WIRE_TXID,
     )
   })
 
   it('gives a regtest network no link, never another network explorer', () => {
     expect(transactionExplorerUrl('0x123', 'monad-regtest')).toBeUndefined()
     expect(transactionExplorerUrl('0x123', 'xec-regtest')).toBeUndefined()
+    expect(
+      transactionExplorerUrl(MAINNET_LOTUS_WIRE_TXID, 'lotus-regtest'),
+    ).toBeUndefined()
   })
 
   it('gives no link for an alias, an unknown network or no network', () => {
