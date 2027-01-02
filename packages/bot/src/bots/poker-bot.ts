@@ -382,7 +382,7 @@ export class PokerBot implements FrankBotDefinition {
     await msgCtx.reply([
       {
         type: 'text',
-        text: `♠️ **Frank Texas Hold'em Poker**\n\nCommands:\n• \`/poker create [buyIn]\` - Create a table\n• \`/poker join\` - Join the current table\n• \`/poker start\` - Start the hand\n• \`/check\`, \`/call\`, \`/bet <amount>\`, \`/raise <amount>\`, \`/fold\`, \`/allin\` - Player actions\n• \`/poker status\` - View table status`,
+        text: `♠️ **Rapture Texas Hold'em Poker**\n\nCommands:\n• \`/poker create [buyIn]\` - Create a table\n• \`/poker join\` - Join the current table\n• \`/poker start\` - Start the hand\n• \`/check\`, \`/call\`, \`/bet <amount>\`, \`/raise <amount>\`, \`/fold\`, \`/allin\` - Player actions\n• \`/poker status\` - View table status`,
       },
     ])
   }

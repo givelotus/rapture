@@ -371,7 +371,7 @@ export class LiarsDiceBot implements FrankBotDefinition {
     await msgCtx.reply([
       {
         type: 'text',
-        text: `🎲 **Frank Liar's Dice (Perudo)**\n\nCommands:\n• \`/table create [buyIn]\` - Create a table\n• \`/table join\` - Join the current table\n• \`/start\` - Start the game (2+ players)\n• \`/bid <qty> <face>\` - Make a bid (e.g. \`/bid 3 4\`)\n• \`/liar\` - Call Liar on the current bid!\n• \`/status\` - View current table state`,
+        text: `🎲 **Rapture Liar's Dice (Perudo)**\n\nCommands:\n• \`/table create [buyIn]\` - Create a table\n• \`/table join\` - Join the current table\n• \`/start\` - Start the game (2+ players)\n• \`/bid <qty> <face>\` - Make a bid (e.g. \`/bid 3 4\`)\n• \`/liar\` - Call Liar on the current bid!\n• \`/status\` - View current table state`,
       },
     ])
   }

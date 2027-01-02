@@ -156,7 +156,7 @@ describe('model call settings', () => {
       [{ role: string; content: string }[]],
     ]
     expect(named[0][0].role).toBe('system')
-    expect(named[0][0].content).toMatch(/resident chatbot inside Frank/)
+    expect(named[0][0].content).toMatch(/resident chatbot inside Rapture/)
     expect(named[0].slice(1)).toEqual([
       { role: 'user', content: '[Sender\'s display name: "Ada"]\n\nhi' },
     ])

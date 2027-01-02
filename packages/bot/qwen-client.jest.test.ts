@@ -232,3 +232,95 @@ it.each(['corrupt', [], null])('rejects nonobject delta %j', async delta => {
   ])
   await expect(client().chat(messages)).rejects.toThrow(/invalid delta/)
 })
+
+it('passes enable_search and falls back cleanly without it on HTTP 400', async () => {
+  mockAxios
+    .mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400 },
+      }),
+    )
+    .mockImplementationOnce(async () => {
+      const stream = new PassThrough()
+      stream.end(sse('Fallback answer') + done)
+      return { data: stream }
+    })
+
+  const res = await client().chat(messages, { enableSearch: true })
+  expect(res).toEqual({
+    content: 'Fallback answer',
+    reasoning: '',
+    searchFallback: true,
+  })
+  expect(mockAxios).toHaveBeenCalledTimes(2)
+  expect(mockAxios.mock.calls[0][0].data.enable_search).toBe(true)
+  expect(mockAxios.mock.calls[1][0].data.enable_search).toBeUndefined()
+})
+
+it('passes tools and assembles streaming delta.tool_calls across SSE chunks', async () => {
+  const tools = [
+    {
+      type: 'function' as const,
+      function: {
+        name: 'lotus_network_summary',
+        description: 'Get Lotus summary',
+        parameters: { type: 'object', properties: {} },
+      },
+    },
+  ]
+  respond([
+    Buffer.from(
+      `data: ${JSON.stringify({
+        choices: [
+          {
+            index: 0,
+            delta: {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_1',
+                  type: 'function',
+                  function: { name: 'lookup_lotus_tx', arguments: '{"tx' },
+                },
+              ],
+            },
+          },
+        ],
+      })}\n\n` +
+        `data: ${JSON.stringify({
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    function: { arguments: 'id":"' + 'a'.repeat(64) + '"}' },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        })}\n\n` +
+        done,
+    ),
+  ])
+
+  const res = await client().chat(messages, { tools })
+  expect(mockAxios.mock.calls[0][0].data.tools).toEqual(tools)
+  expect(res).toEqual({
+    content: '',
+    reasoning: '',
+    toolCalls: [
+      {
+        id: 'call_1',
+        type: 'function',
+        function: {
+          name: 'lookup_lotus_tx',
+          arguments: JSON.stringify({ txid: 'a'.repeat(64) }),
+        },
+      },
+    ],
+  })
+})
