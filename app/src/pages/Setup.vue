@@ -622,40 +622,94 @@
                   data-test="replace-ack"
                 />
               </div>
-              <div class="setup-action-stack">
-                <template v-if="showPasskeyOptions">
+              <UiForm
+                method="post"
+                name="rapture-setup-signin"
+                autocomplete="on"
+                class="setup-login-form"
+                data-test="setup-login-form"
+                @submit="restoreFromRelayPassword"
+              >
+                <div class="column q-gutter-y-sm">
+                  <UiInput
+                    v-model="relayRestoreHandle"
+                    for-id="rapture-setup-login-username"
+                    name="username"
+                    type="text"
+                    outlined
+                    dense
+                    autocomplete="username"
+                    :label="$t('accountRecovery.login_username')"
+                    :placeholder="$t('relayBackup.restoreHandlePlaceholder')"
+                    :disabled="!mayBegin || busy"
+                    data-test="setup-login-username"
+                    @change="
+                      (e: Event) =>
+                        syncInputValue(e, v => (relayRestoreHandle = v))
+                    "
+                  />
+                  <UiInput
+                    v-model="relayRestorePassword"
+                    for-id="rapture-setup-login-password"
+                    name="password"
+                    type="password"
+                    outlined
+                    dense
+                    autocomplete="current-password"
+                    :label="$t('accountRecovery.login_password')"
+                    :disabled="!mayBegin || busy"
+                    data-test="setup-login-password"
+                    @change="
+                      (e: Event) =>
+                        syncInputValue(e, v => (relayRestorePassword = v))
+                    "
+                  />
+                </div>
+                <div
+                  class="setup-login-actions"
+                  data-test="setup-login-actions"
+                >
                   <UiButton
+                    type="submit"
                     color="primary"
                     unelevated
                     no-caps
-                    class="setup-primary-btn"
+                    class="setup-login-btn"
+                    :label="$t('accountRecovery.log_in')"
+                    :disabled="
+                      !mayBegin ||
+                      busy ||
+                      !relayRestoreHandle.trim() ||
+                      !relayRestorePassword
+                    "
+                    :loading="busy && relayRestoreMethod === 'password'"
+                    data-test="setup-login-submit"
+                  />
+                  <UiButton
+                    v-if="showPasskeyOptions"
+                    type="button"
+                    outline
+                    color="primary"
+                    no-caps
+                    class="setup-login-btn"
+                    icon="key"
+                    :label="$t('accountRecovery.passkey_login')"
                     data-test="passkey-login"
                     :disabled="!mayBegin || busy"
                     :aria-busy="busy ? 'true' : undefined"
                     @click="beginPasskey('login')"
-                  >
-                    <UiIcon name="key" size="20px" class="q-mr-sm" />
-                    <span>{{ $t('accountRecovery.passkey_login') }}</span>
-                  </UiButton>
-                  <p
-                    v-if="!passkeysSupported"
-                    class="text-caption setup-muted q-my-none"
-                    data-test="passkey-unsupported"
-                  >
-                    {{ $t('accountRecovery.passkey_unsupported') }}
-                  </p>
-                </template>
-                <UiButton
-                  outline
-                  color="primary"
-                  no-caps
-                  class="setup-action-btn"
-                  icon="lock"
-                  :label="$t('accountRecovery.sign_in_with_password')"
-                  data-test="restore-account"
-                  :disabled="!mayBegin || busy"
-                  @click="startRestore('password')"
-                />
+                  />
+                </div>
+                <p
+                  v-if="showPasskeyOptions && !passkeysSupported"
+                  class="text-caption setup-muted q-mt-xs q-mb-none"
+                  data-test="passkey-unsupported"
+                >
+                  {{ $t('accountRecovery.passkey_unsupported') }}
+                </p>
+              </UiForm>
+              <div class="setup-divider" aria-hidden="true" />
+              <div class="setup-action-stack">
                 <UiButton
                   outline
                   color="primary"
@@ -3148,18 +3202,34 @@ onBeforeUnmount(() => {
   line-height: 1.6;
   margin: 0 0 20px;
 }
+.setup-login-form {
+  margin: 0 0 18px;
+}
+.setup-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.setup-login-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  justify-content: center;
+  font-weight: 600;
+}
+.setup-divider {
+  height: 1px;
+  margin: 18px 0;
+  background: var(
+    --ui-border-subtle,
+    var(--q-color-border, rgba(128, 128, 128, 0.2))
+  );
+}
 .setup-action-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin: 0 0 20px;
-}
-.setup-primary-btn {
-  width: 100%;
-  min-height: 46px;
-  justify-content: center;
-  font-weight: 600;
-  letter-spacing: 0.01em;
 }
 .setup-action-btn {
   width: 100%;

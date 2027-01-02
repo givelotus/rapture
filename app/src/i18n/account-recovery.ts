@@ -7,7 +7,10 @@ export const en = {
   passkey_existing: 'Use existing passkey',
   passkey_new: 'Create new passkey',
   passkey_create: 'Create with Passkey',
-  passkey_login: 'Sign in with Passkey',
+  passkey_login: 'Log in with Passkey',
+  log_in: 'Log in',
+  login_username: 'Username',
+  login_password: 'Password',
   sign_in_with_password: 'Sign in with Username & Password',
   restore_backup_codes: 'Restore backup codes',
   passkey_verification_unreachable:
@@ -238,6 +241,9 @@ export const fr = {
   passkey_new: 'Créer une nouvelle clé',
   passkey_create: 'Créer avec une clé d’accès',
   passkey_login: 'Se connecter avec une clé d’accès',
+  log_in: 'Se connecter',
+  login_username: 'Identifiant',
+  login_password: 'Mot de passe',
   sign_in_with_password: 'Se connecter avec identifiant et mot de passe',
   restore_backup_codes: 'Restaurer des codes de secours',
   passkey_verification_unreachable:

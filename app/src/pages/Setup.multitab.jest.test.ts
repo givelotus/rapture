@@ -133,7 +133,10 @@ describe('Setup.vue Multi-Tab Awareness & Takeover', () => {
       false,
     )
     expect(view.find('[data-test="new-account"]').exists()).toBe(false)
-    expect(view.find('[data-test="restore-account"]').exists()).toBe(false)
+    expect(view.find('[data-test="setup-login-form"]').exists()).toBe(false)
+    expect(view.find('[data-test="setup-login-submit"]').exists()).toBe(false)
+    expect(view.find('[data-test="passkey-login"]').exists()).toBe(false)
+    expect(view.find('[data-test="restore-backup-codes"]').exists()).toBe(false)
     expect(view.find('[data-test="legacy-phrase"]').exists()).toBe(false)
     expect(view.find('[data-test="account-error"]').exists()).toBe(false)
 
@@ -152,7 +155,10 @@ describe('Setup.vue Multi-Tab Awareness & Takeover', () => {
     expect(view.get('[data-test="switch-tab-btn"]').exists()).toBe(true)
     for (const action of [
       'new-account',
-      'restore-account',
+      'setup-login-form',
+      'setup-login-submit',
+      'passkey-login',
+      'restore-backup-codes',
       'reset-account-storage',
     ]) {
       expect(view.find(`[data-test="${action}"]`).exists()).toBe(false)

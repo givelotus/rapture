@@ -448,12 +448,8 @@ describe('Setup page advanced relay configuration', () => {
     })
 
     const view = render()
-    // Click Restore Frank Account
-    await view.get('[data-test="restore-account"]').trigger('click')
-    await flushPromises()
-
-    // Mode is now restore-shares (switch to Recovery Codes tab)
-    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    // Click Restore backup codes (opens restore-shares on the codes tab directly)
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
     await flushPromises()
     await view
       .get('[data-test="confirm-shares"] input')
@@ -481,9 +477,7 @@ describe('Setup page advanced relay configuration', () => {
 
   test('restore does not ask for a display name before verifying the root', async () => {
     const view = render()
-    await view.get('[data-test="restore-account"]').trigger('click')
-    await flushPromises()
-    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
     await flushPromises()
     expect(view.find('[data-test="display-name"]').exists()).toBe(false)
     await view.get('[data-test="confirm-shares"] input').setValue('s1')
@@ -671,9 +665,7 @@ describe('Setup page advanced relay configuration', () => {
     })
 
     const view = render()
-    await view.get('[data-test="restore-account"]').trigger('click')
-    await flushPromises()
-    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
     await flushPromises()
 
     await view
@@ -721,9 +713,7 @@ describe('Setup page advanced relay configuration', () => {
     })
 
     const view = render()
-    await view.get('[data-test="restore-account"]').trigger('click')
-    await flushPromises()
-    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
     await flushPromises()
 
     await view
@@ -771,9 +761,7 @@ describe('Setup page advanced relay configuration', () => {
     })
 
     const view = render()
-    await view.get('[data-test="restore-account"]').trigger('click')
-    await flushPromises()
-    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
     await flushPromises()
 
     await view
@@ -840,9 +828,7 @@ describe('Setup page restore from more shares than the threshold', () => {
   })
   async function enterShares(lines: string) {
     const view = render()
-    await view.get('[data-test="restore-account"]').trigger('click')
-    await flushPromises()
-    await view.get('[data-test="restore-tab-codes"]').trigger('click')
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
     await flushPromises()
     expect(view.text()).toContain(
       en.accountRecovery.enter_at_least_the_threshold_number_of_shares,
@@ -987,9 +973,9 @@ describe('Setup restore 3-way tab toggle', () => {
   })
 
   test('defaults to Username / Password and switches cleanly across all 3 restore tabs', async () => {
+    mockCurrentRoute.value.query = { mode: 'restore' }
     const view = render()
     try {
-      await view.get('[data-test="restore-account"]').trigger('click')
       await flushPromises()
 
       const tabButtons = view.findAll('[role="tab"]')
@@ -1074,6 +1060,7 @@ describe('Setup restore 3-way tab toggle', () => {
   })
 
   test('renders password-manager-compatible login form with custom relay outside the form and syncs native change events', async () => {
+    mockCurrentRoute.value.query = { mode: 'restore' }
     const view = mount(Setup, {
       global: {
         mocks: { $t: t, $router: { push: mockPush, replace: mockReplace } },
@@ -1096,7 +1083,6 @@ describe('Setup restore 3-way tab toggle', () => {
       },
     })
     try {
-      await view.get('[data-test="restore-account"]').trigger('click')
       await flushPromises()
 
       const panel = view.get('[data-test="restore-panel-password"]')
@@ -1204,7 +1190,7 @@ describe('Setup restore 3-way tab toggle', () => {
     }
   })
 
-  test('P1-2: password restore not_found displays handle/password error instead of Passkey error', async () => {
+  test('P1-2: inline choice-screen login not_found displays handle/password error instead of Passkey error', async () => {
     const relayBackup = await import('../accounts/relay-vault-backup')
     const spy = jest
       .spyOn(relayBackup, 'restoreRelayVaultBackupWithOpaquePassword')
@@ -1213,20 +1199,24 @@ describe('Setup restore 3-way tab toggle', () => {
       )
     const view = render()
     try {
-      await view.get('[data-test="restore-account"]').trigger('click')
-      await flushPromises()
       await view
-        .get('[data-test="restore-relay-handle-input"] input')
+        .get('[data-test="setup-login-username"] input')
         .setValue('nobody')
       await view
-        .get('[data-test="restore-relay-password-input"] input')
+        .get('[data-test="setup-login-password"] input')
         .setValue('wrong-password-1234')
       await flushPromises()
-      await view
-        .get('[data-test="restore-relay-password-form-el"]')
-        .trigger('submit')
+      expect(
+        view.get('[data-test="setup-login-submit"]').attributes('disabled'),
+      ).toBeUndefined()
+      await view.get('[data-test="setup-login-form"]').trigger('submit')
       await flushPromises()
 
+      expect(spy).toHaveBeenCalledWith(
+        expect.any(String),
+        'nobody',
+        'wrong-password-1234',
+      )
       const errText = view.get('[data-test="account-error"]').text()
       expect(errText).toBe(t('relayBackup.errorInvalidCredentials'))
       expect(errText).not.toMatch(/Passkey/i)
@@ -1365,18 +1355,14 @@ describe('Setup restore 3-way tab toggle', () => {
         .findComponent('[data-test="replace-ack"]')
         .vm.$emit('update:modelValue', true)
       await flushPromises()
-      await view.get('[data-test="restore-account"]').trigger('click')
-      await flushPromises()
       await view
-        .get('[data-test="restore-relay-handle-input"] input')
+        .get('[data-test="setup-login-username"] input')
         .setValue('alice')
       await view
-        .get('[data-test="restore-relay-password-input"] input')
+        .get('[data-test="setup-login-password"] input')
         .setValue('my-relay-password-2026')
       await flushPromises()
-      await view
-        .get('[data-test="restore-relay-password-form-el"]')
-        .trigger('submit')
+      await view.get('[data-test="setup-login-form"]').trigger('submit')
       await flushPromises()
 
       expect(sealSpy).toHaveBeenCalledWith('my-relay-password-2026')
@@ -1393,6 +1379,63 @@ describe('Setup restore 3-way tab toggle', () => {
         pendingIdentityAddress: null,
         pendingLotusAddress: null,
       })
+      view.unmount()
+    }
+  })
+
+  test('inline choice-screen login form has password-manager attributes, syncs native change events, and sits next to Passkey login', async () => {
+    const view = mount(Setup, {
+      global: {
+        mocks: { $t: t, $router: { push: mockPush, replace: mockReplace } },
+        stubs: {
+          UiHeader: { template: '<header><slot /></header>' },
+          UiToolbar: { template: '<div><slot /></div>' },
+          UiPageContainer: { template: '<main><slot /></main>' },
+          UiPage: { template: '<div><slot /></div>' },
+          UiIcon: { template: '<i />' },
+          UiCheckbox: true,
+          UiAccordion: {
+            props: ['label', 'caption'],
+            template: '<div class="ui-accordion-stub"><slot /></div>',
+          },
+          UiCard: { template: '<div><slot /></div>' },
+          UiCardSection: { template: '<div><slot /></div>' },
+          UiCardActions: { template: '<div><slot /></div>' },
+          UiAvatar: { template: '<span><slot /></span>' },
+        },
+      },
+    })
+    try {
+      const form = view.get('[data-test="setup-login-form"]')
+      expect(form.attributes('method')).toBe('post')
+      expect(form.attributes('autocomplete')).toBe('on')
+
+      const usernameInput = form.get('[data-test="setup-login-username"] input')
+      expect(usernameInput.attributes('name')).toBe('username')
+      expect(usernameInput.attributes('autocomplete')).toBe('username')
+
+      const passwordInput = form.get('[data-test="setup-login-password"] input')
+      expect(passwordInput.attributes('type')).toBe('password')
+      expect(passwordInput.attributes('name')).toBe('password')
+      expect(passwordInput.attributes('autocomplete')).toBe('current-password')
+
+      const actions = form.get('[data-test="setup-login-actions"]')
+      const submitBtn = actions.get('[data-test="setup-login-submit"]')
+      const passkeyBtn = actions.get('[data-test="passkey-login"]')
+      expect(submitBtn.attributes('type')).toBe('submit')
+      expect(passkeyBtn.attributes('type')).toBe('button')
+      expect(submitBtn.attributes('disabled')).toBeDefined()
+
+      const userEl = usernameInput.element as HTMLInputElement
+      const passEl = passwordInput.element as HTMLInputElement
+      userEl.value = 'alice'
+      userEl.dispatchEvent(new Event('change', { bubbles: true }))
+      passEl.value = 'correct-horse-battery-staple'
+      passEl.dispatchEvent(new Event('change', { bubbles: true }))
+      await flushPromises()
+
+      expect(submitBtn.attributes('disabled')).toBeUndefined()
+    } finally {
       view.unmount()
     }
   })
