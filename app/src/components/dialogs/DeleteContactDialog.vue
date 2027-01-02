@@ -59,7 +59,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useContactStore } from 'src/stores/contacts'
-import { useChatStore } from 'src/stores/chats'
 import { accountSession } from 'src/accounts/session'
 import {
   UiButton,
@@ -102,6 +101,7 @@ async function confirm() {
       if (!capturedConversationId) {
         throw new Error('Missing conversation ID for conversation deletion')
       }
+      const { useChatStore } = await import('src/stores/chats')
       await useChatStore().deleteChat(capturedConversationId)
     } else {
       await contacts.deleteContact(capturedAddress)
