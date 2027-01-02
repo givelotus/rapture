@@ -1052,22 +1052,61 @@ it("Start Conversation without a subject reopens the peer's thread dismissed fro
   }
 })
 
-it('a group menu offers no mute it cannot honor; a direct chat offers Mute', async () => {
+it('offers Mute 1h/8h/forever and Unmute in the header contextual menu for both group and direct chats', async () => {
   const app = await mountedConversations()
   try {
     const group = admittedGroup(app.chats, 'a', 'Protocol Team')
     await settle()
     await app.select(group.id)
-    const menuItem = () =>
-      app.root.getComponent(ChatLayout).find('[data-testid="chat-menu-notify"]')
-    expect(menuItem().exists()).toBe(false)
-    expect(app.root.getComponent(ChatLayout).text()).not.toContain(
-      translate('chatLayout.unmute'),
+    const layout = () => app.root.getComponent(ChatLayout)
+    expect(layout().find('[data-testid="chat-menu-mute-1h"]').exists()).toBe(
+      true,
+    )
+    expect(layout().find('[data-testid="chat-menu-mute-8h"]').exists()).toBe(
+      true,
+    )
+    expect(
+      layout().find('[data-testid="chat-menu-mute-forever"]').exists(),
+    ).toBe(true)
+    expect(layout().find('[data-testid="chat-menu-unmute"]').exists()).toBe(
+      false,
     )
 
+    // Muting switches the menu to Unmute
+    await layout().get('[data-testid="chat-menu-mute-1h"]').trigger('click')
+    await settle()
+    expect(layout().find('[data-testid="chat-menu-unmute"]').exists()).toBe(
+      true,
+    )
+    expect(layout().find('[data-testid="chat-menu-mute-1h"]').exists()).toBe(
+      false,
+    )
+
+    // Unmuting restores the Mute options
+    await layout().get('[data-testid="chat-menu-unmute"]').trigger('click')
+    await settle()
+    expect(layout().find('[data-testid="chat-menu-mute-1h"]').exists()).toBe(
+      true,
+    )
+
+    // Direct 1:1 chat also offers Mute 1h/8h/forever and Unmute
     await app.create(PEER, '', false)
-    expect(menuItem().exists()).toBe(true)
-    expect(menuItem().text()).toBe(translate('chatLayout.mute'))
+    expect(layout().find('[data-testid="chat-menu-mute-1h"]').exists()).toBe(
+      true,
+    )
+    expect(layout().find('[data-testid="chat-menu-mute-8h"]').exists()).toBe(
+      true,
+    )
+    expect(
+      layout().find('[data-testid="chat-menu-mute-forever"]').exists(),
+    ).toBe(true)
+    await layout()
+      .get('[data-testid="chat-menu-mute-forever"]')
+      .trigger('click')
+    await settle()
+    expect(layout().find('[data-testid="chat-menu-unmute"]').exists()).toBe(
+      true,
+    )
   } finally {
     app.root.unmount()
   }

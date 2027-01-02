@@ -386,6 +386,8 @@ export interface GroupConversationState {
     maxUses?: number
     expiresAt?: number
   }
+  /** Admin-only local preference: automatically approve valid pending join requests while online. */
+  autoApproveInviteLink?: boolean
   /** Cached pending join requests fetched by an admin from the relay. */
   pendingJoinRequests?: GroupJoinRequestWire[]
   epochFrame: GroupEpochCertificate
@@ -1880,6 +1882,23 @@ function validateStoredGroupConversation(conv: Conversation): void {
 
 const GROUP_JOIN_HEX_32_BYTES_RE = /^[0-9a-f]{64}$/i
 
+const autoApproveTrackers = new WeakMap<
+  object,
+  { inFlight: Set<string>; failed: Set<string> }
+>()
+
+function getAutoApproveTracker(store: object): {
+  inFlight: Set<string>
+  failed: Set<string>
+} {
+  let tracker = autoApproveTrackers.get(store)
+  if (!tracker) {
+    tracker = { inFlight: new Set(), failed: new Set() }
+    autoApproveTrackers.set(store, tracker)
+  }
+  return tracker
+}
+
 export function normalizeGroupJoinRequestInput(input: {
   groupId: unknown
   homeRelay: unknown
@@ -1925,13 +1944,71 @@ export function normalizeGroupJoinRequestInput(input: {
   }
 }
 
-function activeIdentityPrivateKey(wallet?: WalletHandle): Uint8Array | null {
-  const candidate = (wallet ?? messagingWallet()) as unknown as {
+function extractIdentityPrivateKeyHex(wallet: unknown): string | undefined {
+  if (!wallet || typeof wallet !== 'object') return undefined
+  const candidate = wallet as {
     identity?: { toPrivateKeyHex?: () => string }
+    toPrivateKeyHex?: () => string
   }
-  const hex = candidate?.identity?.toPrivateKeyHex?.()
-  if (!hex || !/^(?:0x)?[0-9a-f]{64}$/i.test(hex)) return null
-  return hexToBytes(hex)
+  return (
+    candidate.identity?.toPrivateKeyHex?.() ?? candidate.toPrivateKeyHex?.()
+  )
+}
+
+function activeIdentityPrivateKey(wallet?: WalletHandle): Uint8Array | null {
+  const candidates: unknown[] = [wallet, messagingWallet()]
+  if (typeof accountSession.peekWallet === 'function') {
+    try {
+      candidates.push(accountSession.peekWallet())
+    } catch {
+      // Ignore if session wallet is not yet available synchronously.
+    }
+  }
+  for (const candidate of candidates) {
+    const hex = extractIdentityPrivateKeyHex(candidate)
+    if (hex && /^(?:0x)?[0-9a-f]{64}$/i.test(hex)) {
+      return hexToBytes(hex)
+    }
+  }
+  return null
+}
+
+async function resolveActiveIdentityPrivateKey(
+  wallet?: WalletHandle,
+): Promise<Uint8Array | null> {
+  const direct = activeIdentityPrivateKey(wallet)
+  if (direct) return direct
+  if (
+    accountSession.state.status === 'ready' &&
+    typeof accountSession.getWallet === 'function'
+  ) {
+    try {
+      const runtimeWallet = await accountSession.getWallet()
+      const hex = extractIdentityPrivateKeyHex(runtimeWallet)
+      if (hex && /^(?:0x)?[0-9a-f]{64}$/i.test(hex)) {
+        return hexToBytes(hex)
+      }
+    } catch {
+      // Fall through to null so caller handles IDENTITY_UNAVAILABLE.
+    }
+  }
+  return null
+}
+
+async function resolveGroupAdminAuthorityKeyAsync(
+  state: GroupConversationState | undefined,
+  ownAddress: string | null | undefined,
+  wallet?: WalletHandle,
+): Promise<Uint8Array | null> {
+  if (!state) return null
+  const direct = resolveGroupAdminAuthorityKey(
+    state,
+    ownAddress ?? null,
+    wallet,
+  )
+  if (direct) return direct
+  if (!isRosterAdminAddress(state.roster, ownAddress)) return null
+  return resolveActiveIdentityPrivateKey(wallet)
 }
 
 function isRosterAdminAddress(
@@ -2091,6 +2168,7 @@ function applyAuthenticatedGroupEpoch(
     avatar: roster.avatar,
     epochHeaders: nextHeaders.length > 0 ? nextHeaders : undefined,
     activeInvite: previous?.activeInvite,
+    autoApproveInviteLink: previous?.autoApproveInviteLink,
     pendingJoinRequests: previous?.pendingJoinRequests,
     epochFrame: certificate,
     epochHistory: history,
@@ -10195,7 +10273,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10253,7 +10331,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10272,13 +10350,108 @@ export const useChatStore = defineStore('chats', {
       }
       await this.flushPersistence?.()
     },
+    /** Admin-only: toggle automatic approval of valid pending join requests for this group. */
+    async setGroupAutoApproveInviteLink(input: {
+      conversationId: string
+      enabled: boolean
+      relayClient?: GroupRelayClient
+      wallet?: WalletHandle
+    }): Promise<void> {
+      const conv = this.conversations[input.conversationId]
+      if (!conv || conv.kind !== 'group' || !conv.groupState) {
+        throw new Error('Group conversation not found')
+      }
+      const next = Boolean(input.enabled)
+      conv.groupState.autoApproveInviteLink = next
+      const tracker = getAutoApproveTracker(this)
+      const prefix = `${input.conversationId}:`
+      for (const key of Array.from(tracker.failed)) {
+        if (key.startsWith(prefix)) tracker.failed.delete(key)
+      }
+      await this.flushPersistence?.()
+      if (next && (conv.groupState.pendingJoinRequests?.length ?? 0) > 0) {
+        await this.autoApprovePendingJoinRequests({
+          conversationId: input.conversationId,
+          relayClient: input.relayClient,
+          wallet: input.wallet,
+        })
+      }
+    },
+    /** Admin-only: auto-approve valid pending join requests when `autoApproveInviteLink` is enabled, deduplicated per request. */
+    async autoApprovePendingJoinRequests(input: {
+      conversationId: string
+      relayClient?: GroupRelayClient
+      wallet?: WalletHandle
+    }): Promise<void> {
+      const conv = this.conversations[input.conversationId]
+      if (
+        !conv ||
+        conv.kind !== 'group' ||
+        conv.membershipStatus !== 'joined' ||
+        !conv.groupState ||
+        conv.groupState.autoApproveInviteLink !== true
+      ) {
+        return
+      }
+      const ownAddress = await getOwnCanonicalAddress().catch(() => null)
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
+        conv.groupState,
+        ownAddress,
+        input.wallet,
+      )
+      if (!adminKey) return
+      const pending = [...(conv.groupState.pendingJoinRequests ?? [])]
+      if (pending.length === 0) return
+      const tracker = getAutoApproveTracker(this)
+      for (const req of pending) {
+        const current = this.conversations[input.conversationId]
+        if (
+          !current ||
+          current.kind !== 'group' ||
+          current.groupState?.autoApproveInviteLink !== true
+        ) {
+          break
+        }
+        const key = `${input.conversationId}:${req.requestId}`
+        if (tracker.inFlight.has(key) || tracker.failed.has(key)) continue
+        let memberAddress: string | null = null
+        try {
+          memberAddress = directoryAddress(req.identityPubKey) || null
+        } catch {
+          memberAddress = null
+        }
+        if (!memberAddress) {
+          tracker.failed.add(key)
+          continue
+        }
+        tracker.inFlight.add(key)
+        try {
+          await this.approveGroupJoinRequest({
+            conversationId: input.conversationId,
+            request: req,
+            memberAddress,
+            relayClient: input.relayClient,
+            wallet: input.wallet,
+          })
+        } catch (err) {
+          tracker.failed.add(key)
+          console.warn(
+            `[chats] Auto-approve join request ${req.requestId} failed for ${input.conversationId}:`,
+            err,
+          )
+        } finally {
+          tracker.inFlight.delete(key)
+        }
+      }
+    },
     /** Admin-only: fetch pending verified join requests from the relay (`C3`). */
     async refreshGroupJoinRequests(input: {
       conversationId: string
       relayClient?: GroupRelayClient
       wallet?: WalletHandle
     }): Promise<GroupJoinRequestWire[]> {
-      return groupRun(
+      let shouldAutoApprove = false
+      const requests = await groupRun(
         this,
         `join-requests:${input.conversationId}`,
         async () => {
@@ -10287,7 +10460,7 @@ export const useChatStore = defineStore('chats', {
           const checkContext = captureGroupContext(this, conv)
           const expectedGroupId = conv.groupState.groupIdHex
           const ownAddress = await getOwnCanonicalAddress()
-          const adminKey = resolveGroupAdminAuthorityKey(
+          const adminKey = await resolveGroupAdminAuthorityKeyAsync(
             conv.groupState,
             ownAddress,
             input.wallet,
@@ -10297,7 +10470,7 @@ export const useChatStore = defineStore('chats', {
             input.relayClient ??
             this.getGroupRelayClient(conv.groupState.homeRelay)
           if (typeof client.listGroupJoinRequests !== 'function') return []
-          const requests = await client.listGroupJoinRequests(
+          const fetched = await client.listGroupJoinRequests(
             expectedGroupId,
             adminKey,
           )
@@ -10315,10 +10488,24 @@ export const useChatStore = defineStore('chats', {
             current.kind === 'group' &&
             current.groupState?.groupIdHex === expectedGroupId
           ) {
-            current.groupState.pendingJoinRequests = requests
+            current.groupState.pendingJoinRequests = fetched
+            shouldAutoApprove = Boolean(
+              current.groupState.autoApproveInviteLink && fetched.length > 0,
+            )
           }
-          return requests
+          return fetched
         },
+      )
+      if (shouldAutoApprove) {
+        await this.autoApprovePendingJoinRequests({
+          conversationId: input.conversationId,
+          relayClient: input.relayClient,
+          wallet: input.wallet,
+        })
+      }
+      return (
+        this.conversations[input.conversationId]?.groupState
+          ?.pendingJoinRequests ?? requests
       )
     },
     /** Admin-only: verify `inviteProof` + `joinerSig`, invite the joiner, and delete the request (`C3`). */
@@ -10334,7 +10521,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10416,7 +10603,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10449,9 +10636,9 @@ export const useChatStore = defineStore('chats', {
           normalized,
         )
       }
-      const identityPrivateKey =
-        activeIdentityPrivateKey(input.wallet) ??
-        (input.wallet ? activeIdentityPrivateKey() : null)
+      const identityPrivateKey = await resolveActiveIdentityPrivateKey(
+        input.wallet,
+      )
       if (!identityPrivateKey) {
         throw new TabRpcError(
           'IDENTITY_UNAVAILABLE',

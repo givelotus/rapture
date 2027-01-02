@@ -680,6 +680,55 @@ describe('tab-rpc-handlers & follower store proxying', () => {
     })
   })
 
+  it('falls back to accountSession.getWallet() when messagingWallet is unset and session is ready', async () => {
+    const { accountSession } = require('../accounts/session')
+    const chats = useChatStore()
+    const tabCoordinator = useTabCoordinatorStore()
+    tabCoordinator.role = 'leader'
+
+    const mockRelaySubmit = jest.fn(async () => ({
+      requestId: 'ee'.repeat(32),
+      inviteId: 'ff'.repeat(16),
+      pkInvite: '02' + '11'.repeat(32),
+      identityPubKey: '02' + '22'.repeat(32),
+      requestNonce: 'aa'.repeat(16),
+      inviteProof: 'bb'.repeat(64),
+      joinerSig: 'cc'.repeat(64),
+      createdAt: 1_700_000_000_000,
+    }))
+
+    const prevStatus = accountSession.state.status
+    accountSession.state.status = 'ready'
+    const peekSpy = jest
+      .spyOn(accountSession, 'peekWallet')
+      .mockReturnValue(null)
+    const getWalletSpy = jest
+      .spyOn(accountSession, 'getWallet')
+      .mockResolvedValue({
+        identity: {
+          toPrivateKeyHex: () => '33'.repeat(32),
+        },
+      } as never)
+
+    try {
+      const res = await chats.submitGroupJoinRequest({
+        groupId: 'cd'.repeat(32),
+        homeRelay: 'https://relay.rapture.im',
+        inviteToken: 'ab'.repeat(32),
+        relayClient: {
+          submitGroupJoinRequest: mockRelaySubmit,
+        } as never,
+      })
+      expect(getWalletSpy).toHaveBeenCalledTimes(1)
+      expect(res.requestId).toBe('ee'.repeat(32))
+      expect(mockRelaySubmit).toHaveBeenCalledTimes(1)
+    } finally {
+      peekSpy.mockRestore()
+      getWalletSpy.mockRestore()
+      accountSession.state.status = prevStatus
+    }
+  })
+
   it('rejects malformed chats.submitGroupJoinRequest params with INVALID_PARAMS before invoking store or wallet', async () => {
     const channelName = 'rapture:tab-rpc:test-submit-group-join-invalid'
     const chats = useChatStore()

@@ -68,6 +68,17 @@
             <UiCardSection v-if="requestError">
               <UiBanner role="alert" data-test="join-group-request-error">
                 {{ requestError }}
+                <template v-if="needsUnlock" #action>
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    :label="$t('groupChat.inviteUnlockToJoinBtn')"
+                    data-test="join-group-error-unlock-btn"
+                    @click="goToOnboard"
+                  />
+                </template>
               </UiBanner>
             </UiCardSection>
 
@@ -86,6 +97,15 @@
                 :label="$t('groupChat.inviteOpenGroupBtn')"
                 data-test="join-group-open-btn"
                 @click="openGroup"
+              />
+              <UiButton
+                v-else-if="isLocked"
+                color="primary"
+                unelevated
+                no-caps
+                :label="$t('groupChat.inviteUnlockToJoinBtn')"
+                data-test="join-group-unlock-btn"
+                @click="goToOnboard"
               />
               <UiButton
                 v-else-if="!isSignedIn"
@@ -180,8 +200,14 @@ export default defineComponent({
     const submitting = ref(false)
     const requestSubmitted = ref(false)
     const requestError = ref('')
+    const needsUnlock = ref(false)
 
     const isSignedIn = computed(() => accountStatus.status === 'ready')
+    const isLocked = computed(
+      () =>
+        accountStatus.status === 'locked' ||
+        (accountStatus as { locked?: boolean }).locked === true,
+    )
 
     const groupConvId = computed(() =>
       payload.value ? groupConversationUuid(payload.value.groupId) : '',
@@ -257,6 +283,7 @@ export default defineComponent({
       if (!payload.value || submitting.value || requestSubmitted.value) return
       submitting.value = true
       requestError.value = ''
+      needsUnlock.value = false
       try {
         await chatStore.submitGroupJoinRequest({
           groupId: payload.value.groupId,
@@ -266,6 +293,7 @@ export default defineComponent({
         requestSubmitted.value = true
       } catch (err) {
         if (err instanceof TabRpcError && err.code === 'IDENTITY_UNAVAILABLE') {
+          needsUnlock.value = true
           requestError.value = t('groupChat.inviteIdentityUnavailable')
         } else {
           requestError.value =
@@ -302,7 +330,9 @@ export default defineComponent({
       submitting,
       requestSubmitted,
       requestError,
+      needsUnlock,
       isSignedIn,
+      isLocked,
       alreadyJoined,
       openGroup,
       goToOnboard,
