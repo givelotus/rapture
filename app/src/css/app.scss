@@ -126,13 +126,14 @@ body {
 .chat-message-inline-meta {
   float: inline-end;
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  margin-inline-start: 0.65rem;
+  align-items: center;
+  gap: 0.35rem;
+  margin-inline-start: 0.6rem;
+  margin-top: 2px;
   white-space: nowrap;
   max-width: 100%;
   font-size: 0.75em;
-  line-height: inherit;
+  line-height: 1.2;
 }
 
 .chat-message-inline-meta--sent {
@@ -167,9 +168,37 @@ body.body--dark {
   }
 }
 
-// Reveal the message bubble overflow trigger cleanly on hover/focus while keeping it visible on touch devices.
+// Reveal the message bubble overflow trigger out-of-flow on hover/focus without shifting bubble width,
+// while keeping it in-flow on touch devices.
+.q-message-text--sent .suffix-buttons--confirmed {
+  right: calc(100% + 4px);
+
+  &::before {
+    left: 100%;
+  }
+}
+
+.q-message-text--received .suffix-buttons--confirmed {
+  left: calc(100% + 4px);
+
+  &::before {
+    right: 100%;
+  }
+}
+
+.q-message-text:hover .suffix-buttons--confirmed,
+.q-message-text:focus-within .suffix-buttons--confirmed {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .q-message-text:hover .suffix-action-btn--overflow,
 .q-message-text:focus-within .suffix-action-btn--overflow {
+  width: auto;
+  min-width: 20px;
+  height: auto;
+  min-height: 20px;
+  padding: 0 2px;
   opacity: 1;
 }
 

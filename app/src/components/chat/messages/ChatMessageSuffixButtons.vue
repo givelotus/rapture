@@ -175,15 +175,52 @@ export default defineComponent({
 .suffix-buttons {
   display: inline-flex;
   align-items: center;
+  margin-inline-start: 4px;
+}
+.suffix-buttons--confirmed {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  margin-inline-start: 0;
+  padding: 1px 2px;
+  border-radius: 999px;
+  background: var(--q-color-bg-surface, var(--q-message-color));
+  color: var(--q-color-text, var(--q-message-text-received));
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.suffix-buttons--confirmed::before {
+  content: '';
+  position: absolute;
+  inset-block: -4px;
+  width: 8px;
+}
+.suffix-buttons--confirmed:hover,
+.suffix-buttons--confirmed:focus-within,
+.suffix-buttons--open {
+  opacity: 1;
+  pointer-events: auto;
 }
 .suffix-action-btn {
-  padding: 2px;
-  min-width: 24px;
-  min-height: 24px;
+  padding: 0 2px;
+  min-width: 20px;
+  min-height: 20px;
+  line-height: 1;
   color: inherit;
 }
 
 .suffix-action-btn--overflow {
+  width: 0;
+  min-width: 0;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
   opacity: 0;
   transition: opacity 140ms ease;
 }
@@ -191,11 +228,42 @@ export default defineComponent({
 .suffix-buttons--confirmed:hover .suffix-action-btn--overflow,
 .suffix-buttons--confirmed:focus-within .suffix-action-btn--overflow,
 .suffix-buttons--open .suffix-action-btn--overflow {
+  width: auto;
+  min-width: 20px;
+  height: auto;
+  min-height: 20px;
+  padding: 0 2px;
   opacity: 1;
 }
 
 @media (hover: none) {
+  .suffix-buttons--confirmed {
+    position: static;
+    top: auto;
+    right: auto;
+    left: auto;
+    transform: none;
+    margin-inline-start: 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    box-shadow: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .suffix-buttons--confirmed::before {
+    display: none;
+  }
+
   .suffix-action-btn--overflow {
+    width: auto;
+    min-width: 20px;
+    height: auto;
+    min-height: 20px;
+    padding: 0 2px;
+    overflow: visible;
     opacity: 1;
   }
 }
