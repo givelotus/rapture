@@ -4412,3 +4412,239 @@ async fn paired_contact_zero_stamp_dm_succeeds_while_stranger_zero_stamp_rejecte
 
     fixture.stop().await;
 }
+
+#[tokio::test]
+async fn shared_lotus_forum_store_prevents_split_brain_and_survives_restart() {
+    use crate::registry::{Registry, RegistryBackends};
+    use crate::store::{
+        db::Db,
+        directory_store::DirectoryBackend,
+        groups::GroupBackend,
+        kv_store::RocksDbKvStore,
+        large_values::{LocalFsObjectStore, ObjectStore},
+    };
+
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![url]);
+    let policy = crate::forum::policy(0, Address([0; 20]));
+
+    let probe_frame = encode_topic_post_submission(
+        "lotus-testnet",
+        "lotus",
+        b"shared fdb store post",
+        vec![vec![0x07]],
+    );
+    let probe_event = parse_topic_event(&probe_frame, "lotus-testnet").unwrap();
+    let post_hash = *probe_event.target_hash();
+    let commitment = *probe_event.commitment();
+
+    let burn_raw = build_v7_tx(
+        [0x51; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 5_000,
+            branches: vec![commitment],
+        }],
+    );
+    let decoded = decode_lotus_tx(&burn_raw, testnet_chain_id()).unwrap();
+    let post_frame = encode_topic_post_submission(
+        "lotus-testnet",
+        "lotus",
+        b"shared fdb store post",
+        vec![burn_raw],
+    );
+
+    let root = tempdir::TempDir::new("lotus-forum-shared-store").unwrap();
+    let shared_lotus_kv: Arc<dyn crate::store::kv_store::RelayKvStore> =
+        Arc::new(RocksDbKvStore::open_temporary().unwrap());
+    let shared_objects: Arc<dyn ObjectStore> = Arc::new(LocalFsObjectStore::temporary());
+
+    let make_replica = |name: &str| {
+        let db_path = root.path().join(name).join("db.rocksdb");
+        std::fs::create_dir_all(db_path.parent().unwrap()).unwrap();
+        Registry::new_with_event_bus(
+            Db::open(&db_path).unwrap(),
+            Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+            bitcoinsuite_core::Net::Regtest,
+            Arc::new(crate::events::StandaloneEventBus::new()),
+            RegistryBackends {
+                directory: DirectoryBackend::RocksDbInside(db_path.clone()),
+                groups: GroupBackend::rocksdb_beside(&db_path),
+                objects: Arc::clone(&shared_objects),
+                messages: None,
+                forum: None,
+                lotus_forum: Some(Arc::clone(&shared_lotus_kv)),
+            },
+        )
+    };
+
+    let replica_a = make_replica("replica-a");
+    let replica_b = make_replica("replica-b");
+
+    // Write on replica A.
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
+    replica_a
+        .lotus_forum()
+        .submit_lotus("lotus-testnet", policy, &post_frame, &adapter)
+        .await
+        .unwrap();
+
+    // Replica B immediately sees the post via the shared store (no split-brain).
+    assert!(replica_b
+        .lotus_forum()
+        .contains("lotus-testnet", policy, &post_hash)
+        .unwrap());
+    assert!(replica_b
+        .lotus_forum()
+        .view("lotus-testnet", policy, &post_hash)
+        .unwrap()
+        .is_some());
+    assert_eq!(replica_b.stored_forum_post_count().unwrap(), Some(1));
+
+    // Simulate a pod restart with a brand-new ephemeral local DB directory.
+    drop(replica_a);
+    drop(replica_b);
+    let replica_restarted = make_replica("replica-restarted");
+    assert!(replica_restarted
+        .lotus_forum()
+        .contains("lotus-testnet", policy, &post_hash)
+        .unwrap());
+    assert!(replica_restarted
+        .lotus_forum()
+        .view("lotus-testnet", policy, &post_hash)
+        .unwrap()
+        .is_some());
+}
+
+#[tokio::test]
+async fn forum_and_lotus_forum_use_distinct_large_value_namespaces() {
+    use crate::evm_rpc::{EvmRpcError, JsonRpcTransport};
+    use crate::registry::{Registry, RegistryBackends};
+    use crate::store::{
+        db::Db,
+        directory_store::DirectoryBackend,
+        groups::GroupBackend,
+        kv_store::RocksDbKvStore,
+        large_values::{LocalFsObjectStore, ObjectStore, INLINE_LIMIT},
+    };
+    use async_trait::async_trait;
+
+    #[derive(Debug, Clone)]
+    struct AcceptRawTx {
+        tx_hash_hex: String,
+    }
+
+    #[async_trait]
+    impl JsonRpcTransport for AcceptRawTx {
+        async fn call(
+            &self,
+            method: &str,
+            _params: serde_json::Value,
+        ) -> std::result::Result<serde_json::Value, EvmRpcError> {
+            match method {
+                "eth_sendRawTransaction" => Ok(serde_json::Value::String(self.tx_hash_hex.clone())),
+                other => Err(EvmRpcError::HttpStatus {
+                    method: other.to_owned(),
+                    status: 500,
+                    body: "unexpected method".to_owned(),
+                }),
+            }
+        }
+    }
+
+    let state = MockChronikState::default();
+    let url = spawn_mock_chronik(state.clone()).await;
+    let adapter = BitcoinChainAdapter::assume_verified("lotus-testnet", vec![], vec![url]);
+    let lotus_policy = crate::forum::policy(0, Address([0; 20]));
+    let evm_policy = crate::forum::policy(10143, Address([0x44; 20]));
+
+    let root = tempdir::TempDir::new("forum-namespace-isolation").unwrap();
+    let db_path = root.path().join("db.rocksdb");
+    let forum_kv: Arc<dyn crate::store::kv_store::RelayKvStore> =
+        Arc::new(RocksDbKvStore::open_temporary().unwrap());
+    let lotus_forum_kv: Arc<dyn crate::store::kv_store::RelayKvStore> =
+        Arc::new(RocksDbKvStore::open_temporary().unwrap());
+    let shared_objects: Arc<dyn ObjectStore> = Arc::new(LocalFsObjectStore::temporary());
+
+    let registry = Registry::new_with_event_bus(
+        Db::open(&db_path).unwrap(),
+        Arc::new(crate::disabled_chain_adapter::DisabledChainAdapter),
+        bitcoinsuite_core::Net::Regtest,
+        Arc::new(crate::events::StandaloneEventBus::new()),
+        RegistryBackends {
+            directory: DirectoryBackend::RocksDbInside(db_path.clone()),
+            groups: GroupBackend::rocksdb_beside(&db_path),
+            objects: Arc::clone(&shared_objects),
+            messages: None,
+            forum: Some(forum_kv),
+            lotus_forum: Some(lotus_forum_kv),
+        },
+    );
+
+    // 1. Write a large (> INLINE_LIMIT) EVM forum post to `registry.forum()`.
+    let large_evm_op =
+        crate::store::forum::tests::sized_post(901, "test.topic", INLINE_LIMIT + 4096);
+    let evm_transport = AcceptRawTx {
+        tx_hash_hex: format!("0x{}", hex::encode(large_evm_op.hash())),
+    };
+    registry
+        .forum()
+        .submit(
+            "monad-testnet",
+            evm_policy,
+            large_evm_op.frame(),
+            &evm_transport,
+        )
+        .await
+        .unwrap();
+
+    // 2. Write a large (> INLINE_LIMIT) Lotus forum post to `registry.lotus_forum()` sharing the
+    //    exact same `ObjectStore`. If the two stores shared `"forum"` as their LargeValues
+    //    namespace, this would fail with `LargeValueError::NamespaceClaimed("forum")`.
+    let large_body = vec![b'L'; INLINE_LIMIT + 4096];
+    let probe_frame =
+        encode_topic_post_submission("lotus-testnet", "lotus", &large_body, vec![vec![0x07]]);
+    let probe_event = parse_topic_event(&probe_frame, "lotus-testnet").unwrap();
+    let lotus_post_hash = *probe_event.target_hash();
+    let commitment = *probe_event.commitment();
+    let burn_raw = build_v7_tx(
+        [0x52; 32],
+        0,
+        &[TestOutput::NativeBurn {
+            value: 5_000,
+            branches: vec![commitment],
+        }],
+    );
+    let decoded = decode_lotus_tx(&burn_raw, testnet_chain_id()).unwrap();
+    let large_lotus_frame =
+        encode_topic_post_submission("lotus-testnet", "lotus", &large_body, vec![burn_raw]);
+    assert!(large_lotus_frame.len() > INLINE_LIMIT);
+
+    *state.broadcast_mode.lock().unwrap() = MockBroadcastMode::Accept(decoded.txid);
+    registry
+        .lotus_forum()
+        .submit_lotus("lotus-testnet", lotus_policy, &large_lotus_frame, &adapter)
+        .await
+        .unwrap();
+
+    // Both stores claimed distinct namespaces and both large posts are readable.
+    assert!(shared_objects.contains("forum/claim").unwrap());
+    assert!(shared_objects.contains("lotus-forum/claim").unwrap());
+    assert!(registry
+        .forum()
+        .view(
+            "monad-testnet",
+            evm_policy,
+            large_evm_op.event.target_hash()
+        )
+        .unwrap()
+        .is_some());
+    assert!(registry
+        .lotus_forum()
+        .view("lotus-testnet", lotus_policy, &lotus_post_hash)
+        .unwrap()
+        .is_some());
+    assert_eq!(registry.stored_forum_post_count().unwrap(), Some(2));
+    registry.sweep_forum_large_values([1; 16]).unwrap();
+}

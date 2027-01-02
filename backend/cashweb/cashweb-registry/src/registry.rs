@@ -90,6 +90,11 @@ pub struct RegistryBackends {
     /// every replica shares (FoundationDB, under `<prefix>forum-v1/`). Frames over the inline
     /// limit go to `objects`.
     pub forum: Option<Arc<dyn crate::store::kv_store::RelayKvStore>>,
+    /// Where the Lotus forum keeps its state (`registry.cluster.driver`): `None` is this replica's
+    /// RocksDB beside the registry database (`<db>.forum-lotus-kv-v1`), `Some` a transaction store
+    /// every replica shares (FoundationDB, under `<prefix>forum-lotus-v1/`). Frames over the
+    /// inline limit go to `objects` under `lotus-forum/`.
+    pub lotus_forum: Option<Arc<dyn crate::store::kv_store::RelayKvStore>>,
 }
 
 /// Result of putting metadata into the registry.
@@ -246,6 +251,7 @@ impl Registry {
                 objects,
                 messages: None,
                 forum: None,
+                lotus_forum: None,
             },
         )
     }
@@ -276,11 +282,20 @@ impl Registry {
                 Arc::clone(&backends.objects),
             ),
         };
-        let lotus_forum = crate::forum::Owner::beside_with_suffix(
-            db.owned_path().to_path_buf(),
-            ".forum-lotus-kv-v1",
-            Arc::clone(&backends.objects),
-        );
+        let lotus_forum = match backends.lotus_forum {
+            Some(store) => crate::forum::Owner::shared_with_namespace(
+                store,
+                Arc::clone(&backends.objects),
+                crate::store::forum::LOTUS_OBJECT_NAMESPACE,
+                "forum-lotus-v1",
+            ),
+            None => crate::forum::Owner::beside_with_suffix(
+                db.owned_path().to_path_buf(),
+                ".forum-lotus-kv-v1",
+                Arc::clone(&backends.objects),
+                crate::store::forum::LOTUS_OBJECT_NAMESPACE,
+            ),
+        };
         let canonical_dm = match backends.messages {
             Some(store) => crate::store::evm_direct_messages::Owner::with_store(
                 store,
@@ -401,20 +416,36 @@ impl Registry {
         &self.lotus_forum
     }
 
-    /// Return confirmed canonical Forum posts when the Forum owner is already open.
+    /// Return confirmed canonical Forum posts across both `forum` and `lotus_forum` when either
+    /// owner is already open.
     pub(crate) fn stored_forum_post_count(&self) -> crate::store::forum::Result<Option<u64>> {
-        self.forum.stored_post_count()
+        let evm = self.forum.stored_post_count()?;
+        let lotus = self.lotus_forum.stored_post_count()?;
+        Ok(match (evm, lotus) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0).saturating_add(b.unwrap_or(0))),
+        })
     }
 
-    /// Delete unreferenced forum objects (frames over the inline limit) as sweep lease holder
-    /// `holder`. Nothing is done before a request has opened the forum store. Blocks.
+    /// Delete unreferenced forum objects (frames over the inline limit) across both `forum` and
+    /// `lotus_forum` as sweep lease holder `holder`. Nothing is done for a store before a request
+    /// has opened it. Blocks.
     pub fn sweep_forum_large_values(
         &self,
         holder: [u8; 16],
     ) -> std::result::Result<crate::store::large_values::SweepReport, String> {
-        self.forum
-            .sweep_large_values(holder)
-            .map_err(|error| error.to_string())
+        let evm = self.forum.sweep_large_values(holder);
+        let lotus = self.lotus_forum.sweep_large_values(holder);
+        match (evm, lotus) {
+            (Ok(a), Ok(b)) => Ok(crate::store::large_values::SweepReport {
+                held_lease: a.held_lease || b.held_lease,
+                deleted: a.deleted.saturating_add(b.deleted),
+                kept_referenced: a.kept_referenced.saturating_add(b.kept_referenced),
+            }),
+            (Err(a), Err(b)) => Err(format!("forum: {a}; lotus_forum: {b}")),
+            (Err(error), Ok(_)) => Err(format!("forum: {error}")),
+            (Ok(_), Err(error)) => Err(format!("lotus_forum: {error}")),
+        }
     }
 
     pub(crate) fn canonical_dm(&self) -> &crate::store::evm_direct_messages::Owner {
