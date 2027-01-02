@@ -187,7 +187,10 @@ import {
 } from '@frank/wallet/chain/chain-adapter'
 import { resolveChainIdentifier } from '@frank/wallet/chain/chains-registry'
 import { useStampChain } from '../../../composables/useStampChain'
-import { transactionExplorerUrl } from '../../../utils/explorer'
+import {
+  displayTransactionId,
+  transactionExplorerUrl,
+} from '../../../utils/explorer'
 import { useReceivedPayment } from '../../../composables/useReceivedPayment'
 import { useTranslate } from '../../../composables/useTranslate'
 import { errorNotify } from '../../../utils/notifications'
@@ -297,7 +300,8 @@ export default defineComponent({
     truncatedTx(): string {
       const tx = this.primaryTx
       if (!tx) return ''
-      return `${tx.slice(0, 8)}...${tx.slice(-6)}`
+      const displayed = displayTransactionId(tx, this.paymentChain?.id) ?? tx
+      return `${displayed.slice(0, 8)}...${displayed.slice(-6)}`
     },
     networkIdentifier(): string {
       return this.networkTag || this.chainId || this.stampChain.chainId
@@ -500,7 +504,9 @@ export default defineComponent({
       return `${this.stampChain.toDisplayAmount(atomic)} ${this.stampChain.unit}`
     },
     truncate(hash: string): string {
-      return `${hash.slice(0, 8)}...${hash.slice(-6)}`
+      const displayed =
+        displayTransactionId(hash, this.paymentChain?.id) ?? hash
+      return `${displayed.slice(0, 8)}...${displayed.slice(-6)}`
     },
     explorerFor(hash: string): string | undefined {
       return transactionExplorerUrl(hash, this.paymentChain?.id)
