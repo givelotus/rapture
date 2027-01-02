@@ -212,6 +212,18 @@ async function verifyHostedRoutes(rpcUrl: string) {
   }
 }
 
+export function applyHostedApiKeys(
+  env: NodeJS.ProcessEnv,
+  keys: { qwenKey: string; xaiKey?: string },
+): void {
+  delete env.RAPTURE_QWEN_API_KEY_FILE
+  env.QWEN_API_KEY = keys.qwenKey
+  if (keys.xaiKey) {
+    delete env.RAPTURE_XAI_API_KEY_FILE
+    env.XAI_API_KEY = keys.xaiKey
+  }
+}
+
 async function main() {
   let options
   try {
@@ -226,10 +238,7 @@ async function main() {
   try {
     await verifyHostedRoutes(options.rpcUrl)
     const { qwenKey, xaiKey, ...hostOptions } = options
-    process.env.QWEN_API_KEY = qwenKey
-    if (xaiKey) {
-      process.env.XAI_API_KEY = xaiKey
-    }
+    applyHostedApiKeys(process.env, { qwenKey, xaiKey })
     await runAllBots({
       ...hostOptions,
       enableGrok: Boolean(xaiKey),

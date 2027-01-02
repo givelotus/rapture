@@ -20,6 +20,9 @@ export const DEFAULT_XAI_ENDPOINT = 'https://api.x.ai/v1'
 export const DEFAULT_GROK_MODEL = 'grok-3'
 export const DEFAULT_GROK_IMAGE_MODEL = 'grok-2-image'
 export const DEFAULT_IMAGE_TIMEOUT_MS = 60_000
+/** Upper bound on JSON response bytes for a single base64-encoded image within `MAX_BLOB_BYTES`. */
+export const MAX_IMAGE_RESPONSE_BYTES =
+  Math.ceil((MAX_BLOB_BYTES * 4) / 3) + 64 * 1024
 
 export interface GrokImageResult {
   data: Uint8Array
@@ -63,7 +66,11 @@ export function detectImageMimeType(bytes: Uint8Array): {
     bytes[0] === 0x89 &&
     bytes[1] === 0x50 &&
     bytes[2] === 0x4e &&
-    bytes[3] === 0x47
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
   ) {
     return { mimeType: 'image/png', ext: 'png' }
   }
@@ -88,7 +95,7 @@ export function detectImageMimeType(bytes: Uint8Array): {
   ) {
     return { mimeType: 'image/webp', ext: 'webp' }
   }
-  return { mimeType: 'image/png', ext: 'png' }
+  throw new Error('Grok image generation returned unrecognized image format')
 }
 
 export class GrokClient {
@@ -208,29 +215,63 @@ export class GrokClient {
     const onAbort = () => controller.abort()
     if (options?.signal?.aborted) controller.abort()
     else options?.signal?.addEventListener('abort', onAbort, { once: true })
+    let timedOut = false
     const timer =
       this.imageTimeoutMs > 0
-        ? setTimeout(() => controller.abort(), this.imageTimeoutMs)
+        ? setTimeout(() => {
+            timedOut = true
+            controller.abort()
+          }, this.imageTimeoutMs)
         : undefined
     timer?.unref?.()
 
     try {
-      const response = await axios.post<XaiImageResponse>(
-        `${this.endpoint}/images/generations`,
-        {
-          model: this.imageModel,
-          prompt,
-          n: 1,
-          response_format: 'b64_json',
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${this.apiKey}`,
-            'Content-Type': 'application/json',
+      let response: { data?: XaiImageResponse }
+      try {
+        response = await axios.post<XaiImageResponse>(
+          `${this.endpoint}/images/generations`,
+          {
+            model: this.imageModel,
+            prompt,
+            n: 1,
+            response_format: 'b64_json',
           },
-          signal: controller.signal,
-        },
-      )
+          {
+            headers: {
+              'Authorization': `Bearer ${this.apiKey}`,
+              'Content-Type': 'application/json',
+            },
+            maxContentLength: MAX_IMAGE_RESPONSE_BYTES,
+            maxBodyLength: MAX_IMAGE_RESPONSE_BYTES,
+            signal: controller.signal,
+          },
+        )
+      } catch (error) {
+        if (timedOut) {
+          throw new Error(
+            `Grok image generation timed out after ${this.imageTimeoutMs} ms`,
+          )
+        }
+        if (options?.signal?.aborted) {
+          throw new Error('Grok image generation aborted')
+        }
+        const status =
+          error && typeof error === 'object'
+            ? ((error as { response?: { status?: unknown } }).response
+                ?.status ?? (error as { status?: unknown }).status)
+            : undefined
+        if (typeof status === 'number') {
+          throw new Error(`Grok image generation failed with HTTP ${status}`)
+        }
+        const code =
+          error && typeof error === 'object'
+            ? (error as { code?: unknown }).code
+            : undefined
+        if (typeof code === 'string' && code.length > 0) {
+          throw new Error(`Grok image generation request failed (${code})`)
+        }
+        throw new Error('Grok image generation request failed')
+      }
 
       const first = response.data?.data?.[0]
       if (

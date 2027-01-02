@@ -12,7 +12,7 @@ import {
   resolveXaiApiKey,
 } from './grok-reply'
 import { isGrokConfigured, selectedBotIds } from './targets/all-bots'
-import { hostedBotOptions } from './targets/hosted-all-bots'
+import { applyHostedApiKeys, hostedBotOptions } from './targets/hosted-all-bots'
 
 describe('grokBotConfigFromEnv & key loading', () => {
   let tmpDir: string
@@ -118,11 +118,23 @@ describe('all-bots and hosted-all-bots optional @grok wiring', () => {
       const withoutGrok = hostedBotOptions(baseEnv)
       expect(withoutGrok.xaiKey).toBeUndefined()
 
-      const withGrokFile = hostedBotOptions({
+      const withGrokFileEnv: NodeJS.ProcessEnv = {
         ...baseEnv,
         RAPTURE_XAI_API_KEY_FILE: xaiKeyFile,
-      })
+      }
+      const withGrokFile = hostedBotOptions(withGrokFileEnv)
       expect(withGrokFile.xaiKey).toBe('xai-secret-from-file')
+
+      // Applying hosted API keys must clear RAPTURE_XAI_API_KEY_FILE so grokBotConfigFromEnv succeeds
+      applyHostedApiKeys(withGrokFileEnv, {
+        qwenKey: withGrokFile.qwenKey,
+        xaiKey: withGrokFile.xaiKey,
+      })
+      expect(withGrokFileEnv.RAPTURE_XAI_API_KEY_FILE).toBeUndefined()
+      expect(withGrokFileEnv.XAI_API_KEY).toBe('xai-secret-from-file')
+      const grokCfg = grokBotConfigFromEnv(withGrokFileEnv)
+      expect(grokCfg.apiKey).toBe('xai-secret-from-file')
+      expect(grokCfg.mode).toBe('live')
 
       expect(() =>
         hostedBotOptions({

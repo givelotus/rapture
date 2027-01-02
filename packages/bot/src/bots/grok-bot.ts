@@ -494,14 +494,6 @@ export class GrokBot implements FrankBotDefinition {
           const image = await this.replyGenerator.imagine(prompt, {
             signal: ctx.stopping,
           })
-          if (pricingEnabled && requiredAtoms > 0n) {
-            await deductUserTab(
-              state,
-              msgCtx.peerAddress,
-              requiredAtoms,
-              GROK_CREDIT_TAB_KEY_PREFIX,
-            )
-          }
           const caption = image.revisedPrompt
             ? `Generated image: ${image.revisedPrompt}`
             : `Generated image for: ${prompt}`
@@ -517,13 +509,22 @@ export class GrokBot implements FrankBotDefinition {
               text: boundedText(caption, MAX_HISTORY_CONTENT_BYTES, 'Grok'),
             },
           ]
-          return replyItems
+          await msgCtx.reply(replyItems)
+          if (pricingEnabled && requiredAtoms > 0n) {
+            await deductUserTab(
+              state,
+              msgCtx.peerAddress,
+              requiredAtoms,
+              GROK_CREDIT_TAB_KEY_PREFIX,
+            )
+          }
+          return undefined
         } catch (error) {
           console.warn(
             '[grok] Image generation failed:',
             error instanceof Error ? error.message : 'unknown error',
           )
-          return text(GROK_IMAGE_FAILED_TEXT)
+          return [{ type: 'text', text: GROK_IMAGE_FAILED_TEXT }]
         }
       }
 

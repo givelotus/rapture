@@ -234,13 +234,13 @@ describe('GrokBot', () => {
       ),
     ).toBe(15_000_000n)
 
-    // /imagine costs 5 AVU = 10 XPI -> 5 XPI remaining, returns encrypted blob + caption
-    const imagineRes = await bot.onMessage(
-      makeMsg('/imagine a glowing lotus'),
-      ctx,
-    )
-    expect(Array.isArray(imagineRes)).toBe(true)
-    const items = imagineRes as MessageItem[]
+    // /imagine costs 5 AVU = 10 XPI -> 5 XPI remaining, delivers encrypted blob + caption via msgCtx.reply
+    const imagineMsg = makeMsg('/imagine a glowing lotus')
+    const imagineRes = await bot.onMessage(imagineMsg, ctx)
+    expect(imagineRes).toBeUndefined()
+    expect(imagineMsg.reply).toHaveBeenCalledTimes(1)
+    const items = (imagineMsg.reply as jest.Mock).mock
+      .calls[0][0] as MessageItem[]
     expect(items).toHaveLength(2)
     expect(items[0]).toEqual({
       type: 'blob',
@@ -291,7 +291,7 @@ describe('GrokBot', () => {
       makeMsg('/imagine broken', { paidAtoms: 12_000_000n }),
       ctx,
     )
-    expect(imgFail).toEqual(prepared(GROK_IMAGE_FAILED_TEXT))
+    expect(imgFail).toEqual([{ type: 'text', text: GROK_IMAGE_FAILED_TEXT }])
     expect(
       await readUserCreditAtoms(
         state,
@@ -303,6 +303,41 @@ describe('GrokBot', () => {
     // Failing chat also deducts nothing
     const chatFail = await bot.onMessage(makeMsg('hello'), ctx)
     expect(chatFail).toEqual(prepared(GROK_MODEL_FAILED_TEXT))
+    expect(
+      await readUserCreditAtoms(
+        state,
+        peer.address,
+        GROK_CREDIT_TAB_KEY_PREFIX,
+      ),
+    ).toBe(12_000_000n)
+  })
+
+  it('does not deduct credit when msgCtx.reply rejects while delivering a generated image', async () => {
+    const { ctx, state, makeMsg, oracleFetch } = makeTestEnv()
+    const bot = new GrokBot({
+      generator: {
+        mode: 'live',
+        describe: () => 'fixture',
+        reply: jest.fn(),
+        imagine: jest.fn(async (): Promise<GrokImageResult> => ({
+          data: TINY_PNG,
+          mimeType: 'image/png',
+          filename: 'grok-imagine.png',
+        })),
+      },
+      fetch: oracleFetch,
+    })
+
+    const failingReplyMsg = makeMsg('/imagine delivery error', {
+      paidAtoms: 12_000_000n,
+    })
+    ;(failingReplyMsg.reply as jest.Mock).mockRejectedValueOnce(
+      new Error('relay rejected attachment'),
+    )
+
+    const res = await bot.onMessage(failingReplyMsg, ctx)
+    expect(failingReplyMsg.reply).toHaveBeenCalledTimes(1)
+    expect(res).toEqual([{ type: 'text', text: GROK_IMAGE_FAILED_TEXT }])
     expect(
       await readUserCreditAtoms(
         state,

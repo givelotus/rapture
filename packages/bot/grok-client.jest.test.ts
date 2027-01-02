@@ -6,6 +6,7 @@ import {
   DEFAULT_GROK_MODEL,
   DEFAULT_XAI_ENDPOINT,
   GrokClient,
+  MAX_IMAGE_RESPONSE_BYTES,
   detectImageMimeType,
 } from './grok-client'
 
@@ -172,6 +173,8 @@ describe('GrokClient', () => {
           'Authorization': 'Bearer xai-key',
           'Content-Type': 'application/json',
         },
+        maxContentLength: MAX_IMAGE_RESPONSE_BYTES,
+        maxBodyLength: MAX_IMAGE_RESPONSE_BYTES,
       }),
     )
     expect(result.mimeType).toBe('image/jpeg')
@@ -200,7 +203,7 @@ describe('GrokClient', () => {
     )
   })
 
-  it('detects PNG, JPEG, and WebP magic bytes accurately', () => {
+  it('detects PNG, JPEG, and WebP magic bytes and rejects unrecognized formats', () => {
     expect(
       detectImageMimeType(
         new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -213,5 +216,46 @@ describe('GrokClient', () => {
     expect(
       detectImageMimeType(Buffer.from('RIFF\x00\x00\x00\x00WEBP', 'binary')),
     ).toEqual({ mimeType: 'image/webp', ext: 'webp' })
+
+    // Corrupted/truncated PNG signature (bytes 4-7 wrong) must be rejected
+    expect(() =>
+      detectImageMimeType(
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x00]),
+      ),
+    ).toThrow(/unrecognized image format/)
+
+    // Arbitrary non-image bytes (e.g. HTML/SVG/text) must be rejected
+    expect(() =>
+      detectImageMimeType(Buffer.from('<svg></svg>', 'utf8')),
+    ).toThrow(/unrecognized image format/)
+  })
+
+  it('sanitizes AxiosError on generateImage so API keys and headers never leak', async () => {
+    const secretKey = 'xai-super-secret-do-not-leak'
+    const axiosErr = Object.assign(
+      new Error(`Request failed with Authorization Bearer ${secretKey}`),
+      {
+        isAxiosError: true,
+        response: { status: 502, data: { error: `bad key ${secretKey}` } },
+        config: {
+          headers: { Authorization: `Bearer ${secretKey}` },
+        },
+      },
+    )
+    mockedAxios.post.mockRejectedValueOnce(axiosErr)
+
+    const client = new GrokClient({ apiKey: secretKey })
+    let caught: unknown
+    try {
+      await client.generateImage('a cat')
+    } catch (err) {
+      caught = err
+    }
+    expect(caught).toBeInstanceOf(Error)
+    expect((caught as Error).message).toBe(
+      'Grok image generation failed with HTTP 502',
+    )
+    expect(JSON.stringify(caught)).not.toContain(secretKey)
+    expect((caught as { config?: unknown }).config).toBeUndefined()
   })
 })
