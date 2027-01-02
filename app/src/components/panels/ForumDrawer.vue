@@ -3,21 +3,41 @@
     <UiScrollArea class="col">
       <UiList class="q-py-sm">
         <UiListItem>
-          <div class="full-width q-px-sm">
-            <UiCombobox
+          <div class="full-width q-px-sm column q-gutter-y-xs">
+            <label
+              id="forum-sort-label"
+              for="forum-sort-select"
+              class="ui-input__label"
+            >
+              Sort
+            </label>
+            <UiSelect
+              id="forum-sort-select"
               v-model="sortMode"
               :options="sortModeOptions"
-              label="Sort"
+              aria-labelledby="forum-sort-label"
+              trigger-class="full-width"
+              data-test="forum-sort-select"
             />
           </div>
         </UiListItem>
 
         <UiListItem>
-          <div class="full-width q-px-sm">
-            <UiCombobox
+          <div class="full-width q-px-sm column q-gutter-y-xs">
+            <label
+              id="forum-duration-label"
+              for="forum-duration-select"
+              class="ui-input__label"
+            >
+              Duration
+            </label>
+            <UiSelect
+              id="forum-duration-select"
               v-model="durationKey"
               :options="durationOptions"
-              label="Duration"
+              aria-labelledby="forum-duration-label"
+              trigger-class="full-width"
+              data-test="forum-duration-select"
             />
           </div>
         </UiListItem>
@@ -129,14 +149,14 @@ import { useStampChain } from 'src/composables/useStampChain'
 import { showForumTopic } from 'src/utils/forum-topic'
 import {
   UiButton,
-  UiCombobox,
   UiInput,
   UiList,
   UiListItem,
   UiScrollArea,
+  UiSelect,
   UiSlider,
 } from 'src/components/ui'
-import type { UiComboboxOption } from 'src/components/ui'
+import type { UiSelectOption } from 'src/components/ui'
 
 const DURATIONS = [
   { label: '1 Day', value: 1000 * 60 * 60 * 24 * 1 },
@@ -219,11 +239,11 @@ export default defineComponent({
   },
   components: {
     UiButton,
-    UiCombobox,
     UiInput,
     UiList,
     UiListItem,
     UiScrollArea,
+    UiSelect,
     UiSlider,
   },
   data() {
@@ -387,10 +407,10 @@ export default defineComponent({
     selectedTopic(): string {
       return this.storeSelectedTopic
     },
-    sortModeOptions(): UiComboboxOption[] {
+    sortModeOptions(): UiSelectOption[] {
       return this.sortModes.map(mode => ({ value: mode, label: mode }))
     },
-    durationOptions(): UiComboboxOption[] {
+    durationOptions(): UiSelectOption[] {
       return this.durations.map(item => ({
         value: String(item.value),
         label: item.label,
