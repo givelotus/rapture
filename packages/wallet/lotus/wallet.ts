@@ -1418,8 +1418,7 @@ export class LotusWallet implements NativeWalletHandle {
           value: params.value,
           commitment: params.commitment,
         })
-    await this.sync()
-    const feeRate = await this.currentFeeRate()
+    const { feeRate } = await this.syncAndReadFeeRate()
     return this.exclusive(async () => {
       this.assertFeeRateMatchesCoinTip(feeRate)
       return planLotusOutputs(this.coinList, outputs, feeRate)
@@ -1510,6 +1509,36 @@ export class LotusWallet implements NativeWalletHandle {
       this.snapshotFeeRate = rate
     }
     return rate
+  }
+
+  private async syncAndReadFeeRate(
+    options: {
+      readonly forceSync?: boolean
+      readonly forceFeeRate?: boolean
+      readonly skipSync?: boolean
+    } = {},
+  ): Promise<{
+    readonly feeRate: LotusFeeRate
+    readonly usedCachedSync: boolean
+  }> {
+    const forceSync = options.forceSync === true
+    let usedCachedSync = false
+    if (!options.skipSync || forceSync) {
+      usedCachedSync = await this.sync(forceSync)
+    }
+    const forceFeeRate = forceSync || options.forceFeeRate === true
+    let feeRate = await this.currentFeeRate(forceFeeRate)
+    if (
+      usedCachedSync &&
+      this.confirmedCoinTip &&
+      (feeRate.height !== this.confirmedCoinTip.height ||
+        feeRate.blockId !== this.confirmedCoinTip.blockId)
+    ) {
+      this.invalidateSyncCache()
+      usedCachedSync = await this.sync(true)
+      feeRate = await this.currentFeeRate(true)
+    }
+    return { feeRate, usedCachedSync }
   }
 
   private assertFeeRateMatchesCoinTip(feeRate: LotusFeeRate): void {
@@ -1630,20 +1659,12 @@ export class LotusWallet implements NativeWalletHandle {
     const forceSync = retryOptions?.forceSync === true
     // Earlier sends are finished or stay claimed; either way their coins are not chosen again.
     await this.finishPending()
-    let usedCachedSync = await this.sync(forceSync)
     const forceFeeRate =
       forceSync || (this.syncSnapshotDepth === 0 && params.maxFee !== undefined)
-    let feeRate = await this.currentFeeRate(forceFeeRate)
-    if (
-      usedCachedSync &&
-      this.confirmedCoinTip &&
-      (feeRate.height !== this.confirmedCoinTip.height ||
-        feeRate.blockId !== this.confirmedCoinTip.blockId)
-    ) {
-      this.invalidateSyncCache()
-      usedCachedSync = await this.sync(true)
-      feeRate = await this.currentFeeRate(true)
-    }
+    let { feeRate, usedCachedSync } = await this.syncAndReadFeeRate({
+      forceSync,
+      forceFeeRate,
+    })
     const planAndSign = async () =>
       this.exclusive(async () => {
         this.assertFeeRateMatchesCoinTip(feeRate)
@@ -1895,24 +1916,16 @@ export class LotusWallet implements NativeWalletHandle {
     )
       throw new Error('Invalid relay stamp reservation')
     const forceSync = retryOptions?.forceSync === true
-    let usedCachedSync = false
     if (!params.skipSync || forceSync) {
       await this.finishPending().catch(() => undefined)
-      usedCachedSync = await this.sync(forceSync)
     }
     const forceFeeRate =
       forceSync || (this.syncSnapshotDepth === 0 && params.maxFee !== undefined)
-    let feeRate = await this.currentFeeRate(forceFeeRate)
-    if (
-      usedCachedSync &&
-      this.confirmedCoinTip &&
-      (feeRate.height !== this.confirmedCoinTip.height ||
-        feeRate.blockId !== this.confirmedCoinTip.blockId)
-    ) {
-      this.invalidateSyncCache()
-      usedCachedSync = await this.sync(true)
-      feeRate = await this.currentFeeRate(true)
-    }
+    let { feeRate, usedCachedSync } = await this.syncAndReadFeeRate({
+      forceSync,
+      forceFeeRate,
+      skipSync: params.skipSync,
+    })
     const planAndSign = async () =>
       this.exclusive(async () => {
         const existingRelayStamp = relayStamp

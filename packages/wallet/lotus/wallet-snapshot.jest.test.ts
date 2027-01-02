@@ -1,5 +1,12 @@
-import { NativeTransactionRefusedError } from '../chain/chain-wallet'
-import { LotusBroadcastRefused, type LotusIndexer } from './chronik'
+import {
+  NativeTransactionRefusedError,
+  NativeTransactionSubmissionError,
+} from '../chain/chain-wallet'
+import {
+  LotusBroadcastRefused,
+  type LotusCoinSnapshot,
+  type LotusIndexer,
+} from './chronik'
 import { LotusWallet, memoryLotusWalletStore } from './wallet'
 
 const REGTEST_CHECKPOINT = { height: 1, hash: '11'.repeat(32) }
@@ -8,6 +15,7 @@ async function createSnapshotTestFixture(options?: {
   readonly syncCacheTtlMs?: number
   readonly feeRateCacheTtlMs?: number
   readonly now?: () => number
+  readonly useSnapshotTip?: boolean
 }) {
   let tipCalls = 0
   let feeRateCalls = 0
@@ -64,6 +72,8 @@ async function createSnapshotTestFixture(options?: {
     if (txid) broadcastedTxids.add(txid)
   }
 
+  let currentTipHeight = 100
+  let currentTipBlockId: string | undefined
   const indexer: LotusIndexer = {
     listUnspent: async root => (root === firstRoot ? [...unspentCoins] : []),
     hasHistory: async root => root === firstRoot,
@@ -82,13 +92,37 @@ async function createSnapshotTestFixture(options?: {
         relayAtomsPerKcu: 8_000n,
         floorAtomsPerKcu: 2_000n,
         dustLimitAtoms: 546n,
-        height: 100,
+        height: currentTipHeight,
+        ...(currentTipBlockId !== undefined
+          ? { blockId: currentTipBlockId }
+          : {}),
       }
     },
     tipHeight: async () => {
       tipCalls++
-      return 100
+      return currentTipHeight
     },
+    ...(options?.useSnapshotTip
+      ? {
+          readCoinSnapshot: async (): Promise<LotusCoinSnapshot> => {
+            const snapHeight = currentTipHeight
+            const snapBlockId = currentTipBlockId ?? '10'.repeat(32)
+            return {
+              tipBlockId: snapBlockId,
+              session: {} as LotusCoinSnapshot['session'],
+              assertView: () => undefined,
+              listUnspent: async root =>
+                root === firstRoot ? [...unspentCoins] : [],
+              hasHistory: async root => root === firstRoot,
+              listOutputs: async () => [],
+              tipHeight: async () => {
+                tipCalls++
+                return snapHeight
+              },
+            }
+          },
+        }
+      : {}),
   }
 
   const wallet = await LotusWallet.create({
@@ -126,6 +160,10 @@ async function createSnapshotTestFixture(options?: {
     },
     markBroadcasted(txid: string) {
       broadcastedTxids.add(txid)
+    },
+    setTip(height: number, blockId: string) {
+      currentTipHeight = height
+      currentTipBlockId = blockId
     },
   }
 }
@@ -317,6 +355,77 @@ describe('LotusWallet.withSyncSnapshot', () => {
       })
       expect(f.tipCalls).toBe(2)
       expect(f.feeRateCalls).toBe(2)
+    } finally {
+      f.wallet.close()
+    }
+  })
+
+  it('refreshes planSend/estimateFee when a new block tip is mined within the sync TTL', async () => {
+    let clock = 5_000_000
+    const f = await createSnapshotTestFixture({
+      syncCacheTtlMs: 15_000,
+      feeRateCacheTtlMs: 30_000,
+      now: () => clock,
+      useSnapshotTip: true,
+    })
+
+    try {
+      f.setTip(100, '10'.repeat(32))
+      // Prime lastSyncAtMs at tip 100 without priming feeRate.
+      await f.wallet.getBalance()
+      expect(f.tipCalls).toBe(1)
+
+      // A new block (tip 101) is mined 5s later while sync TTL is still fresh.
+      clock += 5_000
+      f.setTip(101, '11'.repeat(32))
+
+      // planSend/estimateFee sees tip mismatch between cached coin tip (100) and live feeRate (101),
+      // forces a fresh sync(true) at tip 101, and succeeds instead of throwing LotusFeeUnavailableError.
+      const fee = await f.wallet.estimateFee({
+        recipient: f.firstAddr,
+        value: 3_000_000n,
+      })
+      expect(fee).toBeGreaterThan(0n)
+      expect(f.tipCalls).toBe(2)
+      expect(f.feeRateCalls).toBe(2)
+    } finally {
+      f.wallet.close()
+    }
+  })
+
+  it('does not retry on network-timeout broadcast errors even after a cached sync', async () => {
+    let clock = 6_000_000
+    const f = await createSnapshotTestFixture({
+      syncCacheTtlMs: 15_000,
+      feeRateCacheTtlMs: 30_000,
+      now: () => clock,
+    })
+
+    try {
+      // Prime the sync and fee-rate cache.
+      await f.wallet.getBalance()
+      await f.wallet.minimumPaymentAtoms()
+      expect(f.tipCalls).toBe(1)
+      expect(f.feeRateCalls).toBe(1)
+
+      let attempts = 0
+      f.setBroadcastImpl(async () => {
+        attempts++
+        throw new Error('ETIMEDOUT: broadcast timed out')
+      })
+
+      clock += 1_000
+      await expect(
+        f.wallet.sendNative({
+          recipient: f.firstAddr,
+          value: 3_000_000n,
+        }),
+      ).rejects.toBeInstanceOf(NativeTransactionSubmissionError)
+
+      // Unknown broadcast outcome must keep the pending claim and NEVER re-sign/retry.
+      expect(attempts).toBe(1)
+      expect(f.tipCalls).toBe(1)
+      expect(f.wallet.pendingSends()).toHaveLength(1)
     } finally {
       f.wallet.close()
     }
