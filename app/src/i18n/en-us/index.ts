@@ -3270,6 +3270,7 @@ export const rawEnUS = {
       'Your request to join has been sent. You will enter the group once an administrator approves it.',
     inviteOpenGroupBtn: 'Open group',
     inviteSignInToJoinBtn: 'Continue to {brand} to join',
+    inviteUnlockToJoinBtn: 'Unlock account',
     inviteRequestedBtn: 'Requested',
     inviteRequestJoinBtn: 'Request to join',
     inviteIdentityUnavailable: 'Unlock your account to request joining.',

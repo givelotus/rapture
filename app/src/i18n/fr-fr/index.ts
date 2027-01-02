@@ -3383,6 +3383,7 @@ export const rawFrFR = {
       'Votre demande d’adhésion a été envoyée. Vous rejoindrez le groupe dès qu’un administrateur l’approuvera.',
     inviteOpenGroupBtn: 'Ouvrir le groupe',
     inviteSignInToJoinBtn: 'Continuer sur {brand} pour rejoindre',
+    inviteUnlockToJoinBtn: 'Déverrouiller le compte',
     inviteRequestedBtn: 'Demande envoyée',
     inviteRequestJoinBtn: 'Demander à rejoindre',
     inviteIdentityUnavailable:

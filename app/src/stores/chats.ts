@@ -1932,13 +1932,71 @@ export function normalizeGroupJoinRequestInput(input: {
   }
 }
 
-function activeIdentityPrivateKey(wallet?: WalletHandle): Uint8Array | null {
-  const candidate = (wallet ?? messagingWallet()) as unknown as {
+function extractIdentityPrivateKeyHex(wallet: unknown): string | undefined {
+  if (!wallet || typeof wallet !== 'object') return undefined
+  const candidate = wallet as {
     identity?: { toPrivateKeyHex?: () => string }
+    toPrivateKeyHex?: () => string
   }
-  const hex = candidate?.identity?.toPrivateKeyHex?.()
-  if (!hex || !/^(?:0x)?[0-9a-f]{64}$/i.test(hex)) return null
-  return hexToBytes(hex)
+  return (
+    candidate.identity?.toPrivateKeyHex?.() ?? candidate.toPrivateKeyHex?.()
+  )
+}
+
+function activeIdentityPrivateKey(wallet?: WalletHandle): Uint8Array | null {
+  const candidates: unknown[] = [wallet, messagingWallet()]
+  if (typeof accountSession.peekWallet === 'function') {
+    try {
+      candidates.push(accountSession.peekWallet())
+    } catch {
+      // Ignore if session wallet is not yet available synchronously.
+    }
+  }
+  for (const candidate of candidates) {
+    const hex = extractIdentityPrivateKeyHex(candidate)
+    if (hex && /^(?:0x)?[0-9a-f]{64}$/i.test(hex)) {
+      return hexToBytes(hex)
+    }
+  }
+  return null
+}
+
+async function resolveActiveIdentityPrivateKey(
+  wallet?: WalletHandle,
+): Promise<Uint8Array | null> {
+  const direct = activeIdentityPrivateKey(wallet)
+  if (direct) return direct
+  if (
+    accountSession.state.status === 'ready' &&
+    typeof accountSession.getWallet === 'function'
+  ) {
+    try {
+      const runtimeWallet = await accountSession.getWallet()
+      const hex = extractIdentityPrivateKeyHex(runtimeWallet)
+      if (hex && /^(?:0x)?[0-9a-f]{64}$/i.test(hex)) {
+        return hexToBytes(hex)
+      }
+    } catch {
+      // Fall through to null so caller handles IDENTITY_UNAVAILABLE.
+    }
+  }
+  return null
+}
+
+async function resolveGroupAdminAuthorityKeyAsync(
+  state: GroupConversationState | undefined,
+  ownAddress: string | null | undefined,
+  wallet?: WalletHandle,
+): Promise<Uint8Array | null> {
+  if (!state) return null
+  const direct = resolveGroupAdminAuthorityKey(
+    state,
+    ownAddress ?? null,
+    wallet,
+  )
+  if (direct) return direct
+  if (!isRosterAdminAddress(state.roster, ownAddress)) return null
+  return resolveActiveIdentityPrivateKey(wallet)
 }
 
 function isRosterAdminAddress(
@@ -10197,7 +10255,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10255,7 +10313,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10318,7 +10376,7 @@ export const useChatStore = defineStore('chats', {
         return
       }
       const ownAddress = await getOwnCanonicalAddress().catch(() => null)
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10384,7 +10442,7 @@ export const useChatStore = defineStore('chats', {
           const checkContext = captureGroupContext(this, conv)
           const expectedGroupId = conv.groupState.groupIdHex
           const ownAddress = await getOwnCanonicalAddress()
-          const adminKey = resolveGroupAdminAuthorityKey(
+          const adminKey = await resolveGroupAdminAuthorityKeyAsync(
             conv.groupState,
             ownAddress,
             input.wallet,
@@ -10445,7 +10503,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10527,7 +10585,7 @@ export const useChatStore = defineStore('chats', {
         throw new Error('Group conversation not found')
       }
       const ownAddress = await getOwnCanonicalAddress()
-      const adminKey = resolveGroupAdminAuthorityKey(
+      const adminKey = await resolveGroupAdminAuthorityKeyAsync(
         conv.groupState,
         ownAddress,
         input.wallet,
@@ -10560,9 +10618,9 @@ export const useChatStore = defineStore('chats', {
           normalized,
         )
       }
-      const identityPrivateKey =
-        activeIdentityPrivateKey(input.wallet) ??
-        (input.wallet ? activeIdentityPrivateKey() : null)
+      const identityPrivateKey = await resolveActiveIdentityPrivateKey(
+        input.wallet,
+      )
       if (!identityPrivateKey) {
         throw new TabRpcError(
           'IDENTITY_UNAVAILABLE',
