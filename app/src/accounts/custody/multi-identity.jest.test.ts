@@ -646,7 +646,7 @@ describe('custody multi-identity slot derivation', () => {
         sharedPoint: proof1.sharedPoint,
         childIndex: 0,
         txid: stampForSlot1.txid,
-        vout: 0,
+        vout: stampForSlot1.vout,
         value: 50_000n,
         expectedBranchRoot: stampForSlot1.branchRootHex,
         slotIndex: 1,
@@ -685,7 +685,7 @@ describe('custody multi-identity slot derivation', () => {
           verifyLotusSignature(
             chain,
             decodedSpend1,
-            [decodedStamp1.outputs[0]!],
+            [decodedStamp1.outputs[stampForSlot1.vout]!],
             { inputIndex: 0, witnessIndex: 0 },
             sig!,
             xOnly!,
@@ -718,7 +718,7 @@ describe('custody multi-identity slot derivation', () => {
         sharedPoint: proof0.sharedPoint,
         childIndex: 0,
         txid: legacyStampForSlot0.txid,
-        vout: 0,
+        vout: legacyStampForSlot0.vout,
         value: 45_000n,
         expectedBranchRoot: legacyStampForSlot0.branchRootHex,
       })
@@ -757,7 +757,7 @@ describe('custody multi-identity slot derivation', () => {
           verifyLotusSignature(
             chain,
             decodedSpend0,
-            [decodedStamp0.outputs[0]!],
+            [decodedStamp0.outputs[legacyStampForSlot0.vout]!],
             { inputIndex: 0, witnessIndex: 0 },
             sig!,
             xOnly!,

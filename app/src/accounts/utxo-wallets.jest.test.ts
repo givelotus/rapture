@@ -228,7 +228,7 @@ it('installs setStampKeyDeriver on LotusWallet open so previously-claimed stamps
     sharedPoint: proof.sharedPoint,
     childIndex: 0,
     txid: paid.txid,
-    vout: 0,
+    vout: paid.vout,
     value: 4_000n,
     expectedBranchRoot: paid.branchRootHex,
   })

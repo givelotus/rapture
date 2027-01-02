@@ -296,6 +296,8 @@ export interface LotusRelayStampAttempt {
   readonly digest: string
   readonly recipient: string
   readonly txid: string
+  /** Post-shuffle output index (`vout`) paying the stamp branch root. */
+  readonly vout?: number
   readonly value: string
   readonly destination: string
   readonly held: boolean
@@ -433,6 +435,17 @@ function parseState(
           typeof send.relayManaged === 'boolean') &&
         (send.createdAt === undefined || Number.isSafeInteger(send.createdAt)),
     ) ||
+    (state.relayStamps !== undefined &&
+      (typeof state.relayStamps !== 'object' ||
+        state.relayStamps === null ||
+        Array.isArray(state.relayStamps) ||
+        !Object.values(state.relayStamps).every(
+          attempt =>
+            typeof attempt === 'object' &&
+            attempt !== null &&
+            (attempt.vout === undefined ||
+              (Number.isInteger(attempt.vout) && attempt.vout >= 0)),
+        ))) ||
     !Array.isArray(state.consumedInputs) ||
     !state.consumedInputs.every(validOutpoint) ||
     !Array.isArray(state.sends) ||
@@ -1802,9 +1815,10 @@ export class LotusWallet implements NativeWalletHandle {
    * One payment. `maxFee` is the fee the user reviewed: the send may pay less, never more.
    * `onSigned` runs after the bytes are durably recorded and before they are broadcast.
    *
-   * The recipient output is always index 0. With `commitment` the transaction also carries one
-   * zero-value `IS_BURN` output at index 1 whose only branch is that word, and no other burn
-   * output; change, if any, follows it.
+   * Plain sends split change geometrically across fresh change addresses and shuffle all
+   * outputs with CSPRNG Fisher-Yates. With `commitment`, the recipient output stays at index 0
+   * and the zero-value `IS_BURN` commitment output stays at index 1 (with no other burn output),
+   * followed by geometric change outputs at indices 2+.
    */
   async sendNative(params: LotusNativeSendParams): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
