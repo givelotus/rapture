@@ -1,10 +1,12 @@
-import type {
-  FrankBotDefinition,
-  BotProfile,
-  BotContext,
-  BotMessageContext,
-  NewUserEvent,
-  PreparedReply,
+import {
+  checkStampPayments,
+  claimTransfer,
+  type FrankBotDefinition,
+  type BotProfile,
+  type BotContext,
+  type BotMessageContext,
+  type NewUserEvent,
+  type PreparedReply,
 } from '@frank/bot-framework'
 import type { MessageItem } from '@frank/cashweb/types/messages'
 import {
@@ -27,6 +29,7 @@ import {
 } from '../../qwen-reply'
 import {
   QwenPriceOracle,
+  canonicalSenderAddress,
   creditUserTab,
   deductUserTab,
   formatApproxAvu,
@@ -203,6 +206,8 @@ export class QwenBot implements FrankBotDefinition {
   private readonly customToolExecutor?: QwenToolExecutor
   /** Display names already looked up, by peer address. */
   private readonly names = new Map<string, string>()
+  /** Per-user async lock so concurrent DM/group lanes cannot race on a user's credit tab. */
+  private readonly userLocks = new Map<string, Promise<unknown>>()
 
   /** Without a `generator`, the model is configured from the environment, and a missing
    * variable is an error here, at startup, naming it. The offline stub answers only when
@@ -271,21 +276,62 @@ export class QwenBot implements FrankBotDefinition {
     return 'XPI'
   }
 
+  private withUserLock<T>(
+    peerAddress: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const key = canonicalSenderAddress(peerAddress)
+    const prev = this.userLocks.get(key) ?? Promise.resolve()
+    const next = prev.then(task, task)
+    const cleanup = next.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.userLocks.set(key, cleanup)
+    void cleanup.then(() => {
+      if (this.userLocks.get(key) === cleanup) {
+        this.userLocks.delete(key)
+      }
+    })
+    return next
+  }
+
   private async verifiedIncomingAtoms(
     msgCtx: BotMessageContext,
     ctx: BotContext,
   ): Promise<bigint> {
     const reported = msgCtx.stampValueWei ?? 0n
     if (reported <= 0n) return 0n
-    if (typeof ctx.checkMessagePayment !== 'function') return reported
+    if (typeof ctx.checkMessagePayment !== 'function') return 0n
+    const deliveredPayments = msgCtx.stampPayments ?? []
+    if (deliveredPayments.length === 0) return 0n
     try {
-      const receipt = await ctx.checkMessagePayment(msgCtx.payloadDigest)
-      if (receipt && typeof receipt.receivedWei === 'bigint') {
-        return receipt.receivedWei > 0n ? receipt.receivedWei : 0n
+      const payments = await checkStampPayments(ctx, msgCtx.payloadDigest)
+      if (!payments.length) return 0n
+      let paidAtoms = 0n
+      const seen = new Set<string>()
+      for (const payment of payments) {
+        const address = payment.address.toLowerCase()
+        if (seen.has(address)) continue
+        seen.add(address)
+        const amount = payment.receivedAmountWei ?? 0n
+        if (payment.status !== 'received' || amount <= 0n) continue
+        const delivered = deliveredPayments.find(
+          item => item.destinationAddress.toLowerCase() === address,
+        )
+        if (
+          !delivered?.txHash ||
+          !(await claimTransfer(
+            ctx.state,
+            delivered.txHash,
+            msgCtx.payloadDigest,
+          ))
+        ) {
+          continue
+        }
+        paidAtoms += amount
       }
-      // Bare unconfigured mock in unit tests returns undefined.
-      if (receipt === undefined) return reported
-      return 0n
+      return paidAtoms
     } catch {
       return 0n
     }
@@ -615,134 +661,140 @@ export class QwenBot implements FrankBotDefinition {
     const pricingEnabled = this.isPricingEnabled(ctx)
     const unit = this.displayUnit(ctx)
 
-    // Always credit verified incoming payment atoms idempotently before checking commands or balance.
-    if (pricingEnabled) {
-      const incomingAtoms = await this.verifiedIncomingAtoms(msgCtx, ctx)
-      if (incomingAtoms > 0n) {
-        await creditUserTab(
-          state,
+    const runTurn = async (): Promise<PreparedReply | undefined> => {
+      // Always credit verified incoming payment atoms idempotently before checking commands or balance.
+      if (pricingEnabled) {
+        const incomingAtoms = await this.verifiedIncomingAtoms(msgCtx, ctx)
+        if (incomingAtoms > 0n) {
+          await creditUserTab(
+            state,
+            msgCtx.peerAddress,
+            incomingAtoms,
+            msgCtx.payloadDigest,
+          )
+        }
+      }
+
+      const effectiveText = isGroup
+        ? userText.replace(STRIP_GROUP_MENTION_REGEX, '$1').trim()
+        : userText
+
+      if (!isGroup) {
+        const subReply = await ctx.subscriptions.handleSubscriptionCommand(
+          items,
           msgCtx.peerAddress,
-          incomingAtoms,
-          msgCtx.payloadDigest,
+          'newsletter',
+        )
+        if (subReply)
+          return text(
+            subReply
+              .flatMap(item => (item.type === 'text' ? [item.text] : []))
+              .join('\n'),
+          )
+      }
+
+      if (!effectiveText) {
+        return text(
+          isGroup
+            ? 'Hey! Mention @qwen followed by a question, or try @qwen /pricing.'
+            : 'Hello! I am Qwen. How can I help you today?',
         )
       }
-    }
 
-    const effectiveText = isGroup
-      ? userText.replace(STRIP_GROUP_MENTION_REGEX, '$1').trim()
-      : userText
+      const lowerCommand = effectiveText.toLowerCase()
+      if (lowerCommand === '/balance' || lowerCommand === '/credit') {
+        const [balanceAtoms, quote] = await Promise.all([
+          readUserCreditAtoms(state, msgCtx.peerAddress),
+          this.priceOracle.getQuote(ctx.stopping),
+        ])
+        return text(this.formatBalanceReply(balanceAtoms, quote, unit))
+      }
 
-    if (!isGroup) {
-      const subReply = await ctx.subscriptions.handleSubscriptionCommand(
-        items,
-        msgCtx.peerAddress,
-        'newsletter',
+      if (lowerCommand === '/pricing' || lowerCommand === '/help') {
+        const [balanceAtoms, quote] = await Promise.all([
+          readUserCreditAtoms(state, msgCtx.peerAddress),
+          this.priceOracle.getQuote(ctx.stopping),
+        ])
+        return text(this.formatPricingReply(balanceAtoms, quote, unit))
+      }
+
+      let isSearch = false
+      let promptText = effectiveText
+      const searchMatch = SEARCH_COMMAND_REGEX.exec(effectiveText)
+      if (searchMatch) {
+        const query = (searchMatch[1] ?? '').trim()
+        if (!query) {
+          return text(
+            `Usage: /search <query> — searches the web for your question (${this.pricingConfig.searchPriceAvu} AVU per search).`,
+          )
+        }
+        isSearch = true
+        promptText = query
+      }
+
+      let requiredAtoms = 0n
+      if (pricingEnabled) {
+        const [balanceAtoms, quote] = await Promise.all([
+          readUserCreditAtoms(state, msgCtx.peerAddress),
+          this.priceOracle.getQuote(ctx.stopping),
+        ])
+        requiredAtoms = isSearch ? quote.searchAtoms : quote.chatAtoms
+        const requiredAvu = isSearch ? quote.searchPriceAvu : quote.chatPriceAvu
+        if (balanceAtoms < requiredAtoms) {
+          return text(
+            this.formatInsufficientCreditReply({
+              isGroup,
+              isSearch,
+              balanceAtoms,
+              requiredAtoms,
+              requiredAvu,
+              quote,
+              unit,
+            }),
+          )
+        }
+      }
+
+      const history = readHistory(await state.get(historyKey), scope)
+      const promptHistory: HistoryMessage[] = [
+        ...history,
+        { role: 'user', content: promptText },
+      ]
+      const content = await this.answer(
+        promptHistory,
+        ctx,
+        await this.displayName(msgCtx.peerAddress, ctx),
+        { enableSearch: isSearch },
       )
-      if (subReply)
-        return text(
-          subReply
-            .flatMap(item => (item.type === 'text' ? [item.text] : []))
-            .join('\n'),
-        )
-    }
+      // Nothing is remembered or charged for a turn the model did not answer: the user sends it again.
+      if (content === undefined) return text(MODEL_FAILED_TEXT)
 
-    if (!effectiveText) {
-      return text(
-        isGroup
-          ? 'Hey! Mention @qwen followed by a question, or try @qwen /pricing.'
-          : 'Hello! I am Qwen. How can I help you today?',
-      )
-    }
-
-    const lowerCommand = effectiveText.toLowerCase()
-    if (lowerCommand === '/balance' || lowerCommand === '/credit') {
-      const [balanceAtoms, quote] = await Promise.all([
-        readUserCreditAtoms(state, msgCtx.peerAddress),
-        this.priceOracle.getQuote(ctx.stopping),
-      ])
-      return text(this.formatBalanceReply(balanceAtoms, quote, unit))
-    }
-
-    if (lowerCommand === '/pricing' || lowerCommand === '/help') {
-      const [balanceAtoms, quote] = await Promise.all([
-        readUserCreditAtoms(state, msgCtx.peerAddress),
-        this.priceOracle.getQuote(ctx.stopping),
-      ])
-      return text(this.formatPricingReply(balanceAtoms, quote, unit))
-    }
-
-    let isSearch = false
-    let promptText = effectiveText
-    const searchMatch = SEARCH_COMMAND_REGEX.exec(effectiveText)
-    if (searchMatch) {
-      const query = (searchMatch[1] ?? '').trim()
-      if (!query) {
-        return text(
-          `Usage: /search <query> — searches the web for your question (${this.pricingConfig.searchPriceAvu} AVU per search).`,
-        )
+      if (pricingEnabled && requiredAtoms > 0n) {
+        await deductUserTab(state, msgCtx.peerAddress, requiredAtoms)
       }
-      isSearch = true
-      promptText = query
-    }
 
-    let requiredAtoms = 0n
-    if (pricingEnabled) {
-      const [balanceAtoms, quote] = await Promise.all([
-        readUserCreditAtoms(state, msgCtx.peerAddress),
-        this.priceOracle.getQuote(ctx.stopping),
-      ])
-      requiredAtoms = isSearch ? quote.searchAtoms : quote.chatAtoms
-      const requiredAvu = isSearch ? quote.searchPriceAvu : quote.chatPriceAvu
-      if (balanceAtoms < requiredAtoms) {
-        return text(
-          this.formatInsufficientCreditReply({
-            isGroup,
-            isSearch,
-            balanceAtoms,
-            requiredAtoms,
-            requiredAvu,
-            quote,
-            unit,
-          }),
-        )
-      }
-    }
-
-    const history = readHistory(await state.get(historyKey), scope)
-    const promptHistory: HistoryMessage[] = [
-      ...history,
-      { role: 'user', content: promptText },
-    ]
-    const content = await this.answer(
-      promptHistory,
-      ctx,
-      await this.displayName(msgCtx.peerAddress, ctx),
-      { enableSearch: isSearch },
-    )
-    // Nothing is remembered or charged for a turn the model did not answer: the user sends it again.
-    if (content === undefined) return text(MODEL_FAILED_TEXT)
-
-    if (pricingEnabled && requiredAtoms > 0n) {
-      await deductUserTab(state, msgCtx.peerAddress, requiredAtoms)
-    }
-
-    const completed = validateHistory(
-      {
-        version: 1,
+      const completed = validateHistory(
+        {
+          version: 1,
+          scope,
+          messages: [...promptHistory, { role: 'assistant', content }].slice(
+            -MAX_HISTORY_MESSAGES,
+          ),
+        },
         scope,
-        messages: [...promptHistory, { role: 'assistant', content }].slice(
-          -MAX_HISTORY_MESSAGES,
-        ),
-      },
-      scope,
-    )
-    // The turn is remembered before its reply is handed to the host. The host stores that reply
-    // and delivers it, however many polls or restarts that takes, and does not start this
-    // conversation's next message until it has, so the next prompt reads this turn.
-    await state.put(
-      historyKey,
-      boundedText(JSON.stringify(completed), MAX_HISTORY_RECORD_BYTES),
-    )
-    return text(content)
+      )
+      // The turn is remembered before its reply is handed to the host. The host stores that reply
+      // and delivers it, however many polls or restarts that takes, and does not start this
+      // conversation's next message until it has, so the next prompt reads this turn.
+      await state.put(
+        historyKey,
+        boundedText(JSON.stringify(completed), MAX_HISTORY_RECORD_BYTES),
+      )
+      return text(content)
+    }
+
+    return pricingEnabled
+      ? this.withUserLock(msgCtx.peerAddress, runTurn)
+      : runTurn()
   }
 }

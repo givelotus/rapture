@@ -1,5 +1,5 @@
 import { identityLotusAddress } from '@frank/wallet/lotus/network'
-import { createQwenToolExecutor } from './qwen-tools'
+import { MAX_TOOL_RESPONSE_BYTES, createQwenToolExecutor } from './qwen-tools'
 import type { QwenFetch } from './qwen-pricing'
 
 const VALID_TXID = 'a'.repeat(64)
@@ -9,7 +9,7 @@ const VALID_MAINNET_ADDRESS = identityLotusAddress(
 )
 
 describe('createQwenToolExecutor', () => {
-  it('looks up a Lotus transaction by 64-hex txid and rejects malformed inputs', async () => {
+  it('looks up a Lotus transaction matching live chronik-proto decodeTxDetail schema and rejects malformed inputs', async () => {
     const calls: string[] = []
     const mockFetch: QwenFetch = async input => {
       const url = String(input)
@@ -19,12 +19,21 @@ describe('createQwenToolExecutor', () => {
         status: 200,
         text: async () =>
           JSON.stringify({
+            api_version: '1',
             data: {
-              block_height: 1234,
-              block_id: 'b'.repeat(64),
-              inputs: [{}, {}],
-              outputs: [{ value_atoms: '1500000' }, { value_atoms: '500000' }],
-              fee_atoms: '1000',
+              txid: VALID_TXID,
+              txhash: 'd'.repeat(64),
+              location: {
+                block_id: 'b'.repeat(64),
+                height: '1234',
+                tx_index: '3',
+              },
+              status: 'confirmed',
+              confirmations: '18',
+              input_count: '2',
+              output_count: '3',
+              wire_size: '412',
+              finality: 'confirmed',
             },
           }),
       }
@@ -48,14 +57,18 @@ describe('createQwenToolExecutor', () => {
     expect(calls).toEqual([
       `https://explorer.lotus.net/api/v1/explorer/transactions/by-id/${VALID_TXID}`,
     ])
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       ok: true,
       txid: VALID_TXID,
-      blockHeight: 1234,
-      inputCount: 2,
-      outputCount: 2,
-      totalOutputXpi: '2 XPI',
-      feeXpi: '0.001 XPI',
+      status: 'confirmed',
+      finality: 'confirmed',
+      confirmations: '18',
+      blockHeight: '1234',
+      blockHash: 'b'.repeat(64),
+      txIndex: '3',
+      inputCount: '2',
+      outputCount: '3',
+      wireSizeBytes: '412',
     })
 
     const invalid = JSON.parse(
@@ -72,7 +85,7 @@ describe('createQwenToolExecutor', () => {
     expect(invalid.error).toMatch(/Invalid txid/)
   })
 
-  it('looks up a Lotus address via decoded branch root and rejects invalid addresses', async () => {
+  it('looks up a Lotus address unwrapping item.record, spend/unconfirmed_spend, is_burn, unconfirmed_items, and exhausted', async () => {
     const requests: Array<{ url: string; method?: string; body?: string }> = []
     const mockFetch: QwenFetch = async (input, init) => {
       requests.push({
@@ -85,11 +98,64 @@ describe('createQwenToolExecutor', () => {
         status: 200,
         text: async () =>
           JSON.stringify({
+            api_version: '1',
             data: {
-              outputs: [
-                { value_atoms: '3000000', spent: false },
-                { value_atoms: '1000000', spent: true },
+              items: [
+                {
+                  record: {
+                    txid: '1'.repeat(64),
+                    out_idx: '0',
+                    value: '3000000',
+                    is_burn: false,
+                    spend: null,
+                  },
+                  matching_positions: ['0'],
+                },
+                {
+                  record: {
+                    txid: '2'.repeat(64),
+                    out_idx: '1',
+                    value: '1000000',
+                    is_burn: false,
+                    spend: { txid: '3'.repeat(64), input_idx: '0' },
+                  },
+                  matching_positions: ['0'],
+                },
+                {
+                  record: {
+                    txid: '4'.repeat(64),
+                    out_idx: '0',
+                    value: '500000',
+                    is_burn: false,
+                    spend: null,
+                    unconfirmed_spend: { txid: '5'.repeat(64) },
+                  },
+                  matching_positions: ['0'],
+                },
+                {
+                  record: {
+                    txid: '6'.repeat(64),
+                    out_idx: '0',
+                    value: '250000',
+                    is_burn: true,
+                    spend: null,
+                  },
+                  matching_positions: ['0'],
+                },
               ],
+              unconfirmed_items: [
+                {
+                  record: {
+                    txid: '7'.repeat(64),
+                    out_idx: '0',
+                    value: '2000000',
+                    is_burn: false,
+                    spend: null,
+                  },
+                  matching_positions: ['0'],
+                },
+              ],
+              exhausted: false,
             },
           }),
       }
@@ -118,14 +184,19 @@ describe('createQwenToolExecutor', () => {
     const posted = JSON.parse(requests[0].body!)
     expect(posted.any_branch).toHaveLength(1)
     expect(posted.any_branch[0]).toMatch(/^[0-9a-f]{64}$/)
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       ok: true,
       address: VALID_MAINNET_ADDRESS,
       network: 'mainnet',
-      outputCount: 2,
-      unspentOutputCount: 1,
-      unspentBalance: '3 XPI',
-      totalSeenValue: '4 XPI',
+      outputCount: 5,
+      confirmedOutputCount: 4,
+      unconfirmedOutputCount: 1,
+      unspentOutputCount: 2,
+      burnOutputCount: 1,
+      unspentBalance: '5 XPI',
+      totalSeenValue: '6.75 XPI',
+      exhausted: false,
+      truncated: true,
     })
 
     const invalid = JSON.parse(
@@ -256,5 +327,34 @@ describe('createQwenToolExecutor', () => {
     )
     expect(badHandle.ok).toBe(false)
     expect(badHandle.error).toMatch(/Invalid username/)
+  })
+
+  it('returns ok: false instead of silent truncation when upstream response exceeds 256 KiB', async () => {
+    const oversized = JSON.stringify({
+      username: 'huge',
+      raw_hex: 'a'.repeat(MAX_TOOL_RESPONSE_BYTES + 1024),
+    })
+    const exec = createQwenToolExecutor({
+      explorerBaseUrl: 'https://explorer.lotus.net',
+      relayBaseUrl: 'https://relay.rapture.im',
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => oversized,
+      }),
+    })
+
+    const result = JSON.parse(
+      await exec({
+        id: 'call_big',
+        type: 'function',
+        function: {
+          name: 'lookup_rapture_user',
+          arguments: JSON.stringify({ username: 'huge' }),
+        },
+      }),
+    )
+    expect(result.ok).toBe(false)
+    expect(result.error).toMatch(/size limit/i)
   })
 })

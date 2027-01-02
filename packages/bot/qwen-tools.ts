@@ -5,7 +5,7 @@
  * - Fixed SSRF-safe base URLs (`explorerBaseUrl` and `relayBaseUrl`); tool inputs can never
  *   supply hostnames, schemes, or arbitrary paths.
  * - Strict input validation on txids, Lotus addresses, and Rapture usernames.
- * - Strict per-tool timeout and bounded response size.
+ * - Strict per-tool timeout and bounded response size (256 KiB; oversized responses fail cleanly).
  * - Read-only: zero state mutation, zero signing, zero extra API keys.
  */
 import {
@@ -23,7 +23,7 @@ import {
 
 export const MAX_TOOL_ROUNDS = 3
 export const DEFAULT_TOOL_TIMEOUT_MS = 8_000
-const MAX_TOOL_RESPONSE_BYTES = 32_768
+export const MAX_TOOL_RESPONSE_BYTES = 262_144
 
 const TXID_REGEX = /^[0-9a-f]{64}$/i
 const LOTUS_ADDRESS_REGEX = /^(xpi1|txpi1|rxpi1)[a-z0-9]{20,120}$/
@@ -156,7 +156,7 @@ async function fetchJsonBounded(
   init: RequestInit,
   timeoutMs: number,
   parentSignal?: AbortSignal,
-): Promise<{ status: number; ok: boolean; json?: unknown }> {
+): Promise<{ status: number; ok: boolean; json?: unknown; error?: string }> {
   const controller = new AbortController()
   const onAbort = () => controller.abort()
   if (parentSignal?.aborted) controller.abort()
@@ -172,8 +172,8 @@ async function fetchJsonBounded(
     if (Buffer.byteLength(text, 'utf8') > MAX_TOOL_RESPONSE_BYTES) {
       return {
         status: response.status,
-        ok: response.ok,
-        json: { truncated: true },
+        ok: false,
+        error: 'Response exceeded size limit',
       }
     }
     if (!text.trim()) return { status: response.status, ok: response.ok }
@@ -184,12 +184,25 @@ async function fetchJsonBounded(
         json: JSON.parse(text),
       }
     } catch {
-      return { status: response.status, ok: response.ok }
+      return {
+        status: response.status,
+        ok: false,
+        error: 'Response was not valid JSON',
+      }
     }
   } finally {
     clearTimeout(timer)
     parentSignal?.removeEventListener('abort', onAbort)
   }
+}
+
+function unwrapOutputRecord(entry: unknown): Record<string, unknown> | null {
+  if (!entry || typeof entry !== 'object') return null
+  const outer = entry as Record<string, unknown>
+  if (outer.record && typeof outer.record === 'object') {
+    return outer.record as Record<string, unknown>
+  }
+  return outer
 }
 
 export function createQwenToolExecutor(
@@ -242,7 +255,9 @@ export function createQwenToolExecutor(
           if (!res.ok || !res.json || typeof res.json !== 'object') {
             return JSON.stringify({
               ok: false,
-              error: `Explorer returned HTTP ${res.status} for transaction lookup.`,
+              error:
+                res.error ??
+                `Explorer returned HTTP ${res.status} for transaction lookup.`,
             })
           }
           const payload = res.json as Record<string, unknown>
@@ -250,30 +265,22 @@ export function createQwenToolExecutor(
             payload.data && typeof payload.data === 'object'
               ? (payload.data as Record<string, unknown>)
               : payload
-          const outputs = Array.isArray(data.outputs) ? data.outputs : []
-          const inputs = Array.isArray(data.inputs) ? data.inputs : []
-          let totalOutAtoms = 0n
-          for (const out of outputs) {
-            if (!out || typeof out !== 'object') continue
-            const row = out as Record<string, unknown>
-            const atoms = safeBigInt(
-              row.value_atoms ?? row.atoms ?? row.value ?? row.amount,
-            )
-            if (atoms !== undefined) totalOutAtoms += atoms
-          }
-          const feeAtoms = safeBigInt(data.fee_atoms ?? data.fee)
+          const location =
+            data.location && typeof data.location === 'object'
+              ? (data.location as Record<string, unknown>)
+              : undefined
           return JSON.stringify({
             ok: true,
-            txid,
-            blockHeight: data.block_height ?? data.height ?? null,
-            blockHash: data.block_id ?? data.block_hash ?? null,
-            timestamp: data.time ?? data.timestamp ?? null,
-            inputCount: data.input_count ?? inputs.length,
-            outputCount: data.output_count ?? outputs.length,
-            totalOutputXpi:
-              totalOutAtoms > 0n ? formatAtomsAsXpi(totalOutAtoms) : undefined,
-            feeXpi:
-              feeAtoms !== undefined ? formatAtomsAsXpi(feeAtoms) : undefined,
+            txid: typeof data.txid === 'string' ? data.txid : txid,
+            status: data.status ?? null,
+            finality: data.finality ?? null,
+            confirmations: data.confirmations ?? null,
+            blockHeight: location?.height ?? null,
+            blockHash: location?.block_id ?? null,
+            txIndex: location?.tx_index ?? null,
+            inputCount: data.input_count ?? null,
+            outputCount: data.output_count ?? null,
+            wireSizeBytes: data.wire_size ?? null,
           })
         }
 
@@ -319,7 +326,9 @@ export function createQwenToolExecutor(
           if (!res.ok || !res.json || typeof res.json !== 'object') {
             return JSON.stringify({
               ok: false,
-              error: `Explorer returned HTTP ${res.status} for address lookup.`,
+              error:
+                res.error ??
+                `Explorer returned HTTP ${res.status} for address lookup.`,
             })
           }
           const payload = res.json as Record<string, unknown>
@@ -327,42 +336,53 @@ export function createQwenToolExecutor(
             payload.data && typeof payload.data === 'object'
               ? (payload.data as Record<string, unknown>)
               : payload
-          const items = Array.isArray(data.items)
-            ? data.items
-            : Array.isArray(data.outputs)
-              ? data.outputs
-              : []
+          const confirmedItems = Array.isArray(data.items) ? data.items : []
+          const unconfirmedItems = Array.isArray(data.unconfirmed_items)
+            ? data.unconfirmed_items
+            : []
+          const allEntries = [...confirmedItems, ...unconfirmedItems]
           let unspentAtoms = 0n
           let totalAtoms = 0n
           let unspentCount = 0
-          for (const item of items) {
-            if (!item || typeof item !== 'object') continue
-            const row = item as Record<string, unknown>
+          let burnCount = 0
+          for (const entry of allEntries) {
+            const record = unwrapOutputRecord(entry)
+            if (!record) continue
             const atoms =
               safeBigInt(
-                row.value_atoms ?? row.atoms ?? row.value ?? row.amount,
+                record.value ??
+                  record.value_atoms ??
+                  record.atoms ??
+                  record.amount,
               ) ?? 0n
             totalAtoms += atoms
-            const isSpent = Boolean(
-              row.spent ||
-              row.spent_by ||
-              row.spent_txid ||
-              row.status === 'spent',
-            )
+            const isBurn = Boolean(record.is_burn)
+            if (isBurn) {
+              burnCount += 1
+              continue
+            }
+            const isSpent = Boolean(record.spend || record.unconfirmed_spend)
             if (!isSpent) {
               unspentAtoms += atoms
               unspentCount += 1
             }
           }
           const unit = unitForAddress(rawAddress)
+          const exhausted =
+            typeof data.exhausted === 'boolean' ? data.exhausted : undefined
           return JSON.stringify({
             ok: true,
             address: rawAddress,
             network,
-            outputCount: items.length,
+            outputCount: allEntries.length,
+            confirmedOutputCount: confirmedItems.length,
+            unconfirmedOutputCount: unconfirmedItems.length,
             unspentOutputCount: unspentCount,
+            burnOutputCount: burnCount,
             unspentBalance: formatAtomsAsXpi(unspentAtoms, unit),
             totalSeenValue: formatAtomsAsXpi(totalAtoms, unit),
+            exhausted: exhausted ?? null,
+            truncated: exhausted === false,
           })
         }
 
@@ -381,14 +401,24 @@ export function createQwenToolExecutor(
               { method: 'GET', headers: { Accept: 'application/json' } },
               timeoutMs,
               signal,
-            ).catch(() => ({ status: 0, ok: false, json: undefined })),
+            ).catch(() => ({
+              status: 0,
+              ok: false,
+              json: undefined,
+              error: undefined,
+            })),
             fetchJsonBounded(
               fetchImpl,
               `${explorerBaseUrl}/api/v1/explorer/price`,
               { method: 'GET', headers: { Accept: 'application/json' } },
               timeoutMs,
               signal,
-            ).catch(() => ({ status: 0, ok: false, json: undefined })),
+            ).catch(() => ({
+              status: 0,
+              ok: false,
+              json: undefined,
+              error: undefined,
+            })),
           ])
           if (
             !statusRes.ok ||
@@ -397,7 +427,9 @@ export function createQwenToolExecutor(
           ) {
             return JSON.stringify({
               ok: false,
-              error: `Explorer status unavailable (HTTP ${statusRes.status}).`,
+              error:
+                statusRes.error ??
+                `Explorer status unavailable (HTTP ${statusRes.status}).`,
             })
           }
           const statusObj = statusRes.json as Record<string, unknown>
@@ -460,7 +492,8 @@ export function createQwenToolExecutor(
           if (!res.ok || !res.json || typeof res.json !== 'object') {
             return JSON.stringify({
               ok: false,
-              error: `Directory lookup failed with HTTP ${res.status}.`,
+              error:
+                res.error ?? `Directory lookup failed with HTTP ${res.status}.`,
             })
           }
           const record = res.json as Record<string, unknown>
