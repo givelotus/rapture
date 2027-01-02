@@ -116,6 +116,12 @@ export interface RelayVaultBackupOptions {
   readonly signal?: AbortSignal
   readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   readonly passkeyVaultStore?: PasskeyVaultStore
+  /**
+   * When false, skips hydrating a local `PasskeyWrappedSeedVault` entry during
+   * restore (used when the caller already persists a bound vault directly).
+   * Defaults to true.
+   */
+  readonly hydrateLocalVault?: boolean
 }
 
 export interface RelayVaultBackupConfig {
@@ -761,11 +767,13 @@ export async function fetchRelayVaultBackupByPasskey(
     options,
   )
   result.unlocked.dek.fill(0)
-  hydrateLocalPasskeyVaultFromRelayEnvelope(result.envelope, {
-    storage: options?.storage,
-    passkeyVaultStore: options?.passkeyVaultStore,
-    nowMs: options?.nowMs,
-  })
+  if (options?.hydrateLocalVault !== false) {
+    hydrateLocalPasskeyVaultFromRelayEnvelope(result.envelope, {
+      storage: options?.storage,
+      passkeyVaultStore: options?.passkeyVaultStore,
+      nowMs: options?.nowMs,
+    })
+  }
   return {
     seed: result.unlocked.seed,
     envelope: result.envelope,
@@ -1138,11 +1146,13 @@ export async function restoreRelayVaultBackupWithOpaquePassword(
     options,
   )
   result.unlocked.dek.fill(0)
-  hydrateLocalPasskeyVaultFromRelayEnvelope(result.envelope, {
-    storage: options?.storage,
-    passkeyVaultStore: options?.passkeyVaultStore,
-    nowMs: options?.nowMs,
-  })
+  if (options?.hydrateLocalVault !== false) {
+    hydrateLocalPasskeyVaultFromRelayEnvelope(result.envelope, {
+      storage: options?.storage,
+      passkeyVaultStore: options?.passkeyVaultStore,
+      nowMs: options?.nowMs,
+    })
+  }
   return {
     seed: result.unlocked.seed,
     envelope: result.envelope,

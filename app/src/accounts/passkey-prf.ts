@@ -907,6 +907,7 @@ export async function getPasskeyAccountRoot(
           const restored = await fetchRelayVaultBackupByPasskey(
             relayBaseUrl,
             prfOutput,
+            { hydrateLocalVault: false },
           )
           relaySeed = restored.seed
         }

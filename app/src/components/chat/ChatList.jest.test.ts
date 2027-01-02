@@ -783,8 +783,15 @@ describe('ChatList browser screener contact classification', () => {
           {
             outbound: false,
             senderAddress: 'another-stranger',
-            stampValueWei: 5n,
+            stampValueWei: 3n,
           },
+        ],
+      },
+      {
+        id: 'replied-stranger-thread',
+        address: 'replied-stranger',
+        totalUnreadMessages: 1,
+        messages: [
           {
             outbound: true,
             senderAddress: 'self',
@@ -792,8 +799,8 @@ describe('ChatList browser screener contact classification', () => {
           },
           {
             outbound: false,
-            senderAddress: 'another-stranger',
-            stampValueWei: 3n,
+            senderAddress: 'replied-stranger',
+            stampValueWei: 50n,
           },
         ],
       },
@@ -802,6 +809,7 @@ describe('ChatList browser screener contact classification', () => {
       mockChatStore.getSortedChatOrder[0],
       mockChatStore.getSortedChatOrder[2],
       mockChatStore.getSortedChatOrder[1],
+      mockChatStore.getSortedChatOrder[3],
     ]
     const wrapper = mount(loadBrowserChatList(), {
       props: { compact: false },
@@ -825,8 +833,9 @@ describe('ChatList browser screener contact classification', () => {
       displayedConversations: Array<{ id: string }>
       screenerSummary: { count: number; totalValueWei: bigint }
     }
+    // Thread with any outbound message (`replied-stranger-thread`) is excluded from the screener.
     expect(vm.screenerSummary.count).toBe(2)
-    // The chip amount is the aggregate value of the pending queue (7n + 3n after historical reply).
+    // The chip amount is the aggregate value of the pending inbound-only queue (7n + 3n).
     expect(vm.screenerSummary.totalValueWei).toBe(10n)
     vm.activeFilter = 'screener'
     await wrapper.vm.$nextTick()
@@ -834,6 +843,9 @@ describe('ChatList browser screener contact classification', () => {
       'another-stranger-thread',
       'stranger-thread',
     ])
+    expect(vm.displayedConversations.map(c => c.id)).not.toContain(
+      'replied-stranger-thread',
+    )
     const stampBadges = wrapper.findAll('[data-testid="chat-screener-stamp"]')
     expect(stampBadges).toHaveLength(2)
     expect(stampBadges[0].text()).toContain('3 MON')

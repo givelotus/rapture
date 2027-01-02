@@ -30,6 +30,7 @@ import {
   derivePasskeyBackupId,
   getPasskeyAccountRoot,
   PASSKEY_PRF_SALT_DOMAIN,
+  PASSKEY_WRAPPED_VAULT_STORAGE_KEY,
   type PasskeyVaultStore,
   type PasskeyWrappedSeedVault,
 } from './passkey-prf'
@@ -1027,5 +1028,135 @@ describe('relay-vault-backup', () => {
     expect(restored.seed).toEqual(seed)
     restored.seed.fill(0)
     expect(savedVaults).toHaveLength(0)
+  })
+
+  test('getPasskeyAccountRoot relay fallback writes only one bound vault into vaultStore without polluting localStorage with a duplicate relay-backup entry', async () => {
+    const { signer } = makeTestSigner(0x76)
+    const mock = createMockOpaqueAndRelay({ ownedHandle: 'alice' })
+    const seed = new Uint8Array(32).map((_, i) => (i * 19 + 2) & 0xff)
+    const prfOutput = new Uint8Array(32).fill(0x6b)
+    const credId = Uint8Array.of(31, 32, 33, 34, 35, 36)
+    const relayUrl = 'https://relay.example.test'
+
+    await syncPasskeyRelayVaultBackup({
+      relayBaseUrl: relayUrl,
+      signer,
+      seed,
+      prfOutput,
+      options: { fetchImpl: mock.fetchImpl },
+    })
+
+    const savedVaults: PasskeyWrappedSeedVault[] = []
+    const passkeyVaultStore: PasskeyVaultStore = {
+      listVaults: () => [...savedVaults],
+      saveVault: vault => {
+        const idx = savedVaults.findIndex(v => v.vaultId === vault.vaultId)
+        if (idx >= 0) savedVaults[idx] = vault
+        else savedVaults.push(vault)
+      },
+    }
+
+    const storageMap = new Map<string, string>()
+    const fakeLocalStorage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value)
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key)
+      },
+    }
+
+    const originalIsSecureContext = globalThis.isSecureContext
+    const originalPublicKeyCredential = globalThis.PublicKeyCredential
+    const originalNavigator = globalThis.navigator
+    const originalLocation = globalThis.location
+    const originalFetch = globalThis.fetch
+    const originalLocalStorageDesc = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'localStorage',
+    )
+    try {
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: true,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: function PublicKeyCredential() {},
+      })
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { hostname: 'app.rapture.im' },
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {
+          credentials: {
+            create: jest.fn(),
+            get: jest.fn(),
+          },
+        },
+      })
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        value: mock.fetchImpl,
+      })
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: fakeLocalStorage,
+      })
+
+      const unlocked = await getPasskeyAccountRoot('login', {
+        vaultStore: passkeyVaultStore,
+        relayBaseUrl: relayUrl,
+        webAuthn: {
+          createCredential: jest.fn(),
+          getCredential: jest.fn(async () => ({
+            credentialId: Uint8Array.from(credId),
+            prfOutput: Uint8Array.from(prfOutput),
+          })),
+        },
+      })
+      expect(unlocked).toEqual(seed)
+      unlocked.fill(0)
+
+      // Exactly one bound vault saved to the provided vaultStore
+      expect(savedVaults).toHaveLength(1)
+      expect(savedVaults[0]!.vaultId.startsWith('relay-backup:')).toBe(false)
+      expect(savedVaults[0]!.slots[0]!.credentialId).toBe(
+        bytesToBase64Url(credId),
+      )
+      // globalThis.localStorage must NOT have been polluted with a duplicate relay-backup:* vault
+      expect(storageMap.get(PASSKEY_WRAPPED_VAULT_STORAGE_KEY)).toBeUndefined()
+    } finally {
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        configurable: true,
+        value: originalIsSecureContext,
+      })
+      Object.defineProperty(globalThis, 'PublicKeyCredential', {
+        configurable: true,
+        value: originalPublicKeyCredential,
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: originalNavigator,
+      })
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: originalLocation,
+      })
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        value: originalFetch,
+      })
+      if (originalLocalStorageDesc) {
+        Object.defineProperty(
+          globalThis,
+          'localStorage',
+          originalLocalStorageDesc,
+        )
+      }
+    }
   })
 })
