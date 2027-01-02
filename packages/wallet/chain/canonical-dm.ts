@@ -3571,7 +3571,7 @@ async function handOffLotusStamp(
       {
         network: payer.chainIdentifier,
         txHash: attempt.txid,
-        vout: 0,
+        vout: attempt.vout ?? 0,
         destinationAddress: attempt.destination,
         valueWei: value,
         childIndex: 0,
@@ -4134,6 +4134,7 @@ async function send(
                   return {
                     digest: toHex(digest),
                     recipient: peer.subject,
+                    vout: payment.vout,
                     value: value.toString(),
                     destination: payment.branchRootHex,
                     held: params.onEnvelopeDurable !== undefined,

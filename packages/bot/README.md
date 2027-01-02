@@ -1,9 +1,37 @@
-# @frank/bot
+# @frank/bot (Rapture Bots)
 
-Headless demo and qwen bot. It drives `@frank/wallet` against the relay. It
-does not own chain codecs, encryption suites, or CashWeb CBOR layouts. Frames
-belong to `@frank/codec` and `frank-cbor`. The live demo path still uses the
-protobuf relay.
+Headless Rapture bots (Qwen AI assistant, games, shop, faucet, and demo host). It drives `@frank/wallet` against the relay on **Lotus (XPI)** (production/testnet) or **Monad** (local/testnet demos). It does not own chain codecs, encryption suites, or CashWeb CBOR layouts — frames belong to `@frank/codec` and `frank-cbor`.
+
+## Qwen Bot (Rapture / Lotus XPI)
+
+The Qwen bot (`packages/bot/src/bots/qwen-bot.ts`, run by `FrankBotHost` from `qwen-bot.livecheck.ts`) is an AI assistant with its own on-chain Rapture identity on Lotus (XPI):
+
+- **AVU-denominated pricing (`packages/bot/qwen-pricing.ts`):**
+  - Default chat reply: **`0.5 AVU`** (`DEFAULT_CHAT_PRICE_AVU = '0.5'`, safe fallback floor `1 XPI` / `1_000_000n` atoms).
+  - Web search (`/search`): **`2 AVU`** (`DEFAULT_SEARCH_PRICE_AVU = '2'`, safe fallback floor `4 XPI` / `4_000_000n` atoms).
+  - Converts AVU to Lotus atoms using the live Lotus Explorer oracle (`https://explorer.lotus.net`, `avuToRawCeil`) with a 5-minute cache and safe fallback floors if the oracle is unreachable.
+- **Per-user pre-pay credit tab & replay protection:**
+  - Verified inbound stamp payments are credited to a persistent per-user tab (`creditTabKey` / `creditUserTab` / `deductUserTab`) serialized by a per-user async credit lock.
+  - Every on-chain `txHash` is guarded by `claimTransfer` (`@frank/bot-framework`) so replaying the same transaction under a different message digest cannot double-credit a user.
+  - Credit is deducted **only on successful replies**; messages without enough credit receive an automatic insufficient-credit reply showing the user's current balance and required amount.
+- **Read-only Lotus Explorer & Rapture directory tools (`packages/bot/qwen-tools.ts`, `packages/bot/qwen-client.ts`):**
+  - Streaming `delta.tool_calls` and `enable_search` (with HTTP 400 fallback when unsupported by the upstream endpoint).
+  - Bounded to **`MAX_TOOL_ROUNDS = 3`** rounds (`DEFAULT_TOOL_TIMEOUT_MS = 8_000`, `MAX_TOOL_RESPONSE_BYTES = 262_144` / 256 KiB cap with explicit error on oversize).
+  - Read-only tools cover Lotus Explorer lookups (`tx`, `address`, network status) and Rapture directory user lookups.
+- **Commands & group mentions:**
+  - `/balance` — shows the user's current pre-paid credit balance.
+  - `/pricing` — shows current AVU and XPI pricing for chat and `/search`.
+  - `/search <query>` — runs a web-search-enabled Qwen query (`2 AVU`).
+  - Group `@qwen` mentions — answers when mentioned in a group chat.
+- **Multi-conversation thread history:**
+  - Already supported per user via `historyScope` (`[network, local, peer, conversationId]` in `packages/bot/src/bots/qwen-bot.ts`), so separate conversations or group threads with the same user maintain independent history (last 10 exchanges per scope).
+
+```sh
+yarn workspace @frank/bot test --runInBand \
+  qwen-pricing qwen-tools qwen-client qwen-reply qwen-host-safety src/bots/qwen-bot
+```
+
+---
 
 ## One-command demo (`yarn demo`)
 
@@ -398,7 +426,9 @@ summary is marked UNHEALTHY. If the relay dies the launcher stops everything and
 > before/after, including a real wire-format interop bug (bare-string vs. `MessageItem[]` JSON) only
 > found by actually running the bot against a real `ActiveChain` wallet.
 
-# Ticket #9: a Qwen 3.8 Max agent with its own on-chain Frank identity
+# Historical Note — Ticket #9: original Qwen 3.8 Max prototype (Monad testnet)
+
+> **Current Qwen bot:** See **Qwen Bot (Rapture / Lotus XPI)** at the top of this README for the current Rapture/Lotus implementation (`src/bots/qwen-bot.ts`, `qwen-pricing.ts`, `qwen-tools.ts`). The section below is preserved as the historical runbook from the original Monad testnet prototype.
 
 This is the runbook for issue #9 (stretch): a headless client that bridges
 real conversation turns between a human/script and **Qwen 3.8 Max** (Alibaba Cloud), speaking only

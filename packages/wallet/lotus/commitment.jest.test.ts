@@ -186,11 +186,23 @@ describe('planLotusSend with a commitment', () => {
       commitment,
     )
     expect(burnBytes).toBe(43n)
+    const plainChanges = Array.from(
+      { length: plain.changeSplits!.length },
+      () => change,
+    )
+    const committedChanges = Array.from(
+      { length: committed.changeSplits!.length },
+      () => change,
+    )
     expect(plain.fee).toBe(
-      keyhashTransactionFee(1, [...plainOutputs, change], RATE),
+      keyhashTransactionFee(1, [...plainOutputs, ...plainChanges], RATE),
     )
     expect(committed.fee).toBe(
-      keyhashTransactionFee(1, [...committedOutputs, change], RATE),
+      keyhashTransactionFee(
+        1,
+        [...committedOutputs, ...committedChanges],
+        RATE,
+      ),
     )
     expect(committed.fee).toBeGreaterThan(plain.fee)
     expect(committed.change).toBe(10n * value - value - committed.fee)
@@ -284,15 +296,16 @@ describe('LotusWallet.sendNative with a commitment', () => {
     expect(broadcasts).toEqual(sent.rawTransactions)
     const raw = fromHex(sent.rawTransactions[0]!)
     const tx = decodeLotusTransaction(LOTUS_REGTEST, raw)
-    expect(tx.outputs).toHaveLength(3)
-    const [paid, burn, change] = tx.outputs
+    expect(tx.outputs.length).toBeGreaterThanOrEqual(3)
+    const [paid, burn, ...changes] = tx.outputs
     expect(paid).toMatchObject({ value: amt, paths: [[0]] })
     expect(toHex(paid!.branches[0]!)).toBe(payee.root)
     expect(burn).toMatchObject({ value: 0n, burn: true, paths: [] })
     expect(burn!.branches.map(toHex)).toEqual([toHex(commitment)])
-    expect(flagsOf(change!)).toBe(0)
+    for (const ch of changes) expect(flagsOf(ch)).toBe(0)
+    const totalChange = changes.reduce((sum, ch) => sum + ch.value, 0n)
     // Fee = inputs - outputs = the fee for exactly these outputs at the node's rate, as estimated.
-    expect(10_000_000n - amt - change!.value).toBe(fee)
+    expect(10_000_000n - amt - totalChange).toBe(fee)
     expect(fee).toBe(
       keyhashTransactionFee(
         1,
@@ -302,14 +315,18 @@ describe('LotusWallet.sendNative with a commitment', () => {
             value: amt,
             commitment,
           }),
-          { kind: 'spendable', value: 0n, root: '00'.repeat(32) },
+          ...changes.map(() => ({
+            kind: 'spendable' as const,
+            value: 0n,
+            root: '00'.repeat(32),
+          })),
         ],
         RATE,
       ),
     )
-    expect(wallet.pendingSends()[0]).toMatchObject({
-      changeOutputs: [{ outIdx: 2 }],
-    })
+    expect(wallet.pendingSends()[0]?.changeOutputs?.map(c => c.outIdx)).toEqual(
+      changes.map((_, idx) => idx + 2),
+    )
     expect(
       x402Accepts(tx.outputs, 0, {
         pay: payee.root,
@@ -338,8 +355,12 @@ describe('LotusWallet.sendNative with a commitment', () => {
       fromHex(sent.rawTransactions[0]!),
     )
     expect(tx.outputs.some(o => o.burn)).toBe(false)
+    const payeeIdx = tx.outputs.findIndex(
+      o => o.branches[0] && toHex(o.branches[0]) === payee.root,
+    )
+    expect(payeeIdx).toBeGreaterThanOrEqual(0)
     expect(
-      x402Accepts(tx.outputs, 0, {
+      x402Accepts(tx.outputs, payeeIdx, {
         pay: payee.root,
         amt,
         commitment: toHex(commitment),

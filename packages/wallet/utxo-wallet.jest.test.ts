@@ -1,4 +1,5 @@
 import { describeWalletFailure } from './wallet-failure'
+import { orderOfMagnitude2 } from './evm-change-distribution'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha256'
 import { ripemd160 } from '@noble/hashes/ripemd160'
@@ -545,7 +546,10 @@ describe('Dogecoin testnet (P2PKH, legacy SIGHASH_ALL)', () => {
     expectValidSignatures(raw, DOGE, spent)
     const parsed = parseTransaction(unhex(raw), DOGE.descriptor)
     if (!parsed.ok) throw new Error('unparseable Doge payment')
-    expect(parsed.value.outputs[0]).toMatchObject({
+    const recipientOut = parsed.value.outputs.find(
+      output => hex(output.scriptPubKey) === scriptOf(DOGE, recipient),
+    )
+    expect(recipientOut).toMatchObject({
       value: 200_000_000n,
       scriptPubKey: unhex(scriptOf(DOGE, recipient)),
     })
@@ -720,12 +724,16 @@ describe('coin selection', () => {
   const plan = (coins: UtxoCoin[], value: bigint, feeRate = 1n) =>
     planUtxoSend({ coins, value, recipientScript, feeRate, network: BTC })
 
-  it('uses the largest coins first and returns the remainder as change', () => {
+  it('uses the largest coins first and returns the remainder as geometric change', () => {
     const result = plan([coin(1_000n), coin(50_000n), coin(20_000n)], 30_000n)
     expect(result.inputs.map(c => c.amount)).toEqual([50_000n])
-    // 11 overhead + 68 input + 31 recipient + 31 change virtual bytes at 1 per byte.
-    expect(result.fee).toBe(141n)
-    expect(result.change).toBe(50_000n - 30_000n - 141n)
+    const splits = result.changeSplits ?? []
+    expect(splits.length).toBeGreaterThan(1)
+    // 11 overhead + 68 input + 31 recipient + 31 * splits.length change virtual bytes at 1 per byte.
+    const expectedFee = 110n + BigInt(splits.length) * 31n
+    expect(result.fee).toBe(expectedFee)
+    expect(result.change).toBe(50_000n - 30_000n - expectedFee)
+    expect(splits.reduce((sum, s) => sum + s, 0n)).toBe(result.change)
   })
 
   it('adds coins until the amount and fee are covered', () => {
@@ -820,35 +828,49 @@ describe.each([
 
     const parsed = parseTransaction(unhex(raw), network.descriptor)
     if (!parsed.ok) throw new Error('unparseable')
-    const [paid, change] = parsed.value.outputs
-    expect(hex(paid.scriptPubKey)).toBe(scriptOf(network, recipient))
-    expect(paid.value).toBe(80_000n)
-    // Change goes to a change-chain address, never back to a receive address.
-    expect([first, second].map(a => scriptOf(network, a))).not.toContain(
-      hex(change.scriptPubKey),
+    const recipientScriptHex = scriptOf(network, recipient)
+    const paid = parsed.value.outputs.find(
+      output => hex(output.scriptPubKey) === recipientScriptHex,
     )
-    const fee = 100_000n - 80_000n - change.value
+    const changeOutputs = parsed.value.outputs.filter(
+      output => hex(output.scriptPubKey) !== recipientScriptHex,
+    )
+    expect(paid).toBeDefined()
+    expect(paid!.value).toBe(80_000n)
+    expect(changeOutputs.length).toBeGreaterThan(1)
+    const firstChangeScripts = changeOutputs.map(o => hex(o.scriptPubKey))
+    expect(new Set(firstChangeScripts).size).toBe(changeOutputs.length)
+    // Change goes to distinct change-chain addresses, never back to a receive address.
+    for (const changeScript of firstChangeScripts) {
+      expect([first, second].map(a => scriptOf(network, a))).not.toContain(
+        changeScript,
+      )
+    }
+    const totalChange = changeOutputs.reduce((sum, o) => sum + o.value, 0n)
+    const fee = 100_000n - 80_000n - totalChange
     const size = BigInt(Math.ceil(raw.length / 2))
     expect(fee).toBeGreaterThanOrEqual(
       network.ownOutput === 'p2wpkh' ? size / 2n : size,
     )
     expect(fee).toBeLessThan(2_000n)
-    // The change is spendable at once and counted in the balance.
-    expect(await wallet.getBalance()).toBe(change.value)
-    expect(wallet.coins()).toEqual([
-      expect.objectContaining({ origin: 'change', amount: change.value }),
-    ])
+    // All change splits are spendable at once and counted in the balance.
+    expect(await wallet.getBalance()).toBe(totalChange)
+    expect(wallet.coins()).toHaveLength(changeOutputs.length)
+    expect(wallet.coins().every(c => c.origin === 'change')).toBe(true)
 
-    // A second send uses the change and a new change address.
+    // A second send uses the change and brand-new change addresses.
     await wallet.sendNative({ recipient: { raw: recipient }, value: 5_000n })
     const next = parseTransaction(
       unhex(backend.broadcasts[1]),
       network.descriptor,
     )
     if (!next.ok) throw new Error('unparseable')
-    expect(hex(next.value.outputs[1].scriptPubKey)).not.toBe(
-      hex(change.scriptPubKey),
-    )
+    const nextChangeScripts = next.value.outputs
+      .filter(output => hex(output.scriptPubKey) !== recipientScriptHex)
+      .map(output => hex(output.scriptPubKey))
+    for (const nextScript of nextChangeScripts) {
+      expect(firstChangeScripts).not.toContain(nextScript)
+    }
   })
 
   it('frees the coins when the network refuses the transaction outright', async () => {
@@ -1003,10 +1025,11 @@ describe.each([
     expect(prepared.transaction.txHash).toBe(txidOf(raw, network))
     const tx = parseTransaction(unhex(raw), network.descriptor)
     if (!tx.ok) throw new Error('unparseable')
-    expect(hex(tx.value.outputs[0].scriptPubKey)).toBe(
-      scriptOf(network, recipient),
+    const paid = tx.value.outputs.find(
+      output => hex(output.scriptPubKey) === scriptOf(network, recipient),
     )
-    expect(tx.value.outputs[0].value).toBe(10_000n)
+    expect(paid).toBeDefined()
+    expect(paid!.value).toBe(10_000n)
     expect(prepared.fee).toBe(feeOf(raw, network, 70_000n))
     const restarted = (await open(network, backend, store)).wallet
     expect(await restarted.getBalance()).toBe(0n)
@@ -1085,8 +1108,17 @@ describe.each([
     expect(hex(parsed[0].inputs[0].prevout.txid)).not.toBe(
       hex(parsed[1].inputs[0].prevout.txid),
     )
-    expect(hex(parsed[0].outputs[1].scriptPubKey)).not.toBe(
-      hex(parsed[1].outputs[1].scriptPubKey),
+    const recipientScriptHex = scriptOf(network, recipient)
+    const leftChange = parsed[0].outputs
+      .filter(output => hex(output.scriptPubKey) !== recipientScriptHex)
+      .map(output => hex(output.scriptPubKey))
+    const rightChange = parsed[1].outputs
+      .filter(output => hex(output.scriptPubKey) !== recipientScriptHex)
+      .map(output => hex(output.scriptPubKey))
+    expect(leftChange.length).toBeGreaterThan(0)
+    expect(rightChange.length).toBeGreaterThan(0)
+    expect(new Set([...leftChange, ...rightChange]).size).toBe(
+      leftChange.length + rightChange.length,
     )
     expect(await first.getNativePayments()).toHaveLength(2)
     expect(await second.getBalance()).toBe(0n)
@@ -1108,7 +1140,14 @@ describe.each([
     ])
     expect(left).toEqual(right)
     expect(await wallet.getNativePayments()).toHaveLength(1)
-    expect(JSON.parse(store.load()!).changeIndex).toBe(1)
+    const parsedLeft = parseTransaction(
+      unhex(left.transaction.rawTransactions![0]),
+      network.descriptor,
+    )
+    if (!parsedLeft.ok) throw new Error('unparseable')
+    expect(JSON.parse(store.load()!).changeIndex).toBe(
+      parsedLeft.value.outputs.length - 1,
+    )
   })
 
   it('keeps exposed claims through reopen, refusal and repeated exposure without broadcasting on open', async () => {
@@ -2103,7 +2142,7 @@ describe.each([BTC, BCH])(
       )
       expect(prepared.members).toHaveLength(1)
       expect(prepared.members[0].recipientAmountAtomic).toBe(10_000n)
-      expect(prepared.members[0].vout).toBe(0)
+      expect(prepared.members[0].vout).toBeGreaterThanOrEqual(0)
       expect(f.backend.broadcasts).toHaveLength(0)
       expect(JSON.parse(f.store.load()!).operations).toHaveLength(1)
       const reopened = (
@@ -2412,11 +2451,15 @@ describe.each([BTC, BCH])(
       if (!parsed.ok) throw new Error('Unparseable')
       // Pure structural projection only: these rewritten bytes do not claim valid signatures.
       const amount = 9_007_199_254_740_993n
+      const changeOutput = parsed.value.outputs.find(
+        output =>
+          hex(output.scriptPubKey) !== hex(prepared.recipientDestination),
+      )!
       const transaction = {
         ...parsed.value,
         outputs: [
           { value: amount, scriptPubKey: prepared.recipientDestination },
-          parsed.value.outputs[1],
+          changeOutput,
           { value: 100n, scriptPubKey: prepared.recipientDestination },
         ],
       }
@@ -2539,11 +2582,9 @@ describe('PSBT signing (UtxoWallet.signPsbt)', () => {
     await wallet.getBalance()
 
     const coins = wallet.coins().filter(c => c.state === 'unspent')
-    expect(coins.map(c => c.origin).sort()).toEqual([
-      'change',
-      'receive',
-      'stealth',
-    ])
+    expect(new Set(coins.map(c => c.origin))).toEqual(
+      new Set(['change', 'receive', 'stealth']),
+    )
 
     const unsignedTx = {
       version: 2,
@@ -2587,8 +2628,163 @@ describe('PSBT signing (UtxoWallet.signPsbt)', () => {
     const full = wallet.signPsbt(psbtToHex(psbt), {
       autoFinalized: true,
     })
-    expect(full.signedInputIndices).toEqual([0, 1, 2])
+    expect(full.signedInputIndices).toEqual(coins.map((_, idx) => idx))
     expect(full.extractedTxHex).toBeDefined()
     expectValidSignatures(full.extractedTxHex!, BTC, coins)
+  })
+})
+
+describe('UtxoWallet geometric radix change & output ordering privacy regression', () => {
+  it.each([
+    ['btc-testnet', BTC, BTC_RECIPIENT, 250_000n, 20_000n],
+    ['bch-testnet', BCH, BCH_RECIPIENT, 250_000n, 20_000n],
+    [
+      'litecoin-testnet',
+      UTXO_NETWORKS['litecoin-testnet'],
+      undefined,
+      2_500_000n,
+      200_000n,
+    ],
+    ['doge-testnet', DOGE, undefined, 250_000_000n, 20_000_000n],
+  ] as const)(
+    '%s: splits large change across distinct fresh addresses, avoids payment OOM bucket, randomizes output order, and tracks exact post-shuffle change UTXOs',
+    async (_label, network, fixedRecipient, fundAmount, paymentAmount) => {
+      const backend = makeIndexer(network)
+      const { wallet } = await open(network, backend)
+      const recipient =
+        fixedRecipient ??
+        (
+          await (
+            await open(
+              network,
+              backend,
+              memoryUtxoWalletStore(),
+              new Uint8Array(32).fill(99),
+            )
+          ).wallet.getReceiveAddress()
+        ).raw
+      const recipientScriptHex = scriptOf(network, recipient)
+      const excludedOom = orderOfMagnitude2(paymentAmount)
+
+      const senderAddr = (await wallet.getReceiveAddress()).raw
+      for (let i = 0; i < 10; i++) {
+        fund(
+          backend,
+          network,
+          senderAddr,
+          fundAmount,
+          (i + 1).toString(16).padStart(2, '0'),
+        )
+      }
+
+      const recipientIndices: number[] = []
+      const allChangeScripts = new Set<string>()
+      const createdChangeOutpoints: Array<{
+        txid: string
+        vout: number
+        amount: bigint
+      }> = []
+
+      for (let i = 0; i < 10; i++) {
+        const sent = await wallet.sendNative({
+          recipient: { raw: recipient },
+          value: paymentAmount,
+        })
+        const raw = backend.broadcasts[backend.broadcasts.length - 1]
+        const parsed = parseTransaction(unhex(raw), network.descriptor)
+        if (!parsed.ok) throw new Error('unparseable transaction')
+
+        const outputs = parsed.value.outputs
+        const recipientIdx = outputs.findIndex(
+          o => hex(o.scriptPubKey) === recipientScriptHex,
+        )
+        expect(recipientIdx).toBeGreaterThanOrEqual(0)
+        expect(outputs[recipientIdx].value).toBe(paymentAmount)
+        recipientIndices.push(recipientIdx)
+
+        const changeOutputs = outputs
+          .map((output, vout) => ({ output, vout }))
+          .filter(({ vout }) => vout !== recipientIdx)
+        expect(changeOutputs.length).toBeGreaterThan(1)
+
+        const txChangeScripts = new Set<string>()
+        for (const { output, vout } of changeOutputs) {
+          expect(output.value).toBeGreaterThanOrEqual(network.dust)
+          expect(orderOfMagnitude2(output.value)).not.toBe(excludedOom)
+          const scriptHex = hex(output.scriptPubKey)
+          expect(txChangeScripts.has(scriptHex)).toBe(false)
+          expect(allChangeScripts.has(scriptHex)).toBe(false)
+          txChangeScripts.add(scriptHex)
+          allChangeScripts.add(scriptHex)
+          createdChangeOutpoints.push({
+            txid: sent.txHash,
+            vout,
+            amount: output.value,
+          })
+        }
+
+        const totalOutputs = outputs.reduce((sum, o) => sum + o.value, 0n)
+        const expectedInputs = fundAmount * BigInt(parsed.value.inputs.length)
+        const fee = expectedInputs - totalOutputs
+        expect(fee).toBeGreaterThan(0n)
+        expect(totalOutputs + fee).toBe(expectedInputs)
+      }
+
+      // Output order is randomized across sends (not always index 0).
+      expect(new Set(recipientIndices).size).toBeGreaterThan(1)
+      expect(recipientIndices.some(idx => idx !== 0)).toBe(true)
+
+      // All post-shuffle change UTXOs are tracked accurately by exact (txid, vout, amount).
+      const balance = await wallet.getBalance()
+      const expectedBalance = createdChangeOutpoints.reduce(
+        (sum, c) => sum + c.amount,
+        0n,
+      )
+      expect(balance).toBe(expectedBalance)
+      const tracked = new Set(
+        wallet
+          .coins()
+          .filter(c => c.origin === 'change')
+          .map(c => `${c.txid}:${c.vout}:${c.amount}`),
+      )
+      for (const expected of createdChangeOutpoints) {
+        expect(
+          tracked.has(`${expected.txid}:${expected.vout}:${expected.amount}`),
+        ).toBe(true)
+      }
+    },
+  )
+
+  it('gracefully falls back to a single change output for small change and zero change below dust', async () => {
+    const { wallet, backend } = await open(BTC)
+    const addr = (await wallet.getReceiveAddress()).raw
+    // Single-change fallback: input 2,000, payment 1,000 -> ~859 sats change (fits 1 output, not 2)
+    fund(backend, BTC, addr, 2_000n, 'a')
+    await wallet.sendNative({
+      recipient: { raw: BTC_RECIPIENT },
+      value: 1_000n,
+    })
+    const single = parseTransaction(
+      unhex(backend.broadcasts[0]),
+      BTC.descriptor,
+    )
+    if (!single.ok) throw new Error('unparseable')
+    expect(single.value.outputs).toHaveLength(2)
+    for (const out of single.value.outputs) {
+      expect(out.value).toBeGreaterThanOrEqual(BTC.dust)
+    }
+
+    // Zero-change fallback: input 1,500, payment 1,000 -> remainder < dust + marginal fee
+    const { wallet: wallet2, backend: backend2 } = await open(BTC)
+    const addr2 = (await wallet2.getReceiveAddress()).raw
+    fund(backend2, BTC, addr2, 1_500n, 'b')
+    await wallet2.sendNative({
+      recipient: { raw: BTC_RECIPIENT },
+      value: 1_000n,
+    })
+    const zero = parseTransaction(unhex(backend2.broadcasts[0]), BTC.descriptor)
+    if (!zero.ok) throw new Error('unparseable')
+    expect(zero.value.outputs).toHaveLength(1)
+    expect(zero.value.outputs[0].value).toBe(1_000n)
   })
 })
