@@ -134,23 +134,31 @@ export async function ecashSharedSeedCheck(
     const change = tx.vout.filter(
       output => output.scriptPubKey.hex !== payeeScript,
     )
-    assert.equal(change.length, 1, `${label}: one change output`)
+    assert.ok(change.length >= 1, `${label}: at least one change output`)
+    const txChangeScripts = new Set<string>()
+    for (const output of change) {
+      const scriptHex = output.scriptPubKey.hex
+      assert.ok(
+        !txChangeScripts.has(scriptHex),
+        `${label}: distinct fresh change addresses within tx`,
+      )
+      assert.ok(
+        !changeScripts.includes(scriptHex),
+        `${label}: change goes to a fresh address`,
+      )
+      txChangeScripts.add(scriptHex)
+      changeScripts.push(scriptHex)
+    }
     assert.ok(
-      !changeScripts.includes(change[0].scriptPubKey.hex),
-      `${label}: change goes to a fresh address`,
-    )
-    changeScripts.push(change[0].scriptPubKey.hex)
-    assert.equal(
-      operation.inputs.length,
-      1,
-      `${label}: spends the single coin the account holds`,
+      operation.inputs.length >= 1,
+      `${label}: spends at least one coin the account holds`,
     )
     expected -= value + BigInt(operation.fee)
     if (mine) await xec.mine(1)
     return {
       operation,
       txid: sent.txHash,
-      changeScript: change[0].scriptPubKey.hex,
+      changeScripts: [...txChangeScripts],
     }
   }
 

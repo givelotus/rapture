@@ -1,5 +1,13 @@
 # Codex32 Signup and Backup Specification
 
+> [!NOTE]
+> **Superseded / Historical Reference:** The canonical recovery code specification (`LRC-1` / `lotus/recovery-code/1`) and shared TypeScript implementation now live in `givelotus/lotus`:
+>
+> - Canonical spec: [`docs/lotus/recovery-codes.md`](https://github.com/givelotus/lotus/blob/main/docs/lotus/recovery-codes.md)
+> - Shared SDK package: `@givelotus/recovery-code` ([`sdk/typescript/recovery-code`](https://github.com/givelotus/lotus/tree/main/sdk/typescript/recovery-code))
+>
+> This document is retained as historical reference for Rapture's original v1 signup/backup ceremony and `codex32-master-v1` vault lineage. For current Rapture passkey-wrapped vault behavior, see [`docs/passkey-prf-accounts.md`](passkey-prf-accounts.md).
+
 Status: design specification; not yet approved for production custody
 
 Scope: Frank account creation, master backup, and recovery

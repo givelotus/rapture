@@ -174,13 +174,20 @@ it(
   const prepared = await Promise.race([second.wallet.prepareNativeOperation(params('unrelated')), new Promise((_, reject) => setTimeout(() => reject(new Error('wallet-wide network lock')), 1500))]);
   const exposed = first.wallet.getEcashOperations().find(o => o.state === 'exposed');
   assert.notEqual(exposed.inputs[0].txid, prepared.inputs[0].txid);
-  assert.notEqual(Tx.fromHex(exposed.transactions[0].rawTransaction).outputs[1].script.toHex(), Tx.fromHex(prepared.transactions[0].rawTransaction).outputs[1].script.toHex());
-  assert.equal(store.get(first.key).nextChangeIndex, 2);
+  const recipientScriptHex = Address.fromCashAddress(recipient.raw).toScript().toHex();
+  const changeScriptsOf = op => Tx.fromHex(op.transactions[0].rawTransaction).outputs.filter(o => o.script.toHex() !== recipientScriptHex).map(o => o.script.toHex());
+  const exposedChange = changeScriptsOf(exposed);
+  const preparedChange = changeScriptsOf(prepared);
+  assert(exposedChange.length > 0 && preparedChange.length > 0);
+  assert.equal(new Set([...exposedChange, ...preparedChange]).size, exposedChange.length + preparedChange.length);
+  assert.equal(store.get(first.key).nextChangeIndex, exposedChange.length + preparedChange.length);
   assert.equal(await second.wallet.getBalance(), 60000n);
   release(); await send;
   const pair = await Promise.all([first.wallet.prepareNativeOperation(params('parallel-a')), second.wallet.prepareNativeOperation(params('parallel-b'))]);
   assert.notEqual(pair[0].inputs[0].txid, pair[1].inputs[0].txid);
-  assert.equal(store.get(first.key).nextChangeIndex, 4);
+  const pairChange = [...changeScriptsOf(pair[0]), ...changeScriptsOf(pair[1])];
+  assert.equal(new Set([...exposedChange, ...preparedChange, ...pairChange]).size, exposedChange.length + preparedChange.length + pairChange.length);
+  assert.equal(store.get(first.key).nextChangeIndex, exposedChange.length + preparedChange.length + pairChange.length);
 `),
   35_000,
 )
@@ -207,8 +214,11 @@ it(
   await assert.rejects(restored.wallet.submitNativeOperation('held'), /cannot be submitted/);
   await assert.rejects(restored.wallet.prepareNativeOperation(params('held')), /cannot be reused/);
   const next = await restored.wallet.prepareNativeOperation(params('next'));
-  assert.equal(first.store.get(first.key).nextChangeIndex, 2);
-  assert.notEqual(Tx.fromHex(next.transactions[0].rawTransaction).outputs[1].script.toHex(), Tx.fromHex(operation.transactions[0].rawTransaction).outputs[1].script.toHex());
+  const recipientScriptHex = Address.fromCashAddress(recipient.raw).toScript().toHex();
+  const opChange = Tx.fromHex(operation.transactions[0].rawTransaction).outputs.filter(o => o.script.toHex() !== recipientScriptHex).map(o => o.script.toHex());
+  const nextChange = Tx.fromHex(next.transactions[0].rawTransaction).outputs.filter(o => o.script.toHex() !== recipientScriptHex).map(o => o.script.toHex());
+  assert.equal(first.store.get(first.key).nextChangeIndex, opChange.length + nextChange.length);
+  assert.equal(new Set([...opChange, ...nextChange]).size, opChange.length + nextChange.length);
 `),
   35_000,
 )

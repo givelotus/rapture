@@ -1303,7 +1303,7 @@ export const rawFrFR = {
     messageStamp: 'Timbre du message',
 
     preparing: 'Préparation du paiement furtif : {amount}',
-    sendStealthTo: 'Envoyer un paiement furtif à',
+    sendStealthTo: 'Envoyer un paiement privé à',
     subtitle:
       'Payé depuis votre portefeuille vers une adresse à usage unique que seul ce contact peut dépenser',
     balanceLabel: 'Disponible pour ce paiement :',
@@ -1313,7 +1313,7 @@ export const rawFrFR = {
     amountPlaceholder: '0.0',
     memoHint: 'Mémo, envoyé avec le paiement (optionnel)',
     memoPlaceholder: 'Entrez un mémo...',
-    sendBtnLabel: 'Envoyer',
+    sendBtnLabel: 'Envoyer le paiement',
     cancelBtnLabel: 'Annuler',
     sent: 'Paiement envoyé',
     pending:

@@ -2,6 +2,8 @@ import {
   orderOfMagnitude2,
   orderOfMagnitude10,
   computeGeometricRadixChangeSplits,
+  planGeometricRadixChangeSplits,
+  shuffleOutputsCsprng,
   calculateDecoyJitterDelayMs,
 } from './evm-change-distribution'
 
@@ -321,6 +323,75 @@ describe('Monad Change Distribution & Geometric Radix Splitting (Issue #1180)', 
       } finally {
         randomSpy.mockRestore()
       }
+    })
+  })
+
+  describe('planGeometricRadixChangeSplits and shuffleOutputsCsprng', () => {
+    it('excludes the payment OOM bucket when alternatives exist and conserves exact value', () => {
+      const totalAvailable = 250_000n
+      const paymentAmount = 20_000n // OOM2 = 14 ([16384, 32767])
+      const dustLimit = 546n
+      const marginalOutputFee = 34n
+      const splits = planGeometricRadixChangeSplits({
+        totalAvailable,
+        paymentAmount,
+        dustLimit,
+        marginalOutputFee,
+        maxSplits: 5,
+      })
+      expect(splits.length).toBeGreaterThan(1)
+      expect(splits.length).toBeLessThanOrEqual(5)
+      const excludedOom = orderOfMagnitude2(paymentAmount)
+      for (const split of splits) {
+        expect(split).toBeGreaterThanOrEqual(dustLimit)
+        expect(orderOfMagnitude2(split)).not.toBe(excludedOom)
+      }
+      expect(
+        splits.reduce((sum, s) => sum + s, 0n) +
+          BigInt(splits.length) * marginalOutputFee,
+      ).toBe(totalAvailable)
+    })
+
+    it('gracefully falls back to a single output or zero when change is small', () => {
+      // Below dust + marginalOutputFee => zero outputs
+      expect(
+        planGeometricRadixChangeSplits({
+          totalAvailable: 579n,
+          paymentAmount: 1000n,
+          dustLimit: 546n,
+          marginalOutputFee: 34n,
+          maxSplits: 5,
+        }),
+      ).toEqual([])
+
+      // Small change squarely inside payment OOM bucket [512, 1023] with no room to split
+      const small = planGeometricRadixChangeSplits({
+        totalAvailable: 900n,
+        paymentAmount: 800n,
+        dustLimit: 546n,
+        marginalOutputFee: 34n,
+        maxSplits: 5,
+      })
+      expect(small).toEqual([900n - 34n])
+    })
+
+    it('shuffles movable outputs with CSPRNG while pinning fixed protocol indices (OP_RETURN)', () => {
+      const items = [
+        { tag: 'op_return', fixed: true },
+        { tag: 'payment', fixed: false },
+        { tag: 'change-0', fixed: false },
+        { tag: 'change-1', fixed: false },
+        { tag: 'change-2', fixed: false },
+      ]
+      const paymentPositions = new Set<number>()
+      for (let i = 0; i < 40; i++) {
+        const shuffled = shuffleOutputsCsprng(items, item => item.fixed)
+        expect(shuffled[0]).toEqual(items[0])
+        expect(shuffled).toHaveLength(items.length)
+        paymentPositions.add(shuffled.findIndex(x => x.tag === 'payment'))
+      }
+      expect(paymentPositions.size).toBeGreaterThan(1)
+      expect(paymentPositions.has(0)).toBe(false)
     })
   })
 })

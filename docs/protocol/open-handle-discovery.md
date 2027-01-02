@@ -1,5 +1,13 @@
 # Open Handle Discovery (`open-handle/1`)
 
+> [!NOTE]
+> **Superseded / Historical Reference:** The canonical `open-handle/1` specification and shared TypeScript resolver now live in `givelotus/lotus`:
+>
+> - Canonical spec: [`docs/lotus/open-handle-discovery.md`](https://github.com/givelotus/lotus/blob/main/docs/lotus/open-handle-discovery.md)
+> - Shared SDK package: `@givelotus/open-handle` ([`sdk/typescript/open-handle`](https://github.com/givelotus/lotus/tree/main/sdk/typescript/open-handle))
+>
+> Rapture's `@frank/cashweb` package consumes `@givelotus/open-handle`. This copy is retained as historical reference; make normative protocol updates in `givelotus/lotus`.
+
 Status: **candidate open specification** (`open-handle/1`). This is a brand-neutral,
 application-layer identity and payment-endpoint discovery protocol. It defines no
 blockchain consensus rules and binds to no single wallet, relay vendor, or chain.

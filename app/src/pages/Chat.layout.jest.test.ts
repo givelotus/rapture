@@ -85,6 +85,25 @@ stubs.UiFooter = keepClass()
 stubs.UiBanner = keepClass()
 stubs.UiButton = keepClass('button')
 stubs.UiCard = keepClass()
+stubs.UiDialog = defineComponent({
+  name: 'UiDialog',
+  props: {
+    open: { type: Boolean, default: false },
+    contentClass: { type: String, default: undefined },
+  },
+  render() {
+    return this.open
+      ? h(
+          'div',
+          {
+            'data-testid': 'ui-dialog-stub',
+            'class': this.contentClass,
+          },
+          this.$slots.default?.(),
+        )
+      : null
+  },
+})
 stubs.UiIcon = keepClass('span')
 stubs.UiPageSticky = keepClass()
 stubs.UiInnerLoading = keepClass()
@@ -211,6 +230,7 @@ async function mountChat(messages: ReturnType<typeof message>[] = []) {
         UiBanner: keepClass(),
         UiButton: keepClass('button'),
         UiCard: keepClass(),
+        UiDialog: stubs.UiDialog,
         UiIcon: keepClass('span'),
         UiPageSticky: keepClass(),
         UiInnerLoading: keepClass(),
@@ -552,5 +572,21 @@ describe('Chat history anchor restoration lifetime', () => {
       ? sticky.props('offset')
       : el.attributes('offset')
     expect(offsetAttr).toEqual(sticky.exists() ? [-18, -18] : '-18,-18')
+  })
+
+  it('mounts SendStealthDialog inside a modal UiDialog instead of the inline composer sheet', async () => {
+    const wrapper = await mountChat()
+    ;(wrapper.vm as unknown as { stealthDialog: boolean }).stealthDialog = true
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="chat-inline-sheet"]').exists()).toBe(
+      false,
+    )
+    const modal = wrapper.find('[data-testid="ui-dialog-stub"]')
+    expect(modal.exists()).toBe(true)
+    expect(modal.classes()).toContain('send-stealth-modal')
+    expect(modal.find('[data-testid="send-stealth-dialog"]').exists()).toBe(
+      true,
+    )
   })
 })

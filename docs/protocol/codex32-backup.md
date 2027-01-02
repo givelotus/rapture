@@ -1,5 +1,13 @@
 # GF(32) + Long-BCH Paper Backup & Codex32 Recovery Specification
 
+> [!NOTE]
+> **Superseded / Historical Reference:** The canonical recovery code specification (`LRC-1` / `lotus/recovery-code/1`) and shared TypeScript implementation now live in `givelotus/lotus`:
+>
+> - Canonical spec: [`docs/lotus/recovery-codes.md`](https://github.com/givelotus/lotus/blob/main/docs/lotus/recovery-codes.md)
+> - Shared SDK package: `@givelotus/recovery-code` ([`sdk/typescript/recovery-code`](https://github.com/givelotus/lotus/tree/main/sdk/typescript/recovery-code))
+>
+> `packages/codex32` now wraps `@givelotus/recovery-code` while retaining the `'codex32-master-v1'` storage tag for vault compatibility. This document is retained as historical reference; for current Rapture passkey-wrapped vault behavior, see [`docs/passkey-prf-accounts.md`](../passkey-prf-accounts.md).
+
 **Status**: Design Specification  
 **Implementation**: `packages/codex32` (`src/gf32-recovery-shares.ts`, `src/bip93-codex32.ts`), `packages/account-recovery`, `packages/account-vault`  
 **Primary Specification**: `docs/codex32-signup-and-backup-specification.md`

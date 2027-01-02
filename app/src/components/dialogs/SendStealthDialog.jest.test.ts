@@ -422,4 +422,16 @@ describe('multiasset stealth send dialog', () => {
       options[1].key,
     )
   })
+
+  it('uses plain-English private payment title and send payment button, and emits cancel from close button', async () => {
+    const wrapper = mountDialog()
+    expect(wrapper.find('.send-stealth-title').text()).toBe(
+      'Send Private Payment to Qwen',
+    )
+    expect(
+      wrapper.find('[data-testid="stealth-send-confirm-btn"]').text(),
+    ).toBe('Send payment')
+    await wrapper.find('[data-testid="stealth-close-btn"]').trigger('click')
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
+  })
 })
