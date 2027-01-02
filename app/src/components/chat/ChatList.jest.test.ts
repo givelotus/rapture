@@ -699,6 +699,41 @@ describe('ChatList toolbar', () => {
     // The clear button is still there once something is typed.
     await bar.get('[data-testid="chat-search-input"]').setValue('hello')
     expect(bar.find('[data-test="chat-search-clear"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('pins the search/action toolbar and filter bar outside and above the scrollable chat list', () => {
+    setViewportWidth(1200)
+    const wrapper = mount(ChatList, {
+      props: { compact: false },
+      global: {
+        mocks: { $status: { setup: true }, $t: (k: string) => k },
+      },
+    })
+    try {
+      const root = wrapper.element as HTMLElement
+      const header = wrapper.get('[data-testid="chat-list-header"]')
+      const toolbar = wrapper.get('[data-testid="chat-list-toolbar"]')
+      const filters = wrapper.get('[data-test="screener-filter-bar"]')
+      const scrollArea = wrapper.get('[data-scroll-key="chat-list"]')
+      const chatItem = wrapper.get('[data-testid="chat-item"]')
+
+      expect(root.classList.contains('column')).toBe(true)
+      expect(root.classList.contains('no-wrap')).toBe(true)
+      expect(root.classList.contains('chat-list-root')).toBe(true)
+
+      expect(header.element.contains(toolbar.element)).toBe(true)
+      expect(header.element.contains(filters.element)).toBe(true)
+      expect(scrollArea.element.contains(toolbar.element)).toBe(false)
+      expect(scrollArea.element.contains(filters.element)).toBe(false)
+      expect(scrollArea.element.contains(chatItem.element)).toBe(true)
+      expect(
+        header.element.compareDocumentPosition(scrollArea.element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    } finally {
+      wrapper.unmount()
+    }
   })
 })
 
