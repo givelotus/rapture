@@ -156,7 +156,8 @@ The ambient-privacy model extends beyond EVM to **every UTXO wallet family** (`L
 
 ### 6.2 Multi-Tx Amount Hiding for Stamps & Stealth Payments
 
-- Stamps and stealth payments must split across **`>= 2` separate transactions** with distinct stealth `childIndex` destinations whenever economically feasible (i.e., unless dust thresholds or available balance make splitting impossible).
+- Stamps and stealth payments must split across **`>= 2` separate transactions** with distinct stealth `childIndex` destinations whenever economically feasible (i.e., unless dust thresholds, a single available UTXO, or available balance make splitting impossible).
+- On Lotus, the shared batch planner `planLotusSplitPaymentBatch` and atomic batch signer `LotusWallet.signCustomTransactionBatch` in [`packages/wallet/lotus/wallet.ts`](../packages/wallet/lotus/wallet.ts) power both DM stamps (`LotusStampPayer.payStamp` in [`packages/wallet/lotus/stamp-payer.ts`](../packages/wallet/lotus/stamp-payer.ts)) and payment-code stealth sends (`LotusWallet.sendPaymentCode` in [`packages/wallet/lotus/wallet.ts`](../packages/wallet/lotus/wallet.ts)).
 - On the relay side, [`backend/cashweb/cashweb-registry/src/evm_dm_payment.rs`](../backend/cashweb/cashweb-registry/src/evm_dm_payment.rs) already supports multi-member Lotus stamps (validating each `(member, raw)` pair's `child_index`, T3a branch root, commitment, and value independently).
 
 ### 6.3 Lotus Explorer TxID Byte-Order Convention

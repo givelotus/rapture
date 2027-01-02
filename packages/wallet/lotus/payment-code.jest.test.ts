@@ -17,7 +17,8 @@ import {
   toHex,
 } from './network'
 import { LotusWallet, memoryLotusWalletStore } from './wallet'
-import type { LotusIndexer } from './chronik'
+import { LotusBroadcastRefused, type LotusIndexer } from './chronik'
+import { NativeTransactionSubmissionError } from '../chain/chain-wallet'
 
 const bytes = (fill: number) => new Uint8Array(32).fill(fill)
 
@@ -605,6 +606,175 @@ describe('Lotus wallet payment-code support', () => {
 
     expect(sumReceived).toBe(value)
     expect(new Set(memberAmounts).size).toBeGreaterThan(1)
+    receiverKeys.scanSecret.fill(0)
+    receiverKeys.spendSecret.fill(0)
+  })
+
+  it('drops ALL unbroadcast batch members on non-retryable i === 0 LotusBroadcastRefused without leaking pending/sends', async () => {
+    const checkpoint = { height: 0, hash: '11'.repeat(32) }
+    let firstAddress = ''
+    let stored = ''
+    let broadcastCalls = 0
+    const indexer: LotusIndexer = {
+      listUnspent: async root =>
+        root === lotusAddressRoot('regtest', firstAddress)
+          ? [
+              {
+                txid: '41'.repeat(32),
+                outIdx: 0,
+                value: 2_000_000n,
+                height: 1,
+                coinbase: false,
+              },
+              {
+                txid: '42'.repeat(32),
+                outIdx: 0,
+                value: 1_500_000n,
+                height: 2,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => {
+        broadcastCalls++
+        throw new LotusBroadcastRefused('indexed-fee-too-low')
+      },
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 8000n,
+        floorAtomsPerKcu: (8000n + 3n) / 4n,
+        dustLimitAtoms: 546n,
+        height: 200,
+      }),
+    }
+    const store = {
+      load: () => stored || undefined,
+      save: (text: string) => {
+        stored = text
+      },
+    }
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: bytes(53),
+      indexer,
+      checkpoint,
+      storeFor: address => {
+        firstAddress = address
+        return store
+      },
+    })
+    const receiverKeys = deriveLotusPaymentCodeKeys(bytes(54))
+    const recipient = {
+      raw: encodeLotusPaymentCodeAddress(LOTUS_REGTEST, receiverKeys.code),
+    }
+
+    await expect(
+      wallet.sendNative({ recipient, value: 1_000_000n }),
+    ).rejects.toThrow(/fee/i)
+
+    expect(broadcastCalls).toBe(1)
+    expect(wallet.pendingSends()).toEqual([])
+    const persisted = JSON.parse(stored) as {
+      pending: unknown[]
+      sends: unknown[]
+    }
+    expect(persisted.pending).toEqual([])
+    expect(persisted.sends).toEqual([])
+    receiverKeys.scanSecret.fill(0)
+    receiverKeys.spendSecret.fill(0)
+  })
+
+  it('drops remaining unbroadcast batch members and throws NativeTransactionSubmissionError on i > 0 partial broadcast refusal', async () => {
+    const checkpoint = { height: 0, hash: '11'.repeat(32) }
+    let firstAddress = ''
+    let stored = ''
+    const broadcastedTxids: string[] = []
+    let callCount = 0
+    const indexer: LotusIndexer = {
+      listUnspent: async root =>
+        root === lotusAddressRoot('regtest', firstAddress)
+          ? [
+              {
+                txid: '51'.repeat(32),
+                outIdx: 0,
+                value: 2_000_000n,
+                height: 1,
+                coinbase: false,
+              },
+              {
+                txid: '52'.repeat(32),
+                outIdx: 0,
+                value: 1_500_000n,
+                height: 2,
+                coinbase: false,
+              },
+              {
+                txid: '53'.repeat(32),
+                outIdx: 0,
+                value: 1_200_000n,
+                height: 3,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async txid =>
+        broadcastedTxids.includes(txid) ? 'pending' : 'unknown',
+      broadcast: async (_raw, txid) => {
+        callCount++
+        if (callCount === 1) {
+          broadcastedTxids.push(txid)
+          return
+        }
+        throw new LotusBroadcastRefused('bad-txns-inputs-missingorspent')
+      },
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 8000n,
+        floorAtomsPerKcu: (8000n + 3n) / 4n,
+        dustLimitAtoms: 546n,
+        height: 200,
+      }),
+    }
+    const store = {
+      load: () => stored || undefined,
+      save: (text: string) => {
+        stored = text
+      },
+    }
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: bytes(55),
+      indexer,
+      checkpoint,
+      storeFor: address => {
+        firstAddress = address
+        return store
+      },
+    })
+    const receiverKeys = deriveLotusPaymentCodeKeys(bytes(56))
+    const recipient = {
+      raw: encodeLotusPaymentCodeAddress(LOTUS_REGTEST, receiverKeys.code),
+    }
+
+    await expect(
+      wallet.sendNative({ recipient, value: 1_000_000n }),
+    ).rejects.toBeInstanceOf(NativeTransactionSubmissionError)
+
+    expect(broadcastedTxids).toHaveLength(1)
+    expect(wallet.pendingSends().map(row => row.txid)).toEqual(broadcastedTxids)
+    const persisted = JSON.parse(stored) as {
+      pending: Array<{ txid: string }>
+      sends: Array<{ txid: string }>
+    }
+    expect(persisted.pending.map(row => row.txid)).toEqual(broadcastedTxids)
+    expect(persisted.sends.map(row => row.txid)).toEqual(broadcastedTxids)
     receiverKeys.scanSecret.fill(0)
     receiverKeys.spendSecret.fill(0)
   })

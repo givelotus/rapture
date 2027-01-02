@@ -999,7 +999,9 @@ function csprngInt(bound: number): number {
  * Split `totalValue` into `count` randomized sub-amounts, each `>= minimumOutput`, summing to
  * exact `totalValue`. When `count >= 2` and `totalValue > BigInt(count) * minimumOutput`, ensures
  * the resulting amounts are not all identical so no single transaction reveals the total or an
- * exact equal fraction. Optional `upperBounds` constrain asymmetric UTXO capacities.
+ * exact equal fraction. Optional `upperBounds` is treated as an unordered capacity multiset for
+ * asymmetric UTXOs; the returned amounts are CSPRNG-shuffled so coin sizes never leak into
+ * `childIndex` ordering.
  */
 export function splitLotusPaymentAmounts(params: {
   readonly totalValue: bigint
@@ -2955,22 +2957,23 @@ export class LotusWallet implements NativeWalletHandle {
               throw this.unresolved
             }
             if (state === 'unknown') {
-              await this.exclusive(async () =>
-                this.dropPending(signed.txid, false),
-              )
+              await this.exclusive(async () => {
+                for (let j = i; j < signedBatch.length; j++) {
+                  this.dropPending(signedBatch[j]!.txid, false)
+                }
+              })
+              if (i > 0) {
+                this.unresolved = new NativeTransactionSubmissionError({
+                  transaction,
+                  reason,
+                })
+                throw this.unresolved
+              }
               if (
-                i === 0 &&
                 !retryOptions?.isStaleRetry &&
                 usedCachedSync &&
                 !lotusFeeRefusal(reason.reason)
               ) {
-                // Drop remaining unbroadcast batch members before retrying cleanly.
-                for (let j = 1; j < signedBatch.length; j++) {
-                  const rest = signedBatch[j]!
-                  await this.exclusive(async () =>
-                    this.dropPending(rest.txid, false),
-                  )
-                }
                 retryAfterStaleRefusal = true
                 break
               }
@@ -3479,6 +3482,18 @@ export class LotusWallet implements NativeWalletHandle {
             relayStampId &&
             Date.now() - (send.createdAt ?? 0) > 10 * 60_000
           ) {
+            const siblingTxids = relayStampAttemptTxids(relayStamp)
+            let allSiblingsUnknown = true
+            for (const siblingTxid of siblingTxids) {
+              if (siblingTxid === send.txid) continue
+              if (
+                (await this.indexer.transactionState(siblingTxid)) !== 'unknown'
+              ) {
+                allSiblingsUnknown = false
+                break
+              }
+            }
+            if (!allSiblingsUnknown) continue
             await this.exclusive(async () => {
               const current = this.state.relayStamps?.[relayStampId]
               if (

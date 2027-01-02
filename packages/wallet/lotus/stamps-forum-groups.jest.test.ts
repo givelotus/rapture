@@ -759,6 +759,10 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       lotusXOnlyKey(new Uint8Array(32).fill(0x77)),
     ).root
 
+    const memberOutputsByTxid = new Map<
+      string,
+      ReturnType<typeof decodeLotusTransaction>['outputs'][number]
+    >()
     for (const childIndex of [evenIndex!, oddIndex!]) {
       const stampPayment = await payer.payStamp({
         stampKey: recipientStampKey,
@@ -785,19 +789,26 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         }),
       ).rejects.toThrow(/does not match expected/i)
 
-      // Claim the received stamp member for this exact parity childIndex.
-      const claimed = await recipient.wallet.claimReceivedStamp({
-        network: 'lotus-regtest',
-        stampSecret: recipientStampSecret,
-        ephemeralPoint: proof.ephemeralPoint,
-        childIndex,
-        txid: firstMember.txid,
-        vout: firstMember.vout,
-        value: firstMember.valueAtoms,
-        expectedBranchRoot: firstMember.branchRootHex,
-      })
-      expect(claimed.branchRoot).toBe(firstMember.branchRootHex)
-      expect(claimed.value).toBe(firstMember.valueAtoms)
+      // Claim ALL received stamp members so the recipient holds the full 100_000n regardless of split.
+      for (const member of stampPayment.memberPayments) {
+        const claimed = await recipient.wallet.claimReceivedStamp({
+          network: 'lotus-regtest',
+          stampSecret: recipientStampSecret,
+          ephemeralPoint: proof.ephemeralPoint,
+          childIndex: member.childIndex,
+          txid: member.txid,
+          vout: member.vout,
+          value: member.valueAtoms,
+          expectedBranchRoot: member.branchRootHex,
+        })
+        expect(claimed.branchRoot).toBe(member.branchRootHex)
+        expect(claimed.value).toBe(member.valueAtoms)
+        const decodedMember = decodeLotusTransaction(chain, member.rawBytes)
+        memberOutputsByTxid.set(
+          member.txid,
+          decodedMember.outputs[member.vout]!,
+        )
+      }
 
       // Idempotent duplicate claim succeeds without duplicating the coin.
       await recipient.wallet.claimReceivedStamp({
@@ -827,42 +838,39 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       expect(persistedJson).not.toContain(toHex(recipientStampSecret))
       expect(persistedJson).not.toContain(childSecretHex)
 
-      // Spend the claimed stealth stamp coin and cryptographically verify BIP340 Schnorr signature!
+      // Spend across the claimed stealth stamp coins and cryptographically verify every BIP340 Schnorr signature!
       const spend = await recipient.wallet.signCustomTransaction({
-        outputs: [{ kind: 'spendable', value: 2_000n, root: destRoot }],
+        outputs: [{ kind: 'spendable', value: 70_000n, root: destRoot }],
         skipSync: true,
       })
-      const stampTx = decodeLotusTransaction(chain, firstMember.rawBytes)
       const spendTx = decodeLotusTransaction(chain, spend.rawBytes)
-      const stampInputIdx = spendTx.inputs.findIndex(
-        inp => inp.kind === 'spend' && toHex(inp.prevTxid) === firstMember.txid,
-      )
-      expect(stampInputIdx).toBeGreaterThanOrEqual(0)
-      const spendInput = spendTx.inputs[stampInputIdx]!
-      if (spendInput.kind === 'spend') {
-        const witness = spendInput.witnesses[0]!
-        expect(witness.arguments).toHaveLength(2)
-        const [signature, xOnlyPubkey] = witness.arguments
-        expect(
-          verifyLotusSignature(
-            chain,
-            spendTx,
-            spendTx.inputs.map(inp => {
-              if (
-                inp.kind === 'spend' &&
-                toHex(inp.prevTxid) === firstMember.txid
-              ) {
-                return stampTx.outputs[firstMember.vout]!
-              }
-              throw new Error('unexpected input')
-            }),
-            { inputIndex: stampInputIdx, witnessIndex: 0 },
-            signature!,
-            xOnlyPubkey!,
-          ),
-        ).toBe(true)
+      const prevOuts = spendTx.inputs.map(inp => {
+        if (inp.kind !== 'spend') throw new Error('expected spend input')
+        const prevOut = memberOutputsByTxid.get(toHex(inp.prevTxid))
+        if (!prevOut) throw new Error(`unexpected input ${toHex(inp.prevTxid)}`)
+        return prevOut
+      })
+      expect(prevOuts.length).toBeGreaterThanOrEqual(1)
+      for (let i = 0; i < spendTx.inputs.length; i++) {
+        const spendInput = spendTx.inputs[i]!
+        expect(spendInput.kind).toBe('spend')
+        if (spendInput.kind === 'spend') {
+          const witness = spendInput.witnesses[0]!
+          expect(witness.arguments).toHaveLength(2)
+          const [signature, xOnlyPubkey] = witness.arguments
+          expect(
+            verifyLotusSignature(
+              chain,
+              spendTx,
+              prevOuts,
+              { inputIndex: i, witnessIndex: 0 },
+              signature!,
+              xOnlyPubkey!,
+            ),
+          ).toBe(true)
+        }
       }
-      // Mark the spend confirmed so the next iteration cleanly spends only the next parity stamp.
+      // Mark the spend confirmed and clear remaining claimed coins so the next iteration cleanly tests only the next parity stamp.
       recipient.mock.txStates.set(spend.txid, 'confirmed')
       await recipient.wallet.reconcilePending()
     }
