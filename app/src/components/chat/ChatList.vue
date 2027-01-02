@@ -1,140 +1,142 @@
 <template>
-  <div class="full-width column col">
+  <div class="full-width column no-wrap col chat-list-root">
+    <div class="full-width chat-list-header" data-testid="chat-list-header">
+      <UiSeparator />
+      <!-- One bar: search (the remaining width; ⌘K focuses it), then new group, my QR code and
+      new chat. The All/Screener filter row stays under it. -->
+      <div
+        class="row items-center no-wrap chat-list-toolbar"
+        data-testid="chat-list-toolbar"
+      >
+        <div
+          v-if="!compact && $status.setup"
+          class="chat-search-box row items-center no-wrap col"
+        >
+          <input
+            ref="searchInputRef"
+            v-model="searchQuery"
+            type="search"
+            class="chat-search-native-input col"
+            :placeholder="$t('chatList.searchPlaceholder')"
+            :title="
+              hasFinePointer
+                ? $t('chatList.searchShortcut', {
+                    placeholder: $t('chatList.searchPlaceholder'),
+                  })
+                : $t('chatList.searchPlaceholder')
+            "
+            :aria-label="
+              hasFinePointer
+                ? $t('chatList.searchShortcut', {
+                    placeholder: $t('chatList.searchPlaceholder'),
+                  })
+                : $t('chatList.searchPlaceholder')
+            "
+            data-test="chat-search-input"
+            data-testid="chat-search-input"
+            @keydown.esc="clearSearch"
+          />
+          <span
+            v-if="searchQuery"
+            role="button"
+            tabindex="0"
+            class="chat-search-clear cursor-pointer q-px-xs"
+            :aria-label="$t('chatList.clearSearch')"
+            data-test="chat-search-clear"
+            @click="clearSearch"
+            @keydown.enter.prevent="clearSearch"
+            >×</span
+          >
+        </div>
+        <div v-else class="col" />
+        <UiTooltip
+          v-if="$status.setup && groupsAvailable"
+          :content="$t('groupChat.newGroup')"
+        >
+          <UiButton
+            dense
+            flat
+            round
+            icon="group_add"
+            class="chat-toolbar-action"
+            :aria-label="$t('groupChat.newGroup')"
+            data-testid="new-group-btn"
+            @click="openNewGroup"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('contactBookDialog.myQrCode')">
+          <UiButton
+            dense
+            flat
+            round
+            icon="qr_code_scanner"
+            class="chat-toolbar-action"
+            :aria-label="$t('contactBookDialog.myQrCode')"
+            data-testid="chat-list-qr-btn"
+            data-test="chat-list-qr-btn"
+            @click="openQrPage"
+          />
+        </UiTooltip>
+        <UiTooltip :content="$t('newContactDialog.startConversation')">
+          <UiButton
+            dense
+            flat
+            round
+            icon="add"
+            class="chat-toolbar-action"
+            :aria-label="$t('newContactDialog.startConversation')"
+            data-testid="start-conversation-btn"
+            @click="openNewConversation"
+          />
+        </UiTooltip>
+      </div>
+      <UiSeparator />
+
+      <!-- Paid-Stranger Screener Filter Chips -->
+      <div v-if="!compact && $status.setup" class="chat-list-triage-controls">
+        <div
+          class="row items-center chat-list-filters"
+          data-test="screener-filter-bar"
+        >
+          <div
+            role="button"
+            tabindex="0"
+            class="screener-chip cursor-pointer"
+            :class="{ 'screener-chip--active': activeFilter === 'all' }"
+            data-test="all-chats-filter-chip"
+            @click="activeFilter = 'all'"
+            @keydown.enter.prevent="activeFilter = 'all'"
+          >
+            {{ $t('chatList.allConversationsFilter') }}
+          </div>
+          <div
+            role="button"
+            tabindex="0"
+            class="screener-chip screener-chip--tollbooth cursor-pointer"
+            :class="{ 'screener-chip--active': activeFilter === 'screener' }"
+            data-test="screener-filter-chip"
+            data-testid="screener-filter-chip"
+            @click="toggleScreenerFilter"
+            @keydown.enter.prevent="toggleScreenerFilter"
+          >
+            {{
+              $t('chatList.screenerFilterLabel', {
+                count: screenerSummary.count,
+                value: screenerSummary.formattedTotal.combinedDisplay,
+              })
+            }}
+          </div>
+        </div>
+      </div>
+    </div>
+
     <UiScrollArea
-      class="q-px-none col full-width"
+      class="q-px-none col full-width chat-list-scroll-area"
       data-scroll-key="chat-list"
       :content-style="{ width: '100%', minWidth: '100%' }"
       :content-active-style="{ width: '100%', minWidth: '100%' }"
     >
       <UiList class="full-width">
-        <UiSeparator />
-        <!-- One bar: search (the remaining width; ⌘K focuses it), then new group, my QR code and
-        new chat. The All/Screener filter row stays under it. -->
-        <div
-          class="row items-center no-wrap chat-list-toolbar"
-          data-testid="chat-list-toolbar"
-        >
-          <div
-            v-if="!compact && $status.setup"
-            class="chat-search-box row items-center no-wrap col"
-          >
-            <input
-              ref="searchInputRef"
-              v-model="searchQuery"
-              type="search"
-              class="chat-search-native-input col"
-              :placeholder="$t('chatList.searchPlaceholder')"
-              :title="
-                hasFinePointer
-                  ? $t('chatList.searchShortcut', {
-                      placeholder: $t('chatList.searchPlaceholder'),
-                    })
-                  : $t('chatList.searchPlaceholder')
-              "
-              :aria-label="
-                hasFinePointer
-                  ? $t('chatList.searchShortcut', {
-                      placeholder: $t('chatList.searchPlaceholder'),
-                    })
-                  : $t('chatList.searchPlaceholder')
-              "
-              data-test="chat-search-input"
-              data-testid="chat-search-input"
-              @keydown.esc="clearSearch"
-            />
-            <span
-              v-if="searchQuery"
-              role="button"
-              tabindex="0"
-              class="chat-search-clear cursor-pointer q-px-xs"
-              :aria-label="$t('chatList.clearSearch')"
-              data-test="chat-search-clear"
-              @click="clearSearch"
-              @keydown.enter.prevent="clearSearch"
-              >×</span
-            >
-          </div>
-          <div v-else class="col" />
-          <UiTooltip
-            v-if="$status.setup && groupsAvailable"
-            :content="$t('groupChat.newGroup')"
-          >
-            <UiButton
-              dense
-              flat
-              round
-              icon="group_add"
-              class="chat-toolbar-action"
-              :aria-label="$t('groupChat.newGroup')"
-              data-testid="new-group-btn"
-              @click="openNewGroup"
-            />
-          </UiTooltip>
-          <UiTooltip :content="$t('contactBookDialog.myQrCode')">
-            <UiButton
-              dense
-              flat
-              round
-              icon="qr_code_scanner"
-              class="chat-toolbar-action"
-              :aria-label="$t('contactBookDialog.myQrCode')"
-              data-testid="chat-list-qr-btn"
-              data-test="chat-list-qr-btn"
-              @click="openQrPage"
-            />
-          </UiTooltip>
-          <UiTooltip :content="$t('newContactDialog.startConversation')">
-            <UiButton
-              dense
-              flat
-              round
-              icon="add"
-              class="chat-toolbar-action"
-              :aria-label="$t('newContactDialog.startConversation')"
-              data-testid="start-conversation-btn"
-              @click="openNewConversation"
-            />
-          </UiTooltip>
-        </div>
-        <UiSeparator />
-
-        <!-- Paid-Stranger Screener Filter Chips -->
-        <div v-if="!compact && $status.setup" class="chat-list-triage-controls">
-          <div
-            class="row items-center chat-list-filters"
-            data-test="screener-filter-bar"
-          >
-            <div
-              role="button"
-              tabindex="0"
-              class="screener-chip cursor-pointer"
-              :class="{ 'screener-chip--active': activeFilter === 'all' }"
-              data-test="all-chats-filter-chip"
-              @click="activeFilter = 'all'"
-              @keydown.enter.prevent="activeFilter = 'all'"
-            >
-              {{ $t('chatList.allConversationsFilter') }}
-            </div>
-            <div
-              role="button"
-              tabindex="0"
-              class="screener-chip screener-chip--tollbooth cursor-pointer"
-              :class="{ 'screener-chip--active': activeFilter === 'screener' }"
-              data-test="screener-filter-chip"
-              data-testid="screener-filter-chip"
-              @click="toggleScreenerFilter"
-              @keydown.enter.prevent="toggleScreenerFilter"
-            >
-              {{
-                $t('chatList.screenerFilterLabel', {
-                  count: screenerSummary.count,
-                  value: screenerSummary.formattedTotal.combinedDisplay,
-                })
-              }}
-            </div>
-          </div>
-        </div>
-
         <template v-if="$status.setup">
           <div
             v-for="conversation in displayedConversations"
@@ -639,6 +641,20 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.chat-list-root {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-list-header {
+  flex: 0 0 auto;
+  z-index: 1;
+}
+
+.chat-list-scroll-area {
+  min-height: 0;
+}
+
 .active-chat-list-item {
   background: color-mix(
     in srgb,

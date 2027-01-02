@@ -76,10 +76,11 @@
               target="_blank"
               rel="noopener noreferrer"
               class="transaction-dialog__tx-link text-primary"
-              >{{ tx.txHash }}</a
+              >{{ displayTxHash(tx.txHash, group.chainIdentifier) }}</a
             >
             <span v-else class="transaction-dialog__truncate">{{
-              tx.txHash || $t('transactionDialog.transactionUnavailable')
+              displayTxHash(tx.txHash, group.chainIdentifier) ||
+              $t('transactionDialog.transactionUnavailable')
             }}</span>
           </div>
           <template v-if="tx.txHash" #side>
@@ -89,7 +90,9 @@
               dense
               icon="content_copy"
               :aria-label="$t('a11y.copyTxHash')"
-              @click="copyTxHash(tx.txHash)"
+              @click="
+                copyTxHash(displayTxHash(tx.txHash, group.chainIdentifier))
+              "
             />
           </template>
         </UiListItem>
@@ -164,14 +167,14 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 class="transaction-dialog__tx-link ellipsis block text-primary"
-                >{{ payment.txHash }}</a
+                >{{ stampDisplayTxHash(payment.txHash, payment.network) }}</a
               >
               <span
                 v-else
                 class="text-caption tx-muted transaction-dialog__truncate ellipsis block"
                 data-testid="local-chain-notice"
               >
-                {{ payment.txHash }} ({{
+                {{ stampDisplayTxHash(payment.txHash, payment.network) }} ({{
                   $t('transactionDialog.localChainNotice')
                 }})
               </span>
@@ -186,7 +189,11 @@
                 icon="content_copy"
                 :tooltip="$t('transactionDialog.copyTxHash')"
                 :aria-label="$t('a11y.copyTxHash')"
-                @click="copyTxHash(payment.txHash)"
+                @click="
+                  copyTxHash(
+                    stampDisplayTxHash(payment.txHash, payment.network),
+                  )
+                "
               />
               <UiButton
                 v-if="stampExplorerUrl(payment.txHash, payment.network)"
@@ -223,14 +230,14 @@
                 :href="stampExplorerUrl(outpoint.txId)"
                 target="_blank"
                 rel="noopener noreferrer"
-                >{{ outpoint.txId }}</a
+                >{{ stampDisplayTxHash(outpoint.txId) }}</a
               >
               <span
                 v-else
                 class="text-caption tx-muted"
                 data-testid="local-chain-notice-outpoint"
               >
-                {{ outpoint.txId }} ({{
+                {{ stampDisplayTxHash(outpoint.txId) }} ({{
                   $t('transactionDialog.localChainNotice')
                 }})
               </span>
@@ -282,7 +289,10 @@ import {
 import { copyToClipboard } from 'src/utils/clipboard'
 import { toDisplayAddress } from 'src/utils/address'
 import { Utxo } from '@frank/cashweb/types/utxo'
-import { transactionExplorerUrl } from 'src/utils/explorer'
+import {
+  displayTransactionId,
+  transactionExplorerUrl,
+} from 'src/utils/explorer'
 import { formatRawAmount, registryAmountAdapter } from 'src/utils/chain-amount'
 import type { StealthTransactionGroup } from 'src/utils/stealth-transaction-details'
 import { infoNotify } from 'src/utils/notifications'
@@ -427,9 +437,17 @@ export default defineComponent({
       }
     }
 
+    const displayTxHash = (txHash?: string, network?: string): string =>
+      (txHash ? displayTransactionId(txHash, network) : undefined) ??
+      txHash ??
+      ''
+
     return {
       closeDialog,
       copyTxHash,
+      displayTxHash,
+      stampDisplayTxHash: (txHash: string, network?: string) =>
+        displayTxHash(txHash, network ?? getMessagingChain().chainIdentifier),
       stampExplorerUrl: (txHash: string, network?: string) =>
         transactionExplorerUrl(
           txHash,
