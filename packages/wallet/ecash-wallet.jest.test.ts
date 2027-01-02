@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   ecashFinality,
   ECASH_MAINNET_CHECKPOINT_HASH,
@@ -425,4 +426,172 @@ describe('ecashFinality', () => {
       ecashFinality('xec-regtest', { kind: 'confirmations', depth: 0 }),
     ).toThrow(/at least 1/)
   })
+})
+
+describe('EcashWallet geometric radix change & output ordering privacy regression', () => {
+  it('splits large change across distinct fresh addresses, avoids payment OOM bucket, randomizes output order, tracks exact post-shuffle outIdx, and falls back gracefully on small change', () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--eval',
+        `
+const assert = require('node:assert/strict');
+const { EcashWallet, ECASH_MAINNET_CHECKPOINT_HASH } = require('./ecash-wallet.ts');
+const { createEcashSeedBackend } = require('./ecash-seed-boundary.ts');
+const { InMemoryEcashOperationStore } = require('./ecash-operation-store.ts');
+const { InMemoryNativeTransactionAttemptStore } = require('./chain/chain-wallet.ts');
+const { orderOfMagnitude2 } = require('./evm-change-distribution.ts');
+const { HdNode, Address, shaRmd160, Tx, DEFAULT_DUST_SATS } = require('ecash-lib');
+
+(async () => {
+  const root = { registry: 'frank-domain-roots-v1', purpose: 'ecash-bch-wallet', bytes: new Uint8Array(32).fill(42) };
+  const account = HdNode.fromSeed(root.bytes).derivePath("m/44'/1899'/0'");
+  const firstPkh = Buffer.from(shaRmd160(account.derivePath('0/0').pubkey())).toString('hex');
+  const recipient = Address.p2pkh(new Uint8Array(20).fill(55), 'ecash').toString();
+  const recipientScriptHex = Address.fromCashAddress(recipient).toScript().toHex();
+
+  // 24 distinct UTXOs of 250,000 sats each so we can run 20 independent large-change sends
+  // plus small-change and below-dust-change scenarios.
+  let coins = Array.from({ length: 24 }, (_, i) => ({
+    outpoint: { txid: (i + 1).toString(16).padStart(64, '0'), outIdx: i },
+    sats: 250_000n,
+    blockHeight: 800000,
+    isCoinbase: false,
+    isFinal: true,
+  }));
+
+  const chronik = {
+    proxyInterface: () => ({ getEndpointArray: () => [{ url: 'http://127.0.0.1:1' }] }),
+    blockchainInfo: async () => ({ tipHeight: 900000 }),
+    batchSummary: async scripts =>
+      scripts.map(s => ({
+        numTxs: s.payload === firstPkh ? 1 : 0,
+        numUtxos: s.payload === firstPkh ? coins.length : 0,
+      })),
+    batchUtxos: async scripts =>
+      scripts.map(s => ({
+        utxos: {
+          outputScript: '76a914' + s.payload + '88ac',
+          utxos: s.payload === firstPkh ? coins : [],
+        },
+      })),
+    broadcastTx: async () => { throw new Error('unexpected broadcastTx'); },
+  };
+
+  let backend;
+  const store = new InMemoryEcashOperationStore();
+  const wallet = await EcashWallet.fromDomainRoot({
+    domainRoot: root,
+    chronik,
+    networkId: 'xec-mainnet',
+    operationStore: store,
+    nativeAttemptStore: new InMemoryNativeTransactionAttemptStore(),
+    checkpointClientFactory: () => ({ block: async () => ({ blockInfo: { hash: ECASH_MAINNET_CHECKPOINT_HASH } }) }),
+    rebroadcast: async () => undefined,
+    walletFactory: async params => {
+      backend = await createEcashSeedBackend(params);
+      return backend;
+    },
+  });
+
+  // 1. Run 20 large-change sends (payment = 20,000 sats, input = 250,000 sats)
+  const paymentAmount = 20_000n;
+  const excludedOom = orderOfMagnitude2(paymentAmount);
+  const recipientIndices = [];
+  const allChangeScripts = new Set();
+
+  for (let i = 0; i < 20; i++) {
+    const op = await wallet.prepareNativeOperation({
+      operationId: 'privacy-large-' + i,
+      recipient: { raw: recipient },
+      value: paymentAmount,
+    });
+    const tx = Tx.fromHex(op.transactions[0].rawTransaction);
+    const inputSum = op.inputs.reduce((sum, inp) => sum + BigInt(inp.satoshis), 0n);
+    const outputSum = tx.outputs.reduce((sum, out) => sum + out.sats, 0n);
+    assert.equal(inputSum, outputSum + BigInt(op.fee), 'inputs === sum(outputs) + fee');
+
+    const recipientIdx = tx.outputs.findIndex(o => o.script.toHex() === recipientScriptHex);
+    assert(recipientIdx >= 0, 'recipient output missing');
+    assert.equal(tx.outputs[recipientIdx].sats, paymentAmount);
+    recipientIndices.push(recipientIdx);
+
+    const changeOutputs = tx.outputs.filter((_, idx) => idx !== recipientIdx);
+    assert(changeOutputs.length > 1, 'expected >1 geometric change outputs for large change');
+    const txChangeScripts = new Set();
+    for (const out of changeOutputs) {
+      assert(out.sats >= DEFAULT_DUST_SATS, 'zero dust outputs');
+      assert.notEqual(orderOfMagnitude2(out.sats), excludedOom, 'change split collided with payment OOM bucket');
+      const scriptHex = out.script.toHex();
+      assert(!txChangeScripts.has(scriptHex), 'duplicate change address within tx');
+      assert(!allChangeScripts.has(scriptHex), 'reused change address across txs');
+      txChangeScripts.add(scriptHex);
+      allChangeScripts.add(scriptHex);
+    }
+  }
+
+  // Output order must be randomized (not always index 0)
+  assert(new Set(recipientIndices).size > 1, 'recipient output order was not randomized');
+  assert(recipientIndices.some(idx => idx !== 0), 'recipient output was always index 0');
+
+  // 2. Verify exact post-shuffle change UTXO tracking via buildNativeConstruction
+  const construction = backend.buildNativeConstruction({
+    recipient,
+    value: paymentAmount,
+    excludedInputs: [],
+    changeIndexFloor: 200,
+  });
+  const builtTx = Tx.fromHex(construction.transactions[0].rawTransaction);
+  assert(construction.changeOutputs.length > 1);
+  assert.equal(construction.nextChangeIndex, 200 + construction.changeOutputs.length);
+  for (const tracked of construction.changeOutputs) {
+    assert.equal(tracked.txid, construction.transactions[0].txid);
+    const onTx = builtTx.outputs[tracked.outIdx];
+    assert(onTx !== undefined, 'tracked outIdx out of bounds');
+    assert.equal(onTx.sats, tracked.satoshis);
+    assert.equal(onTx.script.toHex(), Address.fromCashAddress(tracked.address).toScript().toHex());
+  }
+
+  // 3. Small change gracefully falls back to a single change output (or zero if below dust)
+  coins = [{ outpoint: { txid: 'a'.repeat(64), outIdx: 0 }, sats: 2_000n, blockHeight: 800000, isCoinbase: false, isFinal: true }];
+  await backend.sync();
+  const singleChange = backend.buildNativeConstruction({
+    recipient,
+    value: 1_000n,
+    excludedInputs: [],
+    changeIndexFloor: 300,
+  });
+  const singleTx = Tx.fromHex(singleChange.transactions[0].rawTransaction);
+  assert.equal(singleChange.changeOutputs.length, 1);
+  assert.equal(singleTx.outputs.length, 2);
+  assert(singleChange.changeOutputs[0].satoshis >= DEFAULT_DUST_SATS);
+  assert.equal(
+    2_000n,
+    singleTx.outputs.reduce((sum, o) => sum + o.sats, 0n) + singleChange.fee,
+  );
+
+  coins = [{ outpoint: { txid: 'b'.repeat(64), outIdx: 0 }, sats: 1_500n, blockHeight: 800000, isCoinbase: false, isFinal: true }];
+  await backend.sync();
+  const zeroChange = backend.buildNativeConstruction({
+    recipient,
+    value: 1_000n,
+    excludedInputs: [],
+    changeIndexFloor: 400,
+  });
+  const zeroTx = Tx.fromHex(zeroChange.transactions[0].rawTransaction);
+  assert.equal(zeroChange.changeOutputs.length, 0);
+  assert.equal(zeroTx.outputs.length, 1);
+  assert.equal(zeroChange.nextChangeIndex, 400);
+  assert.equal(1_500n, zeroTx.outputs[0].sats + zeroChange.fee);
+
+  console.log('PASS');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+`,
+      ],
+      { cwd: __dirname, encoding: 'utf8', timeout: 30_000 },
+    )
+    expect(output.trim()).toBe('PASS')
+  }, 35_000)
 })

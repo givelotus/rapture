@@ -58,17 +58,29 @@ const chronik = {
   const result = backend.buildNativeConstruction(params);
   assert.deepEqual(result.selectedInputs, [{ txid: '2'.repeat(64), vout: 2, satoshis: 10000n }]);
   assert.equal(result.transactions.length, 1);
-  assert.equal(result.nextChangeIndex, original.change + 1);
+  assert(result.changeOutputs.length > 1, 'expected geometric change splits');
+  assert.equal(result.nextChangeIndex, original.change + result.changeOutputs.length);
   assert.deepEqual(sdk.utxos, original.coins);
   assert.equal(sdk.changeIndex, original.change);
   assert.equal(sdk.receiveIndex, original.receive);
   assert.deepEqual([...sdk.keypairs.keys()], original.keys);
-  assert.deepEqual(backend.buildNativeConstruction(params), result);
+  const second = backend.buildNativeConstruction(params);
+  assert.deepEqual(second.selectedInputs, result.selectedInputs);
+  assert.equal(second.fee, result.fee);
+  assert.equal(second.nextChangeIndex, result.nextChangeIndex);
   const tx = Tx.fromHex(result.transactions[0].rawTransaction);
   assert.equal(Buffer.from(tx.inputs[0].prevOut.txid).reverse().toString('hex'), '2'.repeat(64));
   assert.equal(tx.inputs[0].prevOut.outIdx, 2);
-  assert.equal(tx.outputs[0].sats, 1000n);
-  assert.equal(tx.outputs[0].script.toHex(), Address.fromCashAddress(recipient).toScript().toHex());
+  const recipientScriptHex = Address.fromCashAddress(recipient).toScript().toHex();
+  const recipientOutputs = tx.outputs.filter(o => o.script.toHex() === recipientScriptHex);
+  assert.equal(recipientOutputs.length, 1);
+  assert.equal(recipientOutputs[0].sats, 1000n);
+  assert.equal(result.changeOutputs.length, tx.outputs.length - 1);
+  for (const co of result.changeOutputs) {
+    assert.equal(co.txid, result.transactions[0].txid);
+    assert.equal(tx.outputs[co.outIdx].sats, co.satoshis);
+    assert.equal(tx.outputs[co.outIdx].script.toHex(), Address.fromCashAddress(co.address).toScript().toHex());
+  }
   assert.equal(result.fee, 10000n - tx.outputs.reduce((sum, o) => sum + o.sats, 0n));
   assert(result.fee > 0n);
   assert.equal(Buffer.from(sha256d(tx.ser())).reverse().toString('hex'), result.transactions[0].txid);
@@ -164,7 +176,7 @@ const chronik = {
   )
   expect(JSON.parse(output)).toMatchObject({
     selectedInputs: [`${'2'.repeat(64)}:2`],
-    nextChangeIndex: 1,
     broadcasts: 0,
   })
+  expect(JSON.parse(output).nextChangeIndex).toBeGreaterThan(1)
 }, 35_000)
