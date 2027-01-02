@@ -1,6 +1,4 @@
 import {
-  checkStampPayments,
-  claimTransfer,
   type FrankBotDefinition,
   type BotProfile,
   type BotContext,
@@ -9,13 +7,7 @@ import {
   type PreparedReply,
 } from '@frank/bot-framework'
 import type { MessageItem } from '@frank/cashweb/types/messages'
-import {
-  ACCOUNT_TYPE_BOT,
-  BOT_ROLE_ASSISTANT,
-  MAX_TEXT_STRING_BYTES,
-} from '@frank/codec'
-import { computeAddress, getAddress } from 'ethers'
-import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
+import { ACCOUNT_TYPE_BOT, BOT_ROLE_ASSISTANT } from '@frank/codec'
 import { generateAvatarPng } from '../../bot-directory'
 import type { QwenChatMessage } from '../../qwen-client'
 import {
@@ -29,7 +21,6 @@ import {
 } from '../../qwen-reply'
 import {
   QwenPriceOracle,
-  canonicalSenderAddress,
   creditUserTab,
   deductUserTab,
   formatApproxAvu,
@@ -47,148 +38,31 @@ import {
   createQwenToolExecutor,
   type QwenToolExecutor,
 } from '../../qwen-tools'
+import {
+  MAX_HISTORY_CONTENT_BYTES,
+  MAX_HISTORY_MESSAGES,
+  MAX_HISTORY_RECORD_BYTES,
+  UserLockMap,
+  boundedText,
+  displayUnit,
+  formatPriceLine,
+  historyScope,
+  readHistory,
+  validateHistory,
+  verifiedIncomingAtoms,
+  type HistoryMessage,
+} from './ai-bot-helpers'
+
+export { MAX_HISTORY_RECORD_BYTES }
 
 /** What the user is told when the model gave no answer after every try. */
 export const MODEL_FAILED_TEXT =
   "Sorry, I couldn't answer that just now. Please send it again."
 // Wait before the second model call of a message; doubled before each further one.
 const MODEL_RETRY_DELAY_MS = 1_000
-/** The history scope of the default thread with a peer: a message with no conversation ID. */
-const DEFAULT_THREAD = 'default'
 const GROUP_MENTION_REGEX = /(^|[\s([{"'])@qwen\b/i
 const STRIP_GROUP_MENTION_REGEX = /(^|[\s([{"'])@qwen\b[:,]?\s*/gi
 const SEARCH_COMMAND_REGEX = /^\/search(?:\s+([\s\S]+))?$/i
-
-const MAX_HISTORY_MESSAGES = 20
-const MAX_HISTORY_CONTENT_BYTES = MAX_TEXT_STRING_BYTES
-// A local storage/prompt budget (1 MiB); history itself is not a direct-message frame.
-export const MAX_HISTORY_RECORD_BYTES = 1_048_576
-type HistoryScope = readonly [string, string, string, string]
-type HistoryMessage = { role: 'user' | 'assistant'; content: string }
-interface HistoryRecord {
-  version: 1
-  scope: HistoryScope
-  messages: HistoryMessage[]
-}
-function holdHistory(): never {
-  throw new Error('Qwen history admission held; preserve original state')
-}
-function boundedText(value: unknown, maxBytes: number): string {
-  if (typeof value !== 'string' || value.length > maxBytes) return holdHistory()
-  // Buffer.byteLength replaces lone surrogates. Reject them rather than changing authored text.
-  for (let i = 0; i < value.length; i++) {
-    const cp = value.charCodeAt(i)
-    if (cp >= 0xd800 && cp <= 0xdbff) {
-      const lo = value.charCodeAt(++i)
-      if (!(lo >= 0xdc00 && lo <= 0xdfff)) return holdHistory()
-    } else if (cp >= 0xdc00 && cp <= 0xdfff) return holdHistory()
-  }
-  if (Buffer.byteLength(value, 'utf8') > maxBytes) return holdHistory()
-  return value
-}
-function historyScope(msg: BotMessageContext, ctx: BotContext): HistoryScope {
-  const { subject: local, address: localAddress, networkTag } = ctx
-  const { peerSubject: peer, peerAddress, conversationId, groupId } = msg
-  const validSubject = (subject: string, address: string): boolean =>
-    typeof subject === 'string' &&
-    /^(02|03)[0-9a-f]{64}$/.test(subject) &&
-    computeAddress('0x' + subject).toLowerCase() ===
-      getAddress(address).toLowerCase()
-  try {
-    if (
-      !validSubject(local, localAddress) ||
-      !validSubject(peer, peerAddress) ||
-      local === peer ||
-      (conversationId !== undefined &&
-        (typeof conversationId !== 'string' ||
-          !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(
-            conversationId,
-          ))) ||
-      (groupId !== undefined &&
-        (typeof groupId !== 'string' ||
-          !/^[a-zA-Z0-9_-]{1,128}$/.test(groupId)))
-    )
-      return holdHistory()
-    if (groupId !== undefined) {
-      return Object.freeze([
-        canonicalNetworkDescriptor(networkTag).network,
-        local,
-        `group:${groupId}`,
-        'group',
-      ] as const)
-    }
-    // One history per conversation: an explicit conversation by its ID, the default thread
-    // (no ID on the message) by the peer alone.
-    return Object.freeze([
-      canonicalNetworkDescriptor(networkTag).network,
-      local,
-      peer,
-      conversationId ?? DEFAULT_THREAD,
-    ] as const)
-  } catch {
-    return holdHistory()
-  }
-}
-function recordObject(value: unknown, keys: string[]): Record<string, unknown> {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.keys(value).length !== keys.length ||
-    !Object.keys(value).every(key => keys.includes(key))
-  )
-    return holdHistory()
-  return value as Record<string, unknown>
-}
-function validateHistory(value: unknown, scope: HistoryScope): HistoryRecord {
-  const row = recordObject(value, ['version', 'scope', 'messages'])
-  if (
-    row.version !== 1 ||
-    !Array.isArray(row.scope) ||
-    row.scope.length !== 4 ||
-    !row.scope.every((part, i) => part === scope[i]) ||
-    !Array.isArray(row.messages) ||
-    row.messages.length > MAX_HISTORY_MESSAGES ||
-    row.messages.length % 2 !== 0
-  )
-    return holdHistory()
-  const messages = row.messages.map(
-    (entry: unknown, i: number): HistoryMessage => {
-      const item = recordObject(entry, ['role', 'content'])
-      const role = i % 2 === 0 ? 'user' : 'assistant'
-      if (item.role !== role) return holdHistory()
-      return {
-        role,
-        content: boundedText(item.content, MAX_HISTORY_CONTENT_BYTES),
-      }
-    },
-  )
-  return { version: 1, scope, messages }
-}
-function readHistory(
-  raw: string | undefined,
-  scope: HistoryScope,
-): HistoryMessage[] {
-  if (raw === undefined) return []
-  boundedText(raw, MAX_HISTORY_RECORD_BYTES)
-  let value: unknown
-  try {
-    value = JSON.parse(raw)
-  } catch {
-    return holdHistory()
-  }
-  return validateHistory(value, scope).messages
-}
-
-function formatPriceLine(
-  atoms: bigint,
-  avu: string,
-  unit: string,
-  source: QwenPriceQuote['source'],
-): string {
-  const suffix = source === 'fallback' ? ' (fallback floor)' : ''
-  return `${formatAtomsAsXpi(atoms, unit)} (${avu} AVU${suffix})`
-}
 
 export class QwenBot implements FrankBotDefinition {
   readonly id = 'qwen'
@@ -207,7 +81,7 @@ export class QwenBot implements FrankBotDefinition {
   /** Display names already looked up, by peer address. */
   private readonly names = new Map<string, string>()
   /** Per-user async lock so concurrent DM/group lanes cannot race on a user's credit tab. */
-  private readonly userLocks = new Map<string, Promise<unknown>>()
+  private readonly userLocks = new UserLockMap()
 
   /** Without a `generator`, the model is configured from the environment, and a missing
    * variable is an error here, at startup, naming it. The offline stub answers only when
@@ -267,74 +141,6 @@ export class QwenBot implements FrankBotDefinition {
       return this.pricingConfig.enabled
     }
     return Boolean(ctx.paymentChainIdentifier?.startsWith('lotus-'))
-  }
-
-  private displayUnit(ctx: BotContext): string {
-    if (ctx.unit) return ctx.unit
-    if (ctx.paymentChainIdentifier === 'lotus-testnet') return 'tXPI'
-    if (ctx.paymentChainIdentifier === 'lotus-regtest') return 'rXPI'
-    return 'XPI'
-  }
-
-  private withUserLock<T>(
-    peerAddress: string,
-    task: () => Promise<T>,
-  ): Promise<T> {
-    const key = canonicalSenderAddress(peerAddress)
-    const prev = this.userLocks.get(key) ?? Promise.resolve()
-    const next = prev.then(task, task)
-    const cleanup = next.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.userLocks.set(key, cleanup)
-    void cleanup.then(() => {
-      if (this.userLocks.get(key) === cleanup) {
-        this.userLocks.delete(key)
-      }
-    })
-    return next
-  }
-
-  private async verifiedIncomingAtoms(
-    msgCtx: BotMessageContext,
-    ctx: BotContext,
-  ): Promise<bigint> {
-    const reported = msgCtx.stampValueWei ?? 0n
-    if (reported <= 0n) return 0n
-    if (typeof ctx.checkMessagePayment !== 'function') return 0n
-    const deliveredPayments = msgCtx.stampPayments ?? []
-    if (deliveredPayments.length === 0) return 0n
-    try {
-      const payments = await checkStampPayments(ctx, msgCtx.payloadDigest)
-      if (!payments.length) return 0n
-      let paidAtoms = 0n
-      const seen = new Set<string>()
-      for (const payment of payments) {
-        const address = payment.address.toLowerCase()
-        if (seen.has(address)) continue
-        seen.add(address)
-        const amount = payment.receivedAmountWei ?? 0n
-        if (payment.status !== 'received' || amount <= 0n) continue
-        const delivered = deliveredPayments.find(
-          item => item.destinationAddress.toLowerCase() === address,
-        )
-        if (
-          !delivered?.txHash ||
-          !(await claimTransfer(
-            ctx.state,
-            delivered.txHash,
-            msgCtx.payloadDigest,
-          ))
-        ) {
-          continue
-        }
-        paidAtoms += amount
-      }
-      return paidAtoms
-    } catch {
-      return 0n
-    }
   }
 
   private toolExecutorFor(ctx: BotContext): QwenToolExecutor {
@@ -484,12 +290,17 @@ export class QwenBot implements FrankBotDefinition {
             continue
           }
           const cleaned = cleanReplyContent(result?.content, userName)
-          const content = boundedText(cleaned, MAX_HISTORY_CONTENT_BYTES)
+          const content = boundedText(
+            cleaned,
+            MAX_HISTORY_CONTENT_BYTES,
+            'Qwen',
+          )
           if (content.trim()) {
             finalContent = searchFallback
               ? boundedText(
                   `${content}\n\n(Note: live web search was temporarily unavailable, so I answered from my built-in knowledge.)`,
                   MAX_HISTORY_CONTENT_BYTES,
+                  'Qwen',
                 )
               : content
             break
@@ -568,7 +379,11 @@ export class QwenBot implements FrankBotDefinition {
         ],
         { signal: ctx.stopping },
       )
-      content = boundedText(res?.content, MAX_HISTORY_CONTENT_BYTES).trim()
+      content = boundedText(
+        res?.content,
+        MAX_HISTORY_CONTENT_BYTES,
+        'Qwen',
+      ).trim()
       if (!content) throw new Error('the model returned an empty digest')
     } catch (error) {
       console.error(
@@ -638,7 +453,7 @@ export class QwenBot implements FrankBotDefinition {
       kind: 'prepared-reply',
       text: value,
     })
-    const scope = historyScope(msgCtx, ctx)
+    const scope = historyScope(msgCtx, ctx, 'Qwen')
     const state = ctx.state
     const items = structuredClone(msgCtx.items)
     const historyKey = 'qwen-history:v1:' + JSON.stringify(scope)
@@ -651,6 +466,7 @@ export class QwenBot implements FrankBotDefinition {
         .map(item => item.text)
         .join('\n'),
       MAX_HISTORY_CONTENT_BYTES,
+      'Qwen',
     ).trim()
 
     const isGroup = Boolean(msgCtx.groupId)
@@ -659,12 +475,12 @@ export class QwenBot implements FrankBotDefinition {
     }
 
     const pricingEnabled = this.isPricingEnabled(ctx)
-    const unit = this.displayUnit(ctx)
+    const unit = displayUnit(ctx)
 
     const runTurn = async (): Promise<PreparedReply | undefined> => {
       // Always credit verified incoming payment atoms idempotently before checking commands or balance.
       if (pricingEnabled) {
-        const incomingAtoms = await this.verifiedIncomingAtoms(msgCtx, ctx)
+        const incomingAtoms = await verifiedIncomingAtoms(msgCtx, ctx)
         if (incomingAtoms > 0n) {
           await creditUserTab(
             state,
@@ -755,7 +571,7 @@ export class QwenBot implements FrankBotDefinition {
         }
       }
 
-      const history = readHistory(await state.get(historyKey), scope)
+      const history = readHistory(await state.get(historyKey), scope, 'Qwen')
       const promptHistory: HistoryMessage[] = [
         ...history,
         { role: 'user', content: promptText },
@@ -782,19 +598,24 @@ export class QwenBot implements FrankBotDefinition {
           ),
         },
         scope,
+        'Qwen',
       )
       // The turn is remembered before its reply is handed to the host. The host stores that reply
       // and delivers it, however many polls or restarts that takes, and does not start this
       // conversation's next message until it has, so the next prompt reads this turn.
       await state.put(
         historyKey,
-        boundedText(JSON.stringify(completed), MAX_HISTORY_RECORD_BYTES),
+        boundedText(
+          JSON.stringify(completed),
+          MAX_HISTORY_RECORD_BYTES,
+          'Qwen',
+        ),
       )
       return text(content)
     }
 
     return pricingEnabled
-      ? this.withUserLock(msgCtx.peerAddress, runTurn)
+      ? this.userLocks.run(msgCtx.peerAddress, runTurn)
       : runTurn()
   }
 }

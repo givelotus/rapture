@@ -18,6 +18,7 @@ import {
   RaffleBot,
   VendorBot,
   QwenBot,
+  GrokBot,
   FaucetBot,
   RpsBot,
   SatoshiDiceBot,
@@ -91,6 +92,7 @@ export function createBotFactories(
         ? new VendorBot({ catalogItems: lotusDemoCatalogItems() })
         : new VendorBot({ catalogDir: process.env.VENDOR_BOT_CATALOG_DIR }),
     'qwen': () => new QwenBot(),
+    'grok': () => new GrokBot(),
     'faucet': () => new FaucetBot(),
     'rps': () =>
       new RpsBot({
@@ -122,9 +124,27 @@ export function createBotFactories(
 export const BOT_FACTORIES: Record<string, () => FrankBotDefinition> =
   createBotFactories('evm')
 
-/** The bot ids to run: `FRANK_BOTS` if set (unknown ids are an error), otherwise all. */
-export function selectedBotIds(raw: string | undefined): string[] {
-  if (!raw || !raw.trim()) return Object.keys(BOT_FACTORIES)
+/** True when Grok has an xAI API key configured (or is explicitly running in stub mode). */
+export function isGrokConfigured(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return Boolean(
+    env.XAI_API_KEY?.trim() ||
+    env.RAPTURE_XAI_API_KEY_FILE?.trim() ||
+    env.GROK_BOT_MODE === 'stub',
+  )
+}
+
+/** The bot ids to run: `FRANK_BOTS` if set (unknown ids are an error), otherwise all
+ * (omitting optional bots like `grok` unless configured). */
+export function selectedBotIds(
+  raw: string | undefined,
+  options?: { includeGrok?: boolean },
+): string[] {
+  if (!raw || !raw.trim()) {
+    const includeGrok = options?.includeGrok ?? isGrokConfigured()
+    return Object.keys(BOT_FACTORIES).filter(id => id !== 'grok' || includeGrok)
+  }
   const ids = raw
     .split(',')
     .map(s => s.trim())
@@ -178,6 +198,7 @@ export async function runAllBots(hosted?: {
   fundingPrivateKeyHex: string
   lotusPaymentNetwork?:
     'lotus-mainnet' | 'lotus-testnet' | 'lotus-regtest' | 'evm'
+  enableGrok?: boolean
   onReady: () => void
 }) {
   const stateDir =
@@ -185,7 +206,14 @@ export async function runAllBots(hosted?: {
     process.env.BOT_STATE_DIR ??
     process.env.FRANK_DEMO_STATE_DIR ??
     join(process.env.HOME ?? '/tmp', '.frank-bots')
-  const ids = selectedBotIds(hosted ? undefined : process.env.FRANK_BOTS)
+  const ids = selectedBotIds(hosted ? undefined : process.env.FRANK_BOTS, {
+    includeGrok: hosted ? Boolean(hosted.enableGrok) : isGrokConfigured(),
+  })
+  if (!ids.includes('grok') && !process.env.FRANK_BOTS) {
+    console.log(
+      '[all-bots] grok disabled (no XAI_API_KEY or RAPTURE_XAI_API_KEY_FILE configured)',
+    )
+  }
   installLogPrefix()
 
   const host = new FrankBotHost({
