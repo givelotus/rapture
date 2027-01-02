@@ -1,3 +1,4 @@
+import { watch } from 'vue'
 import {
   checkEnrollmentFundingStatus,
   resolveEnrollmentTxForAccount,
@@ -183,5 +184,46 @@ export function createEnrollmentFundingWatcher(
     start,
     stop,
     isRunning: () => running,
+  }
+}
+
+/**
+ * Reactive lifecycle binding for `AppRuntime.vue`.
+ *
+ * Watches the derived `awaitingEnrollment` boolean together with `accountStatus.revision`
+ * (NOT raw `messagingState.status`) so `'pending' <-> 'publishing'` backoff retries never
+ * tear down and restart the watcher or reset `maxDurationMs`.
+ */
+export function bindEnrollmentFundingWatcher(
+  createWatcher: () => EnrollmentFundingWatcher = () =>
+    createEnrollmentFundingWatcher(),
+): () => void {
+  let activeWatcher: EnrollmentFundingWatcher | null = null
+  const stopActive = () => {
+    if (activeWatcher) {
+      activeWatcher.stop()
+      activeWatcher = null
+    }
+  }
+  const stopWatch = watch(
+    [
+      () =>
+        accountStatus.status === 'ready' &&
+        messagingState.status !== 'ready' &&
+        messagingState.reason === 'enrollment-required',
+      () => accountStatus.revision,
+    ],
+    ([awaitingEnrollment]) => {
+      stopActive()
+      if (awaitingEnrollment) {
+        activeWatcher = createWatcher()
+        activeWatcher.start()
+      }
+    },
+    { immediate: true },
+  )
+  return () => {
+    stopWatch()
+    stopActive()
   }
 }

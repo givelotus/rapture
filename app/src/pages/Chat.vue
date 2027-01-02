@@ -4553,6 +4553,8 @@ export default defineComponent({
       // writer here raced the AppRuntime watcher that opens the selected conversation.
       void this.refreshMinimumStamp()
       void this.refreshGroupJoinRequestsIfAdmin()
+      this.syncInlineJoinFundInput()
+      void this.refreshJoinFundPolicy()
       // Another conversation opens on its newest message, wherever the last one was left.
       this.editingMessage = null
       this.savedDraftBeforeEdit = ''
@@ -4636,6 +4638,11 @@ export default defineComponent({
     },
     'conversation.groupState.joinRequestFundAtoms'() {
       this.syncInlineJoinFundInput()
+    },
+    'conversation.groupState.homeRelay'() {
+      if (this.canManageGroupJoinRequests) {
+        void this.refreshJoinFundPolicy()
+      }
     },
     'pendingJoinRequests': {
       immediate: true,
@@ -4898,6 +4905,7 @@ html.frank-keyboard-open .chat-input-bar {
 
 .chat-join-request-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -4925,7 +4933,9 @@ html.frank-keyboard-open .chat-input-bar {
 
 .chat-join-request-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   flex-shrink: 0;
 }

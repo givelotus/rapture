@@ -2253,9 +2253,10 @@ export default defineComponent({
 
 .group-join-request-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
-  flex-wrap: nowrap;
   flex-shrink: 0;
 }
 

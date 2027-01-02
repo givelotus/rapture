@@ -1,3 +1,4 @@
+import { reactive } from 'vue'
 import type { EnrollmentFundingStatus } from './lotus-enrollment'
 
 const mockCheckEnrollmentFundingStatus = jest.fn<
@@ -10,14 +11,14 @@ const mockResolveEnrollmentTxForAccount = jest.fn<
 >()
 const mockStartMessaging = jest.fn<Promise<void>, []>()
 const mockSyncAllJoinedGroups = jest.fn<Promise<number>, []>()
-const mockAccountStatus = {
+const mockAccountStatus = reactive({
   status: 'ready' as 'ready' | 'locked' | 'empty',
   revision: 1,
-}
-const mockMessagingState = {
+})
+const mockMessagingState = reactive({
   status: 'pending' as 'pending' | 'publishing' | 'ready',
   reason: 'enrollment-required' as string | null,
-}
+})
 const mockGetWallet = jest.fn()
 
 jest.mock('./lotus-enrollment', () => ({
@@ -45,7 +46,10 @@ jest.mock('../stores/chats', () => ({
   }),
 }))
 
-import { createEnrollmentFundingWatcher } from './enrollment-watcher'
+import {
+  bindEnrollmentFundingWatcher,
+  createEnrollmentFundingWatcher,
+} from './enrollment-watcher'
 
 function makeStatus(funded: boolean): EnrollmentFundingStatus {
   return {
@@ -194,5 +198,51 @@ describe('createEnrollmentFundingWatcher', () => {
     await advance(1_000)
     expect(watcher.isRunning()).toBe(false)
     expect(mockCheckEnrollmentFundingStatus).toHaveBeenCalledTimes(2)
+  })
+
+  test('bindEnrollmentFundingWatcher does not restart on pending <-> publishing retries, restarts on account switch, and stops on ready/lock', async () => {
+    const started: Array<{ start: jest.Mock; stop: jest.Mock }> = []
+    const createWatcher = jest.fn(() => {
+      const instance = {
+        start: jest.fn(),
+        stop: jest.fn(),
+        isRunning: () => true,
+      }
+      started.push(instance)
+      return instance
+    })
+
+    const cleanup = bindEnrollmentFundingWatcher(createWatcher)
+    try {
+      expect(createWatcher).toHaveBeenCalledTimes(1)
+      expect(started[0].start).toHaveBeenCalledTimes(1)
+
+      // Backoff retries flip messagingState.status between pending and publishing:
+      // watcher must stay alive without restarting or resetting maxDurationMs.
+      mockMessagingState.status = 'publishing'
+      await flushMicrotasks()
+      mockMessagingState.status = 'pending'
+      await flushMicrotasks()
+      mockMessagingState.status = 'publishing'
+      await flushMicrotasks()
+      expect(createWatcher).toHaveBeenCalledTimes(1)
+      expect(started[0].stop).not.toHaveBeenCalled()
+
+      // Switching accounts (revision changes) stops old watcher and starts a new one.
+      mockAccountStatus.revision = 2
+      await flushMicrotasks()
+      expect(started[0].stop).toHaveBeenCalledTimes(1)
+      expect(createWatcher).toHaveBeenCalledTimes(2)
+      expect(started[1].start).toHaveBeenCalledTimes(1)
+
+      // Enrollment succeeding stops the watcher.
+      mockMessagingState.status = 'ready'
+      mockMessagingState.reason = null
+      await flushMicrotasks()
+      expect(started[1].stop).toHaveBeenCalledTimes(1)
+      expect(createWatcher).toHaveBeenCalledTimes(2)
+    } finally {
+      cleanup()
+    }
   })
 })
