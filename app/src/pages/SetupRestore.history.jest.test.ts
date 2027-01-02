@@ -150,7 +150,7 @@ async function openRestore() {
   mountApp()
   await flushPromises()
   const choice = historyPosition()
-  await view!.get('[data-test="restore-account"]').trigger('click')
+  await view!.get('[data-test="restore-backup-codes"]').trigger('click')
   await flushPromises()
   await flushHistory()
   return choice
@@ -167,7 +167,8 @@ describe('restore mode is a screen of its own', () => {
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/setup')
     expect(restoring()).toBe(false)
-    expect(view!.find('[data-test="restore-account"]').exists()).toBe(true)
+    expect(view!.find('[data-test="restore-backup-codes"]').exists()).toBe(true)
+    expect(view!.find('[data-test="setup-login-submit"]').exists()).toBe(true)
     expect(mockCancelCeremony).toHaveBeenCalled()
 
     await userForward(router)

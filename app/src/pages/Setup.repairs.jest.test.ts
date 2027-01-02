@@ -214,8 +214,12 @@ test.each(['en', 'fr'] as const)(
     const view = render(locale)
     expect(view.get('.setup-shell').classes()).toContain('no-wrap')
     expect(view.find('[data-test="legacy-recovery"]').exists()).toBe(false)
+    expect(view.find('[data-test="setup-login-username"]').exists()).toBe(true)
+    expect(view.find('[data-test="setup-login-password"]').exists()).toBe(true)
+    expect(view.find('[data-test="setup-login-submit"]').exists()).toBe(true)
+    expect(view.find('[data-test="passkey-login"]').exists()).toBe(true)
     expect(view.find('[data-test="new-account"]').exists()).toBe(true)
-    expect(view.find('[data-test="restore-account"]').exists()).toBe(true)
+    expect(view.find('[data-test="restore-backup-codes"]').exists()).toBe(true)
     expect(view.find('[data-test="pair-from-another-device"]').exists()).toBe(
       true,
     )
@@ -269,8 +273,10 @@ test('clicking reset storage on locked account invokes accountSession.reset() an
         .disabled,
     ).toBe(false)
     expect(
-      (view.get('[data-test="restore-account"]').element as HTMLButtonElement)
-        .disabled,
+      (
+        view.get('[data-test="restore-backup-codes"]')
+          .element as HTMLButtonElement
+      ).disabled,
     ).toBe(false)
     expect(
       (view.get('[data-test="passkey-login"]').element as HTMLButtonElement)

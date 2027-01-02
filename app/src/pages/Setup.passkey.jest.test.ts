@@ -385,13 +385,27 @@ test.each(['en', 'fr'] as const)(
       expect(view.find('[data-test="passkey-choices"]').exists()).toBe(false)
       expect(view.find('[data-test="passkey-create"]').exists()).toBe(false)
 
-      // Clean hierarchy: Passkey primary CTA, Username & Password, Create New Account, quiet links.
-      expect(view.get('[data-test="passkey-login"]').text()).toBe(
+      // Clean hierarchy: inline Username & Password login form with side-by-side
+      // Log in & Log in with Passkey buttons, Create New Account, quiet links.
+      const loginForm = view.get('[data-test="setup-login-form"]')
+      expect(
+        loginForm.find('[data-test="setup-login-username"]').exists(),
+      ).toBe(true)
+      expect(
+        loginForm.find('[data-test="setup-login-password"]').exists(),
+      ).toBe(true)
+      const loginActions = loginForm.get('[data-test="setup-login-actions"]')
+      expect(loginActions.get('[data-test="setup-login-submit"]').text()).toBe(
+        t(locale)('accountRecovery.log_in'),
+      )
+      expect(loginActions.get('[data-test="passkey-login"]').text()).toBe(
         t(locale)('accountRecovery.passkey_login'),
       )
-      expect(view.get('[data-test="restore-account"]').text()).toBe(
-        t(locale)('accountRecovery.sign_in_with_password'),
-      )
+      expect(
+        loginActions
+          .get('[data-test="setup-login-submit"]')
+          .attributes('disabled'),
+      ).toBeDefined()
       expect(view.get('[data-test="new-account"]').text()).toBe(
         t(locale)('accountRecovery.new_account'),
       )
