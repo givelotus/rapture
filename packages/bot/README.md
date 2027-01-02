@@ -692,6 +692,51 @@ QWEN_BOT_MODE=stub yarn bot   # still needs the relay/RPC/wallet env, but no Qwe
 yarn workspace @frank/bot test --runInBand qwen-host-safety qwen-client qwen-reply src/bots/qwen-bot
 ```
 
+## Grok Bot (`@grok`)
+
+`@grok` (`packages/bot/src/bots/grok-bot.ts`, `targets/grok.ts`) is an optional xAI-powered assistant on Rapture that shares the AVU pricing oracle, pre-pay credit tab (`grok-credits:v1:<address>`), `claimTransfer` per-`txHash` replay protection, per-user async credit lock, and read-only Lotus Explorer / Rapture directory tools with `@qwen`, plus image generation via `/imagine`.
+
+When neither `XAI_API_KEY` nor `RAPTURE_XAI_API_KEY_FILE` is configured (and `GROK_BOT_MODE` is not `stub`), `targets/all-bots.ts` and `targets/hosted-all-bots.ts` cleanly leave `@grok` disabled without affecting any other bot.
+
+### AVU Pricing (Lotus payment chains)
+
+| Command / Action     | Default Price | Fallback Floor (if oracle unreachable) | Notes                                                                                 |
+| -------------------- | ------------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| Standard chat reply  | `0.5 AVU`     | `1 XPI` (`1000000` atoms)              | Includes read-only Lotus Explorer (`tx`, `address`, `network_summary`) & Rapture user tools. |
+| `/search <query>`    | `2 AVU`       | `4 XPI` (`4000000` atoms)              | Live web search (gracefully falls back if unsupported by gateway).                    |
+| `/imagine <prompt>`  | `5 AVU`       | `10 XPI` (`10000000` atoms)            | Calls xAI `POST /v1/images/generations` (`grok-2-image`), replies with an encrypted Rapture image attachment (`blob` + caption). No credit deducted on failure. |
+| `/balance`, `/pricing`, `/help` | Free | — | Shows current pre-pay tab balance, live rates, and available commands. |
+
+In group chats, `@grok` responds only when mentioned (`@grok ...`) and deducts from the sender's pre-paid credit tab.
+
+### Environment Variables
+
+| Variable                         | Default               | Meaning                                                                                  |
+| -------------------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
+| `XAI_API_KEY`                    | optional              | xAI API key (mutually exclusive with `RAPTURE_XAI_API_KEY_FILE`). Never logged.          |
+| `RAPTURE_XAI_API_KEY_FILE`       | optional              | Absolute path to mounted secret file containing the xAI API key (hosted mode).           |
+| `XAI_OPENAI_COMPATIBLE_ENDPOINT` | `https://api.x.ai/v1` | OpenAI-compatible xAI API base URL.                                                      |
+| `GROK_MODEL`                     | `grok-3`              | Chat completions model ID.                                                               |
+| `GROK_IMAGE_MODEL`               | `grok-2-image`        | Image generation model ID (`POST /v1/images/generations`).                               |
+| `GROK_BOT_MODE`                  | `live`                | `live` calls xAI; `stub` answers offline with labelled replies and stub images.          |
+| `GROK_MODEL_TIMEOUT_MS`          | `45000`               | Timeout in ms for one chat completion call.                                              |
+| `GROK_IMAGE_TIMEOUT_MS`          | `60000`               | Timeout in ms for one image generation call.                                             |
+| `GROK_MODEL_TRIES`               | `3`                   | Chat retries before returning the failure message (no credit deducted on failure).       |
+| `GROK_SYSTEM_PROMPT`             | built in              | Replaces `DEFAULT_GROK_SYSTEM_PROMPT` in `grok-reply.ts`.                                |
+| `GROK_PRICING_ENABLED`           | auto (on Lotus)       | Explicitly `"1"`/`"true"` or `"0"`/`"false"` to override Lotus auto-detection.           |
+| `GROK_CHAT_PRICE_AVU`            | `0.5`                 | Chat reply price in AVU.                                                                 |
+| `GROK_SEARCH_PRICE_AVU`          | `2`                   | Web search (`/search`) price in AVU.                                                     |
+| `GROK_IMAGE_PRICE_AVU`           | `5`                   | Image generation (`/imagine`) price in AVU.                                              |
+| `GROK_CHAT_FALLBACK_ATOMS`       | `1000000`             | Fallback chat floor in Lotus atoms when the price oracle is unreachable.                 |
+| `GROK_SEARCH_FALLBACK_ATOMS`     | `4000000`             | Fallback `/search` floor in Lotus atoms.                                                 |
+| `GROK_IMAGE_FALLBACK_ATOMS`      | `10000000`            | Fallback `/imagine` floor in Lotus atoms.                                                |
+| `GROK_LOTUS_EXPLORER_URL`        | `https://explorer.lotus.net` | Base URL for live AVU/XPI oracle and read-only Lotus Explorer tools.              |
+
+```sh
+GROK_BOT_MODE=stub yarn workspace @frank/bot target:grok
+yarn workspace @frank/bot test --runInBand grok-client grok-reply src/bots/grok-bot
+```
+
 ## Auto-greet / auto-fund new signups (ticket #77)
 
 Alongside its Qwen-reply behavior, `qwen-bot.livecheck.ts` also polls the live

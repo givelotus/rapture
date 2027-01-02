@@ -96,6 +96,33 @@ export function hostedBotOptions(env: NodeJS.ProcessEnv) {
     env.QWEN_OPENAI_COMPATIBLE_ENDPOINT,
     'QWEN_OPENAI_COMPATIBLE_ENDPOINT',
   )
+  if (env.XAI_API_KEY && env.RAPTURE_XAI_API_KEY_FILE) {
+    throw new Error('Provide exactly one xAI API key source')
+  }
+  const xaiKey = env.RAPTURE_XAI_API_KEY_FILE
+    ? readMountedSecret(
+        env.RAPTURE_XAI_API_KEY_FILE,
+        'RAPTURE_XAI_API_KEY_FILE',
+      ).trim()
+    : env.XAI_API_KEY?.trim()
+  if (xaiKey !== undefined && xaiKey !== '') {
+    if (
+      /\s/.test(xaiKey) ||
+      (env.GROK_BOT_MODE && env.GROK_BOT_MODE !== 'live')
+    ) {
+      throw new Error(
+        'Hosted Grok requires a valid xAI API key and live model mode',
+      )
+    }
+    if (env.XAI_OPENAI_COMPATIBLE_ENDPOINT) {
+      httpsUrl(
+        env.XAI_OPENAI_COMPATIBLE_ENDPOINT,
+        'XAI_OPENAI_COMPATIBLE_ENDPOINT',
+      )
+    }
+  } else if (env.RAPTURE_XAI_API_KEY_FILE) {
+    throw new Error('RAPTURE_XAI_API_KEY_FILE must contain a valid xAI API key')
+  }
   const rpcUrl = httpsUrl(
     env.MONAD_TESTNET_HTTP_RPC_URL,
     'MONAD_TESTNET_HTTP_RPC_URL',
@@ -131,6 +158,7 @@ export function hostedBotOptions(env: NodeJS.ProcessEnv) {
     relayBaseUrl,
     fundingPrivateKeyHex,
     qwenKey,
+    ...(xaiKey ? { xaiKey } : {}),
     lotusPaymentNetwork,
   }
 }
@@ -184,6 +212,18 @@ async function verifyHostedRoutes(rpcUrl: string) {
   }
 }
 
+export function applyHostedApiKeys(
+  env: NodeJS.ProcessEnv,
+  keys: { qwenKey: string; xaiKey?: string },
+): void {
+  delete env.RAPTURE_QWEN_API_KEY_FILE
+  env.QWEN_API_KEY = keys.qwenKey
+  if (keys.xaiKey) {
+    delete env.RAPTURE_XAI_API_KEY_FILE
+    env.XAI_API_KEY = keys.xaiKey
+  }
+}
+
 async function main() {
   let options
   try {
@@ -197,10 +237,11 @@ async function main() {
   }
   try {
     await verifyHostedRoutes(options.rpcUrl)
-    const { qwenKey, ...hostOptions } = options
-    process.env.QWEN_API_KEY = qwenKey
+    const { qwenKey, xaiKey, ...hostOptions } = options
+    applyHostedApiKeys(process.env, { qwenKey, xaiKey })
     await runAllBots({
       ...hostOptions,
+      enableGrok: Boolean(xaiKey),
       onReady: () =>
         writeFileSync(readinessFile, 'ready\n', { flag: 'wx', mode: 0o600 }),
     })

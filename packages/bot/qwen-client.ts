@@ -104,13 +104,241 @@ interface QwenStreamChunk {
   }>
 }
 
-function isHttpBadRequest(error: unknown): boolean {
+export function isHttpBadRequest(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const candidate = error as {
     response?: { status?: unknown }
     status?: unknown
   }
   return candidate.response?.status === 400 || candidate.status === 400
+}
+
+export async function streamOpenAiSseCompletion(params: {
+  endpoint: string
+  apiKey: string
+  requestData: Record<string, unknown>
+  signal: AbortSignal
+  opened: (stream: NodeJS.ReadableStream) => void
+  providerLabel: string
+}): Promise<QwenChatResult> {
+  const { endpoint, apiKey, requestData, signal, opened, providerLabel } =
+    params
+  const response = await axios({
+    method: 'post',
+    url: `${endpoint}/chat/completions`,
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    data: requestData,
+    responseType: 'stream',
+    signal,
+  })
+  opened(response.data as NodeJS.ReadableStream)
+
+  return new Promise<QwenChatResult>((resolve, reject) => {
+    const decoder = new StringDecoder('utf8')
+    let buffer = ''
+    let eventData: string[] = []
+    let content = ''
+    let reasoning = ''
+    const toolCallsByIndex = new Map<
+      number,
+      { id: string; name: string; arguments: string }
+    >()
+    let completionId: string | undefined
+    let finished = false
+    let done = false
+    let settled = false
+    const stream = response.data as NodeJS.ReadableStream & {
+      destroy?: () => void
+    }
+    const fail = (message: string) => {
+      if (settled) return
+      settled = true
+      reject(new Error(message))
+      stream.destroy?.()
+    }
+    const dispatch = () => {
+      if (!eventData.length || settled) return
+      const data = eventData.join('\n')
+      eventData = []
+      if (done)
+        return fail(`${providerLabel} stream continued after completion`)
+      if (data === '[DONE]') {
+        done = true
+        return
+      }
+      let parsed: QwenStreamChunk
+      try {
+        parsed = JSON.parse(data)
+        if (!parsed || typeof parsed !== 'object') throw new Error()
+      } catch {
+        return fail(`${providerLabel} stream contained invalid JSON`)
+      }
+      if (parsed.error)
+        return fail(`${providerLabel} stream reported a provider error`)
+      if (parsed.id !== undefined) {
+        if (typeof parsed.id !== 'string')
+          return fail(
+            `${providerLabel} stream contained an invalid completion ID`,
+          )
+        if (completionId !== undefined && completionId !== parsed.id)
+          return fail(
+            `${providerLabel} stream changed completion ID during the answer`,
+          )
+        completionId = parsed.id
+      }
+      // Usage-only events have no choices. Never combine separate choices into one reply.
+      if (parsed.choices === undefined)
+        return fail(
+          `${providerLabel} stream contained no choices or usage event`,
+        )
+      if (
+        !Array.isArray(parsed.choices) ||
+        parsed.choices.some(item => !item || typeof item !== 'object')
+      )
+        return fail(`${providerLabel} stream contained invalid choices`)
+      if (!parsed.choices.length) return
+      const choice = parsed.choices.find(item => (item.index ?? 0) === 0)
+      if (!choice) return
+      const delta = choice.delta
+      if (
+        delta !== undefined &&
+        (!delta || typeof delta !== 'object' || Array.isArray(delta))
+      )
+        return fail(`${providerLabel} stream contained an invalid delta`)
+      if (
+        finished &&
+        (delta?.content ||
+          delta?.reasoning_content ||
+          (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0))
+      )
+        return fail(
+          `${providerLabel} stream continued after the answer finished`,
+        )
+      if (delta?.content != null) {
+        if (typeof delta.content !== 'string')
+          return fail(
+            `${providerLabel} stream contained invalid answer content`,
+          )
+        content += delta.content
+      }
+      if (delta?.reasoning_content != null) {
+        if (typeof delta.reasoning_content !== 'string')
+          return fail(
+            `${providerLabel} stream contained invalid reasoning content`,
+          )
+        reasoning += delta.reasoning_content
+      }
+      if (delta?.tool_calls != null) {
+        if (!Array.isArray(delta.tool_calls))
+          return fail(`${providerLabel} stream contained invalid tool calls`)
+        for (const tc of delta.tool_calls) {
+          if (!tc || typeof tc !== 'object')
+            return fail(
+              `${providerLabel} stream contained invalid tool call entry`,
+            )
+          const idx = tc.index ?? 0
+          if (!Number.isSafeInteger(idx) || idx < 0)
+            return fail(
+              `${providerLabel} stream contained invalid tool call index`,
+            )
+          const entry = toolCallsByIndex.get(idx) ?? {
+            id: '',
+            name: '',
+            arguments: '',
+          }
+          if (tc.id != null) {
+            if (typeof tc.id !== 'string')
+              return fail(
+                `${providerLabel} stream contained invalid tool call ID`,
+              )
+            entry.id += tc.id
+          }
+          if (tc.function != null) {
+            if (typeof tc.function !== 'object')
+              return fail(
+                `${providerLabel} stream contained invalid tool call function`,
+              )
+            if (tc.function.name != null) {
+              if (typeof tc.function.name !== 'string')
+                return fail(
+                  `${providerLabel} stream contained invalid tool call name`,
+                )
+              entry.name += tc.function.name
+            }
+            if (tc.function.arguments != null) {
+              if (typeof tc.function.arguments !== 'string')
+                return fail(
+                  `${providerLabel} stream contained invalid tool call arguments`,
+                )
+              entry.arguments += tc.function.arguments
+            }
+          }
+          toolCallsByIndex.set(idx, entry)
+        }
+      }
+      if (choice.finish_reason != null) {
+        if (
+          choice.finish_reason !== 'stop' &&
+          choice.finish_reason !== 'tool_calls'
+        )
+          return fail(
+            `${providerLabel} stream did not finish a complete text answer`,
+          )
+        finished = true
+      }
+    }
+    const handleLine = (rawLine: string) => {
+      const line = rawLine.replace(/\r$/, '')
+      if (line === '') return dispatch()
+      if (!line.startsWith('data:')) return
+      const value = line.slice(5)
+      eventData.push(value.startsWith(' ') ? value.slice(1) : value)
+    }
+    const consume = (text: string) => {
+      buffer += text
+      let newlineIndex = buffer.indexOf('\n')
+      while (newlineIndex >= 0 && !settled) {
+        handleLine(buffer.slice(0, newlineIndex))
+        buffer = buffer.slice(newlineIndex + 1)
+        newlineIndex = buffer.indexOf('\n')
+      }
+    }
+    stream.on('data', (chunk: Buffer) => consume(decoder.write(chunk)))
+    stream.on('end', () => {
+      if (settled) return
+      consume(decoder.end())
+      // SSE dispatches events at blank lines, not at EOF. A missing final delimiter or
+      // [DONE] means an interrupted answer; the bot may retry with a fresh accumulator.
+      if (!done || buffer.length || eventData.length)
+        return fail(`${providerLabel} stream ended before completion`)
+      settled = true
+      const assembledToolCalls: QwenToolCall[] = [...toolCallsByIndex.entries()]
+        .sort(([a], [b]) => a - b)
+        .filter(([, tc]) => tc.name.length > 0)
+        .map(([idx, tc]) => ({
+          id: tc.id || `call_${idx}`,
+          type: 'function' as const,
+          function: {
+            name: tc.name,
+            arguments: tc.arguments,
+          },
+        }))
+      resolve(
+        assembledToolCalls.length > 0
+          ? { content, reasoning, toolCalls: assembledToolCalls }
+          : { content, reasoning },
+      )
+    })
+    stream.on('close', () => {
+      if (!settled) fail(`${providerLabel} stream closed before completion`)
+    })
+    stream.on('error', () =>
+      fail(`${providerLabel} model response stream failed`),
+    )
+  })
 }
 
 export class QwenClient {
@@ -227,195 +455,13 @@ export class QwenClient {
     if (options.tools && options.tools.length > 0) {
       requestData.tools = options.tools
     }
-    const response = await axios({
-      method: 'post',
-      url: `${this.endpoint}/chat/completions`,
-      headers: {
-        'Authorization': `Bearer ${this.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      data: requestData,
-      responseType: 'stream',
+    return streamOpenAiSseCompletion({
+      endpoint: this.endpoint,
+      apiKey: this.apiKey,
+      requestData,
       signal,
-    })
-    opened(response.data as NodeJS.ReadableStream)
-
-    return new Promise<QwenChatResult>((resolve, reject) => {
-      const decoder = new StringDecoder('utf8')
-      let buffer = ''
-      let eventData: string[] = []
-      let content = ''
-      let reasoning = ''
-      const toolCallsByIndex = new Map<
-        number,
-        { id: string; name: string; arguments: string }
-      >()
-      let completionId: string | undefined
-      let finished = false
-      let done = false
-      let settled = false
-      const stream = response.data as NodeJS.ReadableStream & {
-        destroy?: () => void
-      }
-      const fail = (message: string) => {
-        if (settled) return
-        settled = true
-        reject(new Error(message))
-        stream.destroy?.()
-      }
-      const dispatch = () => {
-        if (!eventData.length || settled) return
-        const data = eventData.join('\n')
-        eventData = []
-        if (done) return fail('Qwen stream continued after completion')
-        if (data === '[DONE]') {
-          done = true
-          return
-        }
-        let parsed: QwenStreamChunk
-        try {
-          parsed = JSON.parse(data)
-          if (!parsed || typeof parsed !== 'object') throw new Error()
-        } catch {
-          return fail('Qwen stream contained invalid JSON')
-        }
-        if (parsed.error) return fail('Qwen stream reported a provider error')
-        if (parsed.id !== undefined) {
-          if (typeof parsed.id !== 'string')
-            return fail('Qwen stream contained an invalid completion ID')
-          if (completionId !== undefined && completionId !== parsed.id)
-            return fail('Qwen stream changed completion ID during the answer')
-          completionId = parsed.id
-        }
-        // Usage-only events have no choices. Never combine separate choices into one reply.
-        if (parsed.choices === undefined)
-          return fail('Qwen stream contained no choices or usage event')
-        if (
-          !Array.isArray(parsed.choices) ||
-          parsed.choices.some(item => !item || typeof item !== 'object')
-        )
-          return fail('Qwen stream contained invalid choices')
-        if (!parsed.choices.length) return
-        const choice = parsed.choices.find(item => (item.index ?? 0) === 0)
-        if (!choice) return
-        const delta = choice.delta
-        if (
-          delta !== undefined &&
-          (!delta || typeof delta !== 'object' || Array.isArray(delta))
-        )
-          return fail('Qwen stream contained an invalid delta')
-        if (
-          finished &&
-          (delta?.content ||
-            delta?.reasoning_content ||
-            (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0))
-        )
-          return fail('Qwen stream continued after the answer finished')
-        if (delta?.content != null) {
-          if (typeof delta.content !== 'string')
-            return fail('Qwen stream contained invalid answer content')
-          content += delta.content
-        }
-        if (delta?.reasoning_content != null) {
-          if (typeof delta.reasoning_content !== 'string')
-            return fail('Qwen stream contained invalid reasoning content')
-          reasoning += delta.reasoning_content
-        }
-        if (delta?.tool_calls != null) {
-          if (!Array.isArray(delta.tool_calls))
-            return fail('Qwen stream contained invalid tool calls')
-          for (const tc of delta.tool_calls) {
-            if (!tc || typeof tc !== 'object')
-              return fail('Qwen stream contained invalid tool call entry')
-            const idx = tc.index ?? 0
-            if (!Number.isSafeInteger(idx) || idx < 0)
-              return fail('Qwen stream contained invalid tool call index')
-            const entry = toolCallsByIndex.get(idx) ?? {
-              id: '',
-              name: '',
-              arguments: '',
-            }
-            if (tc.id != null) {
-              if (typeof tc.id !== 'string')
-                return fail('Qwen stream contained invalid tool call ID')
-              entry.id += tc.id
-            }
-            if (tc.function != null) {
-              if (typeof tc.function !== 'object')
-                return fail('Qwen stream contained invalid tool call function')
-              if (tc.function.name != null) {
-                if (typeof tc.function.name !== 'string')
-                  return fail('Qwen stream contained invalid tool call name')
-                entry.name += tc.function.name
-              }
-              if (tc.function.arguments != null) {
-                if (typeof tc.function.arguments !== 'string')
-                  return fail(
-                    'Qwen stream contained invalid tool call arguments',
-                  )
-                entry.arguments += tc.function.arguments
-              }
-            }
-            toolCallsByIndex.set(idx, entry)
-          }
-        }
-        if (choice.finish_reason != null) {
-          if (
-            choice.finish_reason !== 'stop' &&
-            choice.finish_reason !== 'tool_calls'
-          )
-            return fail('Qwen stream did not finish a complete text answer')
-          finished = true
-        }
-      }
-      const handleLine = (rawLine: string) => {
-        const line = rawLine.replace(/\r$/, '')
-        if (line === '') return dispatch()
-        if (!line.startsWith('data:')) return
-        const value = line.slice(5)
-        eventData.push(value.startsWith(' ') ? value.slice(1) : value)
-      }
-      const consume = (text: string) => {
-        buffer += text
-        let newlineIndex = buffer.indexOf('\n')
-        while (newlineIndex >= 0 && !settled) {
-          handleLine(buffer.slice(0, newlineIndex))
-          buffer = buffer.slice(newlineIndex + 1)
-          newlineIndex = buffer.indexOf('\n')
-        }
-      }
-      stream.on('data', (chunk: Buffer) => consume(decoder.write(chunk)))
-      stream.on('end', () => {
-        if (settled) return
-        consume(decoder.end())
-        // SSE dispatches events at blank lines, not at EOF. A missing final delimiter or
-        // [DONE] means an interrupted answer; the bot may retry with a fresh accumulator.
-        if (!done || buffer.length || eventData.length)
-          return fail('Qwen stream ended before completion')
-        settled = true
-        const assembledToolCalls: QwenToolCall[] = [
-          ...toolCallsByIndex.entries(),
-        ]
-          .sort(([a], [b]) => a - b)
-          .filter(([, tc]) => tc.name.length > 0)
-          .map(([idx, tc]) => ({
-            id: tc.id || `call_${idx}`,
-            type: 'function' as const,
-            function: {
-              name: tc.name,
-              arguments: tc.arguments,
-            },
-          }))
-        resolve(
-          assembledToolCalls.length > 0
-            ? { content, reasoning, toolCalls: assembledToolCalls }
-            : { content, reasoning },
-        )
-      })
-      stream.on('close', () => {
-        if (!settled) fail('Qwen stream closed before completion')
-      })
-      stream.on('error', () => fail('Qwen model response stream failed'))
+      opened,
+      providerLabel: 'Qwen',
     })
   }
 }

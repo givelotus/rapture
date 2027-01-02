@@ -14,13 +14,16 @@ export const LOTUS_ATOMS_PER_XPI = 1_000_000n
 
 export const DEFAULT_CHAT_PRICE_AVU = '0.5'
 export const DEFAULT_SEARCH_PRICE_AVU = '2'
+export const DEFAULT_IMAGE_PRICE_AVU = '5'
 export const DEFAULT_CHAT_FALLBACK_ATOMS = 1_000_000n // 1 XPI
 export const DEFAULT_SEARCH_FALLBACK_ATOMS = 4_000_000n // 4 XPI
+export const DEFAULT_IMAGE_FALLBACK_ATOMS = 10_000_000n // 10 XPI
 export const DEFAULT_EXPLORER_BASE_URL = 'https://explorer.lotus.net'
 export const DEFAULT_ORACLE_CACHE_TTL_MS = 5 * 60_000
 export const DEFAULT_ORACLE_TIMEOUT_MS = 5_000
 
 const CREDIT_TAB_KEY_PREFIX = 'qwen-credits:v1:'
+export const GROK_CREDIT_TAB_KEY_PREFIX = 'grok-credits:v1:'
 const MAX_CREDITED_DIGESTS = 200
 
 export interface QwenPricingConfig {
@@ -28,8 +31,10 @@ export interface QwenPricingConfig {
   enabled?: boolean
   chatPriceAvu: string
   searchPriceAvu: string
+  imagePriceAvu?: string
   chatFallbackAtoms: bigint
   searchFallbackAtoms: bigint
+  imageFallbackAtoms?: bigint
   explorerBaseUrl: string
   oracleCacheTtlMs: number
   oracleTimeoutMs: number
@@ -39,8 +44,10 @@ export interface QwenPriceQuote {
   readonly source: 'oracle' | 'fallback'
   readonly chatPriceAvu: string
   readonly searchPriceAvu: string
+  readonly imagePriceAvu?: string
   readonly chatAtoms: bigint
   readonly searchAtoms: bigint
+  readonly imageAtoms?: bigint
   /** Positive decimal AVU per 1 XPI when `source === 'oracle'`. */
   readonly avuPerXpi?: string
   readonly fetchedAtMs: number
@@ -117,40 +124,44 @@ function parseOptionalBool(
   throw new Error(`${name} must be "0", "1", "true", or "false", got "${raw}"`)
 }
 
-export function qwenPricingConfigFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
+function pricingConfigFromEnv(
+  env: NodeJS.ProcessEnv,
+  prefix: 'QWEN' | 'GROK',
+  includeImage: boolean,
 ): QwenPricingConfig {
-  const enabled = parseOptionalBool(
-    env.QWEN_PRICING_ENABLED,
-    'QWEN_PRICING_ENABLED',
-  )
-  const chatPriceAvu = env.QWEN_CHAT_PRICE_AVU
-    ? validatePositiveDecimal(env.QWEN_CHAT_PRICE_AVU, 'QWEN_CHAT_PRICE_AVU')
+  const enabledKey = `${prefix}_PRICING_ENABLED`
+  const chatPriceKey = `${prefix}_CHAT_PRICE_AVU`
+  const searchPriceKey = `${prefix}_SEARCH_PRICE_AVU`
+  const imagePriceKey = `${prefix}_IMAGE_PRICE_AVU`
+  const chatFallbackKey = `${prefix}_CHAT_FALLBACK_ATOMS`
+  const searchFallbackKey = `${prefix}_SEARCH_FALLBACK_ATOMS`
+  const imageFallbackKey = `${prefix}_IMAGE_FALLBACK_ATOMS`
+  const explorerKey = `${prefix}_LOTUS_EXPLORER_URL`
+
+  const enabled = parseOptionalBool(env[enabledKey], enabledKey)
+  const chatPriceAvu = env[chatPriceKey]
+    ? validatePositiveDecimal(env[chatPriceKey] as string, chatPriceKey)
     : DEFAULT_CHAT_PRICE_AVU
-  const searchPriceAvu = env.QWEN_SEARCH_PRICE_AVU
-    ? validatePositiveDecimal(
-        env.QWEN_SEARCH_PRICE_AVU,
-        'QWEN_SEARCH_PRICE_AVU',
-      )
+  const searchPriceAvu = env[searchPriceKey]
+    ? validatePositiveDecimal(env[searchPriceKey] as string, searchPriceKey)
     : DEFAULT_SEARCH_PRICE_AVU
-  const chatFallbackAtoms = env.QWEN_CHAT_FALLBACK_ATOMS
-    ? validateNonNegativeAtoms(
-        env.QWEN_CHAT_FALLBACK_ATOMS,
-        'QWEN_CHAT_FALLBACK_ATOMS',
-      )
+  const chatFallbackAtoms = env[chatFallbackKey]
+    ? validateNonNegativeAtoms(env[chatFallbackKey] as string, chatFallbackKey)
     : DEFAULT_CHAT_FALLBACK_ATOMS
-  const searchFallbackAtoms = env.QWEN_SEARCH_FALLBACK_ATOMS
+  const searchFallbackAtoms = env[searchFallbackKey]
     ? validateNonNegativeAtoms(
-        env.QWEN_SEARCH_FALLBACK_ATOMS,
-        'QWEN_SEARCH_FALLBACK_ATOMS',
+        env[searchFallbackKey] as string,
+        searchFallbackKey,
       )
     : DEFAULT_SEARCH_FALLBACK_ATOMS
   const explorerBaseUrl = normalizeSafeHttpBaseUrl(
-    env.QWEN_LOTUS_EXPLORER_URL || DEFAULT_EXPLORER_BASE_URL,
-    'QWEN_LOTUS_EXPLORER_URL',
+    env[explorerKey] ||
+      env.QWEN_LOTUS_EXPLORER_URL ||
+      DEFAULT_EXPLORER_BASE_URL,
+    explorerKey,
   )
 
-  return {
+  const base: QwenPricingConfig = {
     enabled,
     chatPriceAvu,
     searchPriceAvu,
@@ -160,6 +171,32 @@ export function qwenPricingConfigFromEnv(
     oracleCacheTtlMs: DEFAULT_ORACLE_CACHE_TTL_MS,
     oracleTimeoutMs: DEFAULT_ORACLE_TIMEOUT_MS,
   }
+
+  if (includeImage) {
+    base.imagePriceAvu = env[imagePriceKey]
+      ? validatePositiveDecimal(env[imagePriceKey] as string, imagePriceKey)
+      : DEFAULT_IMAGE_PRICE_AVU
+    base.imageFallbackAtoms = env[imageFallbackKey]
+      ? validateNonNegativeAtoms(
+          env[imageFallbackKey] as string,
+          imageFallbackKey,
+        )
+      : DEFAULT_IMAGE_FALLBACK_ATOMS
+  }
+
+  return base
+}
+
+export function qwenPricingConfigFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): QwenPricingConfig {
+  return pricingConfigFromEnv(env, 'QWEN', false)
+}
+
+export function grokPricingConfigFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): QwenPricingConfig {
+  return pricingConfigFromEnv(env, 'GROK', true)
 }
 
 export function extractAvuPerXpi(payload: unknown): string | undefined {
@@ -211,6 +248,13 @@ export class QwenPriceOracle {
       source: 'fallback',
       chatPriceAvu: this.config.chatPriceAvu,
       searchPriceAvu: this.config.searchPriceAvu,
+      ...(this.config.imagePriceAvu !== undefined
+        ? {
+            imagePriceAvu: this.config.imagePriceAvu,
+            imageAtoms:
+              this.config.imageFallbackAtoms ?? DEFAULT_IMAGE_FALLBACK_ATOMS,
+          }
+        : {}),
       chatAtoms: this.config.chatFallbackAtoms,
       searchAtoms: this.config.searchFallbackAtoms,
       fetchedAtMs: nowMs,
@@ -260,10 +304,17 @@ export class QwenPriceOracle {
         avuPerXpi,
         LOTUS_DECIMALS,
       )
+      const imageAtoms =
+        this.config.imagePriceAvu !== undefined
+          ? avuToRawCeil(this.config.imagePriceAvu, avuPerXpi, LOTUS_DECIMALS)
+          : undefined
       const quote: QwenPriceQuote = {
         source: 'oracle',
         chatPriceAvu: this.config.chatPriceAvu,
         searchPriceAvu: this.config.searchPriceAvu,
+        ...(this.config.imagePriceAvu !== undefined
+          ? { imagePriceAvu: this.config.imagePriceAvu, imageAtoms }
+          : {}),
         chatAtoms,
         searchAtoms,
         avuPerXpi,
@@ -288,8 +339,11 @@ export function canonicalSenderAddress(address: string): string {
   }
 }
 
-export function creditTabKey(peerAddress: string): string {
-  return `${CREDIT_TAB_KEY_PREFIX}${canonicalSenderAddress(peerAddress)}`
+export function creditTabKey(
+  peerAddress: string,
+  keyPrefix = CREDIT_TAB_KEY_PREFIX,
+): string {
+  return `${keyPrefix}${canonicalSenderAddress(peerAddress)}`
 }
 
 function parseCreditTab(raw: string | undefined): {
@@ -334,8 +388,11 @@ function serializeCreditTab(tab: {
 export async function readUserCreditAtoms(
   state: BotStateStore,
   peerAddress: string,
+  keyPrefix = CREDIT_TAB_KEY_PREFIX,
 ): Promise<bigint> {
-  const tab = parseCreditTab(await state.get(creditTabKey(peerAddress)))
+  const tab = parseCreditTab(
+    await state.get(creditTabKey(peerAddress, keyPrefix)),
+  )
   return tab.balanceAtoms
 }
 
@@ -344,8 +401,9 @@ export async function creditUserTab(
   peerAddress: string,
   amountAtoms: bigint,
   payloadDigest: string,
+  keyPrefix = CREDIT_TAB_KEY_PREFIX,
 ): Promise<{ balanceAtoms: bigint; credited: boolean }> {
-  const key = creditTabKey(peerAddress)
+  const key = creditTabKey(peerAddress, keyPrefix)
   const tab = parseCreditTab(await state.get(key))
   if (amountAtoms <= 0n) {
     return { balanceAtoms: tab.balanceAtoms, credited: false }
@@ -371,8 +429,9 @@ export async function deductUserTab(
   state: BotStateStore,
   peerAddress: string,
   amountAtoms: bigint,
+  keyPrefix = CREDIT_TAB_KEY_PREFIX,
 ): Promise<bigint> {
-  const key = creditTabKey(peerAddress)
+  const key = creditTabKey(peerAddress, keyPrefix)
   const tab = parseCreditTab(await state.get(key))
   if (amountAtoms <= 0n) return tab.balanceAtoms
   if (tab.balanceAtoms < amountAtoms) {

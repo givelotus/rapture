@@ -11,6 +11,7 @@
     "target:raffle": "tsx targets/raffle.ts",
     "target:vendor": "tsx targets/vendor.ts",
     "target:qwen": "tsx targets/qwen.ts",
+    "target:grok": "tsx targets/grok.ts",
     "target:faucet": "tsx targets/faucet.ts",
     "target:rps": "tsx targets/rps.ts",
     "target:dice": "tsx targets/dice.ts",
