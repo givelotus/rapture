@@ -178,24 +178,32 @@ export default defineComponent({
   margin-inline-start: 4px;
 }
 .suffix-buttons--confirmed {
-  max-width: 0;
-  max-height: 0;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
   margin-inline-start: 0;
-  overflow: hidden;
+  padding: 1px 2px;
+  border-radius: 999px;
+  background: var(--q-color-bg-surface, var(--q-message-color));
+  color: var(--q-color-text, var(--q-message-text-received));
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
   opacity: 0;
-  transition:
-    max-width 140ms ease,
-    max-height 140ms ease,
-    margin-inline-start 140ms ease,
-    opacity 140ms ease;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.suffix-buttons--confirmed::before {
+  content: '';
+  position: absolute;
+  inset-block: -4px;
+  width: 8px;
 }
 .suffix-buttons--confirmed:hover,
 .suffix-buttons--confirmed:focus-within,
 .suffix-buttons--open {
-  max-width: 120px;
-  max-height: 24px;
-  margin-inline-start: 2px;
   opacity: 1;
+  pointer-events: auto;
 }
 .suffix-action-btn {
   padding: 0 2px;
@@ -206,6 +214,13 @@ export default defineComponent({
 }
 
 .suffix-action-btn--overflow {
+  width: 0;
+  min-width: 0;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
   opacity: 0;
   transition: opacity 140ms ease;
 }
@@ -213,19 +228,42 @@ export default defineComponent({
 .suffix-buttons--confirmed:hover .suffix-action-btn--overflow,
 .suffix-buttons--confirmed:focus-within .suffix-action-btn--overflow,
 .suffix-buttons--open .suffix-action-btn--overflow {
+  width: auto;
+  min-width: 20px;
+  height: auto;
+  min-height: 20px;
+  padding: 0 2px;
   opacity: 1;
 }
 
 @media (hover: none) {
   .suffix-buttons--confirmed {
-    max-width: none;
-    max-height: none;
+    position: static;
+    top: auto;
+    right: auto;
+    left: auto;
+    transform: none;
     margin-inline-start: 2px;
-    overflow: visible;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    box-shadow: none;
     opacity: 1;
+    pointer-events: auto;
+  }
+
+  .suffix-buttons--confirmed::before {
+    display: none;
   }
 
   .suffix-action-btn--overflow {
+    width: auto;
+    min-width: 20px;
+    height: auto;
+    min-height: 20px;
+    padding: 0 2px;
+    overflow: visible;
     opacity: 1;
   }
 }

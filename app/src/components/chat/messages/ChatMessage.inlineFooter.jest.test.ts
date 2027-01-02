@@ -436,5 +436,16 @@ describe('content-hugging chat bubble sizing and spacing', () => {
     expect(vue).toMatch(/\.q-message-text\s*\{[^}]*padding:\s*8px 12px/)
     expect(vue).toMatch(/\.q-message-text\s*\{[^}]*line-height:\s*1\.35/)
     expect(vue).not.toMatch(/\.q-message-text\s*\{[^}]*min-height:\s*48px/)
+
+    const buttonsVue = readFileSync(
+      join(
+        process.cwd(),
+        'src/components/chat/messages/ChatMessageSuffixButtons.vue',
+      ),
+      'utf8',
+    )
+    expect(buttonsVue).toMatch(
+      /\.suffix-buttons--confirmed\s*\{[^}]*position:\s*absolute/,
+    )
   })
 })

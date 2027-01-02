@@ -48,6 +48,10 @@ const stubs = {
     'export const blockingMessage = () => undefined',
   'src/utils/message-items':
     'export const messageItems = {previewText: () => ""}',
+  'src/composables/useStampChain':
+    'export const useStampChain = () => ({ stampChain: { toDisplayAmount: () => "0", unit: "MONT" } })',
+  'src/components/ui':
+    "export { UiButton, UiIcon, UiTooltip } from '@givelotus/ui'",
 }
 const bundle = await build({
   stdin: {
@@ -105,6 +109,14 @@ const bundle = await build({
         }))
         builder.onResolve({ filter: /utils\/message-items$/ }, () => ({
           path: 'src/utils/message-items',
+          namespace: 'stub',
+        }))
+        builder.onResolve({ filter: /composables\/useStampChain$/ }, () => ({
+          path: 'src/composables/useStampChain',
+          namespace: 'stub',
+        }))
+        builder.onResolve({ filter: /^\.\.\/\.\.\/ui$/ }, () => ({
+          path: 'src/components/ui',
           namespace: 'stub',
         }))
         builder.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({
