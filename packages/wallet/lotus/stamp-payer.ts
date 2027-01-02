@@ -40,7 +40,7 @@ export interface LotusStampPaymentMember {
   readonly network: string
   /** 32-byte BLAKE3 wire-order txid. */
   readonly transactionId: Uint8Array
-  /** Output index (`vout`) paying the stamp branch root (always 0). */
+  /** Output index (`vout`) paying the stamp branch root. */
   readonly vout: number
   /** Paid atoms (`u64`). */
   readonly value: bigint
@@ -175,13 +175,14 @@ export class LotusStampPayer {
       signed: SignedLotusWalletTransaction,
     ): LotusStampPayment => {
       const transactionId = fromHex(signed.txid, 32)
+      const vout = signed.outputIndices[0] ?? 0
       return {
         network: this.chainIdentifier,
         txid: signed.txid,
         txhash: signed.txhash,
         raw: signed.raw,
         rawBytes: signed.rawBytes,
-        vout: 0,
+        vout,
         valueAtoms: params.valueAtoms,
         feeAtoms: signed.fee,
         branchRoot,
@@ -190,7 +191,7 @@ export class LotusStampPayer {
         paymentMember: {
           network: this.chainIdentifier,
           transactionId,
-          vout: 0,
+          vout,
           value: params.valueAtoms,
           address: branchRoot,
           childIndex: params.childIndex,

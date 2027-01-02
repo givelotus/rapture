@@ -1034,13 +1034,15 @@ test('LotusWallet with allowUnconfirmedIncoming spends unfrozen mempool incoming
     broadcast: false,
   })
   expect(secondTx.txid).toMatch(/^[0-9a-f]{64}$/)
-  expect(secondTx.inputs).toEqual([
-    {
-      txid: firstTx.txid,
-      outIdx: firstTx.changeOutput!.outIdx,
-      value: firstTx.changeOutput!.value,
-    },
-  ])
+  expect(secondTx.inputs.length).toBeGreaterThanOrEqual(1)
+  const firstChanges = firstTx.changeOutputs ?? []
+  expect(firstChanges.length).toBeGreaterThanOrEqual(1)
+  for (const inp of secondTx.inputs) {
+    expect(inp.txid).toBe(firstTx.txid)
+    expect(firstChanges).toContainEqual(
+      expect.objectContaining({ outIdx: inp.outIdx, value: inp.value }),
+    )
+  }
 })
 
 test('LotusWallet.sync prunes evicted or mempool-spent claimedStamps while preserving them on transient errors and confirmed lag', async () => {

@@ -1070,7 +1070,7 @@ describe('Qwen answers every message', () => {
     expect(request.enable_thinking).toBe(false)
     expect(request.messages[0].role).toBe('system')
     expect(request.messages[0].content).toMatch(
-      /Qwen, the resident chatbot inside Frank/,
+      /Qwen, the resident chatbot inside Rapture/,
     )
     expect(request.messages[0].content).toMatch(/never a human/)
     expect(request.messages[0].content).toMatch(/cannot move money/)

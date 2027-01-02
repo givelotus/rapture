@@ -83,6 +83,8 @@ export interface BotStateStore {
 export interface BotMessageContext {
   /** Absent: the default thread with this peer. */
   readonly conversationId?: string
+  /** Present when the message arrived inside a group chat (32-byte lowercase hex group ID). */
+  readonly groupId?: string
   readonly peerAddress: string
   readonly peerSubject: string
   readonly timestampMs: number

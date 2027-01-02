@@ -228,11 +228,11 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     })
 
     expect(payment.network).toBe('lotus-regtest')
-    expect(payment.vout).toBe(0)
+    expect(payment.vout).toBeGreaterThanOrEqual(0)
     expect(payment.valueAtoms).toBe(2_500n)
     expect(payment.branchRootHex).toBe(expectedRootHex)
     expect(payment.paymentMember.network).toBe('lotus-regtest')
-    expect(payment.paymentMember.vout).toBe(0)
+    expect(payment.paymentMember.vout).toBe(payment.vout)
     expect(payment.paymentMember.value).toBe(2_500n)
     expect(payment.paymentMember.childIndex).toBe(0)
     expect(toHex(payment.paymentMember.transactionId)).toBe(payment.txid)
@@ -241,16 +241,18 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       toHex(paymentCommitment(payloadDigest, 0)),
     )
 
-    // Strictly decode raw v7 tx and confirm output 0 pays the exact T3a branch root.
+    // Strictly decode raw v7 tx and confirm output at `payment.vout` pays the exact T3a branch root.
     const decoded = decodeLotusTransaction(
       lotusChain('regtest'),
       payment.rawBytes,
     )
-    expect(decoded.outputs.length).toBe(2) // stamp + self-change
-    expect(decoded.outputs[0]!.burn).toBeFalsy()
-    expect(decoded.outputs[0]!.value).toBe(2_500n)
-    expect(decoded.outputs[0]!.paths).toEqual([[0]])
-    expect(decoded.outputs[0]!.branches.map(toHex)).toEqual([expectedRootHex])
+    expect(decoded.outputs.length).toBeGreaterThanOrEqual(2) // stamp + geometric self-change
+    expect(payment.vout).toBeLessThan(decoded.outputs.length)
+    const paidOut = decoded.outputs[payment.vout]!
+    expect(paidOut.burn).toBeFalsy()
+    expect(paidOut.value).toBe(2_500n)
+    expect(paidOut.paths).toEqual([[0]])
+    expect(paidOut.branches.map(toHex)).toEqual([expectedRootHex])
 
     // Below dust is explicitly refused.
     await expect(
@@ -307,7 +309,9 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     await payer.markRelaySubmitted(p3.txid)
     mock.txStates.set(p3.txid, 'pending')
 
-    // Verify exact chaining: TX1 spent aa..aa:0, TX2 spent TX1:1, TX3 spent TX2:1.
+    // Verify chaining / parallel spending off local unconfirmed geometric self-change:
+    // TX1 spent aa..aa:0, TX2 spent an unconfirmed change output of TX1, and TX3 spent an
+    // unconfirmed change output of TX1 or TX2 (both cascade-dropped if TX1 is rolled back).
     const d1 = decodeLotusTransaction(lotusChain('regtest'), p1.rawBytes)
     const d2 = decodeLotusTransaction(lotusChain('regtest'), p2.rawBytes)
     const d3 = decodeLotusTransaction(lotusChain('regtest'), p3.rawBytes)
@@ -315,10 +319,13 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(toHex(d1.inputs[0]!.prevTxid)).toBe('aa'.repeat(32))
     expect(d2.inputs[0]!.kind).toBe('spend')
     expect(toHex(d2.inputs[0]!.prevTxid)).toBe(p1.txid)
-    expect(d2.inputs[0]!.prevIndex).toBe(1)
+    expect(d2.inputs[0]!.prevIndex).not.toBe(p1.vout)
     expect(d3.inputs[0]!.kind).toBe('spend')
-    expect(toHex(d3.inputs[0]!.prevTxid)).toBe(p2.txid)
-    expect(d3.inputs[0]!.prevIndex).toBe(1)
+    const d3ParentTxid = toHex(d3.inputs[0]!.prevTxid)
+    expect([p1.txid, p2.txid]).toContain(d3ParentTxid)
+    expect(d3.inputs[0]!.prevIndex).not.toBe(
+      d3ParentTxid === p1.txid ? p1.vout : p2.vout,
+    )
 
     // Remaining balance reflects all 3 deductions immediately via unconfirmed self-change.
     expect(await wallet.getBalance()).toBe(
@@ -350,15 +357,26 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(reopened.pendingSends().length).toBe(3)
 
     // Now simulate p2 being evicted/conflicted ("unknown" on GET /tx/:id):
-    // cascade rollback drops BOTH p2 AND its descendant p3, while keeping p1 and restoring p1:1!
+    // if p3 chained off p2, cascade rollback drops BOTH p2 and p3; if p3 spent a sibling
+    // geometric change output of p1 in parallel, p3 stays pending until p1 itself is rolled back.
     mock.txStates.set(p2.txid, 'unknown')
     mock.txStates.set(p3.txid, 'unknown')
     expect(await reopened.releaseIfUnknown(p2.txid)).toBe(true)
-    expect(reopened.pendingSends().map(s => s.txid)).toEqual([p1.txid])
-    expect(await reopened.getBalance()).toBe(100_000n - 2_000n - p1.feeAtoms)
+    if (d3ParentTxid === p2.txid) {
+      expect(reopened.pendingSends().map(s => s.txid)).toEqual([p1.txid])
+      expect(await reopened.getBalance()).toBe(100_000n - 2_000n - p1.feeAtoms)
+    } else {
+      expect(reopened.pendingSends().map(s => s.txid)).toEqual([
+        p1.txid,
+        p3.txid,
+      ])
+      expect(await reopened.getBalance()).toBe(
+        100_000n - 2_000n - p1.feeAtoms - 4_000n - p3.feeAtoms,
+      )
+    }
 
     // Also test reconcilePending() rolling back a refused pending tx (`txn-mempool-conflict`)
-    // once the relay flow has handed it over (`markRelaySubmitted`).
+    // once the relay flow has handed it over (`markRelaySubmitted`), cascade-dropping any children.
     await reopened.markRelaySubmitted(p1.txid)
     mock.txStates.set(p1.txid, 'unknown')
     mock.broadcastRefusals.set(p1.txid, 'txn-mempool-conflict')
@@ -766,7 +784,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
           ephemeralPoint: proof.ephemeralPoint,
           childIndex,
           txid: stampPayment.txid,
-          vout: 0,
+          vout: stampPayment.vout,
           value: 100_000n,
           expectedBranchRoot: 'ff'.repeat(32),
         }),
@@ -779,7 +797,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         ephemeralPoint: proof.ephemeralPoint,
         childIndex,
         txid: stampPayment.txid,
-        vout: 0,
+        vout: stampPayment.vout,
         value: 100_000n,
         expectedBranchRoot: stampPayment.branchRootHex,
       })
@@ -793,7 +811,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         ephemeralPoint: proof.ephemeralPoint,
         childIndex,
         txid: stampPayment.txid,
-        vout: 0,
+        vout: stampPayment.vout,
         value: 100_000n,
         expectedBranchRoot: stampPayment.branchRootHex,
       })
@@ -840,7 +858,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
                 inp.kind === 'spend' &&
                 toHex(inp.prevTxid) === stampPayment.txid
               ) {
-                return stampTx.outputs[0]!
+                return stampTx.outputs[stampPayment.vout]!
               }
               throw new Error('unexpected input')
             }),
@@ -888,7 +906,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       ephemeralPoint: proof.ephemeralPoint,
       childIndex: 0,
       txid: paid.txid,
-      vout: 0,
+      vout: paid.vout,
       value: 8_000n,
       expectedBranchRoot: paid.branchRootHex,
     })
@@ -905,7 +923,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     recipient.mock.outputsByRoot.set(paid.branchRootHex, [
       {
         txid: paid.txid,
-        outIdx: 0,
+        outIdx: paid.vout,
         value: 8_000n,
         height: 100,
         coinbase: false,
@@ -1067,21 +1085,21 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       lotusChain('regtest'),
       seenBurnTxs[0]!,
     )
-    expect(decodedPostTx.outputs[0]!.burn).toBe(true)
-    expect(decodedPostTx.outputs[0]!.paths).toEqual([])
-    expect(decodedPostTx.outputs[0]!.value).toBe(5_000n)
-    expect(decodedPostTx.outputs[0]!.branches.map(toHex)).toEqual([
-      toHex(commitment),
-    ])
+    const postBurn = decodedPostTx.outputs.find(o => o.burn)
+    expect(postBurn).toBeDefined()
+    expect(postBurn!.paths).toEqual([])
+    expect(postBurn!.value).toBe(5_000n)
+    expect(postBurn!.branches.map(toHex)).toEqual([toHex(commitment)])
 
     const decodedVoteTx = decodeLotusTransaction(
       lotusChain('regtest'),
       seenBurnTxs[1]!,
     )
-    expect(decodedVoteTx.outputs[0]!.burn).toBe(true)
-    expect(decodedVoteTx.outputs[0]!.paths).toEqual([])
-    expect(decodedVoteTx.outputs[0]!.value).toBe(1_500n)
-    expect(decodedVoteTx.outputs[0]!.branches.map(toHex)).toEqual([
+    const voteBurn = decodedVoteTx.outputs.find(o => o.burn)
+    expect(voteBurn).toBeDefined()
+    expect(voteBurn!.paths).toEqual([])
+    expect(voteBurn!.value).toBe(1_500n)
+    expect(voteBurn!.branches.map(toHex)).toEqual([
       toHex(commitment),
       LOTUS_TOPIC_VOTE_DOWN_TAG_HEX,
     ])
@@ -1124,17 +1142,18 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       lotusChain('regtest'),
       burn.rawBytes,
     )
-    // Output 0: valued IS_BURN carrying [group_write_burn_commitment]
-    expect(decodedBurn.outputs[0]!.burn).toBe(true)
-    expect(decodedBurn.outputs[0]!.value).toBe(2_500n)
-    expect(decodedBurn.outputs[0]!.paths).toEqual([])
-    expect(decodedBurn.outputs[0]!.branches.map(toHex)).toEqual([
+    // Valued IS_BURN carrying [group_write_burn_commitment]
+    const burnOut = decodedBurn.outputs.find(o => o.burn)
+    expect(burnOut).toBeDefined()
+    expect(burnOut!.value).toBe(2_500n)
+    expect(burnOut!.paths).toEqual([])
+    expect(burnOut!.branches.map(toHex)).toEqual([
       toHex(expectedBurnCommitment),
     ])
-    // Output 1: self-change (zero relay payee output!)
-    expect(decodedBurn.outputs).toHaveLength(2)
-    expect(decodedBurn.outputs[1]!.burn).toBeFalsy()
-    expect(decodedBurn.outputs[1]!.value).toBe(
+    // Remaining outputs: geometric self-change (zero relay payee output!)
+    const burnChanges = decodedBurn.outputs.filter(o => !o.burn)
+    expect(burnChanges.length).toBeGreaterThanOrEqual(1)
+    expect(burnChanges.reduce((sum, o) => sum + o.value, 0n)).toBe(
       100_000n - 2_500n - burn.feeAtoms,
     )
 
@@ -1177,18 +1196,20 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       lotusChain('regtest'),
       stamp.rawBytes,
     )
-    // Output 0: spendable native output to stampPayeeBranchRoot
-    expect(decodedStamp.outputs[0]!.burn).toBeFalsy()
-    expect(decodedStamp.outputs[0]!.value).toBe(1_010n)
-    expect(decodedStamp.outputs[0]!.paths).toEqual([[0]])
-    expect(decodedStamp.outputs[0]!.branches.map(toHex)).toEqual([
-      stampPayeeBranchRoot,
-    ])
-    // Output 1: 0-value IS_BURN carrying [group_write_relay_stamp_commitment]
-    expect(decodedStamp.outputs[1]!.burn).toBe(true)
-    expect(decodedStamp.outputs[1]!.value).toBe(0n)
-    expect(decodedStamp.outputs[1]!.paths).toEqual([])
-    expect(decodedStamp.outputs[1]!.branches.map(toHex)).toEqual([
+    // Spendable native output to stampPayeeBranchRoot
+    const stampPayeeOut = decodedStamp.outputs.find(
+      o => !o.burn && o.branches.map(toHex)[0] === stampPayeeBranchRoot,
+    )
+    expect(stampPayeeOut).toBeDefined()
+    expect(stampPayeeOut!.value).toBe(1_010n)
+    expect(stampPayeeOut!.paths).toEqual([[0]])
+    expect(stampPayeeOut!.branches.map(toHex)).toEqual([stampPayeeBranchRoot])
+    // 0-value IS_BURN carrying [group_write_relay_stamp_commitment]
+    const stampCommitOut = decodedStamp.outputs.find(o => o.burn)
+    expect(stampCommitOut).toBeDefined()
+    expect(stampCommitOut!.value).toBe(0n)
+    expect(stampCommitOut!.paths).toEqual([])
+    expect(stampCommitOut!.branches.map(toHex)).toEqual([
       toHex(expectedStampCommitment),
     ])
   })
@@ -1261,7 +1282,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       sharedPoint: proof1.sharedPoint,
       childIndex: 0,
       txid: slot1Stamp.txid,
-      vout: 0,
+      vout: slot1Stamp.vout,
       value: 80_000n,
       expectedBranchRoot: slot1Stamp.branchRootHex,
       slotIndex: 1,
@@ -1279,7 +1300,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       sharedPoint: proof0.sharedPoint,
       childIndex: 1,
       txid: legacySlot0Stamp.txid,
-      vout: 0,
+      vout: legacySlot0Stamp.vout,
       value: 60_000n,
       expectedBranchRoot: legacySlot0Stamp.branchRootHex,
     })
@@ -1309,8 +1330,9 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     const prevOuts = spendTx.inputs.map(inp => {
       if (inp.kind !== 'spend') throw new Error('expected spend input')
       const prevTxid = toHex(inp.prevTxid)
-      if (prevTxid === slot1Stamp.txid) return tx1.outputs[0]!
-      if (prevTxid === legacySlot0Stamp.txid) return tx0.outputs[0]!
+      if (prevTxid === slot1Stamp.txid) return tx1.outputs[slot1Stamp.vout]!
+      if (prevTxid === legacySlot0Stamp.txid)
+        return tx0.outputs[legacySlot0Stamp.vout]!
       throw new Error(`unexpected input ${prevTxid}`)
     })
     expect(prevOuts).toHaveLength(2)
