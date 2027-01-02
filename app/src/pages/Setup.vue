@@ -23,43 +23,87 @@
           class="account-setup q-mx-auto"
           aria-labelledby="account-heading"
         >
-          <h1
-            id="account-heading"
-            ref="heading"
-            tabindex="-1"
-            :class="
-              showMultiTabLockout ||
-              mode === 'legacy' ||
-              mode === 'restore' ||
-              mode === 'restore-shares' ||
-              mode === 'restore-choose'
-                ? 'text-h5'
-                : 'q-sr-only'
-            "
-          >
-            {{
-              showMultiTabLockout
-                ? $t('accountRecovery.frank_is_open_in_another_tab')
-                : mode === 'legacy'
-                  ? $t('accountRecovery.identify_legacy_account_locally')
-                  : mode === 'restore' ||
-                      mode === 'restore-shares' ||
-                      mode === 'restore-choose'
-                    ? $t('accountRecovery.restore_account')
-                    : $t('accountRecovery.frank_account')
-            }}
-          </h1>
+          <div class="setup-header-row">
+            <div class="setup-header-titles">
+              <h1
+                id="account-heading"
+                ref="heading"
+                tabindex="-1"
+                :class="
+                  showMultiTabLockout ||
+                  mode === 'legacy' ||
+                  mode === 'restore' ||
+                  mode === 'restore-shares' ||
+                  mode === 'restore-choose'
+                    ? 'text-h5 q-ma-none'
+                    : 'q-sr-only'
+                "
+              >
+                {{
+                  showMultiTabLockout
+                    ? $t('accountRecovery.frank_is_open_in_another_tab')
+                    : mode === 'legacy'
+                      ? $t('accountRecovery.identify_legacy_account_locally')
+                      : mode === 'restore' ||
+                          mode === 'restore-shares' ||
+                          mode === 'restore-choose'
+                        ? $t('accountRecovery.restore_account')
+                        : $t('accountRecovery.frank_account')
+                }}
+              </h1>
+              <p
+                v-if="statusText"
+                role="status"
+                aria-live="polite"
+                class="setup-status-text"
+                data-test="account-status"
+              >
+                {{ statusText }}
+              </p>
+            </div>
+            <div
+              v-if="showNetworkSwitcher"
+              class="setup-network-switcher row items-center no-wrap"
+              role="group"
+              :aria-label="$t('setup.networkLabel')"
+              data-test="setup-network-switcher"
+            >
+              <div class="setup-network-toggle row no-wrap">
+                <UiButton
+                  :color="
+                    selectedNetworkMode === 'mainnet' ? 'primary' : undefined
+                  "
+                  :flat="selectedNetworkMode !== 'mainnet'"
+                  :unelevated="selectedNetworkMode === 'mainnet'"
+                  dense
+                  no-caps
+                  size="sm"
+                  :label="$t('identities.mainnet')"
+                  :aria-pressed="selectedNetworkMode === 'mainnet'"
+                  :disabled="busy || switchingNetwork"
+                  data-test="setup-network-mainnet"
+                  @click="selectNetworkMode('mainnet')"
+                />
+                <UiButton
+                  :color="
+                    selectedNetworkMode === 'testnet' ? 'warning' : undefined
+                  "
+                  :flat="selectedNetworkMode !== 'testnet'"
+                  :unelevated="selectedNetworkMode === 'testnet'"
+                  dense
+                  no-caps
+                  size="sm"
+                  :label="$t('identities.testnet')"
+                  :aria-pressed="selectedNetworkMode === 'testnet'"
+                  :disabled="busy || switchingNetwork"
+                  data-test="setup-network-testnet"
+                  @click="selectNetworkMode('testnet')"
+                />
+              </div>
+            </div>
+          </div>
           <p
-            v-if="statusText"
-            role="status"
-            aria-live="polite"
-            class="setup-status-text"
-            data-test="account-status"
-          >
-            {{ statusText }}
-          </p>
-          <p
-            v-if="error && !showMultiTabLockout"
+            v-if="error && !showMultiTabLockout && !passkeyNotFound"
             role="alert"
             class="text-negative"
             data-test="account-error"
@@ -70,14 +114,15 @@
             v-if="passkeyNotFound && !showMultiTabLockout"
             flat
             bordered
-            class="q-mb-md"
+            role="alert"
+            class="setup-recovery-card q-mb-md"
             data-test="passkey-not-found-recovery-sheet"
           >
             <UiCardSection class="q-pb-xs">
               <div class="text-subtitle2">
                 {{ $t('accountRecovery.passkey_not_found_sheet_title') }}
               </div>
-              <p class="text-body2 q-mt-xs q-mb-none">
+              <p class="text-body2 setup-muted q-mt-xs q-mb-none">
                 {{ $t('accountRecovery.passkey_not_found_sheet_body') }}
               </p>
             </UiCardSection>
@@ -86,20 +131,35 @@
                 color="primary"
                 unelevated
                 no-caps
-                icon="devices"
-                :label="$t('accountRecovery.passkey_not_found_pair_device')"
-                to="/pair-device/receive"
-                data-test="passkey-recovery-pair-device"
+                icon="lock"
+                :label="$t('accountRecovery.sign_in_with_password')"
+                :disabled="!mayBegin || busy"
+                data-test="passkey-recovery-password"
+                @click="startRestore('password')"
               />
-              <UiButton
-                outline
-                color="primary"
-                no-caps
-                icon="key"
-                :label="$t('accountRecovery.passkey_not_found_restore_code')"
-                to="/setup?mode=restore"
-                data-test="passkey-recovery-restore-code"
-              />
+              <div class="setup-recovery-secondary row q-gutter-sm">
+                <UiButton
+                  outline
+                  color="primary"
+                  no-caps
+                  class="col"
+                  icon="devices"
+                  :label="$t('accountRecovery.passkey_not_found_pair_device')"
+                  to="/pair-device/receive"
+                  data-test="passkey-recovery-pair-device"
+                />
+                <UiButton
+                  outline
+                  color="primary"
+                  no-caps
+                  class="col"
+                  icon="key"
+                  :label="$t('accountRecovery.passkey_not_found_restore_code')"
+                  :disabled="!mayBegin || busy"
+                  data-test="passkey-recovery-restore-code"
+                  @click="startRestore('codes')"
+                />
+              </div>
             </UiCardSection>
           </UiCard>
           <div
@@ -531,54 +591,6 @@
             />
           </template>
           <template v-else-if="account.status !== 'loading' && !activating">
-            <div
-              v-if="
-                mode === 'choice' ||
-                mode === 'policy' ||
-                mode === 'restore' ||
-                mode === 'restore-shares'
-              "
-              class="setup-network-switcher row items-center justify-between q-mb-md"
-              role="group"
-              :aria-label="$t('setup.networkLabel')"
-              data-test="setup-network-switcher"
-            >
-              <span class="text-caption setup-muted">
-                {{ $t('setup.networkLabel') }}
-              </span>
-              <div class="setup-network-toggle row no-wrap">
-                <UiButton
-                  :color="
-                    selectedNetworkMode === 'mainnet' ? 'primary' : undefined
-                  "
-                  :flat="selectedNetworkMode !== 'mainnet'"
-                  :unelevated="selectedNetworkMode === 'mainnet'"
-                  dense
-                  no-caps
-                  size="sm"
-                  :label="$t('identities.mainnet')"
-                  :aria-pressed="selectedNetworkMode === 'mainnet'"
-                  :disabled="busy || switchingNetwork"
-                  data-test="setup-network-mainnet"
-                  @click="selectNetworkMode('mainnet')"
-                />
-                <UiButton
-                  :color="
-                    selectedNetworkMode === 'testnet' ? 'warning' : undefined
-                  "
-                  :flat="selectedNetworkMode !== 'testnet'"
-                  :unelevated="selectedNetworkMode === 'testnet'"
-                  dense
-                  no-caps
-                  size="sm"
-                  :label="$t('identities.testnet')"
-                  :aria-pressed="selectedNetworkMode === 'testnet'"
-                  :disabled="busy || switchingNetwork"
-                  data-test="setup-network-testnet"
-                  @click="selectNetworkMode('testnet')"
-                />
-              </div>
-            </div>
             <template v-if="mode === 'choice'">
               <p class="setup-intro-text">
                 {{
@@ -610,86 +622,71 @@
                   data-test="replace-ack"
                 />
               </div>
-              <section
-                v-if="showPasskeyOptions"
-                class="setup-primary-cta"
-                data-test="passkey-options"
-              >
-                <UiButton
-                  color="primary"
-                  no-caps
-                  class="passkey-continue-btn"
-                  data-test="passkey-continue"
-                  :disabled="!mayBegin || busy || passkeyToggleBusy"
-                  :aria-busy="busy || passkeyToggleBusy ? 'true' : undefined"
-                  :aria-expanded="passkeyChoicesOpen"
-                  @click="togglePasskeyChoices"
-                >
-                  <UiIcon name="key" size="20px" class="q-mr-sm" />
-                  <span>{{ $t('accountRecovery.passkey_login') }}</span>
-                </UiButton>
-                <div
-                  v-if="passkeyChoicesOpen"
-                  class="q-mt-md"
-                  data-test="passkey-choices"
-                >
-                  <p class="q-my-sm setup-muted">
-                    {{ $t('accountRecovery.passkey_choose') }}
+              <div class="setup-action-stack">
+                <template v-if="showPasskeyOptions">
+                  <UiButton
+                    color="primary"
+                    unelevated
+                    no-caps
+                    class="setup-primary-btn"
+                    data-test="passkey-login"
+                    :disabled="!mayBegin || busy"
+                    :aria-busy="busy ? 'true' : undefined"
+                    @click="beginPasskey('login')"
+                  >
+                    <UiIcon name="key" size="20px" class="q-mr-sm" />
+                    <span>{{ $t('accountRecovery.passkey_login') }}</span>
+                  </UiButton>
+                  <p
+                    v-if="!passkeysSupported"
+                    class="text-caption setup-muted q-my-none"
+                    data-test="passkey-unsupported"
+                  >
+                    {{ $t('accountRecovery.passkey_unsupported') }}
                   </p>
-                  <div class="setup-actions-row">
-                    <UiButton
-                      outline
-                      color="primary"
-                      no-caps
-                      :label="$t('accountRecovery.passkey_existing')"
-                      data-test="passkey-login"
-                      :disabled="!mayBegin || busy"
-                      :aria-busy="busy ? 'true' : undefined"
-                      @click="beginPasskey('login')"
-                    />
-                    <UiButton
-                      flat
-                      color="primary"
-                      no-caps
-                      :label="$t('accountRecovery.passkey_new')"
-                      data-test="passkey-create"
-                      :disabled="!mayBegin || busy"
-                      :aria-busy="busy ? 'true' : undefined"
-                      @click="beginPasskey('create')"
-                    />
-                  </div>
-                </div>
-                <p
-                  v-if="!passkeysSupported"
-                  class="q-mt-sm setup-muted"
-                  data-test="passkey-unsupported"
-                >
-                  {{ $t('accountRecovery.passkey_unsupported') }}
-                </p>
-              </section>
-              <div class="setup-secondary-actions">
+                </template>
                 <UiButton
+                  outline
                   color="primary"
                   no-caps
+                  class="setup-action-btn"
+                  icon="lock"
+                  :label="$t('accountRecovery.sign_in_with_password')"
+                  data-test="restore-account"
+                  :disabled="!mayBegin || busy"
+                  @click="startRestore('password')"
+                />
+                <UiButton
                   outline
+                  color="primary"
+                  no-caps
+                  class="setup-action-btn"
+                  icon="person_add"
                   :label="$t('accountRecovery.new_account')"
                   data-test="new-account"
                   :disabled="!mayBegin || busy"
                   @click="changeMode('policy')"
                 />
+              </div>
+              <div class="setup-quiet-links">
                 <UiButton
-                  outline
-                  color="primary"
+                  flat
+                  dense
                   no-caps
-                  :label="$t('accountRecovery.restore_account')"
-                  data-test="restore-account"
+                  size="sm"
+                  class="setup-quiet-link"
+                  icon="key"
+                  :label="$t('accountRecovery.restore_backup_codes')"
+                  data-test="restore-backup-codes"
                   :disabled="!mayBegin || busy"
-                  @click="startRestore"
+                  @click="startRestore('codes')"
                 />
                 <UiButton
-                  outline
-                  color="primary"
+                  flat
+                  dense
                   no-caps
+                  size="sm"
+                  class="setup-quiet-link"
                   icon="devices"
                   :label="$t('accountRecovery.pair_from_another_device')"
                   to="/pair-device/receive"
@@ -2041,19 +2038,23 @@ type Mode =
   | 'restore-choose'
   | 'enrollment-funding'
 const mode = ref<Mode>('choice')
-const passkeyChoicesOpen = ref(false)
-const passkeyToggleBusy = ref(false)
-let passkeyToggleTimer: ReturnType<typeof setTimeout> | null = null
-function togglePasskeyChoices() {
-  if (!mayBegin.value || busy.value || passkeyToggleBusy.value) return
-  passkeyToggleBusy.value = true
-  passkeyChoicesOpen.value = !passkeyChoicesOpen.value
-  if (passkeyToggleTimer) clearTimeout(passkeyToggleTimer)
-  passkeyToggleTimer = setTimeout(() => {
-    passkeyToggleBusy.value = false
-    passkeyToggleTimer = null
-  }, 200)
-}
+const showNetworkSwitcher = computed(
+  () =>
+    !showMultiTabLockout.value &&
+    !activating.value &&
+    account.status !== 'loading' &&
+    !(
+      (account.status === 'locked' ||
+        account.status === 'unavailable' ||
+        legacy.unavailable) &&
+      mode.value === 'choice'
+    ) &&
+    !(account.pending && mode.value !== 'legacy') &&
+    (mode.value === 'choice' ||
+      mode.value === 'policy' ||
+      mode.value === 'restore' ||
+      mode.value === 'restore-shares'),
+)
 const heading = ref<HTMLElement>()
 const busy = ref(false)
 const activating = ref(false)
@@ -2804,11 +2805,11 @@ function routeRestoreTab(): RestoreTab {
   if (raw === 'codes' || raw === 'passkey' || raw === 'password') return raw
   return 'password'
 }
-function startRestore() {
+function startRestore(initialTab?: RestoreTab) {
   return run(async () => {
     shareReport.value = []
     insufficientSets.value = []
-    restoreTab.value = routeRestoreTab()
+    restoreTab.value = initialTab ?? routeRestoreTab()
     if (!mayBegin.value) return
     descriptor.value = await ceremony.beginRestore()
     if (alive) changeMode('restore-shares')
@@ -3097,10 +3098,6 @@ onBeforeUnmount(() => {
   enrollmentGeneration++
   stopNetworkModeSync()
   stopEnrollmentPolling()
-  if (passkeyToggleTimer) {
-    clearTimeout(passkeyToggleTimer)
-    passkeyToggleTimer = null
-  }
   ceremony.cancel()
   clearSecrets()
 })
@@ -3133,26 +3130,60 @@ onBeforeUnmount(() => {
   min-height: 220px;
   contain: layout;
 }
+.setup-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.setup-header-titles {
+  min-width: 0;
+  flex: 1 1 auto;
+}
 .setup-intro-text {
   color: var(--q-color-text-secondary);
   font-size: 0.95rem;
   line-height: 1.6;
-  margin: 0 0 24px;
-}
-.setup-primary-cta {
   margin: 0 0 20px;
 }
-.setup-actions-row,
-.setup-secondary-actions {
+.setup-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 20px;
+}
+.setup-primary-btn {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.setup-action-btn {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+}
+.setup-quiet-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-}
-.setup-secondary-actions {
-  padding-top: 16px;
+  justify-content: center;
+  gap: 8px 20px;
+  padding-top: 14px;
   border-top: 1px solid
     var(--ui-border-subtle, var(--q-color-border, rgba(128, 128, 128, 0.2)));
+}
+.setup-quiet-link {
+  color: var(--q-color-text-secondary);
+}
+.setup-recovery-card {
+  border-color: var(--q-negative, #c10015);
+}
+.setup-recovery-secondary {
+  width: 100%;
 }
 .recovery-text {
   overflow-wrap: anywhere;
@@ -3189,13 +3220,6 @@ onBeforeUnmount(() => {
   100% {
     transform: translateX(250%);
   }
-}
-.passkey-continue-btn {
-  width: 100%;
-  min-height: 44px;
-  justify-content: center;
-  font-weight: 600;
-  letter-spacing: 0.01em;
 }
 .setup-extension-download {
   border: 1px dashed rgba(128, 128, 128, 0.35);
@@ -3253,7 +3277,7 @@ onBeforeUnmount(() => {
   font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.4;
-  margin: 0 0 12px;
+  margin: 0;
 }
 .setup-advanced-accordion {
   margin-top: 16px;

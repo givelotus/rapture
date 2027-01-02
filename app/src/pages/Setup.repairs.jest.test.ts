@@ -273,7 +273,7 @@ test('clicking reset storage on locked account invokes accountSession.reset() an
         .disabled,
     ).toBe(false)
     expect(
-      (view.get('[data-test="passkey-continue"]').element as HTMLButtonElement)
+      (view.get('[data-test="passkey-login"]').element as HTMLButtonElement)
         .disabled,
     ).toBe(false)
     view.unmount()

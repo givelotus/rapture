@@ -7,7 +7,9 @@ export const en = {
   passkey_existing: 'Use existing passkey',
   passkey_new: 'Create new passkey',
   passkey_create: 'Create with Passkey',
-  passkey_login: 'Continue with Passkey',
+  passkey_login: 'Sign in with Passkey',
+  sign_in_with_password: 'Sign in with Username & Password',
+  restore_backup_codes: 'Restore backup codes',
   passkey_verification_unreachable:
     'Could not verify your existing account. Your passkey account is ready for confirmation; check your connection before continuing.',
   passkey_description:
@@ -19,14 +21,13 @@ export const en = {
   passkey_prf:
     'This passkey or browser did not provide the required PRF secret. No account was activated. Try a supported passkey provider and browser, or use recovery shares.',
   passkey_not_found:
-    'No passkey-protected account was found on this device. Restore your account with your 3-part backup codes (any 2 restore your wallet) or pair from an existing device.',
-  passkey_not_found_sheet_title: 'Passkey found, but not paired here yet',
+    'No local account or cloud backup was found for that Passkey. Sign in with your username and password, restore from backup codes, or pair from another device.',
+  passkey_not_found_sheet_title: 'No account found for that Passkey',
   passkey_not_found_sheet_body:
-    'Your passkey synced to this device, but your encrypted wallet vault lives on your other device. Pair from that device or restore your recovery code to continue.',
-  passkey_not_found_pair_device:
-    'Pair from your other device (QR / 6-digit PIN)',
+    'No local account or cloud backup was found for that Passkey. Sign in with your username and password, restore from backup codes, or pair from another device.',
+  passkey_not_found_pair_device: 'Pair from another device',
   pair_from_another_device: 'Pair from another device',
-  passkey_not_found_restore_code: 'Restore recovery code',
+  passkey_not_found_restore_code: 'Restore backup codes',
   passkey_failed:
     'The passkey request could not finish. No account was activated. Retry with your passkey or restore with your 3-part backup codes (any 2 restore your wallet).',
   wallet_chain_mismatch:
@@ -85,7 +86,7 @@ export const en = {
     'Changing accounts replaces the active local account after backup confirmation. Keep your existing backup.',
   i_understand_this_changes_the_active_local:
     'I understand this changes the active local identity and does not transfer funds or history.',
-  new_account: 'New Account',
+  new_account: 'Create New Account',
   restore_account: 'Restore account',
   legacy_recovery_migration: 'Legacy recovery',
   return_to_wallet: 'Back',
@@ -236,7 +237,9 @@ export const fr = {
   passkey_existing: 'Utiliser une clé existante',
   passkey_new: 'Créer une nouvelle clé',
   passkey_create: 'Créer avec une clé d’accès',
-  passkey_login: 'Continuer avec une clé d’accès',
+  passkey_login: 'Se connecter avec une clé d’accès',
+  sign_in_with_password: 'Se connecter avec identifiant et mot de passe',
+  restore_backup_codes: 'Restaurer des codes de secours',
   passkey_verification_unreachable:
     'Impossible de vérifier votre compte existant. Votre compte est prêt à être confirmé ; vérifiez votre connexion avant de continuer.',
   passkey_description:
@@ -248,15 +251,13 @@ export const fr = {
   passkey_prf:
     'Cette clé d’accès ou ce navigateur n’a pas fourni le secret PRF requis. Aucun compte n’a été activé. Essayez un fournisseur et un navigateur compatibles, ou utilisez les parts de récupération.',
   passkey_not_found:
-    'Aucun compte protégé par cette clé d’accès n’a été trouvé sur cet appareil. Restaurez votre compte avec vos 3 codes de secours (2 suffisent) ou associez un appareil existant.',
-  passkey_not_found_sheet_title:
-    'Clé d’accès trouvée, mais appareil non associé',
+    'Aucun compte local ni sauvegarde cloud n’a été trouvé pour cette clé d’accès. Connectez-vous avec votre identifiant et mot de passe, restaurez depuis vos codes de secours ou associez un autre appareil.',
+  passkey_not_found_sheet_title: 'Aucun compte trouvé pour cette clé d’accès',
   passkey_not_found_sheet_body:
-    'Votre clé d’accès est synchronisée sur cet appareil, mais votre coffre chiffré se trouve sur votre autre appareil. Associez-le ou restaurez votre code de récupération pour continuer.',
-  passkey_not_found_pair_device:
-    'Associer depuis votre autre appareil (QR / code à 6 chiffres)',
+    'Aucun compte local ni sauvegarde cloud n’a été trouvé pour cette clé d’accès. Connectez-vous avec votre identifiant et mot de passe, restaurez depuis vos codes de secours ou associez un autre appareil.',
+  passkey_not_found_pair_device: 'Associer depuis un autre appareil',
   pair_from_another_device: 'Associer depuis un autre appareil',
-  passkey_not_found_restore_code: 'Restaurer le code de récupération',
+  passkey_not_found_restore_code: 'Restaurer des codes de secours',
   passkey_failed:
     'La demande de clé d’accès n’a pas abouti. Aucun compte n’a été activé. Réessayez avec votre clé ou restaurez avec vos 3 codes de secours (2 suffisent).',
   wallet_chain_mismatch:
@@ -315,7 +316,7 @@ export const fr = {
     'Changer de compte remplace le compte local actif après confirmation des sauvegardes. Conservez votre sauvegarde existante.',
   i_understand_this_changes_the_active_local:
     'Je comprends que cela change l’identité locale active et ne transfère ni fonds ni historique.',
-  new_account: 'Nouveau compte',
+  new_account: 'Créer un nouveau compte',
   restore_account: 'Restaurer un compte',
   legacy_recovery_migration: 'Récupération',
   return_to_wallet: 'Retour',
