@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-Traditional cryptocurrency privacy models—most notably centralized mixers and opt-in smart contract pools (e.g., Tornado Cash, CoinJoin pools)—suffer from two fatal flaws:
+Traditional cryptocurrency privacy models—most notably centralized mixers and opt-in smart contract pools—suffer from two fatal flaws:
 1. **Regulatory and Operational Points of Failure**: Shared liquidity pools pool user funds into a single commingling contract, establishing a clear money transmission nexus under FinCEN/BSA definitions and creating an obvious target for OFAC sanctions and blacklisting.
-2. **Negative Privacy Externalities**: Using an opt-in mixer is an explicit, conspicuous act. Users who deposit into a mixer are tagged with a "taint" score by blockchain surveillance firms (Chainalysis, TRM Labs). In turn, any innocent counterparty who subsequently receives funds from those users inherits that taint.
+2. **Negative Privacy Externalities**: Using an opt-in mixer is an explicit, conspicuous act. Users who deposit into a mixer are tagged with a "taint" score by blockchain surveillance firms. In turn, any innocent counterparty who subsequently receives funds from those users inherits that taint.
 
 Frank operates on an entirely different architectural paradigm: **Ambient Privacy through Indistinguishability**. 
 
@@ -17,7 +17,7 @@ In Frank:
 
 ## 1. The Flaw of Opt-In Privacy vs. Ambient Privacy
 
-| Dimension | Opt-In Mixer Pools (Tornado Cash / Shielded Pools) | Frank Autonomous Ambient Privacy |
+| Dimension | Opt-In Mixer Pools (Shielded / Commingling Pools) | Rapture / Frank Autonomous Ambient Privacy |
 | :--- | :--- | :--- |
 | **On-Chain Footprint** | Contract interaction with a known mixer address (`0xd90e...`). | Ordinary EOA-to-EOA native gas transfer (`data: '0x'`). |
 | **Regulatory Nexus** | Commingling contract / pool acts as an unincorporated money transmitter. | 100% client-side self-custody; zero shared contracts. |
@@ -94,7 +94,7 @@ The architecture was evaluated using the **Privacy Simulation Suite** (`packages
 
 ### Core Heuristic Benchmark Results
 
-| Metric / Heuristic | Naive Baseline (Single Account / MetaMask) | Frank Privacy Architecture | Surveillance Impact & Resilience |
+| Metric / Heuristic | Naive Baseline (Single-Account EOA Wallet) | Rapture / Frank Privacy Architecture | Surveillance Impact & Resilience |
 | :--- | :--- | :--- | :--- |
 | **Address Reuse Rate** | **100.0%** (Reused) | **0.0%** (Strict Single-Use) | **Zero Persistent History**: Eliminates long-term tracking of an EOA. |
 | **Distinct Addresses Used** | **1** address | **71** addresses | **+7000% Address Partitioning**: Explodes identity into discrete nodes. |
@@ -108,7 +108,7 @@ The architecture was evaluated using the **Privacy Simulation Suite** (`packages
 
 ## 5. Multimodal Surveillance & The Cross-Layer Boundary
 
-While Frank's on-chain graph achieves 0.0% address reuse and zero clustering coefficients, a multimodal adversary (e.g., Chainalysis indexing both on-chain blocks and the CashWeb topic relay) can attempt a **cross-layer bipartite join**:
+While Rapture's on-chain graph achieves 0.0% address reuse and zero clustering coefficients, a multimodal adversary (indexing both on-chain blocks and the CashWeb topic relay) can attempt a **cross-layer bipartite join**:
 
 $$\text{Relay Announcement: } \Big( \text{Signed by } \text{Key}_{\text{Identity}}, \; \text{RawTx signed by } \text{Address}_{D_i} \Big)$$
 
@@ -141,7 +141,33 @@ In Frank's proof-of-burn protocol, voting authority and weight are verified excl
 
 ---
 
-## 6. Conclusion & Roadmap
+## 6. Owner Privacy Invariants Across EVM & UTXO Wallets (Do Not Revert)
+
+The ambient-privacy model extends beyond EVM to **every UTXO wallet family** (`LotusWallet`, `EcashWallet`, `UtxoWallet`) and to relay/explorer boundaries. Future refactors must preserve these invariants:
+
+### 6.1 Geometric Radix Change Splitting & Randomized Output Order (All UTXO + EVM Wallets)
+
+- **Shared splitter:** `computeGeometricRadixChangeSplits` in [`packages/wallet/evm-change-distribution.ts`](../packages/wallet/evm-change-distribution.ts) (regression tests: [`packages/wallet/evm-change-distribution.jest.test.ts`](../packages/wallet/evm-change-distribution.jest.test.ts), [`packages/wallet/evm-transaction-set-change.jest.test.ts`](../packages/wallet/evm-transaction-set-change.jest.test.ts), [`packages/wallet/chain-utxo-pool.jest.test.ts`](../packages/wallet/chain-utxo-pool.jest.test.ts)).
+- **Required properties across EVM and all UTXO wallets** (`LotusWallet` in [`packages/wallet/lotus/wallet.ts`](../packages/wallet/lotus/wallet.ts), `EcashWallet` in [`packages/wallet/ecash-wallet.ts`](../packages/wallet/ecash-wallet.ts), `UtxoWallet` in [`packages/wallet/utxo-wallet.ts`](../packages/wallet/utxo-wallet.ts)):
+  1. **Geometric radix change splitting:** decompose leftover change into multiple outputs following a geometric power distribution with continuous entropy jitter (exact conservation, dust-protected).
+  2. **Payment-amount OOM bucket exclusion:** never emit a change output in the same base-2 order-of-magnitude bucket as the recipient payment amount.
+  3. **Distinct fresh HD change addresses:** each change output goes to its own fresh HD change address; never reuse a change address or collapse change back to a single deterministic output.
+  4. **CSPRNG Fisher-Yates output shuffling:** randomize transaction output ordering with a CSPRNG so change outputs never sit at a predictable trailing index.
+
+### 6.2 Multi-Tx Amount Hiding for Stamps & Stealth Payments
+
+- Stamps and stealth payments must split across **`>= 2` separate transactions** with distinct stealth `childIndex` destinations whenever economically feasible (i.e., unless dust thresholds or available balance make splitting impossible).
+- On the relay side, [`backend/cashweb/cashweb-registry/src/evm_dm_payment.rs`](../backend/cashweb/cashweb-registry/src/evm_dm_payment.rs) already supports multi-member Lotus stamps (validating each `(member, raw)` pair's `child_index`, T3a branch root, commitment, and value independently).
+
+### 6.3 Lotus Explorer TxID Byte-Order Convention
+
+- `LotusWallet`, protocol records, and Chronik `/v2/*` store and return 32-byte BLAKE3 transaction IDs in **wire (digest) order**.
+- `explorer.lotus.net/tx/{id}` and core Chronik `/tx/:id` index transactions in **display (byte-reversed) order**.
+- Every UI display, clipboard copy, and explorer URL for Lotus transactions **must** go through `displayTransactionId` and `transactionExplorerUrl` in [`app/src/utils/explorer.ts`](../app/src/utils/explorer.ts) (which applies `legacyChronikTxid` for `kind === 'lotus'`; verified by [`app/src/utils/explorer.jest.test.ts`](../app/src/utils/explorer.jest.test.ts) and [`app/src/components/dialogs/TransactionDialog.jest.test.ts`](../app/src/components/dialogs/TransactionDialog.jest.test.ts)). Never reverse a Lotus txid twice or interpolate raw wire-order hashes into `explorer.lotus.net`.
+
+---
+
+## 7. Conclusion & Roadmap
 
 By abandoning centralized smart contract mixing pools in favor of client-side autonomous address rotation, lazy sweeps with randomized jitter, and DKSAP stealth derivation:
 1. Frank delivers strong, mathematically verified self-custodial privacy without money transmitter liability.
