@@ -1454,4 +1454,107 @@ describe('pending group join requests banner', () => {
       wrapper.unmount()
     })
   }
+
+  it('fetches pending join requests on open and supports 1-click Approve and Decline directly in the chat banner', async () => {
+    const { directoryAddress } = require('@frank/cashweb/relay/open-directory')
+    const pubKey1 =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const pubKey2 =
+      '02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5'
+    const addr1 = directoryAddress(pubKey1) as string
+
+    const { wrapper, chats } = await openConversation(en)
+    const { useContactStore } = require('../stores/contacts')
+    const contactStore = useContactStore()
+    contactStore.contacts[addr1] = {
+      profile: { name: 'Charlie', pubKey: pubKey1 },
+    }
+    const conversation = chats.conversations[CONVERSATION]
+    conversation.kind = 'group'
+    conversation.address = 'group:' + '11'.repeat(32)
+    conversation.membershipStatus = 'joined'
+    conversation.groupState = {
+      roster: [{ address: mockOwn, role: 'admin' }],
+      pendingJoinRequests: [
+        { ...sampleRequest('req-1'), identityPubKey: pubKey1 },
+        { ...sampleRequest('req-2'), identityPubKey: pubKey2 },
+      ],
+    } as never
+
+    const approveSpy = jest
+      .spyOn(chats, 'approveGroupJoinRequest')
+      .mockImplementation(async ({ request }) => {
+        conversation.groupState!.pendingJoinRequests = (
+          conversation.groupState!.pendingJoinRequests ?? []
+        ).filter(r => r.requestId !== request.requestId)
+        return conversation
+      })
+    const rejectSpy = jest
+      .spyOn(chats, 'rejectGroupJoinRequest')
+      .mockImplementation(async ({ requestId }) => {
+        conversation.groupState!.pendingJoinRequests = (
+          conversation.groupState!.pendingJoinRequests ?? []
+        ).filter(r => r.requestId !== requestId)
+      })
+
+    await flushPromises()
+    expect(chats.refreshGroupJoinRequests).toHaveBeenCalledWith({
+      conversationId: CONVERSATION,
+    })
+
+    const rows = wrapper.findAll('[data-testid="chat-join-request-row"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].get('[data-testid="chat-join-request-name"]').text()).toBe(
+      'Charlie',
+    )
+    const addrText = rows[0]
+      .get('[data-testid="chat-join-request-address"]')
+      .text()
+    expect(addrText).not.toMatch(/^0x/i)
+
+    // 1-click Approve clears req-1 immediately
+    await rows[0]
+      .get('[data-testid="chat-approve-join-request"]')
+      .trigger('click')
+    await flushPromises()
+    expect(approveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: CONVERSATION,
+        memberAddress: addr1,
+      }),
+    )
+    expect(
+      wrapper.findAll('[data-testid="chat-join-request-row"]'),
+    ).toHaveLength(1)
+
+    // 1-click Decline clears req-2 immediately and hides the banner
+    await wrapper
+      .get('[data-testid="chat-decline-join-request"]')
+      .trigger('click')
+    await flushPromises()
+    expect(rejectSpy).toHaveBeenCalledWith({
+      conversationId: CONVERSATION,
+      requestId: 'req-2',
+    })
+    expect(
+      wrapper.find('[data-testid="group-join-requests-banner"]').exists(),
+    ).toBe(false)
+
+    // Overflow (>3 requests) caps inline rows at 3 and displays "+1 more"
+    conversation.groupState!.pendingJoinRequests = [
+      { ...sampleRequest('req-a'), identityPubKey: pubKey1 },
+      { ...sampleRequest('req-b'), identityPubKey: pubKey2 },
+      { ...sampleRequest('req-c'), identityPubKey: pubKey1 },
+      { ...sampleRequest('req-d'), identityPubKey: pubKey2 },
+    ]
+    await flushPromises()
+    expect(
+      wrapper.findAll('[data-testid="chat-join-request-row"]'),
+    ).toHaveLength(3)
+    expect(wrapper.get('[data-testid="chat-join-requests-more"]').text()).toBe(
+      '+1 more',
+    )
+
+    wrapper.unmount()
+  })
 })

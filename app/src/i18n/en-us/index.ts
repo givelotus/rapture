@@ -3250,13 +3250,18 @@ export const rawEnUS = {
     inviteQrDialogTitle: 'Group invite QR code',
     revokeInviteLinkBtn: 'Revoke link',
     revokeInviteLinkShortBtn: 'Revoke',
+    autoApproveInviteLinkLabel: 'Auto-approve invite link',
+    autoApproveInviteLinkHint:
+      'Automatically admit anyone who requests to join with this link while you are online.',
     pendingJoinRequestsHeading: 'Join requests ({count})',
     pendingJoinRequestBannerSingle: '1 person requested to join this group.',
     pendingJoinRequestBannerMultiple:
       '{count} people requested to join this group.',
+    pendingJoinRequestMore: '+{count} more',
     reviewJoinRequestsBtn: 'Review',
     refreshJoinRequestsBtn: 'Refresh',
     approveJoinRequestBtn: 'Approve',
+    declineJoinRequestBtn: 'Decline',
     rejectJoinRequestBtn: 'Reject',
     inviteLinkInvalid: 'This group invite link is invalid or malformed.',
     inviteLoadingPreview: 'Loading group preview...',

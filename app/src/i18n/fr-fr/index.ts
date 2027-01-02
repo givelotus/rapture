@@ -3361,14 +3361,20 @@ export const rawFrFR = {
     inviteQrDialogTitle: 'Code QR d’invitation au groupe',
     revokeInviteLinkBtn: 'Révoquer le lien',
     revokeInviteLinkShortBtn: 'Révoquer',
+    autoApproveInviteLinkLabel:
+      'Approuver automatiquement le lien d’invitation',
+    autoApproveInviteLinkHint:
+      'Accepter automatiquement toute personne qui demande à rejoindre via ce lien lorsque vous êtes en ligne.',
     pendingJoinRequestsHeading: 'Demandes d’adhésion ({count})',
     pendingJoinRequestBannerSingle:
       '1 personne a demandé à rejoindre ce groupe.',
     pendingJoinRequestBannerMultiple:
       '{count} personnes ont demandé à rejoindre ce groupe.',
+    pendingJoinRequestMore: '+{count} autres',
     reviewJoinRequestsBtn: 'Examiner',
     refreshJoinRequestsBtn: 'Actualiser',
     approveJoinRequestBtn: 'Approuver',
+    declineJoinRequestBtn: 'Refuser',
     rejectJoinRequestBtn: 'Refuser',
     inviteLinkInvalid: 'Ce lien d’invitation de groupe est invalide.',
     inviteLoadingPreview: 'Chargement de l’aperçu du groupe...',

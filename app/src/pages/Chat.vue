@@ -111,25 +111,98 @@
         </UiBanner>
         <UiBanner
           v-if="showPendingJoinRequestsBanner"
-          class="q-pa-sm"
+          class="chat-join-requests-banner q-pa-sm"
           data-testid="group-join-requests-banner"
           role="status"
         >
-          {{
-            pendingJoinRequestCount === 1
-              ? $t('groupChat.pendingJoinRequestBannerSingle')
-              : $t('groupChat.pendingJoinRequestBannerMultiple', {
-                  count: pendingJoinRequestCount,
-                })
-          }}
-          <template #action>
-            <UiButton
-              flat
-              :label="$t('groupChat.reviewJoinRequestsBtn')"
-              data-testid="review-group-join-requests"
-              @click="openGroupInfo"
-            />
-          </template>
+          <div class="chat-join-requests-banner__content">
+            <div class="chat-join-requests-banner__header">
+              <span class="text-caption text-weight-medium">
+                {{
+                  pendingJoinRequestCount === 1
+                    ? $t('groupChat.pendingJoinRequestBannerSingle')
+                    : $t('groupChat.pendingJoinRequestBannerMultiple', {
+                        count: pendingJoinRequestCount,
+                      })
+                }}
+              </span>
+              <UiButton
+                flat
+                dense
+                no-caps
+                size="sm"
+                class="chat-join-requests-banner__review"
+                :label="$t('groupChat.reviewJoinRequestsBtn')"
+                data-testid="review-group-join-requests"
+                @click="openGroupInfo"
+              />
+            </div>
+            <div
+              class="chat-join-requests-list"
+              data-testid="chat-join-requests-list"
+            >
+              <div
+                v-for="req in visiblePendingJoinRequests"
+                :key="req.requestId"
+                class="chat-join-request-row"
+                data-testid="chat-join-request-row"
+              >
+                <div class="chat-join-request-identity">
+                  <span
+                    v-if="formatJoinRequestName(req.identityPubKey)"
+                    class="text-caption text-weight-medium chat-join-request-name"
+                    data-testid="chat-join-request-name"
+                  >
+                    {{ formatJoinRequestName(req.identityPubKey) }}
+                  </span>
+                  <span
+                    class="font-mono text-caption chat-join-request-address"
+                    data-testid="chat-join-request-address"
+                  >
+                    {{ formatJoinRequestAddress(req.identityPubKey) }}
+                  </span>
+                </div>
+                <div class="chat-join-request-actions">
+                  <UiButton
+                    unelevated
+                    dense
+                    no-caps
+                    size="sm"
+                    color="primary"
+                    class="chat-join-request-action-btn"
+                    :disable="Boolean(joinRequestBusyIds[req.requestId])"
+                    :loading="Boolean(joinRequestBusyIds[req.requestId])"
+                    :label="$t('groupChat.approveJoinRequestBtn')"
+                    data-testid="chat-approve-join-request"
+                    @click="approveGroupJoinRequestInline(req)"
+                  />
+                  <UiButton
+                    flat
+                    dense
+                    no-caps
+                    size="sm"
+                    color="negative"
+                    class="chat-join-request-action-btn"
+                    :disable="Boolean(joinRequestBusyIds[req.requestId])"
+                    :label="$t('groupChat.declineJoinRequestBtn')"
+                    data-testid="chat-decline-join-request"
+                    @click="declineGroupJoinRequestInline(req.requestId)"
+                  />
+                </div>
+              </div>
+              <div
+                v-if="hiddenPendingJoinRequestCount > 0"
+                class="text-caption chat-join-requests-more"
+                data-testid="chat-join-requests-more"
+              >
+                {{
+                  $t('groupChat.pendingJoinRequestMore', {
+                    count: hiddenPendingJoinRequestCount,
+                  })
+                }}
+              </div>
+            </div>
+          </div>
         </UiBanner>
         <UiBanner
           v-for="request in participantRequests"
@@ -692,6 +765,12 @@ import { blackjackItems } from '@frank/wallet/message-item-plugins/blackjack/pay
 import { stakeMinimumWei } from '@frank/wallet/message-item-plugins/shared/stake-minimum'
 import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { resolveIdentityKeyInRecord } from '../utils/pubkey-identity'
+import type { GroupJoinRequestWire } from '@frank/cashweb/groups/group-relay-client'
+import {
+  formatJoinRequestAddress as resolveJoinRequestAddress,
+  formatJoinRequestName as resolveJoinRequestName,
+  joinRequestDirectoryAddress,
+} from '../utils/group-join-request'
 
 import { errorNotify, insufficientStampNotify } from '../utils/notifications'
 import { defaultAcceptancePrice } from '../utils/constants'
@@ -1092,6 +1171,7 @@ export default defineComponent({
     window.removeEventListener('keydown', this.handleTriageKeydown)
     this.clearComposeFocusTimers()
     if (this.stampQuoteTimer) clearInterval(this.stampQuoteTimer)
+    if (this.groupJoinRequestsTimer) clearInterval(this.groupJoinRequestsTimer)
     this.stampQuoteSequence++
   },
   data() {
@@ -1134,6 +1214,9 @@ export default defineComponent({
       // Conversations whose free (0) stamp this page chose itself for a zero-balance wallet.
       autoFreeStampTargets: new Set<string>(),
       stampQuoteTimer: undefined as ReturnType<typeof setInterval> | undefined,
+      groupJoinRequestsTimer: undefined as
+        ReturnType<typeof setInterval> | undefined,
+      joinRequestBusyIds: {} as Record<string, boolean>,
       sendingMessage: false,
       activeSendCount: 0,
       blackjackDialog: false,
@@ -1248,6 +1331,11 @@ export default defineComponent({
       () => void this.refreshMinimumStamp(),
       60_000,
     )
+    void this.refreshGroupJoinRequestsIfAdmin()
+    this.groupJoinRequestsTimer = setInterval(
+      () => void this.refreshGroupJoinRequestsIfAdmin(),
+      30_000,
+    )
     if (
       this.address &&
       typeof this.chatStore?.setActiveConversation === 'function'
@@ -1337,6 +1425,7 @@ export default defineComponent({
     // still-unfocused page as focus lost and moves focus to the opener (#277).
     // One later attempt covers an overlay that is still inert on this turn.
     onWindowFocus() {
+      void this.refreshGroupJoinRequestsIfAdmin()
       const req = this.chatStore?.composeFocusRequest
       if (
         req &&
@@ -3434,6 +3523,69 @@ export default defineComponent({
         }),
       ).catch(() => undefined)
     },
+    refreshGroupJoinRequestsIfAdmin(): void {
+      if (
+        !this.canManageGroupJoinRequests ||
+        !this.conversation?.id ||
+        typeof this.chatStore?.refreshGroupJoinRequests !== 'function'
+      ) {
+        return
+      }
+      void this.chatStore
+        .refreshGroupJoinRequests({ conversationId: this.conversation.id })
+        .catch(() => undefined)
+    },
+    formatJoinRequestName(identityPubKeyHex: string): string | null {
+      return resolveJoinRequestName(identityPubKeyHex, addr =>
+        this.contactStore?.getContact?.(addr),
+      )
+    },
+    formatJoinRequestAddress(identityPubKeyHex: string): string {
+      return resolveJoinRequestAddress(identityPubKeyHex)
+    },
+    async approveGroupJoinRequestInline(req: GroupJoinRequestWire) {
+      const conversationId = this.conversation?.id
+      if (!conversationId || this.joinRequestBusyIds[req.requestId]) return
+      this.joinRequestBusyIds = {
+        ...this.joinRequestBusyIds,
+        [req.requestId]: true,
+      }
+      try {
+        const memberAddress = joinRequestDirectoryAddress(req.identityPubKey)
+        if (!memberAddress) throw new Error('Invalid joiner identity key')
+        await this.chatStore.approveGroupJoinRequest({
+          conversationId,
+          request: req,
+          memberAddress,
+        })
+      } catch (err) {
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        const next = { ...this.joinRequestBusyIds }
+        delete next[req.requestId]
+        this.joinRequestBusyIds = next
+      }
+    },
+    async declineGroupJoinRequestInline(requestId: string) {
+      const conversationId = this.conversation?.id
+      if (!conversationId || this.joinRequestBusyIds[requestId]) return
+      this.joinRequestBusyIds = {
+        ...this.joinRequestBusyIds,
+        [requestId]: true,
+      }
+      try {
+        await this.chatStore.rejectGroupJoinRequest({
+          conversationId,
+          requestId,
+        })
+      } catch (err) {
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        const next = { ...this.joinRequestBusyIds }
+        delete next[requestId]
+        this.joinRequestBusyIds = next
+      }
+    },
     async decideGroupInvite(approve: boolean) {
       if (!this.conversation) return
       try {
@@ -3820,17 +3972,32 @@ export default defineComponent({
         ) === true
       )
     },
-    pendingJoinRequestCount(): number {
-      return this.conversation?.groupState?.pendingJoinRequests?.length ?? 0
-    },
-    showPendingJoinRequestsBanner(): boolean {
+    canManageGroupJoinRequests(): boolean {
       return Boolean(
         this.conversation?.kind === 'group' &&
         this.conversation.membershipStatus === 'joined' &&
         (this.isCurrentUserGroupAdmin ||
-          this.conversation.groupState?.groupSecretKeyHex) &&
-        this.pendingJoinRequestCount > 0,
+          this.conversation.groupState?.groupSecretKeyHex),
       )
+    },
+    pendingJoinRequests(): GroupJoinRequestWire[] {
+      return this.conversation?.groupState?.pendingJoinRequests ?? []
+    },
+    visiblePendingJoinRequests(): GroupJoinRequestWire[] {
+      return this.pendingJoinRequests.slice(0, 3)
+    },
+    hiddenPendingJoinRequestCount(): number {
+      return Math.max(
+        0,
+        this.pendingJoinRequests.length -
+          this.visiblePendingJoinRequests.length,
+      )
+    },
+    pendingJoinRequestCount(): number {
+      return this.pendingJoinRequests.length
+    },
+    showPendingJoinRequestsBanner(): boolean {
+      return this.canManageGroupJoinRequests && this.pendingJoinRequestCount > 0
     },
     canPinInCurrentChat(): boolean {
       if (!this.conversation) return true
@@ -4243,6 +4410,7 @@ export default defineComponent({
       // Selection follows the committed route (the router's afterEach), in one place: a second
       // writer here raced the AppRuntime watcher that opens the selected conversation.
       void this.refreshMinimumStamp()
+      void this.refreshGroupJoinRequestsIfAdmin()
       // Another conversation opens on its newest message, wherever the last one was left.
       this.editingMessage = null
       this.savedDraftBeforeEdit = ''
@@ -4314,6 +4482,23 @@ export default defineComponent({
     // This device became the account's active one: it sends the steps still owed.
     'activeDevice'(active: boolean) {
       if (active) void this.runBlackjackDealer()
+    },
+    'canManageGroupJoinRequests'(canManage: boolean) {
+      if (canManage) {
+        void this.refreshGroupJoinRequestsIfAdmin()
+      }
+    },
+    'pendingJoinRequests': {
+      immediate: true,
+      handler(requests: GroupJoinRequestWire[]) {
+        if (typeof this.contactStore?.refresh !== 'function') return
+        for (const req of requests) {
+          const addr = joinRequestDirectoryAddress(req.identityPubKey)
+          if (addr) {
+            void this.contactStore.refresh(addr).catch(() => undefined)
+          }
+        }
+      },
     },
     'active'(newActive) {
       if (!newActive) {
@@ -4500,5 +4685,76 @@ html.frank-keyboard-open .chat-input-bar {
 .screener-triage-banner__actions {
   min-width: 0;
   flex-wrap: wrap;
+}
+
+.chat-join-requests-banner__content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-join-requests-banner__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-join-requests-banner__review {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.chat-join-requests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chat-join-request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.chat-join-request-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.chat-join-request-name,
+.chat-join-request-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.chat-join-request-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.chat-join-request-action-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.chat-join-requests-more {
+  opacity: 0.78;
 }
 </style>

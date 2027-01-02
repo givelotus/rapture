@@ -351,72 +351,6 @@
 
           <UiSeparator />
 
-          <UiCardSection data-test="group-notifications-section">
-            <div class="row items-center justify-between q-mb-sm">
-              <div class="text-subtitle2">
-                {{ $t('groupChat.notificationsLabel') }}
-              </div>
-              <UiBadge
-                :color="isMuted ? 'secondary' : 'primary'"
-                outline
-                :label="
-                  isMuted
-                    ? $t('groupChat.mutedStatus')
-                    : $t('groupChat.notificationsActive')
-                "
-                data-test="group-mute-status"
-              />
-            </div>
-            <div class="group-info-btn-row">
-              <UiButton
-                v-if="isMuted"
-                flat
-                dense
-                no-caps
-                size="sm"
-                color="primary"
-                icon="notifications"
-                :label="$t('chatListMenu.unmute')"
-                data-test="group-unmute-btn"
-                @click="setMute('unmute')"
-              />
-              <template v-else>
-                <UiButton
-                  flat
-                  dense
-                  no-caps
-                  size="sm"
-                  icon="notifications_off"
-                  :label="$t('chatListMenu.mute1h')"
-                  data-test="group-mute-1h-btn"
-                  @click="setMute('1h')"
-                />
-                <UiButton
-                  flat
-                  dense
-                  no-caps
-                  size="sm"
-                  icon="notifications_off"
-                  :label="$t('chatListMenu.mute8h')"
-                  data-test="group-mute-8h-btn"
-                  @click="setMute('8h')"
-                />
-                <UiButton
-                  flat
-                  dense
-                  no-caps
-                  size="sm"
-                  icon="notifications_off"
-                  :label="$t('chatListMenu.muteForever')"
-                  data-test="group-mute-forever-btn"
-                  @click="setMute('forever')"
-                />
-              </template>
-            </div>
-          </UiCardSection>
-
-          <UiSeparator />
-
           <UiCardSection>
             <div class="row items-center justify-between q-mb-sm">
               <div class="text-subtitle2" data-test="group-members-heading">
@@ -657,6 +591,7 @@
                   {{ activeInvite.url }}
                 </div>
                 <UiButton
+                  class="group-invite-link-action"
                   flat
                   round
                   dense
@@ -669,6 +604,7 @@
                   @click="copyInviteLink"
                 />
                 <UiButton
+                  class="group-invite-link-action"
                   flat
                   round
                   dense
@@ -681,6 +617,7 @@
                   @click="showInviteQrDialog = true"
                 />
                 <UiButton
+                  class="group-invite-link-action"
                   flat
                   dense
                   no-caps
@@ -692,6 +629,24 @@
                   data-test="revoke-group-invite-btn"
                   @click="revokeInviteLink"
                 />
+              </div>
+
+              <div
+                v-if="activeInvite"
+                class="group-invite-auto-approve-row"
+                data-test="group-invite-auto-approve-row"
+              >
+                <UiSwitch
+                  :model-value="autoApproveInviteLink"
+                  :disable="busy"
+                  :label="$t('groupChat.autoApproveInviteLinkLabel')"
+                  :aria-label="$t('groupChat.autoApproveInviteLinkLabel')"
+                  data-test="group-auto-approve-toggle"
+                  @update:model-value="toggleAutoApproveInviteLink"
+                />
+                <div class="text-caption group-info-muted">
+                  {{ $t('groupChat.autoApproveInviteLinkHint') }}
+                </div>
               </div>
 
               <div class="row items-center justify-between">
@@ -938,6 +893,7 @@ import {
   UiPage,
   UiPageContainer,
   UiSeparator,
+  UiSwitch,
   type UiPageStyleFn,
 } from '../components/ui'
 import ContactAddressInput, {
@@ -952,11 +908,7 @@ import { accountStatus } from '../accounts/session'
 import { goBack } from '../utils/navigation'
 import { openChat, openContactProfile } from '../utils/routes'
 import { viewportPageStyle } from '../utils/layout'
-import {
-  useChatStore,
-  type Conversation,
-  type ConversationMuteDuration,
-} from '../stores/chats'
+import { useChatStore, type Conversation } from '../stores/chats'
 import {
   isBlankName,
   pendingRelayData,
@@ -982,6 +934,11 @@ import type { GroupAvatar } from '@frank/cashweb/groups/group-crypto'
 import type { GroupJoinRequestWire } from '@frank/cashweb/groups/group-relay-client'
 import { compressGroupAvatarFile } from '../utils/group-avatar'
 import { groupAvatarDataUrl } from '../utils/group-invite-link'
+import {
+  formatJoinRequestAddress,
+  formatJoinRequestName as resolveJoinRequestName,
+  joinRequestDirectoryAddress,
+} from '../utils/group-join-request'
 import {
   groupWritePriceLabel,
   groupWritePriceRefusalMessage,
@@ -1023,6 +980,7 @@ export default defineComponent({
     UiPage,
     UiPageContainer,
     UiSeparator,
+    UiSwitch,
   },
   props: {
     conversationId: {
@@ -1683,6 +1641,9 @@ export default defineComponent({
     const activeInvite = computed(
       () => conversation.value?.groupState?.activeInvite,
     )
+    const autoApproveInviteLink = computed(
+      () => conversation.value?.groupState?.autoApproveInviteLink === true,
+    )
     const pendingJoinRequests = computed(
       () => conversation.value?.groupState?.pendingJoinRequests ?? [],
     )
@@ -1698,7 +1659,7 @@ export default defineComponent({
         )
           return
         for (const req of pendingJoinRequests.value) {
-          const addr = directoryAddress(req.identityPubKey)
+          const addr = joinRequestDirectoryAddress(req.identityPubKey)
           if (addr) {
             void contactStore.refresh(addr).catch(() => undefined)
           }
@@ -1706,50 +1667,35 @@ export default defineComponent({
       },
       { immediate: true },
     )
-    const joinRequestAddress = (identityPubKeyHex: string): string | null => {
-      try {
-        return directoryAddress(identityPubKeyHex) || null
-      } catch {
-        return null
-      }
-    }
+    const joinRequestAddress = (identityPubKeyHex: string): string | null =>
+      joinRequestDirectoryAddress(identityPubKeyHex)
     const openJoinRequestProfile = (identityPubKeyHex: string) => {
       const addr = joinRequestAddress(identityPubKeyHex)
       if (addr) openMemberProfile(addr)
     }
-    const formatJoinRequestName = (
-      identityPubKeyHex: string,
-    ): string | null => {
+    const formatJoinRequestName = (identityPubKeyHex: string): string | null =>
+      resolveJoinRequestName(identityPubKeyHex, addr =>
+        contactStore?.getContact?.(addr),
+      )
+    const toggleAutoApproveInviteLink = async (enabled: boolean) => {
+      if (!conversation.value || busy.value) return
+      const started = context()
+      busy.value = true
       try {
-        const addr = directoryAddress(identityPubKeyHex)
-        if (!addr) return null
-        const name = contactStore?.getContact?.(addr)?.profile?.name
-        if (
-          name &&
-          !isBlankName(name) &&
-          name !== pendingRelayData?.profile?.name
-        ) {
-          return name
+        if (typeof chatStore.setGroupAutoApproveInviteLink === 'function') {
+          await chatStore.setGroupAutoApproveInviteLink({
+            conversationId: started.id,
+            enabled: Boolean(enabled),
+          })
+        } else if (conversation.value.groupState) {
+          conversation.value.groupState.autoApproveInviteLink = Boolean(enabled)
         }
-      } catch {
-        // fall through
+      } catch (err) {
+        if (!isCurrent(started)) return
+        errorNotify(err instanceof Error ? err : new Error(String(err)))
+      } finally {
+        if (isCurrent(started)) busy.value = false
       }
-      return null
-    }
-    const formatJoinRequestAddress = (identityPubKeyHex: string): string => {
-      try {
-        const addr = directoryAddress(identityPubKeyHex)
-        const display =
-          typeof formatContactDisplayAddress === 'function'
-            ? formatContactDisplayAddress(addr ?? '', identityPubKeyHex)
-            : ''
-        if (display && !isRawEvmAddress(display)) {
-          return shortAddress(display)
-        }
-      } catch {
-        // fall through to truncated key
-      }
-      return identityPubKeyHex.slice(0, 14)
     }
     const createInviteLink = async () => {
       if (!conversation.value || busy.value) return
@@ -1840,19 +1786,6 @@ export default defineComponent({
       }
     }
 
-    const isMuted = computed(() =>
-      Boolean(
-        conversation.value?.mutedUntil &&
-        conversation.value.mutedUntil > Date.now(),
-      ),
-    )
-    function setMute(duration: ConversationMuteDuration) {
-      chatStore.setConversationMute?.({
-        conversationId: props.conversationId,
-        duration,
-      })
-    }
-
     return {
       conversation,
       groupAvatarSrc,
@@ -1887,6 +1820,8 @@ export default defineComponent({
       promoteAdmin,
       demoteAdmin,
       activeInvite,
+      autoApproveInviteLink,
+      toggleAutoApproveInviteLink,
       pendingJoinRequests,
       joinRequestAddress,
       openJoinRequestProfile,
@@ -1898,8 +1833,6 @@ export default defineComponent({
       refreshJoinRequests,
       approveJoinRequest,
       rejectJoinRequest,
-      isMuted,
-      setMute,
       currentEpoch,
       groupIdDisplay,
       hostingRelayDisplay,
@@ -2109,7 +2042,7 @@ export default defineComponent({
 }
 
 .group-invite-link-pill {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2118,6 +2051,17 @@ export default defineComponent({
   padding: 6px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.group-invite-link-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.group-invite-auto-approve-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .group-invite-qr-modal {
