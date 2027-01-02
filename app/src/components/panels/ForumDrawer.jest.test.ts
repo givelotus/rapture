@@ -5,6 +5,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createChainAdapter } from '@frank/wallet/chain/chain-adapter'
 import ForumDrawer from './ForumDrawer.vue'
+import { UiCombobox, UiSelect } from 'src/components/ui'
 import { useForumStore } from 'src/stores/forum'
 
 const mockRoute = { path: '/forum' }
@@ -38,9 +39,27 @@ describe('ForumDrawer.vue thread navigation', () => {
     mockRoute.path = '/forum'
   })
 
-  function mountDrawer(options?: { routePath?: string }) {
+  function mountDrawer(options?: { routePath?: string; realSelect?: boolean }) {
     if (options?.routePath) {
       mockRoute.path = options.routePath
+    }
+    const stubs: Record<string, unknown> = {
+      UiScrollArea: { template: '<div><slot /></div>' },
+      UiList: { template: '<div><slot /></div>' },
+      UiListItem: { template: '<div><slot /></div>' },
+      UiSlider: {
+        props: ['modelValue'],
+        template:
+          '<input type="range" class="ui-slider-stub" :value="modelValue" />',
+      },
+      UiInput: {
+        props: ['modelValue'],
+        template: '<input :value="modelValue" />',
+      },
+      UiButton: { template: '<button><slot /></button>' },
+    }
+    if (!options?.realSelect) {
+      stubs.UiSelect = { template: '<div />' }
     }
     return mount(ForumDrawer, {
       global: {
@@ -53,22 +72,7 @@ describe('ForumDrawer.vue thread navigation', () => {
           },
           $t: (key: string) => key,
         },
-        stubs: {
-          UiScrollArea: { template: '<div><slot /></div>' },
-          UiList: { template: '<div><slot /></div>' },
-          UiListItem: { template: '<div><slot /></div>' },
-          UiSlider: {
-            props: ['modelValue'],
-            template:
-              '<input type="range" class="ui-slider-stub" :value="modelValue" />',
-          },
-          UiInput: {
-            props: ['modelValue'],
-            template: '<input :value="modelValue" />',
-          },
-          UiCombobox: { template: '<div />' },
-          UiButton: { template: '<button><slot /></button>' },
-        },
+        stubs,
       },
     })
   }
@@ -364,5 +368,46 @@ describe('ForumDrawer.vue thread navigation', () => {
       { label: '0.1', value: '0.1' },
       { label: '1', value: '1' },
     ])
+  })
+
+  it('renders non-editable UiSelect controls for Sort and Duration and updates forum store', async () => {
+    const forum = useForumStore()
+    const refreshSpy = jest
+      .spyOn(forum, 'refreshMessages')
+      .mockResolvedValue(undefined)
+
+    const wrapper = mountDrawer({ realSelect: true })
+
+    expect(wrapper.findComponent(UiCombobox).exists()).toBe(false)
+
+    const selects = wrapper.findAllComponents(UiSelect)
+    expect(selects).toHaveLength(2)
+
+    const sortTrigger = wrapper.get('[data-test="forum-sort-select"]')
+    const durationTrigger = wrapper.get('[data-test="forum-duration-select"]')
+
+    // Non-editable button triggers — no free-text <input> for Sort or Duration
+    expect(sortTrigger.element.tagName).toBe('BUTTON')
+    expect(durationTrigger.element.tagName).toBe('BUTTON')
+    expect(
+      sortTrigger.element.closest('div')?.querySelector('input'),
+    ).toBeNull()
+    expect(
+      durationTrigger.element.closest('div')?.querySelector('input'),
+    ).toBeNull()
+
+    const [sortSelect, durationSelect] = selects
+    expect(sortSelect.props('modelValue')).toBe(forum.sortMode)
+    expect(durationSelect.props('modelValue')).toBe(String(forum.duration))
+
+    sortSelect.vm.$emit('update:modelValue', 'new')
+    await wrapper.vm.$nextTick()
+    expect(forum.sortMode).toBe('new')
+
+    const oneDayMs = 1000 * 60 * 60 * 24
+    durationSelect.vm.$emit('update:modelValue', String(oneDayMs))
+    await wrapper.vm.$nextTick()
+    expect(forum.duration).toBe(oneDayMs)
+    expect(refreshSpy).toHaveBeenCalledTimes(1)
   })
 })
