@@ -43,12 +43,15 @@ describe('TransactionDialog', () => {
   ]
 
   it('uses the stamp payment’s network for the explorer and the amount', () => {
-    const txHash = 'ab'.repeat(32)
+    const wireTxHash =
+      '2229f1c2aa4fb4b9d14cf43b2c8ae8ec9a01fdc21b99271caf64806b549f4530'
+    const displayTxHash =
+      '30459f546b8064af1c27991bc2fd019aece88a2c3bf44cd1b9b44faac2f12922'
     const wrapper = mount(TransactionDialog, {
       props: {
         stampPayments: [
           {
-            txHash,
+            txHash: wireTxHash,
             network: 'lotus-testnet',
             destinationAddress: 'txpi1recipient',
             valueWei: 50_000n,
@@ -63,13 +66,15 @@ describe('TransactionDialog', () => {
     expect(wrapper.get('.stamp-summary-card').text()).toContain('0.05 tXPI')
     expect(wrapper.text().match(/0\.05 tXPI/g)).toHaveLength(2)
     expect(
-      wrapper.get(`a[href="https://explorer.lotus.net/tx/${txHash}"]`).text(),
-    ).toBe(txHash)
+      wrapper
+        .get(`a[href="https://explorer.lotus.net/tx/${displayTxHash}"]`)
+        .text(),
+    ).toBe(displayTxHash)
     const explorerBtn = wrapper.get(
       'a[aria-label="Open transaction in block explorer"]',
     )
     expect(explorerBtn.attributes('href')).toBe(
-      `https://explorer.lotus.net/tx/${txHash}`,
+      `https://explorer.lotus.net/tx/${displayTxHash}`,
     )
     expect(explorerBtn.attributes('target')).toBe('_blank')
     expect(explorerBtn.attributes('rel')).toBe('noopener noreferrer')
@@ -213,15 +218,18 @@ describe('TransactionDialog', () => {
     expect(wrapper.find('.dialog-medium').exists()).toBe(false)
   })
 
-  it('renders a Lotus burn transaction with burn label, explorer link, and copy button', async () => {
+  it('renders a Lotus burn transaction with burn label, display-order explorer link, and copy button', async () => {
     jest.restoreAllMocks()
-    const txHash = 'cd'.repeat(32)
+    const wireTxHash =
+      '2229f1c2aa4fb4b9d14cf43b2c8ae8ec9a01fdc21b99271caf64806b549f4530'
+    const displayTxHash =
+      '30459f546b8064af1c27991bc2fd019aece88a2c3bf44cd1b9b44faac2f12922'
     const wrapper = mount(TransactionDialog, {
       props: {
         title: 'Backing Transactions',
         stampPayments: [
           {
-            txHash,
+            txHash: wireTxHash,
             network: 'lotus-mainnet',
             destinationAddress: '',
             valueWei: 100_000n,
@@ -243,12 +251,14 @@ describe('TransactionDialog', () => {
     )
     expect(wrapper.text()).not.toContain('To ')
     expect(
-      wrapper.get(`a[href="https://explorer.lotus.net/tx/${txHash}"]`).text(),
-    ).toBe(txHash)
+      wrapper
+        .get(`a[href="https://explorer.lotus.net/tx/${displayTxHash}"]`)
+        .text(),
+    ).toBe(displayTxHash)
 
     const copyBtn = wrapper.get('button[aria-label="Copy transaction hash"]')
     await copyBtn.trigger('click')
-    expect(copyToClipboard).toHaveBeenCalledWith(txHash)
+    expect(copyToClipboard).toHaveBeenCalledWith(displayTxHash)
   })
 
   it('renders mixed burn and relay stamp payments with combined total and per-kind numbering', () => {
