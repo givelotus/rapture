@@ -635,6 +635,22 @@ const INTERACTIVE_CARD_TYPES = new Set([
   'digital-goods',
 ])
 
+const WIDE_CARD_TYPES = new Set([
+  'rps',
+  'dice',
+  'blackjack-hand',
+  'raffle',
+  'poker',
+  'liars-dice',
+  'digital-goods',
+  'stealth',
+  'stealth-asset',
+  'channel-update',
+  'calendar-invite',
+  'contact-card',
+  'application',
+])
+
 export default defineComponent({
   name: 'ChatMessage',
   components: {
@@ -1348,9 +1364,19 @@ export default defineComponent({
       }
       return String(base)
     },
+    hasWideCard(): boolean {
+      return (this.message.items ?? []).some(
+        item =>
+          WIDE_CARD_TYPES.has(item.type) && !isWakeupCapabilitySidecar(item),
+      )
+    },
     bubbleColStyle(): Record<string, string> {
       const cols = Math.min(12, Math.max(1, Number(this.bubbleSize) || 9))
-      return { width: `${(cols / 12) * 100}%` }
+      const maxWidth = `${(cols / 12) * 100}%`
+      if (this.hasWideCard) {
+        return { width: maxWidth, maxWidth }
+      }
+      return { maxWidth }
     },
     shortTimestamp() {
       const timestamp = this.message.serverTime
@@ -1511,16 +1537,16 @@ export default defineComponent({
   flex-direction: row-reverse;
 }
 .chat-bubble-col {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  width: fit-content;
   max-width: 100%;
   min-width: 0;
 }
 .q-message-text {
   word-break: break-word;
-  padding: 8px;
-  line-height: 1.2;
+  padding: 8px 12px;
+  line-height: 1.35;
   position: relative;
-  min-height: 48px;
 }
 .q-message-text--sent {
   background: var(--q-message-color-sent);

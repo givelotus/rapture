@@ -86,6 +86,8 @@ function mountBubble(options: {
     ChatMessageBlackjack: { template: '<i />' },
     ChatMessageDigitalGoods: { template: '<i />' },
     ChatMessageRaffle: { template: '<i />' },
+    ChatMessageRps: { template: '<i />' },
+    ChatMessageVoiceNote: { template: '<i />' },
   }
   if (!options.realQChatMessage) {
     stubs.QChatMessage = {
@@ -348,5 +350,91 @@ describe('modernized chat message bubble geometry (#1003)', () => {
       /\.q-message-text--received\s*\{[^}]*border-radius:\s*18px 18px 18px 4px/,
     )
     expect(css).toMatch(/&:last-child::before\s*\{[^}]*display:\s*none/)
+  })
+})
+
+describe('content-hugging chat bubble sizing and spacing', () => {
+  it('applies maxWidth without a fixed width on text bubbles so short messages hug their content', async () => {
+    const wrapper = mountBubble({
+      status: 'confirmed',
+      text: 'Who dis?',
+    })
+    await wrapper.vm.$nextTick()
+    const col = wrapper.get('.chat-bubble-col')
+    const styleAttr = col.attributes('style') ?? ''
+    expect(styleAttr).toMatch(/max-width:\s*75%/)
+    expect(styleAttr).not.toMatch(/(^|;\s*)width:/)
+
+    const footer = wrapper.get('[data-testid="outgoing-footer"]')
+    expect(footer.classes()).toContain('text-right')
+    wrapper.unmount()
+  })
+
+  it('aligns inline metadata flush right on received bubbles too', async () => {
+    const wrapper = mountBubble({
+      status: 'confirmed',
+      text: 'Hey',
+      outbound: false,
+    })
+    await wrapper.vm.$nextTick()
+    const footer = wrapper.get('[data-testid="outgoing-footer"]')
+    expect(footer.classes()).toContain('text-right')
+    wrapper.unmount()
+  })
+
+  it('keeps wide interactive cards expanding up to maxWidth while media hugs naturally', async () => {
+    const wrapper = mountBubble({
+      status: 'confirmed',
+      text: 'Play?',
+    })
+    await wrapper.setProps({
+      chatWidth: 900,
+      message: {
+        ...wrapper.props('message'),
+        items: [
+          {
+            type: 'rps',
+            action: 'start',
+            matchId: 'm1',
+            commitHash: 'aa'.repeat(32),
+          },
+        ],
+      },
+    })
+    await wrapper.vm.$nextTick()
+    const cardStyle = wrapper.get('.chat-bubble-col').attributes('style') ?? ''
+    expect(cardStyle).toMatch(/max-width:\s*50%/)
+    expect(cardStyle).toMatch(/(^|;\s*)width:\s*50%/)
+
+    await wrapper.setProps({
+      message: {
+        ...wrapper.props('message'),
+        items: [
+          {
+            type: 'voice-note',
+            mimeType: 'audio/ogg',
+            data: Uint8Array.of(1, 2, 3),
+            durationMs: 4000,
+            waveform: [10, 20],
+          },
+        ],
+      },
+    })
+    await wrapper.vm.$nextTick()
+    const audioStyle = wrapper.get('.chat-bubble-col').attributes('style') ?? ''
+    expect(audioStyle).toMatch(/max-width:\s*50%/)
+    expect(audioStyle).not.toMatch(/(^|;\s*)width:/)
+    wrapper.unmount()
+  })
+
+  it('uses fit-content sizing and balanced padding without a 48px min-height in ChatMessage.vue', () => {
+    const vue = readFileSync(
+      join(process.cwd(), 'src/components/chat/messages/ChatMessage.vue'),
+      'utf8',
+    )
+    expect(vue).toMatch(/\.chat-bubble-col\s*\{[^}]*width:\s*fit-content/)
+    expect(vue).toMatch(/\.q-message-text\s*\{[^}]*padding:\s*8px 12px/)
+    expect(vue).toMatch(/\.q-message-text\s*\{[^}]*line-height:\s*1\.35/)
+    expect(vue).not.toMatch(/\.q-message-text\s*\{[^}]*min-height:\s*48px/)
   })
 })

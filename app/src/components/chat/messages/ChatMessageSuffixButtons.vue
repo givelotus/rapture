@@ -175,11 +175,33 @@ export default defineComponent({
 .suffix-buttons {
   display: inline-flex;
   align-items: center;
+  margin-inline-start: 4px;
+}
+.suffix-buttons--confirmed {
+  max-width: 0;
+  max-height: 0;
+  margin-inline-start: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width 140ms ease,
+    max-height 140ms ease,
+    margin-inline-start 140ms ease,
+    opacity 140ms ease;
+}
+.suffix-buttons--confirmed:hover,
+.suffix-buttons--confirmed:focus-within,
+.suffix-buttons--open {
+  max-width: 120px;
+  max-height: 24px;
+  margin-inline-start: 2px;
+  opacity: 1;
 }
 .suffix-action-btn {
-  padding: 2px;
-  min-width: 24px;
-  min-height: 24px;
+  padding: 0 2px;
+  min-width: 20px;
+  min-height: 20px;
+  line-height: 1;
   color: inherit;
 }
 
@@ -195,6 +217,14 @@ export default defineComponent({
 }
 
 @media (hover: none) {
+  .suffix-buttons--confirmed {
+    max-width: none;
+    max-height: none;
+    margin-inline-start: 2px;
+    overflow: visible;
+    opacity: 1;
+  }
+
   .suffix-action-btn--overflow {
     opacity: 1;
   }
