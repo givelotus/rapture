@@ -48,6 +48,10 @@ const stubs = {
     'export const blockingMessage = () => undefined',
   'src/utils/message-items':
     'export const messageItems = {previewText: () => ""}',
+  'src/composables/useStampChain':
+    'export const useStampChain = () => ({ stampChain: { toDisplayAmount: () => "0", unit: "MONT" } })',
+  'src/components/ui':
+    "export { UiButton, UiIcon, UiTooltip } from '@givelotus/ui'",
 }
 const bundle = await build({
   stdin: {
@@ -55,7 +59,7 @@ const bundle = await build({
     const bubble = (size, m) => h('div', {class: 'bubble', 'data-case': m.name, style: 'width:100%'}, [
       h('div', {class: ['q-message', m.outbound ? 'q-message-sent' : 'q-message-received']}, [
         h('div', {class: ['q-message-container', m.outbound ? 'q-message-container--sent' : 'q-message-container--received']}, [
-          h('div', {class: 'chat-bubble-col', style: {width: ((Number(size) || 9) / 12) * 100 + '%'}}, [
+          h('div', {class: 'chat-bubble-col', style: {maxWidth: ((Number(size) || 9) / 12) * 100 + '%'}}, [
             h('div', {class: ['q-message-text', m.outbound ? 'q-message-text--sent' : 'q-message-text--received']}, [
               h('div', {class: ['q-message-text-content', m.outbound ? 'q-message-text-content--sent' : 'q-message-text-content--received']}, [
                 h('div', {class: 'chat-message-body'}, [
@@ -105,6 +109,14 @@ const bundle = await build({
         }))
         builder.onResolve({ filter: /utils\/message-items$/ }, () => ({
           path: 'src/utils/message-items',
+          namespace: 'stub',
+        }))
+        builder.onResolve({ filter: /composables\/useStampChain$/ }, () => ({
+          path: 'src/composables/useStampChain',
+          namespace: 'stub',
+        }))
+        builder.onResolve({ filter: /^\.\.\/\.\.\/ui$/ }, () => ({
+          path: 'src/components/ui',
           namespace: 'stub',
         }))
         builder.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({
@@ -171,8 +183,8 @@ const bubbleShellCss = `
 .q-message { margin-bottom: 8px; }
 .q-message-container { display: flex; align-items: flex-end; flex-wrap: nowrap; }
 .q-message-container--sent { flex-direction: row-reverse; }
-.chat-bubble-col { flex: 0 0 auto; max-width: 100%; min-width: 0; }
-.q-message-text { word-break: break-word; padding: 8px; line-height: 1.2; position: relative; min-height: 48px; }
+.chat-bubble-col { flex: 0 1 auto; width: fit-content; max-width: 100%; min-width: 0; }
+.q-message-text { word-break: break-word; padding: 8px 12px; line-height: 1.35; position: relative; }
 .q-message-text--sent { background: var(--q-message-color-sent); color: var(--q-message-text-sent); }
 .q-message-text--received { background: var(--q-message-color); color: var(--q-message-text-received); }
 .q-message-text-content--sent { color: var(--q-message-text-sent); }
