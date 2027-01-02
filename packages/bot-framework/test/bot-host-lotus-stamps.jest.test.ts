@@ -1351,18 +1351,25 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       valueAtoms: 15_000n,
     })
     expect(chainedPayout.txid).toMatch(/^[0-9a-f]{64}$/)
-    const decoded = decodeLotusTransaction(
-      lotusChain('regtest'),
-      chainedPayout.rawBytes,
-    )
-    expect(decoded.inputs.length).toBeGreaterThanOrEqual(1)
-    for (const inp of decoded.inputs) {
-      expect(inp.kind).toBe('spend')
-      if (inp.kind === 'spend') {
-        expect(toHex(inp.prevTxid)).toBe(signedReplyTxids[0])
+    expect(chainedPayout.memberPayments.length).toBeGreaterThanOrEqual(1)
+    let totalChainedValue = 0n
+    for (const member of chainedPayout.memberPayments) {
+      const decoded = decodeLotusTransaction(
+        lotusChain('regtest'),
+        member.rawBytes,
+      )
+      expect(decoded.inputs.length).toBeGreaterThanOrEqual(1)
+      for (const inp of decoded.inputs) {
+        expect(inp.kind).toBe('spend')
+        if (inp.kind === 'spend') {
+          expect(toHex(inp.prevTxid)).toBe(signedReplyTxids[0])
+        }
       }
+      const paid = decoded.outputs[member.vout]!.value
+      expect(paid).toBe(member.valueAtoms)
+      totalChainedValue += paid
     }
-    expect(decoded.outputs[chainedPayout.vout]!.value).toBe(15_000n)
+    expect(totalChainedValue).toBe(15_000n)
   })
 
   it('serializes reconcilePending across multiple Lotus bots and coalesces duplicate polls', async () => {

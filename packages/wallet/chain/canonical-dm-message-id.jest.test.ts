@@ -504,6 +504,102 @@ describe('canonical send with a caller-chosen message ID (#1237 Stage W)', () =>
     expect(relayBodies).toHaveLength(2)
   })
 
+  it('delivers a multi-transaction Lotus DM stamp (>= 2 backing transactions) through canonical-dm and persists all members', async () => {
+    const checkpoint = getChainRegistryEntry(
+      'lotus-testnet',
+    )?.identityProbes.find(
+      probe => probe.kind === 'block-hash' && probe.capability === 'chronik',
+    )
+    if (checkpoint?.kind !== 'block-hash')
+      throw new Error('Missing testnet checkpoint')
+    const store = memoryLotusWalletStore()
+    const fundedRootRef = { value: '' }
+    const indexer: LotusIndexer = {
+      listUnspent: async root =>
+        root === fundedRootRef.value
+          ? [
+              {
+                txid: 'e1'.repeat(32),
+                outIdx: 0,
+                value: 2_000_000n,
+                height: 50,
+                coinbase: false,
+              },
+              {
+                txid: 'e2'.repeat(32),
+                outIdx: 0,
+                value: 1_500_000n,
+                height: 51,
+                coinbase: false,
+              },
+              {
+                txid: 'e3'.repeat(32),
+                outIdx: 0,
+                value: 1_200_000n,
+                height: 52,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async root => root === fundedRootRef.value,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.expected,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 8000n,
+        floorAtomsPerKcu: 2000n,
+        dustLimitAtoms: 1000n,
+        height: 200,
+      }),
+    }
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-testnet',
+      seed: new Uint8Array(32).fill(0x88),
+      indexer,
+      checkpoint: { height: checkpoint.height, hash: checkpoint.expected },
+      storeFor: () => store,
+    })
+    fundedRootRef.value = lotusAddressRoot(
+      'testnet',
+      wallet.localReceiveAddress().raw,
+    )
+    const payer = new LotusStampPayer(wallet)
+
+    relayMode = 'lotus-delivered'
+    const delivered = await attempt({
+      messageId: ID_B,
+      stampValue: 1_000_000n,
+      lotusStampPayer: payer,
+      lotusStampPayerForNetwork: async () => payer,
+      sealedSender: true,
+    })
+    expect(delivered.error).toBeUndefined()
+    const payments = delivered.result?.stampPayments ?? []
+    expect(payments.length).toBeGreaterThanOrEqual(2)
+    expect(payments.reduce((sum, payment) => sum + payment.valueWei, 0n)).toBe(
+      1_000_000n,
+    )
+    expect(new Set(payments.map(p => p.txHash)).size).toBe(payments.length)
+    expect(new Set(payments.map(p => p.destinationAddress)).size).toBe(
+      payments.length,
+    )
+    expect(payments.map(p => p.childIndex)).toEqual(
+      payments.map((_, index) => index),
+    )
+
+    const attempts = await payer.attempts()
+    const persistedAttempt = Object.values(attempts).find(
+      row => row.digest === delivered.result?.payloadDigest,
+    )
+    expect(persistedAttempt?.outcome).toBe('delivered')
+    expect(persistedAttempt?.members).toHaveLength(payments.length)
+    expect(persistedAttempt?.members?.map(m => m.txid)).toEqual(
+      payments.map(p => p.txHash),
+    )
+  })
+
   it('self-heals a dangling Lotus stamp attempt whose staged request is missing when Chronik confirms unknown', async () => {
     const checkpoint = getChainRegistryEntry(
       'lotus-testnet',

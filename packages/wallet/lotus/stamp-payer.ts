@@ -30,7 +30,10 @@ import { randomBytes } from '@noble/hashes/utils'
 
 import { fromHex, lotusKeyhashBranchRootFromCompressed, toHex } from './network'
 import {
+  LOTUS_MAX_MULTI_TX_MEMBERS,
   lotusNetworkOf,
+  planLotusSplitPaymentBatch,
+  type LotusPlannedBatchMember,
   type LotusRelayStampAttempt,
   type LotusWallet,
   type SignedLotusWalletTransaction,
@@ -53,7 +56,7 @@ export interface LotusStampPaymentMember {
   readonly rawTx: Uint8Array
 }
 
-export interface LotusStampPayment {
+export interface LotusStampMemberPayment {
   readonly network: string
   readonly txid: string
   readonly txhash: string
@@ -66,6 +69,15 @@ export interface LotusStampPayment {
   readonly branchRootHex: string
   readonly childIndex: number
   readonly paymentMember: LotusStampPaymentMember
+}
+
+export interface LotusStampPayment extends LotusStampMemberPayment {
+  /** All signed stamp payment members (`length >= 2` whenever possible; `length === 1` on fallback). */
+  readonly members: readonly LotusStampPaymentMember[]
+  /** All signed raw Lotus v7 transactions, aligned 1:1 with `members`. */
+  readonly rawTransactions: readonly Uint8Array[]
+  /** Full per-member payment details, aligned 1:1 with `members`. */
+  readonly memberPayments: readonly LotusStampMemberPayment[]
 }
 
 export interface PayLotusStampParams {
@@ -141,9 +153,11 @@ export class LotusStampPayer {
   }
 
   /**
-   * Build and sign a Lotus v7 transaction paying `valueAtoms` to the recipient's T3a-derived
-   * 32-byte keyhash branch root. Records inputs as reserved and local self-change as spendable
-   * before returning the signed bytes.
+   * Build and sign Lotus v7 transaction(s) paying `valueAtoms` to the recipient's T3a-derived
+   * 32-byte keyhash branch root(s). Splits into `>= 2` separate transactions with distinct
+   * `childIndex` values, distinct UTXOs, and randomized non-equal sub-amounts summing to
+   * `valueAtoms` whenever possible, falling back to 1 transaction only when genuinely impossible.
+   * Records inputs as reserved and local self-change as spendable before returning the signed bytes.
    */
   async payStamp(
     params: PayLotusStampParams,
@@ -162,50 +176,112 @@ export class LotusStampPayer {
       params.childIndex > 0x7fffffff
     )
       throw new RangeError('Invalid Lotus DM stamp childIndex')
-    const { branchRoot, branchRootHex } = deriveLotusStampBranchRoot({
-      network: this.chainIdentifier,
-      stampKey: params.stampKey,
-      sharedPoint: params.sharedPoint,
-      childIndex: params.childIndex,
-    })
-    const commitment = params.payloadDigest
-      ? paymentCommitment(params.payloadDigest, params.childIndex)
-      : undefined
-    const describe = (
-      signed: SignedLotusWalletTransaction,
-    ): LotusStampPayment => {
-      const transactionId = fromHex(signed.txid, 32)
-      const vout = signed.outputIndices[0] ?? 0
-      return {
-        network: this.chainIdentifier,
-        txid: signed.txid,
-        txhash: signed.txhash,
-        raw: signed.raw,
-        rawBytes: signed.rawBytes,
-        vout,
-        valueAtoms: params.valueAtoms,
-        feeAtoms: signed.fee,
-        branchRoot,
-        branchRootHex,
-        childIndex: params.childIndex,
-        paymentMember: {
+
+    const maxMembers = Math.min(
+      LOTUS_MAX_MULTI_TX_MEMBERS,
+      0x7fffffff - params.childIndex + 1,
+    )
+    const derivedByMember = new Map<
+      number,
+      {
+        readonly branchRoot: Uint8Array
+        readonly branchRootHex: string
+        readonly childIndex: number
+      }
+    >()
+    const deriveForMember = (memberIndex: number) => {
+      let entry = derivedByMember.get(memberIndex)
+      if (!entry) {
+        const childIndex = params.childIndex + memberIndex
+        const { branchRoot, branchRootHex } = deriveLotusStampBranchRoot({
           network: this.chainIdentifier,
-          transactionId,
-          vout,
-          value: params.valueAtoms,
-          address: branchRoot,
-          childIndex: params.childIndex,
-          ...(commitment ? { commitment } : {}),
-          rawTx: signed.rawBytes,
+          stampKey: params.stampKey,
+          sharedPoint: params.sharedPoint,
+          childIndex,
+        })
+        entry = { branchRoot, branchRootHex, childIndex }
+        derivedByMember.set(memberIndex, entry)
+      }
+      return entry
+    }
+
+    let plannedBatch: readonly LotusPlannedBatchMember[] = []
+    const describe = (
+      signedBatch: readonly SignedLotusWalletTransaction[],
+      batch: readonly LotusPlannedBatchMember[],
+    ): LotusStampPayment => {
+      const memberPayments: LotusStampMemberPayment[] = signedBatch.map(
+        (signed, memberIndex) => {
+          const { branchRoot, branchRootHex, childIndex } =
+            deriveForMember(memberIndex)
+          const memberValue = batch[memberIndex]!.amount
+          const commitment = params.payloadDigest
+            ? paymentCommitment(params.payloadDigest, childIndex)
+            : undefined
+          const transactionId = fromHex(signed.txid, 32)
+          const vout = signed.outputIndices[0] ?? 0
+          return {
+            network: this.chainIdentifier,
+            txid: signed.txid,
+            txhash: signed.txhash,
+            raw: signed.raw,
+            rawBytes: signed.rawBytes,
+            vout,
+            valueAtoms: memberValue,
+            feeAtoms: signed.fee,
+            branchRoot,
+            branchRootHex,
+            childIndex,
+            paymentMember: {
+              network: this.chainIdentifier,
+              transactionId,
+              vout,
+              value: memberValue,
+              address: branchRoot,
+              childIndex,
+              ...(commitment ? { commitment } : {}),
+              rawTx: signed.rawBytes,
+            },
+          }
         },
+      )
+      const first = memberPayments[0]!
+      const totalFeeAtoms = memberPayments.reduce(
+        (sum, member) => sum + member.feeAtoms,
+        0n,
+      )
+      return {
+        ...first,
+        valueAtoms: params.valueAtoms,
+        feeAtoms: totalFeeAtoms,
+        members: memberPayments.map(member => member.paymentMember),
+        rawTransactions: memberPayments.map(member => member.rawBytes),
+        memberPayments,
       }
     }
-    const signed = await this.wallet.signCustomTransaction({
-      outputs: [
-        { kind: 'spendable', value: params.valueAtoms, root: branchRootHex },
-      ],
-      label: `stamp:${branchRootHex}`,
-      recordValue: params.valueAtoms,
+
+    const signedBatch = await this.wallet.signCustomTransactionBatch({
+      planBatch: ({ coins, feeRate, unreservedBalance }) => {
+        plannedBatch = planLotusSplitPaymentBatch({
+          coins,
+          totalValue: params.valueAtoms,
+          feeRate,
+          unreservedBalance,
+          maxFee: params.maxFeeAtoms,
+          minimumRemainingBalance: this.minimumRemainingBalance,
+          maxMembers,
+          buildOutputs: (memberIndex, amount) => {
+            const { branchRootHex } = deriveForMember(memberIndex)
+            return {
+              outputs: [
+                { kind: 'spendable', value: amount, root: branchRootHex },
+              ],
+              label: `stamp:${branchRootHex}`,
+            }
+          },
+        })
+        return plannedBatch
+      },
       broadcast: params.broadcast ?? false,
       minimumRemainingBalance: this.minimumRemainingBalance,
       ...(params.maxFeeAtoms !== undefined
@@ -216,12 +292,13 @@ export class LotusStampPayer {
         ? {
             relayStamp: {
               id: relayStamp.id,
-              freeze: signed => relayStamp.freeze(describe(signed)),
+              freeze: (signed, batch) =>
+                relayStamp.freeze(describe(signed, batch)),
             },
           }
         : {}),
     })
-    return describe(signed)
+    return describe(signedBatch, plannedBatch)
   }
 
   attempts(): Promise<Readonly<Record<string, LotusRelayStampAttempt>>> {
@@ -243,14 +320,14 @@ export class LotusStampPayer {
     return this.wallet.updateRelayStamp(id, update)
   }
 
-  /** Mark a relay-submitted stamp transaction as handed to the relay for normal reconciliation. */
-  async markRelaySubmitted(txid: string): Promise<void> {
-    await this.wallet.markRelaySubmitted(txid)
+  /** Mark relay-submitted stamp transaction(s) as handed to the relay for normal reconciliation. */
+  async markRelaySubmitted(txids: string | readonly string[]): Promise<void> {
+    await this.wallet.markRelaySubmitted(txids)
   }
 
-  /** Release a refused stamp transaction ONLY if Chronik confirms it is unknown. */
-  async releaseIfUnknown(txid: string): Promise<boolean> {
-    return this.wallet.releaseIfUnknown(txid)
+  /** Release refused stamp transaction(s) ONLY if Chronik confirms each is unknown. */
+  async releaseIfUnknown(txids: string | readonly string[]): Promise<boolean> {
+    return this.wallet.releaseIfUnknown(txids)
   }
 
   /** Reconcile pending stamp transactions against Chronik. */
@@ -273,11 +350,19 @@ export function freezeLotusPaidDirectMessage(params: {
   readonly recipientAccount: AccountRef
   readonly recipientStampKey: AccountRef
   readonly dleqProof: Uint8Array
-  readonly stampPayments: readonly LotusStampPayment[]
+  readonly stampPayments: readonly (
+    LotusStampPayment | LotusStampMemberPayment
+  )[]
   readonly stableBoundary?: string
 }): CanonicalExactRequest {
+  const flattened: readonly LotusStampMemberPayment[] =
+    params.stampPayments.flatMap(payment =>
+      'memberPayments' in payment && payment.memberPayments.length > 0
+        ? payment.memberPayments
+        : [payment],
+    )
   const M = PAYMENT_MEMBER
-  const payments = params.stampPayments.map((payment, index) => {
+  const payments = flattened.map((payment, index) => {
     const entries: [number, Encodable][] = [
       [M.network, params.network],
       [M.transactionId, payment.paymentMember.transactionId],
@@ -327,7 +412,7 @@ export function freezeLotusPaidDirectMessage(params: {
     {
       delivery,
       context: params.sealed.context,
-      transactions: params.stampPayments.map(payment => payment.rawBytes),
+      transactions: flattened.map(payment => payment.rawBytes),
     },
     params.stableBoundary ?? `frank-${toHex(randomBytes(24))}`,
   )

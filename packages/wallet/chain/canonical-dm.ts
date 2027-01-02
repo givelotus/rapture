@@ -174,6 +174,7 @@ import {
 } from '../lotus/stamp-payer'
 import {
   LotusRelayStampExistsError,
+  relayStampAttemptTxids,
   type LotusRelayStampAttempt,
 } from '../lotus/wallet'
 import type { EvmStampPayer, StampClaim } from '../evm-stamp-payer'
@@ -3506,12 +3507,17 @@ async function handOffLotusStamp(
     body: fromHex(staged.body),
     contentType: staged.contentType,
   })
+  const attemptTxids = relayStampAttemptTxids(attempt)
   if (
     request.identity.payload_hash !== attempt.digest ||
     request.identity.network !== payer.chainIdentifier ||
     request.identity.recipient !==
       computeAddress('0x' + attempt.recipient).toLowerCase() ||
-    request.identity.transaction_hashes[0] !== `0x${attempt.txid}`
+    request.identity.transaction_hashes.length !== attemptTxids.length ||
+    attemptTxids.some(
+      (txid, index) =>
+        request.identity.transaction_hashes[index] !== `0x${txid}`,
+    )
   )
     throw new Error('Stored stamp payment binding differs from its request')
   if (attempt.held) {
@@ -3549,7 +3555,7 @@ async function handOffLotusStamp(
       reason: response.reason,
     })
     await clearLotusRequest(owner, id).catch(() => undefined)
-    await payer.releaseIfUnknown(attempt.txid).catch(() => undefined)
+    await payer.releaseIfUnknown(attemptTxids).catch(() => undefined)
     throwUnpaidTerminal(response.reason)
   }
   if (response.phase !== 'delivered')
@@ -3562,22 +3568,34 @@ async function handOffLotusStamp(
     outcome: 'delivered',
     committedAt: response.mailbox_committed_at_ms,
   })
-  await payer.markRelaySubmitted(attempt.txid)
+  await payer.markRelaySubmitted(attemptTxids)
   const value = BigInt(attempt.value)
+  const attemptMembers =
+    attempt.members && attempt.members.length > 0
+      ? attempt.members
+      : [
+          {
+            txid: attempt.txid,
+            vout: attempt.vout ?? 0,
+            value: attempt.value,
+            destination: attempt.destination,
+            childIndex: 0,
+          },
+        ]
   return {
     payloadDigest: attempt.digest,
     stampValueWei: value,
-    stampPayments: [
-      {
-        network: payer.chainIdentifier,
-        txHash: attempt.txid,
-        vout: attempt.vout ?? 0,
-        destinationAddress: attempt.destination,
-        valueWei: value,
-        childIndex: 0,
-        rawTx: toHex(request.parts.transactions[0]),
-      },
-    ],
+    stampPayments: attemptMembers.map((member, index) => ({
+      network: payer.chainIdentifier,
+      txHash: member.txid,
+      vout: member.vout,
+      destinationAddress: member.destination,
+      valueWei: BigInt(member.value),
+      childIndex: member.childIndex,
+      ...(request.parts.transactions[index]
+        ? { rawTx: toHex(request.parts.transactions[index]) }
+        : {}),
+    })),
     preparationTxHashes: [],
   }
 }
@@ -4137,6 +4155,13 @@ async function send(
                     vout: payment.vout,
                     value: value.toString(),
                     destination: payment.branchRootHex,
+                    members: payment.memberPayments.map(member => ({
+                      txid: member.txid,
+                      vout: member.vout,
+                      value: member.valueAtoms.toString(),
+                      destination: member.branchRootHex,
+                      childIndex: member.childIndex,
+                    })),
                     held: params.onEnvelopeDurable !== undefined,
                     ...(params.onAttemptCreated ? { linkPending: true } : {}),
                   }
@@ -5601,7 +5626,7 @@ export function canonicalDirectMessages(
             const staged = await owner.messages.lotusStampRequest(id)
             if (!staged) {
               const released = await payer
-                .releaseIfUnknown(attempt.txid)
+                .releaseIfUnknown(relayStampAttemptTxids(attempt))
                 .catch(() => false)
               if (released) {
                 await payer

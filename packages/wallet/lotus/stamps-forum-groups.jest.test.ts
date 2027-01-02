@@ -46,6 +46,7 @@ import {
   fromHex,
   LOTUS_TOPIC_VOTE_DOWN_TAG,
   LOTUS_TOPIC_VOTE_DOWN_TAG_HEX,
+  lotusAddressRoot,
   lotusChain,
   lotusKeyhashBranchRootFromCompressed,
   lotusKeyhashDestination,
@@ -53,6 +54,7 @@ import {
   toHex,
 } from './network'
 import { deriveLotusStampBranchRoot, LotusStampPayer } from './stamp-payer'
+import { claimIncomingLotusStamps } from './relay-stamp-runtime'
 import {
   buildLotusForumBurnOutput,
   createLotusTopicOperations,
@@ -288,8 +290,9 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 0,
       valueAtoms: 2_000n,
     })
-    await payer.markRelaySubmitted(p1.txid)
-    mock.txStates.set(p1.txid, 'pending')
+    const p1Txids = p1.memberPayments.map(m => m.txid)
+    await payer.markRelaySubmitted(p1Txids)
+    for (const txid of p1Txids) mock.txStates.set(txid, 'pending')
 
     const p2 = await payer.payStamp({
       stampKey,
@@ -297,8 +300,9 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 1,
       valueAtoms: 3_000n,
     })
-    await payer.markRelaySubmitted(p2.txid)
-    mock.txStates.set(p2.txid, 'pending')
+    const p2Txids = p2.memberPayments.map(m => m.txid)
+    await payer.markRelaySubmitted(p2Txids)
+    for (const txid of p2Txids) mock.txStates.set(txid, 'pending')
 
     const p3 = await payer.payStamp({
       stampKey,
@@ -306,12 +310,13 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 2,
       valueAtoms: 4_000n,
     })
-    await payer.markRelaySubmitted(p3.txid)
-    mock.txStates.set(p3.txid, 'pending')
+    const p3Txids = p3.memberPayments.map(m => m.txid)
+    await payer.markRelaySubmitted(p3Txids)
+    for (const txid of p3Txids) mock.txStates.set(txid, 'pending')
 
     // Verify chaining / parallel spending off local unconfirmed geometric self-change:
-    // TX1 spent aa..aa:0, TX2 spent an unconfirmed change output of TX1, and TX3 spent an
-    // unconfirmed change output of TX1 or TX2 (both cascade-dropped if TX1 is rolled back).
+    // TX1 spent aa..aa:0, TX2 spent unconfirmed change output(s) of TX1, and TX3 spent
+    // unconfirmed change output(s) of TX1 or TX2 (all cascade-dropped if TX1 is rolled back).
     const d1 = decodeLotusTransaction(lotusChain('regtest'), p1.rawBytes)
     const d2 = decodeLotusTransaction(lotusChain('regtest'), p2.rawBytes)
     const d3 = decodeLotusTransaction(lotusChain('regtest'), p3.rawBytes)
@@ -322,10 +327,7 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
     expect(d2.inputs[0]!.prevIndex).not.toBe(p1.vout)
     expect(d3.inputs[0]!.kind).toBe('spend')
     const d3ParentTxid = toHex(d3.inputs[0]!.prevTxid)
-    expect([p1.txid, p2.txid]).toContain(d3ParentTxid)
-    expect(d3.inputs[0]!.prevIndex).not.toBe(
-      d3ParentTxid === p1.txid ? p1.vout : p2.vout,
-    )
+    expect([...p1Txids, ...p2Txids]).toContain(d3ParentTxid)
 
     // Remaining balance reflects all 3 deductions immediately via unconfirmed self-change.
     expect(await wallet.getBalance()).toBe(
@@ -346,33 +348,23 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       checkpoint: REGTEST_CHECKPOINT,
       storeFor: () => store,
     })
-    expect(reopened.pendingSends().map(s => s.txid)).toEqual([
-      p1.txid,
-      p2.txid,
-      p3.txid,
-    ])
+    const allTxids = [...p1Txids, ...p2Txids, ...p3Txids]
+    expect(reopened.pendingSends().map(s => s.txid)).toEqual(allTxids)
 
     // While p2 is still in mempool ("pending"), releaseIfUnknown MUST NOT release it.
-    expect(await reopened.releaseIfUnknown(p2.txid)).toBe(false)
-    expect(reopened.pendingSends().length).toBe(3)
+    expect(await reopened.releaseIfUnknown(p2Txids)).toBe(false)
+    expect(reopened.pendingSends().length).toBe(allTxids.length)
 
     // Now simulate p2 being evicted/conflicted ("unknown" on GET /tx/:id):
-    // if p3 chained off p2, cascade rollback drops BOTH p2 and p3; if p3 spent a sibling
-    // geometric change output of p1 in parallel, p3 stays pending until p1 itself is rolled back.
-    mock.txStates.set(p2.txid, 'unknown')
-    mock.txStates.set(p3.txid, 'unknown')
-    expect(await reopened.releaseIfUnknown(p2.txid)).toBe(true)
-    if (d3ParentTxid === p2.txid) {
-      expect(reopened.pendingSends().map(s => s.txid)).toEqual([p1.txid])
-      expect(await reopened.getBalance()).toBe(100_000n - 2_000n - p1.feeAtoms)
-    } else {
-      expect(reopened.pendingSends().map(s => s.txid)).toEqual([
-        p1.txid,
-        p3.txid,
-      ])
-      expect(await reopened.getBalance()).toBe(
-        100_000n - 2_000n - p1.feeAtoms - 4_000n - p3.feeAtoms,
-      )
+    // releasing p2 drops p2 and any p3 member chained off p2.
+    for (const txid of [...p2Txids, ...p3Txids]) {
+      mock.txStates.set(txid, 'unknown')
+    }
+    expect(await reopened.releaseIfUnknown(p2Txids)).toBe(true)
+    const remainingAfterP2Drop = reopened.pendingSends().map(s => s.txid)
+    expect(remainingAfterP2Drop).toContain(p1.txid)
+    for (const txid of p2Txids) {
+      expect(remainingAfterP2Drop).not.toContain(txid)
     }
 
     // Also test reconcilePending() rolling back a refused pending tx (`txn-mempool-conflict`)
@@ -767,6 +759,10 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       lotusXOnlyKey(new Uint8Array(32).fill(0x77)),
     ).root
 
+    const memberOutputsByTxid = new Map<
+      string,
+      ReturnType<typeof decodeLotusTransaction>['outputs'][number]
+    >()
     for (const childIndex of [evenIndex!, oddIndex!]) {
       const stampPayment = await payer.payStamp({
         stampKey: recipientStampKey,
@@ -774,7 +770,10 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         childIndex,
         valueAtoms: 100_000n,
       })
-      await payer.markRelaySubmitted(stampPayment.txid)
+      await payer.markRelaySubmitted(
+        stampPayment.memberPayments.map(member => member.txid),
+      )
+      const firstMember = stampPayment.memberPayments[0]!
 
       // Wrong expectedBranchRoot is rejected.
       await expect(
@@ -783,26 +782,33 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
           stampSecret: recipientStampSecret,
           ephemeralPoint: proof.ephemeralPoint,
           childIndex,
-          txid: stampPayment.txid,
-          vout: stampPayment.vout,
-          value: 100_000n,
+          txid: firstMember.txid,
+          vout: firstMember.vout,
+          value: firstMember.valueAtoms,
           expectedBranchRoot: 'ff'.repeat(32),
         }),
       ).rejects.toThrow(/does not match expected/i)
 
-      // Claim the received stamp.
-      const claimed = await recipient.wallet.claimReceivedStamp({
-        network: 'lotus-regtest',
-        stampSecret: recipientStampSecret,
-        ephemeralPoint: proof.ephemeralPoint,
-        childIndex,
-        txid: stampPayment.txid,
-        vout: stampPayment.vout,
-        value: 100_000n,
-        expectedBranchRoot: stampPayment.branchRootHex,
-      })
-      expect(claimed.branchRoot).toBe(stampPayment.branchRootHex)
-      expect(claimed.value).toBe(100_000n)
+      // Claim ALL received stamp members so the recipient holds the full 100_000n regardless of split.
+      for (const member of stampPayment.memberPayments) {
+        const claimed = await recipient.wallet.claimReceivedStamp({
+          network: 'lotus-regtest',
+          stampSecret: recipientStampSecret,
+          ephemeralPoint: proof.ephemeralPoint,
+          childIndex: member.childIndex,
+          txid: member.txid,
+          vout: member.vout,
+          value: member.valueAtoms,
+          expectedBranchRoot: member.branchRootHex,
+        })
+        expect(claimed.branchRoot).toBe(member.branchRootHex)
+        expect(claimed.value).toBe(member.valueAtoms)
+        const decodedMember = decodeLotusTransaction(chain, member.rawBytes)
+        memberOutputsByTxid.set(
+          member.txid,
+          decodedMember.outputs[member.vout]!,
+        )
+      }
 
       // Idempotent duplicate claim succeeds without duplicating the coin.
       await recipient.wallet.claimReceivedStamp({
@@ -810,10 +816,10 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         stampSecret: recipientStampSecret,
         ephemeralPoint: proof.ephemeralPoint,
         childIndex,
-        txid: stampPayment.txid,
-        vout: stampPayment.vout,
-        value: 100_000n,
-        expectedBranchRoot: stampPayment.branchRootHex,
+        txid: firstMember.txid,
+        vout: firstMember.vout,
+        value: firstMember.valueAtoms,
+        expectedBranchRoot: firstMember.branchRootHex,
       })
 
       // CRITICAL SECURITY INVARIANT: serialized StoredState / localStorage JSON MUST contain
@@ -832,43 +838,39 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       expect(persistedJson).not.toContain(toHex(recipientStampSecret))
       expect(persistedJson).not.toContain(childSecretHex)
 
-      // Spend the claimed stealth stamp coin and cryptographically verify BIP340 Schnorr signature!
+      // Spend across the claimed stealth stamp coins and cryptographically verify every BIP340 Schnorr signature!
       const spend = await recipient.wallet.signCustomTransaction({
-        outputs: [{ kind: 'spendable', value: 4_000n, root: destRoot }],
+        outputs: [{ kind: 'spendable', value: 70_000n, root: destRoot }],
         skipSync: true,
       })
-      const stampTx = decodeLotusTransaction(chain, stampPayment.rawBytes)
       const spendTx = decodeLotusTransaction(chain, spend.rawBytes)
-      const stampInputIdx = spendTx.inputs.findIndex(
-        inp =>
-          inp.kind === 'spend' && toHex(inp.prevTxid) === stampPayment.txid,
-      )
-      expect(stampInputIdx).toBeGreaterThanOrEqual(0)
-      const spendInput = spendTx.inputs[stampInputIdx]!
-      if (spendInput.kind === 'spend') {
-        const witness = spendInput.witnesses[0]!
-        expect(witness.arguments).toHaveLength(2)
-        const [signature, xOnlyPubkey] = witness.arguments
-        expect(
-          verifyLotusSignature(
-            chain,
-            spendTx,
-            spendTx.inputs.map(inp => {
-              if (
-                inp.kind === 'spend' &&
-                toHex(inp.prevTxid) === stampPayment.txid
-              ) {
-                return stampTx.outputs[stampPayment.vout]!
-              }
-              throw new Error('unexpected input')
-            }),
-            { inputIndex: stampInputIdx, witnessIndex: 0 },
-            signature!,
-            xOnlyPubkey!,
-          ),
-        ).toBe(true)
+      const prevOuts = spendTx.inputs.map(inp => {
+        if (inp.kind !== 'spend') throw new Error('expected spend input')
+        const prevOut = memberOutputsByTxid.get(toHex(inp.prevTxid))
+        if (!prevOut) throw new Error(`unexpected input ${toHex(inp.prevTxid)}`)
+        return prevOut
+      })
+      expect(prevOuts.length).toBeGreaterThanOrEqual(1)
+      for (let i = 0; i < spendTx.inputs.length; i++) {
+        const spendInput = spendTx.inputs[i]!
+        expect(spendInput.kind).toBe('spend')
+        if (spendInput.kind === 'spend') {
+          const witness = spendInput.witnesses[0]!
+          expect(witness.arguments).toHaveLength(2)
+          const [signature, xOnlyPubkey] = witness.arguments
+          expect(
+            verifyLotusSignature(
+              chain,
+              spendTx,
+              prevOuts,
+              { inputIndex: i, witnessIndex: 0 },
+              signature!,
+              xOnlyPubkey!,
+            ),
+          ).toBe(true)
+        }
       }
-      // Mark the spend confirmed so the next iteration cleanly spends only the next parity stamp.
+      // Mark the spend confirmed and clear remaining claimed coins so the next iteration cleanly tests only the next parity stamp.
       recipient.mock.txStates.set(spend.txid, 'confirmed')
       await recipient.wallet.reconcilePending()
     }
@@ -1276,17 +1278,27 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 0,
       valueAtoms: 80_000n,
     })
-    await payer.markRelaySubmitted(slot1Stamp.txid)
-    await recipient.wallet.claimReceivedStamp({
-      network: 'lotus-regtest',
-      sharedPoint: proof1.sharedPoint,
-      childIndex: 0,
-      txid: slot1Stamp.txid,
-      vout: slot1Stamp.vout,
-      value: 80_000n,
-      expectedBranchRoot: slot1Stamp.branchRootHex,
-      slotIndex: 1,
-    })
+    await payer.markRelaySubmitted(
+      slot1Stamp.memberPayments.map(member => member.txid),
+    )
+    const txOutputsByTxid = new Map<
+      string,
+      ReturnType<typeof decodeLotusTransaction>['outputs'][number]
+    >()
+    for (const member of slot1Stamp.memberPayments) {
+      await recipient.wallet.claimReceivedStamp({
+        network: 'lotus-regtest',
+        sharedPoint: proof1.sharedPoint,
+        childIndex: member.childIndex,
+        txid: member.txid,
+        vout: member.vout,
+        value: member.valueAtoms,
+        expectedBranchRoot: member.branchRootHex,
+        slotIndex: 1,
+      })
+      const decoded = decodeLotusTransaction(chain, member.rawBytes)
+      txOutputsByTxid.set(member.txid, decoded.outputs[member.vout]!)
+    }
 
     // 2. Legacy stamp received for Slot 0 (no slotIndex persisted).
     const legacySlot0Stamp = await payer.payStamp({
@@ -1295,15 +1307,19 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
       childIndex: 1,
       valueAtoms: 60_000n,
     })
-    await recipient.wallet.claimReceivedStamp({
-      network: 'lotus-regtest',
-      sharedPoint: proof0.sharedPoint,
-      childIndex: 1,
-      txid: legacySlot0Stamp.txid,
-      vout: legacySlot0Stamp.vout,
-      value: 60_000n,
-      expectedBranchRoot: legacySlot0Stamp.branchRootHex,
-    })
+    for (const member of legacySlot0Stamp.memberPayments) {
+      await recipient.wallet.claimReceivedStamp({
+        network: 'lotus-regtest',
+        sharedPoint: proof0.sharedPoint,
+        childIndex: member.childIndex,
+        txid: member.txid,
+        vout: member.vout,
+        value: member.valueAtoms,
+        expectedBranchRoot: member.branchRootHex,
+      })
+      const decoded = decodeLotusTransaction(chain, member.rawBytes)
+      txOutputsByTxid.set(member.txid, decoded.outputs[member.vout]!)
+    }
 
     const persisted = JSON.parse(recipient.store.load() ?? '{}') as {
       claimedStamps?: Array<{ txid: string; slotIndex?: number }>
@@ -1316,26 +1332,23 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
         ?.slotIndex,
     ).toBeUndefined()
 
-    // 3. Spend BOTH stamps together in one transaction (verifying both BIP340 Schnorr signatures).
+    // 3. Spend BOTH stamps together in one transaction (verifying every BIP340 Schnorr signature).
     const spend = await recipient.wallet.signCustomTransaction({
-      outputs: [{ kind: 'spendable', value: 120_000n, root: destRoot }],
+      outputs: [{ kind: 'spendable', value: 100_000n, root: destRoot }],
       skipSync: true,
     })
     expect(observedSlotIndices).toContain(1)
     expect(observedSlotIndices).toContain(undefined)
 
-    const tx1 = decodeLotusTransaction(chain, slot1Stamp.rawBytes)
-    const tx0 = decodeLotusTransaction(chain, legacySlot0Stamp.rawBytes)
     const spendTx = decodeLotusTransaction(chain, spend.rawBytes)
     const prevOuts = spendTx.inputs.map(inp => {
       if (inp.kind !== 'spend') throw new Error('expected spend input')
       const prevTxid = toHex(inp.prevTxid)
-      if (prevTxid === slot1Stamp.txid) return tx1.outputs[slot1Stamp.vout]!
-      if (prevTxid === legacySlot0Stamp.txid)
-        return tx0.outputs[legacySlot0Stamp.vout]!
-      throw new Error(`unexpected input ${prevTxid}`)
+      const prevOut = txOutputsByTxid.get(prevTxid)
+      if (!prevOut) throw new Error(`unexpected input ${prevTxid}`)
+      return prevOut
     })
-    expect(prevOuts).toHaveLength(2)
+    expect(prevOuts.length).toBeGreaterThanOrEqual(2)
     for (let i = 0; i < spendTx.inputs.length; i++) {
       const inp = spendTx.inputs[i]!
       expect(inp.kind).toBe('spend')
@@ -1352,6 +1365,307 @@ describe('Lotus v7 DM stamps, unconfirmed-change chaining, claiming, Forum & Gro
           ),
         ).toBe(true)
       }
+    }
+  })
+
+  it('splits 1 XPI DM stamp into >= 2 separate signed transactions with distinct childIndex, distinct stealth roots, non-overlapping UTXOs, randomized non-equal sub-amounts, and full incoming claim', async () => {
+    const sender = await createFundedWallet({
+      seedFill: 0x61,
+      initialAtoms: 2_000_000n,
+    })
+    // Fund the sender with 3 distinct confirmed UTXOs.
+    const receiveRoot = lotusAddressRoot(
+      'regtest',
+      sender.wallet.identity.displayAddress,
+    )
+    sender.mock.utxosByRoot.set(receiveRoot, [
+      {
+        txid: 'a1'.repeat(32),
+        outIdx: 0,
+        value: 2_000_000n,
+        height: 10,
+        coinbase: false,
+      },
+      {
+        txid: 'a2'.repeat(32),
+        outIdx: 0,
+        value: 1_500_000n,
+        height: 11,
+        coinbase: false,
+      },
+      {
+        txid: 'a3'.repeat(32),
+        outIdx: 0,
+        value: 1_200_000n,
+        height: 12,
+        coinbase: false,
+      },
+    ])
+    await sender.wallet.reconcilePending()
+
+    const recipientStampSecret = new Uint8Array(32).fill(0x62)
+    const recipientStampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(recipientStampSecret),
+    }
+    const proof = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey: recipientStampKey,
+    })
+    const payloadDigest = new Uint8Array(32).fill(0x63)
+
+    const payer = new LotusStampPayer(sender.wallet)
+    const minimum = await payer.minimumPaymentAtoms()
+    const totalStampAtoms = 1_000_000n // 1 XPI
+
+    const payment = await payer.payStamp({
+      stampKey: recipientStampKey,
+      sharedPoint: proof.sharedPoint,
+      childIndex: 0,
+      valueAtoms: totalStampAtoms,
+      payloadDigest,
+    })
+
+    // Strict multi-transaction amount-hiding assertions.
+    expect(payment.members.length).toBeGreaterThanOrEqual(2)
+    expect(payment.rawTransactions).toHaveLength(payment.members.length)
+    expect(payment.memberPayments).toHaveLength(payment.members.length)
+    expect(payment.valueAtoms).toBe(totalStampAtoms)
+
+    const seenTxids = new Set<string>()
+    const seenRoots = new Set<string>()
+    const seenInputs = new Set<string>()
+    let sumValues = 0n
+    const chain = lotusChain('regtest')
+    const memberAmounts: bigint[] = []
+
+    for (let i = 0; i < payment.memberPayments.length; i++) {
+      const member = payment.memberPayments[i]!
+      expect(member.childIndex).toBe(i)
+      expect(member.paymentMember.childIndex).toBe(i)
+      expect(member.valueAtoms).toBeGreaterThanOrEqual(minimum)
+      expect(member.valueAtoms).toBeLessThan(totalStampAtoms)
+      memberAmounts.push(member.valueAtoms)
+      sumValues += member.valueAtoms
+
+      expect(seenTxids.has(member.txid)).toBe(false)
+      seenTxids.add(member.txid)
+      expect(seenRoots.has(member.branchRootHex)).toBe(false)
+      seenRoots.add(member.branchRootHex)
+
+      const expectedRoot = deriveLotusStampBranchRoot({
+        network: 'lotus-regtest',
+        stampKey: recipientStampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: i,
+      }).branchRootHex
+      expect(member.branchRootHex).toBe(expectedRoot)
+      expect(toHex(member.paymentMember.commitment!)).toBe(
+        toHex(paymentCommitment(payloadDigest, i)),
+      )
+
+      const decoded = decodeLotusTransaction(chain, member.rawBytes)
+      expect(decoded.outputs.length).toBeGreaterThanOrEqual(2) // stamp + geometric change
+      const paidOut = decoded.outputs[member.vout]!
+      expect(paidOut.value).toBe(member.valueAtoms)
+      expect(paidOut.branches.map(toHex)).toEqual([expectedRoot])
+      for (const inp of decoded.inputs) {
+        expect(inp.kind).toBe('spend')
+        if (inp.kind === 'spend') {
+          const outpoint = `${toHex(inp.prevTxid)}:${inp.prevIndex}`
+          expect(seenInputs.has(outpoint)).toBe(false)
+          seenInputs.add(outpoint)
+        }
+      }
+    }
+    expect(sumValues).toBe(totalStampAtoms)
+    // Randomized non-equal sub-amounts (never equal halves/thirds).
+    expect(new Set(memberAmounts).size).toBeGreaterThan(1)
+
+    // Recipient claims ALL incoming Lotus stamp members via claimIncomingLotusStamps and spends them.
+    const recipient = await createFundedWallet({
+      seedFill: 0x64,
+      initialAtoms: 0n,
+    })
+    recipient.wallet.setStampKeyDeriver(
+      ({ network, sharedPoint, childIndex }) => {
+        const derived = deriveLotusStampSecret({
+          network,
+          lotusNetwork: 'regtest',
+          stampSecret: recipientStampSecret,
+          sharedPoint,
+          childIndex,
+        })
+        return derived.secret
+      },
+    )
+    for (const member of payment.memberPayments) {
+      recipient.mock.utxosByRoot.set(member.branchRootHex, [
+        {
+          txid: member.txid,
+          outIdx: member.vout,
+          value: member.valueAtoms,
+          height: 15,
+          coinbase: false,
+        },
+      ])
+    }
+    const receipts = await claimIncomingLotusStamps({
+      lotusWallet: recipient.wallet,
+      digest: toHex(payloadDigest),
+      stampSharedPoint: toHex(proof.sharedPoint),
+      stampPayments: payment.memberPayments.map(member => ({
+        network: 'lotus-regtest',
+        txHash: member.txid,
+        vout: member.vout,
+        destinationAddress: member.branchRootHex,
+        valueWei: member.valueAtoms,
+        childIndex: member.childIndex,
+      })),
+    })
+    expect(receipts).toHaveLength(payment.memberPayments.length)
+    expect(
+      receipts.reduce((sum, r) => sum + (r.receivedAmountWei ?? 0n), 0n),
+    ).toBe(totalStampAtoms)
+    expect(await recipient.wallet.getBalance()).toBe(totalStampAtoms)
+  })
+
+  it('splits into >= 2 transactions even with asymmetric UTXOs, and falls back to 1 transaction when only 1 UTXO or value < 2 * minimumPayment', async () => {
+    const stampKey = {
+      keyType: 1,
+      keyBytes: compressedPubkeyOf(new Uint8Array(32).fill(0x65)),
+    }
+    const proof = createCanonicalStampProof({
+      network: 'lotus-regtest',
+      stampKey,
+    })
+
+    // Case 1: Asymmetric UTXOs ([1_000_000n, 15_000n]) with 100_000n stamp -> still splits into 2 txs!
+    {
+      const { wallet, mock } = await createFundedWallet({
+        seedFill: 0x66,
+        initialAtoms: 1_000_000n,
+      })
+      const root = lotusAddressRoot('regtest', wallet.identity.displayAddress)
+      mock.utxosByRoot.set(root, [
+        {
+          txid: 'b1'.repeat(32),
+          outIdx: 0,
+          value: 1_000_000n,
+          height: 10,
+          coinbase: false,
+        },
+        {
+          txid: 'b2'.repeat(32),
+          outIdx: 0,
+          value: 15_000n,
+          height: 11,
+          coinbase: false,
+        },
+      ])
+      await wallet.reconcilePending()
+      const payer = new LotusStampPayer(wallet)
+      const paid = await payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 0,
+        valueAtoms: 100_000n,
+      })
+      expect(paid.members).toHaveLength(2)
+      expect(
+        paid.memberPayments.reduce((sum, m) => sum + m.valueAtoms, 0n),
+      ).toBe(100_000n)
+    }
+
+    // Case 1b: Asymmetric UTXOs where 2nd UTXO is smaller than a 1-input tx fee -> falls back to 1 tx.
+    {
+      const { wallet, mock } = await createFundedWallet({
+        seedFill: 0x69,
+        initialAtoms: 1_000_000n,
+      })
+      const root = lotusAddressRoot('regtest', wallet.identity.displayAddress)
+      mock.utxosByRoot.set(root, [
+        {
+          txid: 'd1'.repeat(32),
+          outIdx: 0,
+          value: 1_000_000n,
+          height: 10,
+          coinbase: false,
+        },
+        {
+          txid: 'd2'.repeat(32),
+          outIdx: 0,
+          value: 3_000n,
+          height: 11,
+          coinbase: false,
+        },
+      ])
+      await wallet.reconcilePending()
+      const payer = new LotusStampPayer(wallet)
+      const paid = await payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 0,
+        valueAtoms: 100_000n,
+      })
+      expect(paid.members).toHaveLength(1)
+      expect(paid.valueAtoms).toBe(100_000n)
+    }
+
+    // Case 2: Only 1 UTXO -> gracefully falls back to 1 transaction.
+    {
+      const { wallet } = await createFundedWallet({
+        seedFill: 0x67,
+        initialAtoms: 500_000n,
+      })
+      const payer = new LotusStampPayer(wallet)
+      const paid = await payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 0,
+        valueAtoms: 100_000n,
+      })
+      expect(paid.members).toHaveLength(1)
+      expect(paid.rawTransactions).toHaveLength(1)
+      expect(paid.valueAtoms).toBe(100_000n)
+    }
+
+    // Case 3: >= 2 UTXOs, but valueAtoms < 2 * minimumPayment -> gracefully falls back to 1 transaction.
+    {
+      const { wallet, mock } = await createFundedWallet({
+        seedFill: 0x68,
+        initialAtoms: 500_000n,
+      })
+      const root = lotusAddressRoot('regtest', wallet.identity.displayAddress)
+      mock.utxosByRoot.set(root, [
+        {
+          txid: 'c1'.repeat(32),
+          outIdx: 0,
+          value: 500_000n,
+          height: 10,
+          coinbase: false,
+        },
+        {
+          txid: 'c2'.repeat(32),
+          outIdx: 0,
+          value: 500_000n,
+          height: 11,
+          coinbase: false,
+        },
+      ])
+      await wallet.reconcilePending()
+      const payer = new LotusStampPayer(wallet)
+      const minimum = await payer.minimumPaymentAtoms()
+      const smallValue = minimum + 100n
+      expect(smallValue).toBeLessThan(2n * minimum)
+      const paid = await payer.payStamp({
+        stampKey,
+        sharedPoint: proof.sharedPoint,
+        childIndex: 0,
+        valueAtoms: smallValue,
+      })
+      expect(paid.members).toHaveLength(1)
+      expect(paid.valueAtoms).toBe(smallValue)
     }
   })
 })
