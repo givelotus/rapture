@@ -265,6 +265,7 @@ export async function resolveLotusGroupWritePayer(
         raw: built.raw,
       }
     },
+    withSyncSnapshot: fn => activeWallet.withSyncSnapshot(fn),
     markSubmitted: txid => activeWallet.markRelaySubmitted(txid),
     releaseIfUnknown: txid => activeWallet.releaseIfUnknown(txid),
   }
@@ -424,11 +425,15 @@ export function wrapDirectMessagesWithLotusPayer<
       }
       const route = await selectOutgoingDmStampRoute(options)
       if (route.kind === 'lotus') {
-        return directMessages.send({
-          ...params,
-          lotusStampPayer: route.payer,
-          lotusStampPayerForNetwork,
-        })
+        const runSend = () =>
+          directMessages.send({
+            ...params,
+            lotusStampPayer: route.payer,
+            lotusStampPayerForNetwork,
+          })
+        return typeof route.wallet.withSyncSnapshot === 'function'
+          ? route.wallet.withSyncSnapshot(runSend)
+          : runSend()
       }
       return directMessages.send({ ...params, lotusStampPayerForNetwork })
     },

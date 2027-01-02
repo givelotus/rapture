@@ -135,6 +135,11 @@ export class LotusStampPayer {
     return this.wallet.minimumPaymentAtoms()
   }
 
+  /** Reuse a single UTXO discovery sync and fee rate across operations in `fn`. */
+  withSyncSnapshot<T>(fn: () => Promise<T>): Promise<T> {
+    return this.wallet.withSyncSnapshot(fn)
+  }
+
   /**
    * Build and sign a Lotus v7 transaction paying `valueAtoms` to the recipient's T3a-derived
    * 32-byte keyhash branch root. Records inputs as reserved and local self-change as spendable

@@ -192,7 +192,8 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
       },
     }
 
-    // 1. Relay advertises Lotus -> outgoing paid DM receives LotusStampPayer
+    // 1. Relay advertises Lotus -> outgoing paid DM receives LotusStampPayer and runs inside withSyncSnapshot
+    const snapshotSpy = jest.spyOn(wallet, 'withSyncSnapshot')
     const lotusWrapped = wrapDirectMessagesWithLotusPayer(
       baseDirectMessages as never,
       {
@@ -209,6 +210,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
     })
     expect(seenPayers[0]).toBeInstanceOf(LotusStampPayer)
     expect(seenPayers[0]?.chainIdentifier).toBe('lotus-regtest')
+    expect(snapshotSpy).toHaveBeenCalledTimes(1)
 
     // 2. Free DM (stampValue === 0n) does NOT attach LotusStampPayer
     await lotusWrapped.send({

@@ -110,6 +110,8 @@ import {
 /** BIP44 account under the Bitcoin-family domain root: SLIP-44 coin type 10605 (Lotus). */
 export { LOTUS_ACCOUNT_PATH, LOTUS_COINBASE_MATURITY }
 const ADDRESS_GAP = 20
+const DEFAULT_SYNC_CACHE_TTL_MS = 15_000
+const DEFAULT_FEE_RATE_CACHE_TTL_MS = 30_000
 
 /** The network a registry row lets the wallet build for, or an explicit refusal. */
 export function lotusNetworkOf(chainIdentifier: string): LotusNetwork {
@@ -913,6 +915,12 @@ export class LotusWallet implements NativeWalletHandle {
   private syncSnapshotDepth = 0
   private syncSnapshotFresh = false
   private snapshotFeeRate: LotusFeeRate | null = null
+  private lastSyncAtMs = 0
+  private cachedFeeRate: LotusFeeRate | null = null
+  private cachedFeeRateAtMs = 0
+  private readonly syncCacheTtlMs: number
+  private readonly feeRateCacheTtlMs: number
+  private readonly now: () => number
   private paymentCodeScanKey: string | undefined
   private recoveredPaymentCodeCoins: LotusCoin[] = []
   private state: StoredState
@@ -949,12 +957,26 @@ export class LotusWallet implements NativeWalletHandle {
     deriveStampKey?: LotusStampKeyDeriver,
     allowUnconfirmedIncoming = false,
     watchedIdentities?: readonly LotusWatchedIdentity[],
+    cacheOptions?: {
+      readonly syncCacheTtlMs?: number
+      readonly feeRateCacheTtlMs?: number
+      readonly now?: () => number
+    },
   ) {
     this.chainIdentifier = chainIdentifier
     this.networkId = chainIdentifier
     this.state = parseState(undefined, chainIdentifier, checkpoint)
     this.stampKeyDeriver = deriveStampKey
     this.allowUnconfirmedIncoming = allowUnconfirmedIncoming
+    this.syncCacheTtlMs = Math.max(
+      0,
+      cacheOptions?.syncCacheTtlMs ?? DEFAULT_SYNC_CACHE_TTL_MS,
+    )
+    this.feeRateCacheTtlMs = Math.max(
+      0,
+      cacheOptions?.feeRateCacheTtlMs ?? DEFAULT_FEE_RATE_CACHE_TTL_MS,
+    )
+    this.now = cacheOptions?.now ?? (() => Date.now())
     this.paymentCode = paymentCodeKeys.code
     this.paymentCodeScanSecret = paymentCodeKeys.scanSecret
     this.paymentCodeSpendSecret = paymentCodeKeys.spendSecret
@@ -989,6 +1011,9 @@ export class LotusWallet implements NativeWalletHandle {
     this.recoveredPaymentCodeCoins = []
     this.syncSnapshotFresh = false
     this.snapshotFeeRate = null
+    this.lastSyncAtMs = 0
+    this.cachedFeeRate = null
+    this.cachedFeeRateAtMs = 0
   }
 
   /** Alias for {@link close}. */
@@ -1014,6 +1039,7 @@ export class LotusWallet implements NativeWalletHandle {
     const previous = this.watchedIdentities.get(registered.root)
     previous?.secret?.fill(0)
     this.watchedIdentities.set(registered.root, registered)
+    this.invalidateSyncCache()
     return { address: registered.address, root: registered.root }
   }
 
@@ -1038,6 +1064,7 @@ export class LotusWallet implements NativeWalletHandle {
     for (const [root, entry] of next) {
       this.watchedIdentities.set(root, entry)
     }
+    this.invalidateSyncCache()
   }
 
   /** Lotus Type-1 keyhash addresses currently watched for static identity keys. */
@@ -1113,7 +1140,10 @@ export class LotusWallet implements NativeWalletHandle {
 
   /** Allow or disallow spending unfrozen mempool outputs paying receive/change addresses. */
   setAllowUnconfirmedIncoming(allow: boolean): void {
-    this.allowUnconfirmedIncoming = allow
+    if (this.allowUnconfirmedIncoming !== allow) {
+      this.allowUnconfirmedIncoming = allow
+      this.invalidateSyncCache()
+    }
   }
 
   /**
@@ -1138,6 +1168,12 @@ export class LotusWallet implements NativeWalletHandle {
     watchedIdentities?: readonly LotusWatchedIdentity[]
     /** When true, unfrozen mempool incoming outputs are immediately spendable for chained txs. */
     allowUnconfirmedIncoming?: boolean
+    /** Short-lived UTXO discovery cache TTL in ms (default 15_000; set 0 to disable). */
+    syncCacheTtlMs?: number
+    /** Short-lived relay fee-rate cache TTL in ms (default 30_000; set 0 to disable). */
+    feeRateCacheTtlMs?: number
+    /** Optional clock source in ms (default `Date.now`), primarily for deterministic tests. */
+    now?: () => number
   }): Promise<LotusWallet> {
     const network = lotusNetworkOf(params.chainIdentifier)
     const pinned = getChainRegistryEntry(
@@ -1174,6 +1210,11 @@ export class LotusWallet implements NativeWalletHandle {
       params.deriveStampKey,
       params.allowUnconfirmedIncoming,
       params.watchedIdentities,
+      {
+        syncCacheTtlMs: params.syncCacheTtlMs,
+        feeRateCacheTtlMs: params.feeRateCacheTtlMs,
+        now: params.now,
+      },
     )
     wallet.store = params.storeFor(wallet.addressAt(0, 0), params.checkpoint)
     wallet.reload()
@@ -1328,7 +1369,7 @@ export class LotusWallet implements NativeWalletHandle {
   /** Mined, unclaimed coins. A pending send's change is counted once it is mined. */
   async getBalance(): Promise<bigint> {
     await this.finishPending().catch(() => undefined)
-    await this.sync()
+    await this.sync(this.syncSnapshotDepth === 0)
     return this.unreservedBalance()
   }
 
@@ -1405,27 +1446,66 @@ export class LotusWallet implements NativeWalletHandle {
     return minimumPayment(await this.currentFeeRate())
   }
 
+  private invalidateSyncCache(): void {
+    this.lastSyncAtMs = 0
+    this.syncSnapshotFresh = false
+  }
+
+  private invalidateFeeRateCache(): void {
+    this.cachedFeeRate = null
+    this.cachedFeeRateAtMs = 0
+    this.snapshotFeeRate = null
+  }
+
+  private isSyncCacheFresh(): boolean {
+    return (
+      this.syncCacheTtlMs > 0 &&
+      this.lastSyncAtMs > 0 &&
+      this.now() - this.lastSyncAtMs < this.syncCacheTtlMs
+    )
+  }
+
+  private isFeeRateCacheFresh(): boolean {
+    return (
+      this.feeRateCacheTtlMs > 0 &&
+      this.cachedFeeRate !== null &&
+      this.cachedFeeRateAtMs > 0 &&
+      this.now() - this.cachedFeeRateAtMs < this.feeRateCacheTtlMs
+    )
+  }
+
   /**
    * The node's relay fee rate (atoms per 1,000 cost units), read now. A network read: never
    * call it inside the critical section. Throws `LotusFeeUnavailableError` when the node
    * reports none, before anything is signed.
    */
-  private async currentFeeRate(): Promise<LotusFeeRate> {
-    if (
-      this.syncSnapshotDepth > 0 &&
-      this.syncSnapshotFresh &&
-      this.snapshotFeeRate !== null
-    ) {
-      const tip = this.confirmedCoinTip
+  private async currentFeeRate(force = false): Promise<LotusFeeRate> {
+    const tip = this.confirmedCoinTip
+    const matchesTip = (rate: LotusFeeRate) =>
+      !tip || (rate.height === tip.height && rate.blockId === tip.blockId)
+    if (!force) {
       if (
-        !tip ||
-        (this.snapshotFeeRate.height === tip.height &&
-          this.snapshotFeeRate.blockId === tip.blockId)
+        this.syncSnapshotDepth > 0 &&
+        this.syncSnapshotFresh &&
+        this.snapshotFeeRate !== null &&
+        matchesTip(this.snapshotFeeRate)
       ) {
         return this.snapshotFeeRate
       }
+      if (
+        this.isFeeRateCacheFresh() &&
+        this.cachedFeeRate !== null &&
+        matchesTip(this.cachedFeeRate)
+      ) {
+        if (this.syncSnapshotDepth > 0 && this.syncSnapshotFresh) {
+          this.snapshotFeeRate = this.cachedFeeRate
+        }
+        return this.cachedFeeRate
+      }
     }
     const rate = await requireLotusFeeRate(this.indexer, this.chainBinding())
+    this.cachedFeeRate = rate
+    this.cachedFeeRateAtMs = this.now()
     if (this.syncSnapshotDepth > 0 && this.syncSnapshotFresh) {
       this.snapshotFeeRate = rate
     }
@@ -1459,7 +1539,7 @@ export class LotusWallet implements NativeWalletHandle {
     if (!refusal) return new NativeTransactionRefusedError(reason)
     try {
       await this.sync(true)
-      const feeRate = await this.currentFeeRate()
+      const feeRate = await this.currentFeeRate(true)
       const requote = await this.exclusive(async () => {
         this.assertFeeRateMatchesCoinTip(feeRate)
         return planLotusOutputs(this.coinList, outputs, feeRate)
@@ -1534,6 +1614,10 @@ export class LotusWallet implements NativeWalletHandle {
     params: LotusNativeSendParams,
     recipientRoot: string,
     reserve?: bigint,
+    retryOptions?: {
+      readonly forceSync?: boolean
+      readonly isStaleRetry?: boolean
+    },
   ): Promise<{
     readonly transaction: ChainTransaction
     readonly value: bigint
@@ -1543,12 +1627,25 @@ export class LotusWallet implements NativeWalletHandle {
     const target = params.value
     const commitment = params.commitment && new Uint8Array(params.commitment)
     if (commitment !== undefined) lotusCommitmentOutput(commitment)
+    const forceSync = retryOptions?.forceSync === true
     // Earlier sends are finished or stay claimed; either way their coins are not chosen again.
     await this.finishPending()
-    await this.sync()
-    const feeRate = await this.currentFeeRate()
-    const { signed, value, paidFee, paymentOutputs } = await this.exclusive(
-      async () => {
+    let usedCachedSync = await this.sync(forceSync)
+    const forceFeeRate =
+      forceSync || (this.syncSnapshotDepth === 0 && params.maxFee !== undefined)
+    let feeRate = await this.currentFeeRate(forceFeeRate)
+    if (
+      usedCachedSync &&
+      this.confirmedCoinTip &&
+      (feeRate.height !== this.confirmedCoinTip.height ||
+        feeRate.blockId !== this.confirmedCoinTip.blockId)
+    ) {
+      this.invalidateSyncCache()
+      usedCachedSync = await this.sync(true)
+      feeRate = await this.currentFeeRate(true)
+    }
+    const planAndSign = async () =>
+      this.exclusive(async () => {
         this.assertFeeRateMatchesCoinTip(feeRate)
         const budget =
           reserve === undefined
@@ -1638,12 +1735,32 @@ export class LotusWallet implements NativeWalletHandle {
           paidFee: plan.fee,
           paymentOutputs,
         }
-      },
-    )
+      })
+    let planned: Awaited<ReturnType<typeof planAndSign>>
+    try {
+      planned = await planAndSign()
+    } catch (error) {
+      if (
+        usedCachedSync &&
+        (error instanceof NativeReserveExceededError ||
+          (error instanceof Error &&
+            error.message ===
+              'Insufficient funds for this amount and its network fee'))
+      ) {
+        this.invalidateSyncCache()
+        usedCachedSync = await this.sync(true)
+        feeRate = await this.currentFeeRate(forceFeeRate)
+        planned = await planAndSign()
+      } else {
+        throw error
+      }
+    }
+    const { signed, value, paidFee, paymentOutputs } = planned
     const transaction: ChainTransaction = {
       txHash: signed.txid,
       rawTransactions: [signed.raw],
     }
+    let retryAfterStaleRefusal = false
     try {
       await params.onSigned?.(transaction)
       await this.indexer.broadcast(signed.raw, signed.txid)
@@ -1655,6 +1772,8 @@ export class LotusWallet implements NativeWalletHandle {
         })
         throw this.unresolved
       }
+      this.invalidateSyncCache()
+      this.invalidateFeeRateCache()
       // The recorded bytes were exposed (onSigned or another tab) before this node's refusal.
       // As in finishPending, reread their state before releasing the claim.
       let state: 'confirmed' | 'pending' | 'unknown'
@@ -1669,17 +1788,31 @@ export class LotusWallet implements NativeWalletHandle {
       }
       if (state === 'unknown') {
         await this.exclusive(async () => this.dropPending(signed.txid, false))
-        throw await this.refusalAfterRelease(
-          reason.reason,
-          paidFee,
-          paymentOutputs,
-        )
+        if (
+          !retryOptions?.isStaleRetry &&
+          usedCachedSync &&
+          !lotusFeeRefusal(reason.reason)
+        ) {
+          retryAfterStaleRefusal = true
+        } else {
+          throw await this.refusalAfterRelease(
+            reason.reason,
+            paidFee,
+            paymentOutputs,
+          )
+        }
       }
       // Mined: settled now. In the mempool: the record and its claim stay until it is mined.
       if (state === 'confirmed')
         await this.exclusive(async () => this.dropPending(signed.txid, true))
     } finally {
       this.inFlight.delete(signed.txid)
+    }
+    if (retryAfterStaleRefusal) {
+      return this.sendKeyhashNative(params, recipientRoot, reserve, {
+        forceSync: true,
+        isStaleRetry: true,
+      })
     }
     return { transaction, value }
   }
@@ -1728,22 +1861,28 @@ export class LotusWallet implements NativeWalletHandle {
    * delivers the signed bytes to the relay and may call {@link releaseIfUnknown} if the relay
    * refuses the transaction before admission.
    */
-  async signCustomTransaction(params: {
-    readonly outputs: readonly LotusOutputSpec[]
-    readonly label?: string
-    readonly recordValue?: bigint
-    readonly broadcast?: boolean
-    readonly maxFee?: bigint
-    readonly minimumRemainingBalance?: bigint
-    readonly skipSync?: boolean
-    readonly onSigned?: (signed: ChainTransaction) => Promise<void>
-    readonly relayStamp?: {
-      readonly id: string
-      readonly freeze: (
-        signed: SignedLotusWalletTransaction,
-      ) => Promise<Omit<LotusRelayStampAttempt, 'txid'>>
-    }
-  }): Promise<SignedLotusWalletTransaction> {
+  async signCustomTransaction(
+    params: {
+      readonly outputs: readonly LotusOutputSpec[]
+      readonly label?: string
+      readonly recordValue?: bigint
+      readonly broadcast?: boolean
+      readonly maxFee?: bigint
+      readonly minimumRemainingBalance?: bigint
+      readonly skipSync?: boolean
+      readonly onSigned?: (signed: ChainTransaction) => Promise<void>
+      readonly relayStamp?: {
+        readonly id: string
+        readonly freeze: (
+          signed: SignedLotusWalletTransaction,
+        ) => Promise<Omit<LotusRelayStampAttempt, 'txid'>>
+      }
+    },
+    retryOptions?: {
+      readonly forceSync?: boolean
+      readonly isStaleRetry?: boolean
+    },
+  ): Promise<SignedLotusWalletTransaction> {
     if (params.outputs.length === 0)
       throw new RangeError('At least one output is required')
     const reserve = params.minimumRemainingBalance
@@ -1755,137 +1894,173 @@ export class LotusWallet implements NativeWalletHandle {
       (params.broadcast || !/^[0-9a-f]{32}$/.test(relayStamp.id))
     )
       throw new Error('Invalid relay stamp reservation')
-    if (!params.skipSync) {
+    const forceSync = retryOptions?.forceSync === true
+    let usedCachedSync = false
+    if (!params.skipSync || forceSync) {
       await this.finishPending().catch(() => undefined)
-      await this.sync()
+      usedCachedSync = await this.sync(forceSync)
     }
-    const feeRate = await this.currentFeeRate()
-    const result = await this.exclusive(async () => {
-      const existingRelayStamp = relayStamp
-        ? this.state.relayStamps?.[relayStamp.id]
-        : undefined
-      if (existingRelayStamp) {
-        const releasedUnpaid =
-          existingRelayStamp.outcome === 'dead' &&
-          !this.state.pending.some(
-            row => row.txid === existingRelayStamp.txid,
-          ) &&
-          !this.state.sends.some(row => row.txid === existingRelayStamp.txid)
-        if (!releasedUnpaid) throw new LotusRelayStampExistsError()
-      }
-      this.assertFeeRateMatchesCoinTip(feeRate)
-      const plan = planLotusOutputs(this.coinList, params.outputs, feeRate)
-      if (params.maxFee !== undefined && plan.fee > params.maxFee)
-        throw new NativeFeeExceededError(plan.fee)
-      if (reserve !== undefined) {
-        const balance = this.unreservedBalance()
-        const required =
-          reserve + sumLotusNativeAmounts(params.outputs, 'output') + plan.fee
-        if (balance < required)
-          throw new NativeReserveExceededError(balance, required)
-      }
-      const changeIndex = this.state.changeIndex
-      const finalOutputs: LotusOutputSpec[] = [...params.outputs]
-      let changeOutput:
-        | {
-            readonly outIdx: number
-            readonly value: bigint
-            readonly root: string
-            readonly changeIndex: number
-          }
-        | undefined
-      const changeOutputs: PendingChangeOutput[] = []
-      if (plan.change !== undefined) {
-        const changeRoot = this.rootAt(1, changeIndex)
-        const outIdx = finalOutputs.length
-        finalOutputs.push({
-          kind: 'spendable',
-          value: plan.change,
-          root: changeRoot,
-        })
-        changeOutputs.push({
-          outIdx,
-          value: plan.change.toString(),
-          changeIndex,
-        })
-        changeOutput = {
-          outIdx,
-          value: plan.change,
-          root: changeRoot,
-          changeIndex,
+    const forceFeeRate =
+      forceSync || (this.syncSnapshotDepth === 0 && params.maxFee !== undefined)
+    let feeRate = await this.currentFeeRate(forceFeeRate)
+    if (
+      usedCachedSync &&
+      this.confirmedCoinTip &&
+      (feeRate.height !== this.confirmedCoinTip.height ||
+        feeRate.blockId !== this.confirmedCoinTip.blockId)
+    ) {
+      this.invalidateSyncCache()
+      usedCachedSync = await this.sync(true)
+      feeRate = await this.currentFeeRate(true)
+    }
+    const planAndSign = async () =>
+      this.exclusive(async () => {
+        const existingRelayStamp = relayStamp
+          ? this.state.relayStamps?.[relayStamp.id]
+          : undefined
+        if (existingRelayStamp) {
+          const releasedUnpaid =
+            existingRelayStamp.outcome === 'dead' &&
+            !this.state.pending.some(
+              row => row.txid === existingRelayStamp.txid,
+            ) &&
+            !this.state.sends.some(row => row.txid === existingRelayStamp.txid)
+          if (!releasedUnpaid) throw new LotusRelayStampExistsError()
         }
-      }
-      const tx = await this.withResolvedInputSecrets(plan.inputs, inputs =>
-        signKeyhashTransaction({
-          network: this.network,
-          inputs,
-          outputs: finalOutputs,
-        }),
-      )
-      const recordValue =
-        params.recordValue ??
-        params.outputs.reduce((sum, out) => sum + out.value, 0n)
-      const signed: SignedLotusWalletTransaction = {
-        txid: tx.txid,
-        txhash: tx.txhash,
-        raw: tx.raw,
-        rawBytes: fromHex(tx.raw),
-        size: tx.size,
-        fee: plan.fee,
-        inputs: plan.inputs.map(({ txid, outIdx, value }) => ({
-          txid,
-          outIdx,
-          value,
-        })),
-        ...(changeOutput ? { changeOutput } : {}),
-      }
-      this.persist({
-        ...this.state,
-        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
-        ...(relayStamp
-          ? {
-              relayStamps: {
-                ...this.state.relayStamps,
-                [relayStamp.id]: {
-                  ...(await relayStamp.freeze(signed)),
-                  txid: signed.txid,
-                },
-              },
+        this.assertFeeRateMatchesCoinTip(feeRate)
+        const plan = planLotusOutputs(this.coinList, params.outputs, feeRate)
+        if (params.maxFee !== undefined && plan.fee > params.maxFee)
+          throw new NativeFeeExceededError(plan.fee)
+        if (reserve !== undefined) {
+          const balance = this.unreservedBalance()
+          const required =
+            reserve + sumLotusNativeAmounts(params.outputs, 'output') + plan.fee
+          if (balance < required)
+            throw new NativeReserveExceededError(balance, required)
+        }
+        const changeIndex = this.state.changeIndex
+        const finalOutputs: LotusOutputSpec[] = [...params.outputs]
+        let changeOutput:
+          | {
+              readonly outIdx: number
+              readonly value: bigint
+              readonly root: string
+              readonly changeIndex: number
             }
-          : {}),
-        pending: [
-          ...this.state.pending,
-          {
-            txid: tx.txid,
-            raw: tx.raw,
-            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
-            ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
-            ...(!params.broadcast ? { relayManaged: true } : {}),
-            createdAt: Date.now(),
-          },
-        ],
-        sends: [
-          ...this.state.sends,
-          {
-            txid: tx.txid,
-            recipient: params.label ?? 'lotus-custom',
-            value: recordValue.toString(),
-            fee: plan.fee.toString(),
-            recordedAt: Date.now(),
-          },
-        ],
+          | undefined
+        const changeOutputs: PendingChangeOutput[] = []
+        if (plan.change !== undefined) {
+          const changeRoot = this.rootAt(1, changeIndex)
+          const outIdx = finalOutputs.length
+          finalOutputs.push({
+            kind: 'spendable',
+            value: plan.change,
+            root: changeRoot,
+          })
+          changeOutputs.push({
+            outIdx,
+            value: plan.change.toString(),
+            changeIndex,
+          })
+          changeOutput = {
+            outIdx,
+            value: plan.change,
+            root: changeRoot,
+            changeIndex,
+          }
+        }
+        const tx = await this.withResolvedInputSecrets(plan.inputs, inputs =>
+          signKeyhashTransaction({
+            network: this.network,
+            inputs,
+            outputs: finalOutputs,
+          }),
+        )
+        const recordValue =
+          params.recordValue ??
+          params.outputs.reduce((sum, out) => sum + out.value, 0n)
+        const signed: SignedLotusWalletTransaction = {
+          txid: tx.txid,
+          txhash: tx.txhash,
+          raw: tx.raw,
+          rawBytes: fromHex(tx.raw),
+          size: tx.size,
+          fee: plan.fee,
+          inputs: plan.inputs.map(({ txid, outIdx, value }) => ({
+            txid,
+            outIdx,
+            value,
+          })),
+          ...(changeOutput ? { changeOutput } : {}),
+        }
+        this.persist({
+          ...this.state,
+          changeIndex:
+            plan.change === undefined ? changeIndex : changeIndex + 1,
+          ...(relayStamp
+            ? {
+                relayStamps: {
+                  ...this.state.relayStamps,
+                  [relayStamp.id]: {
+                    ...(await relayStamp.freeze(signed)),
+                    txid: signed.txid,
+                  },
+                },
+              }
+            : {}),
+          pending: [
+            ...this.state.pending,
+            {
+              txid: tx.txid,
+              raw: tx.raw,
+              inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+              ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
+              ...(!params.broadcast ? { relayManaged: true } : {}),
+              createdAt: Date.now(),
+            },
+          ],
+          sends: [
+            ...this.state.sends,
+            {
+              txid: tx.txid,
+              recipient: params.label ?? 'lotus-custom',
+              value: recordValue.toString(),
+              fee: plan.fee.toString(),
+              recordedAt: Date.now(),
+            },
+          ],
+        })
+        if (params.broadcast) this.inFlight.add(tx.txid)
+        this.syncSnapshotFresh = false
+        this.snapshotFeeRate = null
+        this.rebuildCoinList()
+        return signed
       })
-      if (params.broadcast) this.inFlight.add(tx.txid)
-      this.syncSnapshotFresh = false
-      this.snapshotFeeRate = null
-      this.rebuildCoinList()
-      return signed
-    })
+    let result: SignedLotusWalletTransaction
+    try {
+      result = await planAndSign()
+    } catch (error) {
+      if (
+        usedCachedSync &&
+        (error instanceof NativeReserveExceededError ||
+          (error instanceof Error &&
+            error.message ===
+              'Insufficient funds for this amount and its network fee'))
+      ) {
+        this.invalidateSyncCache()
+        usedCachedSync = await this.sync(true)
+        feeRate = await this.currentFeeRate(forceFeeRate)
+        result = await planAndSign()
+      } else {
+        throw error
+      }
+    }
     if (params.broadcast) {
       const transaction: ChainTransaction = {
         txHash: result.txid,
         rawTransactions: [result.raw],
       }
+      let retryAfterStaleRefusal = false
       try {
         await params.onSigned?.(transaction)
         await this.indexer.broadcast(result.raw, result.txid)
@@ -1897,6 +2072,8 @@ export class LotusWallet implements NativeWalletHandle {
           })
           throw this.unresolved
         }
+        this.invalidateSyncCache()
+        this.invalidateFeeRateCache()
         let state: 'confirmed' | 'pending' | 'unknown'
         try {
           state = await this.indexer.transactionState(result.txid)
@@ -1909,17 +2086,31 @@ export class LotusWallet implements NativeWalletHandle {
         }
         if (state === 'unknown') {
           await this.exclusive(async () => this.dropPending(result.txid, false))
-          throw await this.refusalAfterRelease(
-            reason.reason,
-            result.fee,
-            params.outputs,
-          )
+          if (
+            !retryOptions?.isStaleRetry &&
+            usedCachedSync &&
+            !lotusFeeRefusal(reason.reason)
+          ) {
+            retryAfterStaleRefusal = true
+          } else {
+            throw await this.refusalAfterRelease(
+              reason.reason,
+              result.fee,
+              params.outputs,
+            )
+          }
         }
         if (state === 'confirmed') {
           await this.exclusive(async () => this.dropPending(result.txid, true))
         }
       } finally {
         this.inFlight.delete(result.txid)
+      }
+      if (retryAfterStaleRefusal) {
+        return this.signCustomTransaction(params, {
+          forceSync: true,
+          isStaleRetry: true,
+        })
       }
     }
     return result
@@ -2013,7 +2204,7 @@ export class LotusWallet implements NativeWalletHandle {
   /** Reconcile all pending sends against Chronik and refresh the coin list. */
   async reconcilePending(): Promise<void> {
     await this.finishPending()
-    await this.sync()
+    await this.sync(this.syncSnapshotDepth === 0)
   }
 
   /**
@@ -2479,6 +2670,7 @@ export class LotusWallet implements NativeWalletHandle {
         pending: this.state.pending.filter(row => row.txid !== txid),
         consumedInputs: consumed,
       })
+      this.invalidateSyncCache()
       this.rebuildCoinList()
       return
     }
@@ -2502,6 +2694,7 @@ export class LotusWallet implements NativeWalletHandle {
       // Sends that never went out paid nothing: they leave History with their claims.
       sends: this.state.sends.filter(row => !dropped.has(row.txid)),
     })
+    this.invalidateSyncCache()
     this.rebuildCoinList()
   }
 
@@ -2951,14 +3144,25 @@ export class LotusWallet implements NativeWalletHandle {
     this.discovered = true
   }
 
-  /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
-  private async sync(force = false): Promise<void> {
-    if (!force && this.syncSnapshotDepth > 0 && this.syncSnapshotFresh) {
-      return
-    }
-    if (!force && this.inFlightSync) {
-      await this.inFlightSync
-      return
+  /**
+   * Rebuild the coin list; reads unlocked, applied in one short locked step.
+   * Returns `true` when a cached snapshot/TTL view was reused without scanning Chronik.
+   */
+  private async sync(force = false): Promise<boolean> {
+    if (!force) {
+      if (this.syncSnapshotDepth > 0 && this.syncSnapshotFresh) {
+        return true
+      }
+      if (this.isSyncCacheFresh()) {
+        if (this.syncSnapshotDepth > 0) {
+          this.syncSnapshotFresh = true
+        }
+        return true
+      }
+      if (this.inFlightSync) {
+        await this.inFlightSync
+        return false
+      }
     }
     const run = (async () => {
       this.syncSnapshotFresh = false
@@ -2977,6 +3181,7 @@ export class LotusWallet implements NativeWalletHandle {
           throw err
         }
       }
+      this.lastSyncAtMs = this.now()
       if (this.syncSnapshotDepth > 0) {
         this.syncSnapshotFresh = true
       }
@@ -2989,6 +3194,7 @@ export class LotusWallet implements NativeWalletHandle {
         this.inFlightSync = null
       }
     }
+    return false
   }
 
   private async syncOnce(): Promise<void> {
