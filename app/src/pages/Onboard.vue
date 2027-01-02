@@ -266,7 +266,7 @@
                   no-caps
                   icon="key"
                   :label="$t('accountRecovery.passkey_not_found_restore_code')"
-                  to="/setup?mode=restore"
+                  :to="restoreSetupLocation"
                   data-test="onboard-passkey-recovery-restore-code"
                 />
               </UiCardSection>
@@ -422,10 +422,7 @@
                 :label="$t('welcome.restoreBackup')"
                 data-test="onboard-restore-backup"
                 :disable="busy"
-                :to="{
-                  path: '/setup',
-                  query: { mode: 'restore', returnTo: route.fullPath },
-                }"
+                :to="restoreSetupLocation"
               />
               <UiButton
                 v-if="accountSyncAvailable"
@@ -527,7 +524,7 @@ import { isChainAddress, toChainDisplayAddress } from '../utils/chain-address'
 import { fetchContactProfile } from '../utils/directory-peer'
 import { shortDisplayAddress } from '../utils/short-address'
 import { getOwnCanonicalAddress, isOwnAddress } from '../utils/own-address'
-import { START_TAB } from '../utils/navigation'
+import { START_TAB, safeInternalRedirect } from '../utils/navigation'
 import {
   getChainRegistryEntry,
   setCustomRelayBaseUrl,
@@ -1009,6 +1006,25 @@ const hasThreadToImport = computed(
     Boolean(bearerClaim.value),
 )
 
+const redirectTarget = computed(() =>
+  safeInternalRedirect(route.query.redirect),
+)
+
+const defaultPostOnboardRoute = computed(
+  () => redirectTarget.value ?? START_TAB,
+)
+
+const restoreSetupLocation = computed(() => ({
+  path: '/setup',
+  query: {
+    mode: 'restore',
+    ...(!redirectTarget.value || hasThreadToImport.value
+      ? { returnTo: route.fullPath }
+      : {}),
+    ...(redirectTarget.value ? { redirect: redirectTarget.value } : {}),
+  },
+}))
+
 const peerDisplayLabel = computed(() => {
   if (peerNameParam.value) return peerNameParam.value
   if (bearerClaim.value?.senderName) return bearerClaim.value.senderName
@@ -1205,7 +1221,7 @@ async function completeOnboardingMigration(options?: {
     ''
   ).trim()
 
-  let targetRoute = START_TAB
+  let targetRoute = defaultPostOnboardRoute.value
   let canonicalPeerForHandshake: string | null = null
   let conversationIdForHandshake: string | undefined
 
@@ -1416,7 +1432,7 @@ async function activateStagedAndMigrate(outcome?: {
     // registration runs.
     const swept = await executePostActivationClaimSweep(
       activeBearerClaim,
-      START_TAB,
+      defaultPostOnboardRoute.value,
     )
     if (!alive) return
     if (!swept) {
@@ -1536,7 +1552,7 @@ function retryFailedClaimSweep() {
       claimSweepState.value.phase === 'error' ||
       claimSweepState.value.phase === 'empty'
         ? claimSweepState.value.targetRoute
-        : START_TAB
+        : defaultPostOnboardRoute.value
     const ok = await executePostActivationClaimSweep(
       activeBearerClaim,
       targetRoute,
@@ -1561,7 +1577,7 @@ async function continueAfterSweepError() {
     claimSweepState.value.phase === 'error' ||
     claimSweepState.value.phase === 'empty'
       ? claimSweepState.value.targetRoute
-      : START_TAB
+      : defaultPostOnboardRoute.value
   const activeBearerClaim = bearerClaim.value
   if (
     activeBearerClaim?.senderAddress &&

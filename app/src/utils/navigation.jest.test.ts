@@ -10,6 +10,7 @@ import {
   replaceFlow,
   resetNavigationForTests,
   returnTo,
+  safeInternalRedirect,
   switchTab,
   useBackDismiss,
 } from './navigation'
@@ -570,5 +571,34 @@ describe('replaceFlow: a finished flow and the page it was opened from give way'
     expect(historyPosition()).toBe(forum + 1)
     await userBack(router)
     expect(router.currentRoute.value.path).toBe('/forum')
+  })
+})
+
+describe('safeInternalRedirect: only relative in-app paths are allowed', () => {
+  it('accepts safe relative paths with query and hash', () => {
+    expect(safeInternalRedirect('/join-group?p=abc')).toBe('/join-group?p=abc')
+    expect(safeInternalRedirect('/join-group?p=abc&x=1#section')).toBe(
+      '/join-group?p=abc&x=1#section',
+    )
+    expect(safeInternalRedirect('  /chat/room-1  ')).toBe('/chat/room-1')
+    expect(safeInternalRedirect(['/join-group?p=first', '/other'])).toBe(
+      '/join-group?p=first',
+    )
+  })
+
+  it('rejects external, protocol-relative, backslash, scheme, and empty values', () => {
+    expect(safeInternalRedirect('//evil.com')).toBeNull()
+    expect(safeInternalRedirect('//evil.com/join-group')).toBeNull()
+    expect(safeInternalRedirect('/\\evil.com')).toBeNull()
+    expect(safeInternalRedirect('https://evil.com/join-group')).toBeNull()
+    expect(safeInternalRedirect('http://evil.com/join-group')).toBeNull()
+    expect(safeInternalRedirect('javascript:alert(1)')).toBeNull()
+    expect(safeInternalRedirect('join-group?p=abc')).toBeNull()
+    expect(safeInternalRedirect('/join-group\n//evil.com')).toBeNull()
+    expect(safeInternalRedirect('')).toBeNull()
+    expect(safeInternalRedirect('   ')).toBeNull()
+    expect(safeInternalRedirect(null)).toBeNull()
+    expect(safeInternalRedirect(undefined)).toBeNull()
+    expect(safeInternalRedirect(123)).toBeNull()
   })
 })
