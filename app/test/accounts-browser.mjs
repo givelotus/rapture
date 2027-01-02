@@ -296,7 +296,7 @@ try {
   await stop()
   sessionId = undefined
   await launch('restore')
-  await click('restore-account')
+  await click('restore-backup-codes')
   await input('restore-descriptor', 'frankdesc1invalid')
   await click('pin-descriptor')
   await until(`document.querySelector('[data-test="account-error"]')`)
@@ -305,7 +305,7 @@ try {
     false,
   )
   for (const invalid of [[shares[0]], shares, [shares[0], shares[0]]]) {
-    await click('restore-account')
+    await click('restore-backup-codes')
     await input('restore-descriptor', descriptor)
     await click('pin-descriptor')
     await until(`document.querySelector('[data-test="confirm-shares"]')`)
@@ -330,7 +330,7 @@ try {
   console.log(
     'Real keyboard selection/focus/live status, double-submit guard and bounded restore rejection: pass',
   )
-  await click('restore-account')
+  await click('restore-backup-codes')
   await input('restore-descriptor', descriptor)
   await click('pin-descriptor')
   await until(`document.querySelector('[data-test="confirm-shares"]')`)
