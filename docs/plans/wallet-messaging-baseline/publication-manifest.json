@@ -401,35 +401,35 @@
   "existing_issue_comments": [
     {
       "issue_number": 1218,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/1218.md"
+      "comment_url": "https://github.com/schancel/frank/issues/1218#issuecomment-6075718328"
     },
     {
       "issue_number": 1217,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/1217.md"
+      "comment_url": "https://github.com/schancel/frank/issues/1217#issuecomment-6075718789"
     },
     {
       "issue_number": 1214,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/1214.md"
+      "comment_url": "https://github.com/schancel/frank/issues/1214#issuecomment-6075719299"
     },
     {
       "issue_number": 1215,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/1215.md"
+      "comment_url": "https://github.com/schancel/frank/issues/1215#issuecomment-6075719865"
     },
     {
       "issue_number": 1216,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/1216.md"
+      "comment_url": "https://github.com/schancel/frank/issues/1216#issuecomment-6075720250"
     },
     {
       "issue_number": 784,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/784.md"
+      "comment_url": "https://github.com/schancel/frank/issues/784#issuecomment-6075720645"
     },
     {
       "issue_number": 785,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/785.md"
+      "comment_url": "https://github.com/schancel/frank/issues/785#issuecomment-6075721104"
     },
     {
       "issue_number": 821,
-      "body_file": "docs/plans/wallet-messaging-baseline/existing-issue-comments/821.md"
+      "comment_url": "https://github.com/schancel/frank/issues/821#issuecomment-6075721604"
     }
   ],
   "native_blocked_by_edges": [
