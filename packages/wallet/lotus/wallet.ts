@@ -291,6 +291,16 @@ interface SendRecord {
   readonly recordedAt: number
 }
 
+/** One backing transaction within a multi-transaction Lotus relay DM stamp attempt. */
+export interface LotusRelayStampAttemptMember {
+  readonly txid: string
+  /** Post-shuffle output index (`vout`) paying the stamp branch root. */
+  readonly vout: number
+  readonly value: string
+  readonly destination: string
+  readonly childIndex: number
+}
+
 /** The wallet saves the message digest with the stamp’s input reservation. */
 export interface LotusRelayStampAttempt {
   readonly digest: string
@@ -300,11 +310,23 @@ export interface LotusRelayStampAttempt {
   readonly vout?: number
   readonly value: string
   readonly destination: string
+  /** All backing stamp transactions (present for multi-tx and newly created attempts). */
+  readonly members?: readonly LotusRelayStampAttemptMember[]
   readonly held: boolean
   readonly linkPending?: boolean
   readonly outcome?: 'delivered' | 'dead'
   readonly reason?: string
   readonly committedAt?: number
+}
+
+/** Return all backing txids for a persisted Lotus relay stamp attempt (backward-compatible with single-tx state). */
+export function relayStampAttemptTxids(
+  attempt: LotusRelayStampAttempt,
+): readonly string[] {
+  if (attempt.members && attempt.members.length > 0) {
+    return attempt.members.map(member => member.txid)
+  }
+  return [attempt.txid]
 }
 
 export class LotusRelayStampExistsError extends Error {}
@@ -444,7 +466,24 @@ function parseState(
             typeof attempt === 'object' &&
             attempt !== null &&
             (attempt.vout === undefined ||
-              (Number.isInteger(attempt.vout) && attempt.vout >= 0)),
+              (Number.isInteger(attempt.vout) && attempt.vout >= 0)) &&
+            (attempt.members === undefined ||
+              (Array.isArray(attempt.members) &&
+                attempt.members.every(
+                  member =>
+                    typeof member === 'object' &&
+                    member !== null &&
+                    typeof member.txid === 'string' &&
+                    /^[0-9a-f]{64}$/.test(member.txid) &&
+                    Number.isInteger(member.vout) &&
+                    member.vout >= 0 &&
+                    typeof member.value === 'string' &&
+                    /^[0-9]+$/.test(member.value) &&
+                    typeof member.destination === 'string' &&
+                    /^[0-9a-f]{64}$/.test(member.destination) &&
+                    Number.isSafeInteger(member.childIndex) &&
+                    member.childIndex >= 0,
+                ))),
         ))) ||
     !Array.isArray(state.consumedInputs) ||
     !state.consumedInputs.every(validOutpoint) ||
@@ -938,6 +977,303 @@ function planLotusGeometricChange(
     change: singleChange,
     changeSplits: [singleChange],
   }
+}
+
+/** Maximum member transactions created for one Lotus multi-tx amount-hiding payment. */
+export const LOTUS_MAX_MULTI_TX_MEMBERS = 4
+
+function csprngInt(bound: number): number {
+  if (!Number.isSafeInteger(bound) || bound <= 1) return 0
+  const maxUnbiased = Math.floor(0x1_0000_0000 / bound) * bound
+  let value: number
+  do {
+    const bytes = randomBytes(4)
+    value =
+      ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>>
+      0
+  } while (value >= maxUnbiased)
+  return value % bound
+}
+
+/**
+ * Split `totalValue` into `count` randomized sub-amounts, each `>= minimumOutput`, summing to
+ * exact `totalValue`. When `count >= 2` and `totalValue > BigInt(count) * minimumOutput`, ensures
+ * the resulting amounts are not all identical so no single transaction reveals the total or an
+ * exact equal fraction. Optional `upperBounds` constrain asymmetric UTXO capacities.
+ */
+export function splitLotusPaymentAmounts(params: {
+  readonly totalValue: bigint
+  readonly count: number
+  readonly minimumOutput: bigint
+  readonly upperBounds?: readonly bigint[]
+}): readonly bigint[] {
+  const { totalValue, count, minimumOutput, upperBounds } = params
+  if (!Number.isSafeInteger(count) || count < 1)
+    throw new RangeError('Split count must be a positive integer')
+  if (count === 1) return [totalValue]
+  const baseTotal = BigInt(count) * minimumOutput
+  if (totalValue < baseTotal)
+    throw new RangeError('Total value is below count * minimumOutput')
+  const surplus = totalValue - baseTotal
+  if (surplus === 0n) {
+    return Array.from({ length: count }, () => minimumOutput)
+  }
+
+  const amounts = Array.from({ length: count }, () => minimumOutput)
+  if (upperBounds && upperBounds.length === count) {
+    const headroom = upperBounds.map(bound => bound - minimumOutput)
+    if (headroom.some(h => h < 0n)) {
+      throw new RangeError('Upper bound below minimumOutput')
+    }
+    const totalHeadroom = headroom.reduce((sum, h) => sum + h, 0n)
+    if (totalHeadroom < surplus) {
+      throw new RangeError('Upper bounds cannot accommodate totalValue')
+    }
+    let remaining = surplus
+    const order = shuffleOutputsWithRng(
+      Array.from({ length: count }, (_, idx) => idx),
+    )
+    for (let k = 0; k < order.length; k++) {
+      const idx = order[k]!
+      const cap = headroom[idx]!
+      const restCap = order
+        .slice(k + 1)
+        .reduce((sum, j) => sum + headroom[j]!, 0n)
+      const minShare = remaining > restCap ? remaining - restCap : 0n
+      const maxShare = remaining < cap ? remaining : cap
+      let share: bigint
+      if (maxShare <= minShare) {
+        share = minShare
+      } else {
+        const span = maxShare - minShare
+        const frac = BigInt(1 + csprngInt(999_999))
+        share = minShare + (span * frac) / 1_000_000n
+      }
+      amounts[idx] = amounts[idx]! + share
+      remaining -= share
+    }
+    if (amounts.every(a => a === amounts[0])) {
+      for (let i = 0; i < count; i++) {
+        for (let j = 0; j < count; j++) {
+          if (i === j) continue
+          if (amounts[i]! > minimumOutput && amounts[j]! < upperBounds[j]!) {
+            amounts[i] = amounts[i]! - 1n
+            amounts[j] = amounts[j]! + 1n
+            break
+          }
+        }
+        if (!amounts.every(a => a === amounts[0])) break
+      }
+    }
+    return shuffleOutputsWithRng(amounts)
+  }
+
+  const weights = Array.from({ length: count }, () => 100 + csprngInt(901))
+  const totalWeight = BigInt(weights.reduce((sum, w) => sum + w, 0))
+  let allocated = 0n
+  for (let i = 0; i < count - 1; i++) {
+    const share = (surplus * BigInt(weights[i]!)) / totalWeight
+    amounts[i] = minimumOutput + share
+    allocated += share
+  }
+  amounts[count - 1] = minimumOutput + (surplus - allocated)
+
+  if (amounts.every(a => a === amounts[0])) {
+    const donor = csprngInt(count)
+    const receiver = (donor + 1 + csprngInt(count - 1)) % count
+    const maxShift = amounts[donor]! - minimumOutput
+    if (maxShift > 0n) {
+      const shift =
+        maxShift === 1n
+          ? 1n
+          : 1n + (maxShift * BigInt(1 + csprngInt(999))) / 1000n
+      const boundedShift = shift > maxShift ? maxShift : shift
+      amounts[donor] = amounts[donor]! - boundedShift
+      amounts[receiver] = amounts[receiver]! + boundedShift
+    }
+  }
+  return shuffleOutputsWithRng(amounts)
+}
+
+export interface LotusPlannedBatchMember {
+  readonly amount: bigint
+  readonly outputs: readonly LotusOutputSpec[]
+  readonly plan: LotusSendPlan
+  readonly label?: string
+  readonly recordValue: bigint
+}
+
+/**
+ * Plan a multi-transaction amount-hiding Lotus payment (`>= 2` separate transactions with
+ * non-overlapping UTXOs and randomized non-equal sub-amounts summing to `totalValue`) whenever
+ * possible, falling back to 1 transaction only when genuinely impossible (only 1 unspent UTXO,
+ * `totalValue < 2 * minimumOutput`, or insufficient balance/fee budget for 2 separate transactions).
+ */
+export function planLotusSplitPaymentBatch(params: {
+  readonly coins: readonly LotusCoin[]
+  readonly totalValue: bigint
+  readonly feeRate: LotusFeeRate
+  readonly unreservedBalance: bigint
+  readonly maxFee?: bigint
+  readonly minimumRemainingBalance?: bigint
+  readonly maxMembers?: number
+  readonly buildOutputs: (
+    memberIndex: number,
+    amount: bigint,
+  ) => { readonly outputs: readonly LotusOutputSpec[]; readonly label?: string }
+}): readonly LotusPlannedBatchMember[] {
+  const {
+    coins,
+    totalValue,
+    feeRate,
+    unreservedBalance,
+    maxFee,
+    minimumRemainingBalance: reserve,
+    buildOutputs,
+  } = params
+  const minimumOutput = minimumPayment(feeRate)
+  if (totalValue < minimumOutput) {
+    throw new RangeError('Amount is below the current minimum payment')
+  }
+  const unspent = coins
+    .filter(coin => coin.state === 'unspent')
+    .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1))
+  const maxByAmount =
+    totalValue / minimumOutput > 64n ? 64 : Number(totalValue / minimumOutput)
+  const cap = Math.min(params.maxMembers ?? LOTUS_MAX_MULTI_TX_MEMBERS, 64)
+  const maxPossible = Math.min(cap, unspent.length, maxByAmount)
+
+  const reserveBudget =
+    reserve !== undefined ? unreservedBalance - reserve - totalValue : undefined
+  const feeCap =
+    maxFee !== undefined && reserveBudget !== undefined
+      ? maxFee < reserveBudget
+        ? maxFee
+        : reserveBudget
+      : (maxFee ?? reserveBudget)
+
+  const tryPlanAmounts = (
+    amounts: readonly bigint[],
+  ): readonly LotusPlannedBatchMember[] | undefined => {
+    if (feeCap !== undefined && feeCap < 0n) return undefined
+    const specs = amounts.map((amount, memberIndex) =>
+      buildOutputs(memberIndex, amount),
+    )
+    const planOrder = amounts
+      .map((amount, memberIndex) => ({ amount, memberIndex }))
+      .sort((a, b) =>
+        a.amount === b.amount ? 0 : a.amount > b.amount ? -1 : 1,
+      )
+    let remainingCoins = unspent
+    let totalFeeSoFar = 0n
+    const plannedByIndex = new Array<LotusPlannedBatchMember>(amounts.length)
+
+    for (const { amount, memberIndex } of planOrder) {
+      const spec = specs[memberIndex]!
+      const remainingFeeBudget =
+        feeCap !== undefined ? feeCap - totalFeeSoFar : undefined
+      if (remainingFeeBudget !== undefined && remainingFeeBudget < 0n) {
+        return undefined
+      }
+      let plan: LotusSendPlan
+      try {
+        plan = planLotusOutputs(
+          remainingCoins,
+          spec.outputs,
+          feeRate,
+          remainingFeeBudget !== undefined
+            ? { maxFee: remainingFeeBudget }
+            : undefined,
+        )
+      } catch {
+        return undefined
+      }
+      totalFeeSoFar += plan.fee
+      if (feeCap !== undefined && totalFeeSoFar > feeCap) return undefined
+      const used = new Set(plan.inputs.map(outpointKey))
+      remainingCoins = remainingCoins.filter(
+        coin => !used.has(outpointKey(coin)),
+      )
+      plannedByIndex[memberIndex] = {
+        amount,
+        outputs: spec.outputs,
+        plan,
+        label: spec.label,
+        recordValue: amount,
+      }
+    }
+    if (maxFee !== undefined && totalFeeSoFar > maxFee) return undefined
+    if (
+      reserve !== undefined &&
+      unreservedBalance < reserve + totalValue + totalFeeSoFar
+    ) {
+      return undefined
+    }
+    return plannedByIndex
+  }
+
+  if (maxPossible >= 2 && (feeCap === undefined || feeCap >= 0n)) {
+    const initialTarget = maxPossible === 2 ? 2 : 2 + csprngInt(maxPossible - 1)
+    for (let count = initialTarget; count >= 2; count--) {
+      const amounts = splitLotusPaymentAmounts({
+        totalValue,
+        count,
+        minimumOutput,
+      })
+      const planned = tryPlanAmounts(amounts)
+      if (planned) return planned
+
+      // Asymmetric-UTXO fallback: bound each slot by available per-coin spendable capacity.
+      const sampleOutputs = buildOutputs(0, minimumOutput).outputs
+      const estSingleInputFee = keyhashTransactionFee(1, sampleOutputs, feeRate)
+      const upperBounds: bigint[] = []
+      for (let i = 0; i < count; i++) {
+        upperBounds.push(unspent[i]!.value - estSingleInputFee)
+      }
+      if (
+        upperBounds.every(bound => bound >= minimumOutput) &&
+        upperBounds.reduce((sum, bound) => sum + bound, 0n) >= totalValue
+      ) {
+        const boundedAmounts = splitLotusPaymentAmounts({
+          totalValue,
+          count,
+          minimumOutput,
+          upperBounds,
+        })
+        const boundedPlan = tryPlanAmounts(boundedAmounts)
+        if (boundedPlan) return boundedPlan
+      }
+    }
+  }
+
+  // Genuine single-transaction fallback.
+  const singleSpec = buildOutputs(0, totalValue)
+  const singlePlan = planLotusOutputs(
+    coins,
+    singleSpec.outputs,
+    feeRate,
+    reserveBudget !== undefined && reserveBudget >= 0n
+      ? { maxFee: reserveBudget }
+      : undefined,
+  )
+  if (maxFee !== undefined && singlePlan.fee > maxFee) {
+    throw new NativeFeeExceededError(singlePlan.fee)
+  }
+  if (reserve !== undefined) {
+    const required = reserve + totalValue + singlePlan.fee
+    if (unreservedBalance < required) {
+      throw new NativeReserveExceededError(unreservedBalance, required)
+    }
+  }
+  return [
+    {
+      amount: totalValue,
+      outputs: singleSpec.outputs,
+      plan: singlePlan,
+      label: singleSpec.label,
+      recordValue: totalValue,
+    },
+  ]
 }
 
 /**
@@ -2049,7 +2385,12 @@ export class LotusWallet implements NativeWalletHandle {
     return { transaction, value }
   }
 
-  /** Send atomically to a Lotus payment code: indexed notification burn plus one-time keyhash output. */
+  /**
+   * Send to a Lotus payment code using multi-transaction amount hiding (`>= 2` separate stealth
+   * transactions with distinct ephemeral keys, distinct one-time outputs, distinct UTXOs, and
+   * randomized non-equal sub-amounts summing to `params.value`) whenever possible, falling back
+   * to 1 transaction only when genuinely impossible.
+   */
   async sendPaymentCode(params: {
     readonly recipient: ChainAddress
     readonly value: bigint
@@ -2061,26 +2402,39 @@ export class LotusWallet implements NativeWalletHandle {
     const parsed = parseLotusRecipient(this.network, params.recipient.raw)
     if (!parsed.paymentCode)
       throw new Error('Recipient is not a valid Lotus payment code')
-    const ephemeral = randomBytes(32)
-    let outputs: readonly LotusOutputSpec[]
-    try {
-      outputs = this.paymentCodeOutputSpecs(
-        parsed.paymentCode,
-        params.value,
-        ephemeral,
-      )
-    } finally {
-      ephemeral.fill(0)
-    }
-    const signed = await this.signCustomTransaction({
-      outputs,
-      label: parsed.raw,
-      recordValue: params.value,
+    const paymentCode = parsed.paymentCode
+    const signedBatch = await this.signCustomTransactionBatch({
+      planBatch: ({ coins, feeRate, unreservedBalance }) =>
+        planLotusSplitPaymentBatch({
+          coins,
+          totalValue: params.value,
+          feeRate,
+          unreservedBalance,
+          maxFee: params.maxFee,
+          buildOutputs: (_index, amount) => {
+            const ephemeral = randomBytes(32)
+            try {
+              return {
+                outputs: this.paymentCodeOutputSpecs(
+                  paymentCode,
+                  amount,
+                  ephemeral,
+                ),
+                label: parsed.raw,
+              }
+            } finally {
+              ephemeral.fill(0)
+            }
+          },
+        }),
       broadcast: true,
       maxFee: params.maxFee,
       onSigned: params.onSigned,
     })
-    return { txHash: signed.txid, rawTransactions: [signed.raw] }
+    return {
+      txHash: signedBatch[0]!.txid,
+      rawTransactions: signedBatch.map(signed => signed.raw),
+    }
   }
 
   /**
@@ -2143,12 +2497,14 @@ export class LotusWallet implements NativeWalletHandle {
           ? this.state.relayStamps?.[relayStamp.id]
           : undefined
         if (existingRelayStamp) {
+          const existingTxids = relayStampAttemptTxids(existingRelayStamp)
           const releasedUnpaid =
             existingRelayStamp.outcome === 'dead' &&
-            !this.state.pending.some(
-              row => row.txid === existingRelayStamp.txid,
-            ) &&
-            !this.state.sends.some(row => row.txid === existingRelayStamp.txid)
+            existingTxids.every(
+              txid =>
+                !this.state.pending.some(row => row.txid === txid) &&
+                !this.state.sends.some(row => row.txid === txid),
+            )
           if (!releasedUnpaid) throw new LotusRelayStampExistsError()
         }
         this.assertFeeRateMatchesCoinTip(feeRate)
@@ -2335,6 +2691,315 @@ export class LotusWallet implements NativeWalletHandle {
     return result
   }
 
+  /**
+   * Atomically plan, sign, and durably record a batch of 1 or more Lotus v7 transactions with
+   * strictly disjoint inputs, per-transaction geometric change splitting + output shuffling, and
+   * sequential HD change index allocation. Used for multi-transaction amount-hiding DM stamps
+   * and payment-code stealth sends.
+   */
+  async signCustomTransactionBatch(
+    params: {
+      readonly planBatch: (context: {
+        readonly coins: readonly LotusCoin[]
+        readonly feeRate: LotusFeeRate
+        readonly minimumOutput: bigint
+        readonly unreservedBalance: bigint
+      }) => readonly LotusPlannedBatchMember[]
+      readonly broadcast?: boolean
+      readonly maxFee?: bigint
+      readonly minimumRemainingBalance?: bigint
+      readonly skipSync?: boolean
+      readonly onSigned?: (signed: ChainTransaction) => Promise<void>
+      readonly relayStamp?: {
+        readonly id: string
+        readonly freeze: (
+          signed: readonly SignedLotusWalletTransaction[],
+          members: readonly LotusPlannedBatchMember[],
+        ) => Promise<Omit<LotusRelayStampAttempt, 'txid'>>
+      }
+    },
+    retryOptions?: {
+      readonly forceSync?: boolean
+      readonly isStaleRetry?: boolean
+    },
+  ): Promise<readonly SignedLotusWalletTransaction[]> {
+    const reserve = params.minimumRemainingBalance
+    if (reserve !== undefined && reserve < 0n)
+      throw new RangeError('Minimum native reserve must be nonnegative')
+    const relayStamp = params.relayStamp
+    if (
+      relayStamp &&
+      (params.broadcast || !/^[0-9a-f]{32}$/.test(relayStamp.id))
+    )
+      throw new Error('Invalid relay stamp reservation')
+    const forceSync = retryOptions?.forceSync === true
+    if (!params.skipSync || forceSync) {
+      await this.finishPending().catch(() => undefined)
+    }
+    const forceFeeRate =
+      forceSync || (this.syncSnapshotDepth === 0 && params.maxFee !== undefined)
+    let { feeRate, usedCachedSync } = await this.syncAndReadFeeRate({
+      forceSync,
+      forceFeeRate,
+      skipSync: params.skipSync,
+    })
+    const planAndSign = async () =>
+      this.exclusive(async () => {
+        const existingRelayStamp = relayStamp
+          ? this.state.relayStamps?.[relayStamp.id]
+          : undefined
+        if (existingRelayStamp) {
+          const existingTxids = relayStampAttemptTxids(existingRelayStamp)
+          const releasedUnpaid =
+            existingRelayStamp.outcome === 'dead' &&
+            existingTxids.every(
+              txid =>
+                !this.state.pending.some(row => row.txid === txid) &&
+                !this.state.sends.some(row => row.txid === txid),
+            )
+          if (!releasedUnpaid) throw new LotusRelayStampExistsError()
+        }
+        this.assertFeeRateMatchesCoinTip(feeRate)
+        const unreservedBalance = this.unreservedBalance()
+        const batch = params.planBatch({
+          coins: this.coinList,
+          feeRate,
+          minimumOutput: minimumPayment(feeRate),
+          unreservedBalance,
+        })
+        if (batch.length === 0)
+          throw new RangeError('At least one planned transaction is required')
+
+        // Enforce strictly disjoint inputs and aggregate fee/reserve bounds across the batch.
+        const seenInputs = new Set<string>()
+        let totalOut = 0n
+        let totalFee = 0n
+        for (const member of batch) {
+          if (member.outputs.length === 0)
+            throw new RangeError('At least one output is required')
+          totalOut += sumLotusNativeAmounts(member.outputs, 'output')
+          totalFee += member.plan.fee
+          for (const input of member.plan.inputs) {
+            const key = outpointKey(input)
+            if (seenInputs.has(key)) {
+              throw new Error(
+                'Multi-transaction batch attempted to spend the same UTXO twice',
+              )
+            }
+            seenInputs.add(key)
+          }
+        }
+        if (params.maxFee !== undefined && totalFee > params.maxFee) {
+          throw new NativeFeeExceededError(totalFee)
+        }
+        if (reserve !== undefined) {
+          const required = reserve + totalOut + totalFee
+          if (unreservedBalance < required) {
+            throw new NativeReserveExceededError(unreservedBalance, required)
+          }
+        }
+
+        const signedBatch: SignedLotusWalletTransaction[] = []
+        const newPending: PendingSend[] = []
+        const newSends: SendRecord[] = []
+        let nextChangeIndex = this.state.changeIndex
+        const now = Date.now()
+
+        for (const member of batch) {
+          const changeSplits =
+            member.plan.changeSplits ??
+            (member.plan.change !== undefined ? [member.plan.change] : [])
+          const arranged = this.arrangeTransactionOutputs({
+            paymentOutputs: member.outputs,
+            changeSplits,
+            startChangeIndex: nextChangeIndex,
+            preservePaymentOrder: false,
+          })
+          nextChangeIndex = arranged.nextChangeIndex
+          const tx = await this.withResolvedInputSecrets(
+            member.plan.inputs,
+            inputs =>
+              signKeyhashTransaction({
+                network: this.network,
+                inputs,
+                outputs: arranged.outputs,
+              }),
+          )
+          const signed: SignedLotusWalletTransaction = {
+            txid: tx.txid,
+            txhash: tx.txhash,
+            raw: tx.raw,
+            rawBytes: fromHex(tx.raw),
+            size: tx.size,
+            fee: member.plan.fee,
+            inputs: member.plan.inputs.map(({ txid, outIdx, value }) => ({
+              txid,
+              outIdx,
+              value,
+            })),
+            outputIndices: arranged.outputIndices,
+            ...(arranged.signedChangeOutputs[0]
+              ? { changeOutput: arranged.signedChangeOutputs[0] }
+              : {}),
+            ...(arranged.signedChangeOutputs.length > 0
+              ? { changeOutputs: arranged.signedChangeOutputs }
+              : {}),
+          }
+          signedBatch.push(signed)
+          newPending.push({
+            txid: tx.txid,
+            raw: tx.raw,
+            inputs: member.plan.inputs.map(({ txid, outIdx }) => ({
+              txid,
+              outIdx,
+            })),
+            ...(arranged.pendingChangeOutputs.length > 0
+              ? { changeOutputs: arranged.pendingChangeOutputs }
+              : {}),
+            ...(!params.broadcast ? { relayManaged: true } : {}),
+            createdAt: now,
+          })
+          newSends.push({
+            txid: tx.txid,
+            recipient: member.label ?? 'lotus-custom',
+            value: member.recordValue.toString(),
+            fee: member.plan.fee.toString(),
+            recordedAt: now,
+          })
+        }
+
+        const frozenRelayStamp = relayStamp
+          ? {
+              ...(await relayStamp.freeze(signedBatch, batch)),
+              txid: signedBatch[0]!.txid,
+            }
+          : undefined
+
+        this.persist({
+          ...this.state,
+          changeIndex: nextChangeIndex,
+          ...(relayStamp && frozenRelayStamp
+            ? {
+                relayStamps: {
+                  ...this.state.relayStamps,
+                  [relayStamp.id]: frozenRelayStamp,
+                },
+              }
+            : {}),
+          pending: [...this.state.pending, ...newPending],
+          sends: [...this.state.sends, ...newSends],
+        })
+        if (params.broadcast) {
+          for (const signed of signedBatch) this.inFlight.add(signed.txid)
+        }
+        this.syncSnapshotFresh = false
+        this.snapshotFeeRate = null
+        this.rebuildCoinList()
+        return { signedBatch, batch }
+      })
+
+    let plannedResult: {
+      readonly signedBatch: readonly SignedLotusWalletTransaction[]
+      readonly batch: readonly LotusPlannedBatchMember[]
+    }
+    try {
+      plannedResult = await planAndSign()
+    } catch (error) {
+      if (
+        usedCachedSync &&
+        (error instanceof NativeReserveExceededError ||
+          (error instanceof Error &&
+            error.message ===
+              'Insufficient funds for this amount and its network fee'))
+      ) {
+        this.invalidateSyncCache()
+        usedCachedSync = await this.sync(true)
+        feeRate = await this.currentFeeRate(forceFeeRate)
+        plannedResult = await planAndSign()
+      } else {
+        throw error
+      }
+    }
+
+    const { signedBatch, batch } = plannedResult
+    if (params.broadcast) {
+      const transaction: ChainTransaction = {
+        txHash: signedBatch[0]!.txid,
+        rawTransactions: signedBatch.map(signed => signed.raw),
+      }
+      let retryAfterStaleRefusal = false
+      try {
+        await params.onSigned?.(transaction)
+        for (let i = 0; i < signedBatch.length; i++) {
+          const signed = signedBatch[i]!
+          try {
+            await this.indexer.broadcast(signed.raw, signed.txid)
+          } catch (reason) {
+            if (!(reason instanceof LotusBroadcastRefused)) {
+              this.unresolved = new NativeTransactionSubmissionError({
+                transaction,
+                reason,
+              })
+              throw this.unresolved
+            }
+            this.invalidateSyncCache()
+            this.invalidateFeeRateCache()
+            let state: 'confirmed' | 'pending' | 'unknown'
+            try {
+              state = await this.indexer.transactionState(signed.txid)
+            } catch (lookup) {
+              this.unresolved = new NativeTransactionSubmissionError({
+                transaction,
+                reason: lookup,
+              })
+              throw this.unresolved
+            }
+            if (state === 'unknown') {
+              await this.exclusive(async () =>
+                this.dropPending(signed.txid, false),
+              )
+              if (
+                i === 0 &&
+                !retryOptions?.isStaleRetry &&
+                usedCachedSync &&
+                !lotusFeeRefusal(reason.reason)
+              ) {
+                // Drop remaining unbroadcast batch members before retrying cleanly.
+                for (let j = 1; j < signedBatch.length; j++) {
+                  const rest = signedBatch[j]!
+                  await this.exclusive(async () =>
+                    this.dropPending(rest.txid, false),
+                  )
+                }
+                retryAfterStaleRefusal = true
+                break
+              }
+              throw await this.refusalAfterRelease(
+                reason.reason,
+                signed.fee,
+                batch[i]!.outputs,
+              )
+            }
+            if (state === 'confirmed') {
+              await this.exclusive(async () =>
+                this.dropPending(signed.txid, true),
+              )
+            }
+          }
+        }
+      } finally {
+        for (const signed of signedBatch) this.inFlight.delete(signed.txid)
+      }
+      if (retryAfterStaleRefusal) {
+        return this.signCustomTransactionBatch(params, {
+          forceSync: true,
+          isStaleRetry: true,
+        })
+      }
+    }
+    return signedBatch
+  }
+
   async relayStampAttempts(): Promise<
     Readonly<Record<string, LotusRelayStampAttempt>>
   > {
@@ -2342,7 +3007,7 @@ export class LotusWallet implements NativeWalletHandle {
   }
 
   /**
-   * True when `id` is a dead relay-managed stamp whose transaction was released unpaid
+   * True when `id` is a dead relay-managed stamp whose transaction(s) were released unpaid
    * (confirmed unknown on Chronik and removed from both `pending` and `sends`), so a manual
    * Retry may safely pay and submit a fresh attempt under the same message ID.
    */
@@ -2350,9 +3015,11 @@ export class LotusWallet implements NativeWalletHandle {
     return this.exclusive(async () => {
       const attempt = this.state.relayStamps?.[id]
       if (!attempt || attempt.outcome !== 'dead') return false
-      return (
-        !this.state.pending.some(row => row.txid === attempt.txid) &&
-        !this.state.sends.some(row => row.txid === attempt.txid)
+      const txids = relayStampAttemptTxids(attempt)
+      return txids.every(
+        txid =>
+          !this.state.pending.some(row => row.txid === txid) &&
+          !this.state.sends.some(row => row.txid === txid),
       )
     })
   }
@@ -2367,6 +3034,7 @@ export class LotusWallet implements NativeWalletHandle {
     await this.exclusive(async () => {
       const attempt = this.state.relayStamps?.[id]
       if (!attempt || attempt.outcome) return
+      const txidSet = new Set(relayStampAttemptTxids(attempt))
       this.persist({
         ...this.state,
         relayStamps: {
@@ -2376,9 +3044,7 @@ export class LotusWallet implements NativeWalletHandle {
         pending:
           update.outcome === 'delivered'
             ? this.state.pending.map(row =>
-                row.txid === attempt.txid
-                  ? { ...row, relayManaged: false }
-                  : row,
+                txidSet.has(row.txid) ? { ...row, relayManaged: false } : row,
               )
             : this.state.pending,
       })
@@ -2387,17 +3053,22 @@ export class LotusWallet implements NativeWalletHandle {
   }
 
   /**
-   * Transition a `broadcast: false` relay-managed pending transaction to normal Chronik
-   * reconciliation once the relay has accepted it.
+   * Transition one or more `broadcast: false` relay-managed pending transactions to normal Chronik
+   * reconciliation once the relay has accepted them.
    */
-  async markRelaySubmitted(txid: string): Promise<void> {
+  async markRelaySubmitted(txids: string | readonly string[]): Promise<void> {
+    const idList = typeof txids === 'string' ? [txids] : txids
+    if (idList.length === 0) return
+    const idSet = new Set(idList)
     await this.exclusive(async () => {
-      const target = this.state.pending.find(row => row.txid === txid)
-      if (!target || !target.relayManaged) return
+      const hasManaged = this.state.pending.some(
+        row => idSet.has(row.txid) && row.relayManaged,
+      )
+      if (!hasManaged) return
       this.persist({
         ...this.state,
         pending: this.state.pending.map(row =>
-          row.txid === txid ? { ...row, relayManaged: false } : row,
+          idSet.has(row.txid) ? { ...row, relayManaged: false } : row,
         ),
       })
       this.rebuildCoinList()
@@ -2405,19 +3076,27 @@ export class LotusWallet implements NativeWalletHandle {
   }
 
   /**
-   * Release a pending transaction (and any descendants chained off its unconfirmed change) ONLY if
-   * the node confirms it is unknown (`GET /tx/:id` returns 404). Never releases a transaction that
-   * is in the mempool or confirmed.
+   * Release one or more pending transactions (and any descendants chained off their unconfirmed
+   * change) ONLY if the node confirms each is unknown (`GET /tx/:id` returns 404). Never releases
+   * a transaction that is in the mempool or confirmed.
    */
-  async releaseIfUnknown(txid: string): Promise<boolean> {
-    const state = await this.indexer.transactionState(txid)
-    if (state === 'confirmed') {
-      await this.exclusive(async () => this.dropPending(txid, true))
-      return false
+  async releaseIfUnknown(txids: string | readonly string[]): Promise<boolean> {
+    const idList = typeof txids === 'string' ? [txids] : txids
+    let allReleased = true
+    for (const txid of idList) {
+      const state = await this.indexer.transactionState(txid)
+      if (state === 'confirmed') {
+        await this.exclusive(async () => this.dropPending(txid, true))
+        allReleased = false
+        continue
+      }
+      if (state === 'pending') {
+        allReleased = false
+        continue
+      }
+      await this.exclusive(async () => this.dropPending(txid, false))
     }
-    if (state === 'pending') return false
-    await this.exclusive(async () => this.dropPending(txid, false))
-    return true
+    return allReleased
   }
 
   /** Reconcile all pending sends against Chronik and refresh the coin list. */
@@ -2779,7 +3458,7 @@ export class LotusWallet implements NativeWalletHandle {
         if (send.relayManaged) {
           const relayStampEntry = Object.entries(
             this.state.relayStamps ?? {},
-          ).find(([, row]) => row.txid === send.txid)
+          ).find(([, row]) => relayStampAttemptTxids(row).includes(send.txid))
           const relayStampId = relayStampEntry?.[0]
           const relayStamp = relayStampEntry?.[1]
           if (relayStamp?.outcome === 'dead') {
@@ -2802,7 +3481,11 @@ export class LotusWallet implements NativeWalletHandle {
           ) {
             await this.exclusive(async () => {
               const current = this.state.relayStamps?.[relayStampId]
-              if (current && !current.outcome && current.txid === send.txid) {
+              if (
+                current &&
+                !current.outcome &&
+                relayStampAttemptTxids(current).includes(send.txid)
+              ) {
                 this.persist({
                   ...this.state,
                   relayStamps: {

@@ -713,15 +713,23 @@ describe('custody multi-identity slot derivation', () => {
         storeFor: () => legacyStore,
         deriveStampKey: session.createLotusStampKeyDeriver(),
       })
-      await legacyWalletSlot0.claimReceivedStamp({
-        network: 'lotus-regtest',
-        sharedPoint: proof0.sharedPoint,
-        childIndex: 0,
-        txid: legacyStampForSlot0.txid,
-        vout: legacyStampForSlot0.vout,
-        value: 45_000n,
-        expectedBranchRoot: legacyStampForSlot0.branchRootHex,
-      })
+      const tx0OutputsByTxid = new Map<
+        string,
+        ReturnType<typeof decodeLotusTransaction>['outputs'][number]
+      >()
+      for (const member of legacyStampForSlot0.memberPayments) {
+        await legacyWalletSlot0.claimReceivedStamp({
+          network: 'lotus-regtest',
+          sharedPoint: proof0.sharedPoint,
+          childIndex: member.childIndex,
+          txid: member.txid,
+          vout: member.vout,
+          value: member.valueAtoms,
+          expectedBranchRoot: member.branchRootHex,
+        })
+        const decodedMember = decodeLotusTransaction(chain, member.rawBytes)
+        tx0OutputsByTxid.set(member.txid, decodedMember.outputs[member.vout]!)
+      }
 
       await session.switchIdentitySlot(1)
       expect(session.activeSlotIndex).toBe(1)
@@ -735,34 +743,39 @@ describe('custody multi-identity slot derivation', () => {
       })
       const spendSlot0FromSlot1 = await legacyWalletSlot1.signCustomTransaction(
         {
-          outputs: [{ kind: 'spendable', value: 35_000n, root: destRoot }],
+          outputs: [{ kind: 'spendable', value: 25_000n, root: destRoot }],
           skipSync: true,
         },
       )
       expect(session.activeSlotIndex).toBe(1)
-      const decodedStamp0 = decodeLotusTransaction(
-        chain,
-        legacyStampForSlot0.rawBytes,
-      )
       const decodedSpend0 = decodeLotusTransaction(
         chain,
         spendSlot0FromSlot1.rawBytes,
       )
-      expect(decodedSpend0.inputs).toHaveLength(1)
-      const inp0 = decodedSpend0.inputs[0]!
-      expect(inp0.kind).toBe('spend')
-      if (inp0.kind === 'spend') {
-        const [sig, xOnly] = inp0.witnesses[0]!.arguments
-        expect(
-          verifyLotusSignature(
-            chain,
-            decodedSpend0,
-            [decodedStamp0.outputs[legacyStampForSlot0.vout]!],
-            { inputIndex: 0, witnessIndex: 0 },
-            sig!,
-            xOnly!,
-          ),
-        ).toBe(true)
+      const prevOuts0 = decodedSpend0.inputs.map(inp => {
+        if (inp.kind !== 'spend') throw new Error('expected spend input')
+        const prevTxid = toHex(inp.prevTxid)
+        const prevOut = tx0OutputsByTxid.get(prevTxid)
+        if (!prevOut) throw new Error(`unexpected input ${prevTxid}`)
+        return prevOut
+      })
+      expect(prevOuts0.length).toBeGreaterThanOrEqual(1)
+      for (let i = 0; i < decodedSpend0.inputs.length; i++) {
+        const inp0 = decodedSpend0.inputs[i]!
+        expect(inp0.kind).toBe('spend')
+        if (inp0.kind === 'spend') {
+          const [sig, xOnly] = inp0.witnesses[0]!.arguments
+          expect(
+            verifyLotusSignature(
+              chain,
+              decodedSpend0,
+              prevOuts0,
+              { inputIndex: i, witnessIndex: 0 },
+              sig!,
+              xOnly!,
+            ),
+          ).toBe(true)
+        }
       }
       sharedBtcRoot.bytes.fill(0)
     } finally {

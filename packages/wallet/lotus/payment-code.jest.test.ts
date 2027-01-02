@@ -493,4 +493,119 @@ describe('Lotus wallet payment-code support', () => {
     keys.scanSecret.fill(0)
     keys.spendSecret.fill(0)
   })
+
+  it('splits a Lotus payment-code stealth send into >= 2 separate transactions with distinct ephemeral outputs and non-overlapping UTXOs when >= 2 UTXOs are available', async () => {
+    const checkpoint = { height: 0, hash: '11'.repeat(32) }
+    let firstAddress = ''
+    const broadcasted: string[] = []
+    const indexer: LotusIndexer = {
+      listUnspent: async root =>
+        root === lotusAddressRoot('regtest', firstAddress)
+          ? [
+              {
+                txid: '31'.repeat(32),
+                outIdx: 0,
+                value: 2_000_000n,
+                height: 1,
+                coinbase: false,
+              },
+              {
+                txid: '32'.repeat(32),
+                outIdx: 0,
+                value: 1_500_000n,
+                height: 2,
+                coinbase: false,
+              },
+              {
+                txid: '33'.repeat(32),
+                outIdx: 0,
+                value: 1_000_000n,
+                height: 3,
+                coinbase: false,
+              },
+            ]
+          : [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async raw => {
+        broadcasted.push(raw)
+      },
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+      feeRate: async () => ({
+        relayAtomsPerKcu: 8000n,
+        floorAtomsPerKcu: (8000n + 3n) / 4n,
+        dustLimitAtoms: 546n,
+        height: 200,
+      }),
+    }
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: bytes(51),
+      indexer,
+      checkpoint,
+      storeFor: address => {
+        firstAddress = address
+        return memoryLotusWalletStore()
+      },
+    })
+    const receiverKeys = deriveLotusPaymentCodeKeys(bytes(52))
+    const recipient = {
+      raw: encodeLotusPaymentCodeAddress(LOTUS_REGTEST, receiverKeys.code),
+    }
+    const value = 1_000_000n
+    const sent = await wallet.sendNative({ recipient, value })
+
+    expect(sent.rawTransactions.length).toBeGreaterThanOrEqual(2)
+    expect(broadcasted).toEqual(sent.rawTransactions)
+
+    const seenInputs = new Set<string>()
+    const seenNotificationEphemerals = new Set<string>()
+    const memberAmounts: bigint[] = []
+    let sumReceived = 0n
+
+    for (const raw of sent.rawTransactions) {
+      const tx = decodeLotusTransaction(
+        LOTUS_REGTEST,
+        Uint8Array.from(Buffer.from(raw, 'hex')),
+      )
+      for (const inp of tx.inputs) {
+        expect(inp.kind).toBe('spend')
+        if (inp.kind === 'spend') {
+          const outpoint = `${toHex(inp.prevTxid)}:${inp.prevIndex}`
+          expect(seenInputs.has(outpoint)).toBe(false)
+          seenInputs.add(outpoint)
+        }
+      }
+      const notificationOut = tx.outputs.find(o => o.burn)
+      expect(notificationOut?.branches).toHaveLength(3)
+      const ephemeralBranchHex = toHex(notificationOut!.branches[1]!)
+      expect(seenNotificationEphemerals.has(ephemeralBranchHex)).toBe(false)
+      seenNotificationEphemerals.add(ephemeralBranchHex)
+
+      // Identify the one-time recipient output by recovering the stealth target.
+      const spendableOutputs = tx.outputs.filter(o => !o.burn)
+      expect(spendableOutputs.length).toBeGreaterThanOrEqual(2) // stealth payment + geometric change
+      // The total paid to recipient across all member txs must equal exact `value`.
+      // Recover exact payment output by checking which output does not belong to sender's change.
+      const changeOutIndices = new Set(
+        wallet
+          .pendingSends()
+          .find(p => p.raw === raw)
+          ?.changeOutputs?.map(c => c.outIdx) ?? [],
+      )
+      const paymentOut = tx.outputs.find(
+        (o, idx) => !o.burn && !changeOutIndices.has(idx),
+      )
+      expect(paymentOut).toBeDefined()
+      memberAmounts.push(paymentOut!.value)
+      sumReceived += paymentOut!.value
+    }
+
+    expect(sumReceived).toBe(value)
+    expect(new Set(memberAmounts).size).toBeGreaterThan(1)
+    receiverKeys.scanSecret.fill(0)
+    receiverKeys.spendSecret.fill(0)
+  })
 })
