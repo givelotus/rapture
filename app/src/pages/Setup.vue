@@ -1784,6 +1784,7 @@ import {
   onboardingReturnTarget,
   replaceFlow,
   returnTo,
+  safeInternalRedirect,
 } from 'src/utils/navigation'
 import { useTranslate } from '../composables/useTranslate'
 import { copySensitiveToClipboard } from '../utils/clipboard'
@@ -1881,13 +1882,17 @@ const router = useRouter()
 // Setup is over: its result takes Setup's entry, and the Welcome page it was opened from goes
 // too, so Back neither offers to set up again nor shows the signed-out landing page.
 function leaveSetup(target: string, continueOnboarding = false) {
+  const query = router.currentRoute?.value?.query
   const invitation = continueOnboarding
-    ? onboardingReturnTarget(router.currentRoute?.value?.query?.returnTo)
+    ? onboardingReturnTarget(query?.returnTo)
+    : null
+  const redirect = continueOnboarding
+    ? safeInternalRedirect(query?.redirect)
     : null
   return replaceFlow(
     router,
     invitation ? '/onboard' : '/welcome',
-    invitation ?? target,
+    invitation ?? redirect ?? target,
   )
 }
 const t = useTranslate()
@@ -3114,7 +3119,8 @@ function retry() {
       if (!account.account?.displayName) {
         await completeProfileRecovery()
       } else if (
-        onboardingReturnTarget(router.currentRoute?.value?.query?.returnTo)
+        onboardingReturnTarget(router.currentRoute?.value?.query?.returnTo) ||
+        safeInternalRedirect(router.currentRoute?.value?.query?.redirect)
       ) {
         await leaveSetup('/wallet', true)
       }

@@ -579,6 +579,46 @@ describe('Setup page advanced relay configuration', () => {
     },
   )
 
+  test.each([
+    ['/join-group?p=invite-token-123', '/join-group?p=invite-token-123'],
+    ['//evil.example', '/wallet'],
+    ['https://evil.example/join-group', '/wallet'],
+    ['javascript:alert(1)', '/wallet'],
+  ])(
+    'honors safe ?redirect=%s and rejects unsafe values after activation',
+    async (redirect, destination) => {
+      mockCurrentRoute.value.query = { redirect }
+      Object.assign(mockAccount, {
+        pending: {
+          status: 'staging',
+          account: {
+            displayName: 'Recovered Name',
+            descriptor: 'PUBLIC-DESC',
+            receipt: { operationId: 'restore-redirect-op' },
+          },
+          expectedActive: { revision: 0, accountId: null },
+        },
+        pendingReady: true,
+      })
+      accountSession.activatePending.mockImplementationOnce(async () => {
+        expect(mockReplace).not.toHaveBeenCalled()
+        Object.assign(mockAccount, {
+          status: 'ready',
+          pending: null,
+          revision: 1,
+        })
+      })
+
+      const view = render()
+      await fillSetupPassword(view)
+      await view.get('[data-test="activate-account"]').trigger('click')
+      await flushPromises()
+      expect(accountSession.activatePending).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledWith(destination)
+      view.unmount()
+    },
+  )
+
   test('a profile that already has a name keeps it on activation', async () => {
     // The stored profile is this account's own (it was set up here before).
     useProfileStore().owner = '0x00000000000000000000000000000000000000aa'

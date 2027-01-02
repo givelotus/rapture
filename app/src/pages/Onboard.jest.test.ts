@@ -1543,4 +1543,89 @@ describe('Onboard.vue & /onboard route', () => {
     expect(enUS.onboard.headerBadge).not.toMatch(/self-custod/i)
     expect(enUS.onboard.createAccountAndOpenChat).not.toMatch(/self-custod/i)
   })
+
+  test('honors a safe internal ?redirect= after account creation and preserves it on the restore link', async () => {
+    mockRoute.query = { redirect: '/join-group?p=invite-token-123' }
+    mockRoute.fullPath =
+      '/onboard?redirect=%2Fjoin-group%3Fp%3Dinvite-token-123'
+
+    mockCreateDirect.mockImplementationOnce(async (name: string) => {
+      mockAccount.pending = {
+        status: 'staging',
+        account: {
+          displayName: name,
+          descriptor: 'DESC-INVITE',
+          receipt: { operationId: 'op-invite' },
+        },
+        expectedActive: { revision: 0, accountId: null },
+      }
+      return { attemptId: 'op-invite' }
+    })
+
+    const view = renderOnboard()
+    try {
+      expect(
+        view.findComponent('[data-test="onboard-restore-backup"]').vm.$attrs.to,
+      ).toEqual({
+        path: '/setup',
+        query: { mode: 'restore', redirect: '/join-group?p=invite-token-123' },
+      })
+
+      await view.get('[data-test="onboard-display-name"]').setValue('Invited')
+      await view
+        .get('[data-test="onboard-password-input"]')
+        .setValue('correct horse battery staple')
+      await view
+        .get('[data-test="onboard-password-confirm-input"]')
+        .setValue('correct horse battery staple')
+      await view.get('[data-test="onboard-create-direct"]').trigger('click')
+      await flushPromises()
+
+      expect(mockReplace).toHaveBeenCalledWith('/join-group?p=invite-token-123')
+    } finally {
+      view.unmount()
+    }
+  })
+
+  test.each([
+    '//evil.com/phish',
+    'https://evil.com/phish',
+    'javascript:alert(1)',
+  ])(
+    'ignores unsafe ?redirect=%s and falls back to /chat after account creation',
+    async unsafeRedirect => {
+      mockRoute.query = { redirect: unsafeRedirect }
+      mockRoute.fullPath = `/onboard?redirect=${encodeURIComponent(unsafeRedirect)}`
+
+      mockCreateDirect.mockImplementationOnce(async (name: string) => {
+        mockAccount.pending = {
+          status: 'staging',
+          account: {
+            displayName: name,
+            descriptor: 'DESC-UNSAFE',
+            receipt: { operationId: 'op-unsafe' },
+          },
+          expectedActive: { revision: 0, accountId: null },
+        }
+        return { attemptId: 'op-unsafe' }
+      })
+
+      const view = renderOnboard()
+      try {
+        await view.get('[data-test="onboard-display-name"]').setValue('Invited')
+        await view
+          .get('[data-test="onboard-password-input"]')
+          .setValue('correct horse battery staple')
+        await view
+          .get('[data-test="onboard-password-confirm-input"]')
+          .setValue('correct horse battery staple')
+        await view.get('[data-test="onboard-create-direct"]').trigger('click')
+        await flushPromises()
+
+        expect(mockReplace).toHaveBeenCalledWith('/chat')
+      } finally {
+        view.unmount()
+      }
+    },
+  )
 })

@@ -41,6 +41,34 @@ export function onboardingReturnTarget(value: unknown): string | null {
     : null
 }
 
+/**
+ * Validates a caller-supplied post-auth redirect target, allowing only safe
+ * relative in-app paths (starting with `/` and never protocol-relative `//`,
+ * backslash-prefixed `/\`, control characters, or external schemes).
+ */
+export function safeInternalRedirect(raw: unknown): string | null {
+  const candidate = Array.isArray(raw) ? raw[0] : raw
+  if (typeof candidate !== 'string') return null
+  const trimmed = candidate.trim()
+  if (
+    !trimmed ||
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
+    return null
+  }
+  try {
+    const parsed = new URL(trimmed, 'https://app.local')
+    if (parsed.origin !== 'https://app.local') return null
+  } catch {
+    return null
+  }
+  return trimmed
+}
+
 /** The start screen: the bottom tab the app's back stack rests on. */
 export const START_TAB = '/chat'
 

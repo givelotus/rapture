@@ -122,25 +122,29 @@ async function capability(name: string): Promise<void> {
         existing.ciphertext instanceof ArrayBuffer &&
         existing.ciphertext.byteLength === 19
       ) {
-        const check = new Uint8Array(
-          await crypto.subtle.decrypt(
-            { name: 'AES-GCM', iv: existing.iv, tagLength: 128 },
-            existing.key,
-            existing.ciphertext,
-          ),
-        )
         try {
-          if (
-            check.length === 3 &&
-            check[0] === 70 &&
-            check[1] === 86 &&
-            check[2] === 1
-          ) {
-            verifiedCapabilities.set(name, runtime)
-            return
+          const check = new Uint8Array(
+            await crypto.subtle.decrypt(
+              { name: 'AES-GCM', iv: existing.iv, tagLength: 128 },
+              existing.key,
+              existing.ciphertext,
+            ),
+          )
+          try {
+            if (
+              check.length === 3 &&
+              check[0] === 70 &&
+              check[1] === 86 &&
+              check[2] === 1
+            ) {
+              verifiedCapabilities.set(name, runtime)
+              return
+            }
+          } finally {
+            check.fill(0)
           }
-        } finally {
-          check.fill(0)
+        } catch {
+          // Stale or unreadable probe key — fall through to regenerate.
         }
       }
     }

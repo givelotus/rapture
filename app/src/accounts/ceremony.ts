@@ -503,7 +503,7 @@ export function recoveryErrorMessage(error: unknown): string {
     'locked':
       'Account storage is locked. Retry opening the account and try again.',
     'unavailable':
-      'Account storage is currently unavailable. Check browser storage permissions and try again.',
+      'Account storage is currently unavailable. If you opened this link inside another app or private window, open it in your main web browser and try again.',
     'storage-failed': 'Account storage could not save the changes. Try again.',
     'capacity': 'Browser storage is full. Free up space and try again.',
     'outdated-attempt':

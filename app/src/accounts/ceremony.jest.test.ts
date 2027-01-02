@@ -426,8 +426,8 @@ test('recoveryErrorMessage maps custody and input error codes without falling ba
   expect(recoveryErrorMessage({ code: 'locked' })).toContain(
     'Account storage is locked',
   )
-  expect(recoveryErrorMessage({ code: 'unavailable' })).toContain(
-    'Account storage is currently unavailable',
+  expect(recoveryErrorMessage({ code: 'unavailable' })).toBe(
+    'Account storage is currently unavailable. If you opened this link inside another app or private window, open it in your main web browser and try again.',
   )
   expect(recoveryErrorMessage({ code: 'outdated-attempt' })).toContain(
     'outdated',
