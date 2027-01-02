@@ -134,11 +134,13 @@ describe('Lotus wallet payment-code support', () => {
       LOTUS_REGTEST,
       Uint8Array.from(Buffer.from(broadcasted, 'hex')),
     )
-    expect(tx.outputs).toHaveLength(3) // notification, payment, change
-    expect(tx.outputs[0]).toMatchObject({ burn: true, value: 0n, paths: [] })
-    expect(tx.outputs[0]?.branches).toHaveLength(3)
-    expect(tx.outputs[1]).toMatchObject({ value, paths: [[0]] })
-    expect(tx.outputs[1]?.branches).toHaveLength(1)
+    expect(tx.outputs.length).toBeGreaterThanOrEqual(3) // notification, payment, geometric change
+    const notificationOut = tx.outputs.find(o => o.burn)
+    expect(notificationOut).toMatchObject({ burn: true, value: 0n, paths: [] })
+    expect(notificationOut?.branches).toHaveLength(3)
+    const paymentOut = tx.outputs.find(o => !o.burn && o.value === value)
+    expect(paymentOut).toMatchObject({ value, paths: [[0]] })
+    expect(paymentOut?.branches).toHaveLength(1)
     expect(quote).toBeGreaterThan(0n)
     expect(stored).not.toContain('scanSecret')
     expect(stored).not.toContain('spendSecret')

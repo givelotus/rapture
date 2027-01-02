@@ -342,16 +342,22 @@ describe('LotusWallet identity-key watching & spending', () => {
       }
     }
 
-    // Recipient got 65,000 atoms and change was kept locally so no funds were lost
-    expect(decoded.outputs[0]!.value).toBe(65_000n)
-    expect(decoded.outputs).toHaveLength(2)
-    const changeAtoms = decoded.outputs[1]!.value
-    expect(changeAtoms).toBeGreaterThan(0n)
-    expect(
-      wallet
-        .coins()
-        .some(c => c.origin === 'change' && c.value === changeAtoms),
-    ).toBe(true)
+    // Recipient got 65,000 atoms and all geometric change outputs were kept locally so no funds were lost
+    const payeeOutputs = decoded.outputs.filter(
+      o => o.branches[0] && toHex(o.branches[0]) === recipient.root,
+    )
+    expect(payeeOutputs).toHaveLength(1)
+    expect(payeeOutputs[0]!.value).toBe(65_000n)
+    const changeOutputs = decoded.outputs.filter(
+      o => !(o.branches[0] && toHex(o.branches[0]) === recipient.root),
+    )
+    expect(changeOutputs.length).toBeGreaterThanOrEqual(1)
+    for (const ch of changeOutputs) {
+      expect(ch.value).toBeGreaterThan(0n)
+      expect(
+        wallet.coins().some(c => c.origin === 'change' && c.value === ch.value),
+      ).toBe(true)
+    }
   })
 
   it('supports custody-backed on-demand resolveSecret (zero secret retention) and stamp spending for odd-Y identity key', async () => {

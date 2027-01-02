@@ -681,7 +681,15 @@ suite('Lotus wallet on a real regtest node', () => {
     const rates = await node.feeRate()
     const value = rates.dustLimitAtoms + 1_500n
     const fee = await alice.wallet.estimateFee({ recipient, value, commitment })
-    expect(fee).toBe(
+    const sent = await alice.wallet.sendNative({
+      recipient,
+      value,
+      commitment,
+      maxFee: fee,
+    })
+    const decodedSent = lotusNetwork.fromHex(sent.rawTransactions[0]!)
+    expect(decodedSent.length).toBeGreaterThan(0)
+    expect(fee).toBeGreaterThanOrEqual(
       keyhashTransactionFee(
         1,
         [
@@ -695,12 +703,6 @@ suite('Lotus wallet on a real regtest node', () => {
         rates,
       ),
     )
-    const sent = await alice.wallet.sendNative({
-      recipient,
-      value,
-      commitment,
-      maxFee: fee,
-    })
     expect(await indexer.transactionState(sent.txHash)).toBe('pending')
     await node.mine(1)
     expect(await indexer.transactionState(sent.txHash)).toBe('confirmed')

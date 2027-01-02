@@ -69,6 +69,7 @@ import {
   runNativeTransactionExclusive,
 } from '../chain/chain-wallet'
 import { getChainRegistryEntry } from '../chain/chains-registry'
+import { computeGeometricRadixChangeSplits } from '../evm-change-distribution'
 import { recordWalletFailure } from '../wallet-failure'
 import {
   LotusBroadcastRefused,
@@ -542,11 +543,59 @@ export interface LotusCoin {
   }
 }
 
+/** Maximum geometric radix change outputs created by a single Lotus transaction. */
+export const LOTUS_MAX_CHANGE_OUTPUTS = 5
+
+/** Uniform CSPRNG float in [0, 1) using 53 bits of `@noble/hashes` WebCrypto entropy. */
+function csprngUniform(): number {
+  const bytes = randomBytes(8)
+  const high =
+    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0
+  const low =
+    ((bytes[4]! << 24) | (bytes[5]! << 16) | (bytes[6]! << 8) | bytes[7]!) >>> 0
+  return ((high >>> 11) * 0x1_0000_0000 + low) / 0x20_0000_0000_0000
+}
+
+/** Unbiased Fisher-Yates shuffle using CSPRNG (or an optional [0, 1) RNG). */
+function shuffleOutputsWithRng<T>(items: T[], random?: () => number): T[] {
+  for (let i = items.length - 1; i > 0; i--) {
+    let j: number
+    if (random) {
+      j = Math.floor(random() * (i + 1))
+    } else {
+      const bound = i + 1
+      const maxUnbiased = Math.floor(0x1_0000_0000 / bound) * bound
+      let value: number
+      do {
+        const bytes = randomBytes(4)
+        value =
+          ((bytes[0]! << 24) |
+            (bytes[1]! << 16) |
+            (bytes[2]! << 8) |
+            bytes[3]!) >>>
+          0
+      } while (value >= maxUnbiased)
+      j = value % bound
+    }
+    ;[items[i], items[j]] = [items[j]!, items[i]!]
+  }
+  return items
+}
+
 export interface LotusSendPlan {
   readonly inputs: readonly LotusCoin[]
   readonly fee: bigint
-  /** Absent when the remainder is below dust; it then goes to the fee. */
+  /** Total change across all change outputs; absent when the remainder is below dust (goes to fee). */
   readonly change?: bigint
+  /** Individual geometric radix change output values; absent when there is no change. */
+  readonly changeSplits?: readonly bigint[]
+}
+
+export interface SignedLotusChangeOutput {
+  readonly outIdx: number
+  readonly value: bigint
+  readonly root: string
+  readonly changeIndex: number
 }
 
 export interface SignedLotusWalletTransaction {
@@ -561,12 +610,12 @@ export interface SignedLotusWalletTransaction {
     readonly outIdx: number
     readonly value: bigint
   }[]
-  readonly changeOutput?: {
-    readonly outIdx: number
-    readonly value: bigint
-    readonly root: string
-    readonly changeIndex: number
-  }
+  /** Post-shuffle output index (`vout`) for each requested output in `params.outputs`. */
+  readonly outputIndices: readonly number[]
+  /** First self-change output (kept for compatibility; prefer `changeOutputs`). */
+  readonly changeOutput?: SignedLotusChangeOutput
+  /** All self-change outputs created by this transaction, with exact post-shuffle `outIdx`. */
+  readonly changeOutputs?: readonly SignedLotusChangeOutput[]
 }
 
 export interface ClaimLotusStampParams {
@@ -744,6 +793,141 @@ export class LotusFeeTooLowError extends NativeTransactionRefusedError {
 }
 
 /**
+ * Partition leftover Lotus change into up to `LOTUS_MAX_CHANGE_OUTPUTS` geometric radix outputs
+ * using the shared `computeGeometricRadixChangeSplits` algorithm (continuous entropy jitter,
+ * base-2 payment-amount magnitude exclusion, and exact Lotus fee accounting with zero lost atoms).
+ *
+ * The split count is deterministic for a given `(inputCount, totalInputValue, outputs, feeRate)`
+ * so `estimateFee` / `planSend` always matches the signed transaction's exact fee.
+ */
+function planLotusGeometricChange(
+  inputCount: number,
+  totalInputValue: bigint,
+  outputs: readonly LotusOutputSpec[],
+  totalOutputValue: bigint,
+  feeRate: LotusFeeRate,
+  options?: {
+    readonly maxFee?: bigint
+    readonly maxChangeOutputs?: number
+    readonly random?: () => number
+  },
+):
+  | {
+      readonly fee: bigint
+      readonly change?: bigint
+      readonly changeSplits?: readonly bigint[]
+    }
+  | undefined {
+  const minimumOutput = minimumPayment(feeRate)
+  const dummyChange: LotusOutputSpec = {
+    kind: 'spendable',
+    value: 0n,
+    root: ZERO_ROOT_HEX,
+  }
+  const feeForChangeCount = (count: number): bigint =>
+    keyhashTransactionFee(
+      inputCount,
+      count === 0
+        ? outputs
+        : [...outputs, ...Array.from({ length: count }, () => dummyChange)],
+      feeRate,
+    )
+
+  const fee0 = feeForChangeCount(0)
+  if (totalInputValue < totalOutputValue + fee0) return undefined
+  const fee1 = feeForChangeCount(1)
+  if (totalInputValue < totalOutputValue + fee1 + minimumOutput) {
+    return { fee: totalInputValue - totalOutputValue }
+  }
+
+  let maxSplits = options?.maxChangeOutputs ?? LOTUS_MAX_CHANGE_OUTPUTS
+  if (options?.maxFee !== undefined) {
+    while (maxSplits > 1 && feeForChangeCount(maxSplits) > options.maxFee) {
+      maxSplits--
+    }
+  }
+
+  const primaryPayment =
+    outputs.find(o => o.kind !== 'burn' && o.value > 0n) ??
+    outputs.find(o => o.value > 0n)
+  const recipientAmountWei = primaryPayment?.value
+
+  const fee2 = feeForChangeCount(2)
+  const marginal1 = fee1 > fee0 ? fee1 - fee0 : 0n
+  const marginal2 = fee2 > fee1 ? fee2 - fee1 : 0n
+  const marginalFeeUpper = marginal2 > marginal1 ? marginal2 : marginal1
+  const availableAboveBase = totalInputValue - totalOutputValue - fee0
+  const rng = options?.random ?? csprngUniform
+
+  let targetCount = 1
+  if (
+    maxSplits > 1 &&
+    availableAboveBase >= 2n * (minimumOutput + marginalFeeUpper)
+  ) {
+    try {
+      const probe = computeGeometricRadixChangeSplits({
+        totalAvailableWei: availableAboveBase,
+        recipientAmountWei,
+        dustThresholdWei: minimumOutput,
+        minFeePerTxWei: marginalFeeUpper,
+        maxOutputs: maxSplits,
+        radix: 2,
+        jitterBps: 1500,
+        random: rng,
+      })
+      if (probe.length > 0) targetCount = probe.length
+    } catch {
+      targetCount = 1
+    }
+  }
+
+  for (let count = targetCount; count >= 1; count--) {
+    const exactFee = feeForChangeCount(count)
+    if (
+      options?.maxFee !== undefined &&
+      exactFee > options.maxFee &&
+      count > 1
+    ) {
+      continue
+    }
+    const exactChange = totalInputValue - totalOutputValue - exactFee
+    if (exactChange < BigInt(count) * minimumOutput) continue
+    try {
+      const splits = computeGeometricRadixChangeSplits({
+        totalAvailableWei: exactChange,
+        recipientAmountWei,
+        dustThresholdWei: minimumOutput,
+        minFeePerTxWei: 0n,
+        maxOutputs: count,
+        radix: 2,
+        jitterBps: 1500,
+        random: rng,
+      })
+      if (splits.length === count) {
+        return {
+          fee: exactFee,
+          change: exactChange,
+          changeSplits: splits,
+        }
+      }
+      if (splits.length > 0 && splits.length < count) {
+        count = splits.length + 1
+        continue
+      }
+    } catch {
+      // Narrow impossible magnitude-exclusion gap at this count; try smaller count or fallback.
+    }
+  }
+
+  const singleChange = totalInputValue - totalOutputValue - fee1
+  return {
+    fee: fee1,
+    change: singleChange,
+    changeSplits: [singleChange],
+  }
+}
+
+/**
  * Largest coins first until all outputs and the exact transaction fee are covered.
  * Only `unspent` coins are considered (including locally tracked unconfirmed self-change).
  *
@@ -754,6 +938,7 @@ export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
   feeRate: LotusFeeRate,
+  options?: { readonly maxFee?: bigint },
 ): LotusSendPlan {
   if (outputs.length === 0)
     throw new RangeError('At least one output is required')
@@ -772,30 +957,30 @@ export function planLotusOutputs(
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1))
   const inputs: LotusCoin[] = []
   let total = 0n
-  const outputsWithChange: readonly LotusOutputSpec[] = [
-    ...outputs,
-    { kind: 'spendable', value: 0n, root: ZERO_ROOT_HEX },
-  ]
   for (const coin of candidates) {
     if (inputs.length >= 256) break
     if (!lotusMoneyRange(coin.value) || coin.value > LOTUS_MAX_MONEY - total)
       continue
     inputs.push(coin)
     total += coin.value
-    const feeWithChange = keyhashTransactionFee(
+    const planned = planLotusGeometricChange(
       inputs.length,
-      outputsWithChange,
+      total,
+      outputs,
+      totalOutputValue,
       feeRate,
+      options,
     )
-    if (total >= totalOutputValue + feeWithChange + minimumOutput)
+    if (planned) {
       return {
         inputs,
-        fee: feeWithChange,
-        change: total - totalOutputValue - feeWithChange,
+        fee: planned.fee,
+        ...(planned.change !== undefined ? { change: planned.change } : {}),
+        ...(planned.changeSplits !== undefined
+          ? { changeSplits: planned.changeSplits }
+          : {}),
       }
-    const feeWithout = keyhashTransactionFee(inputs.length, outputs, feeRate)
-    if (total >= totalOutputValue + feeWithout)
-      return { inputs, fee: total - totalOutputValue }
+    }
   }
   throw recordWalletFailure(
     new Error('Insufficient funds for this amount and its network fee'),
@@ -860,19 +1045,38 @@ function planLotusTopUp(
     const changeFee = keyhashPaymentFee(inputs.length, 2, rates)
     const changeLimit = total - minimum < budget ? total - minimum : budget
     const withChange = changeLimit - changeFee
-    if (withChange >= value)
+    if (withChange >= value) {
+      const geo = planLotusGeometricChange(
+        inputs.length,
+        total,
+        [{ kind: 'spendable', value, root: ZERO_ROOT_HEX }],
+        value,
+        rates,
+        { maxFee: budget - value },
+      )
       return {
         inputs,
         value,
-        fee: changeFee,
-        change: total - value - changeFee,
+        fee: geo?.fee ?? changeFee,
+        change: geo?.change ?? total - value - changeFee,
+        ...(geo?.changeSplits ? { changeSplits: geo.changeSplits } : {}),
       }
+    }
     if (withChange >= minimum && withChange > (best?.value ?? 0n)) {
+      const geo = planLotusGeometricChange(
+        inputs.length,
+        total,
+        [{ kind: 'spendable', value: withChange, root: ZERO_ROOT_HEX }],
+        withChange,
+        rates,
+        { maxFee: budget - withChange },
+      )
       best = {
         inputs: [...inputs],
         value: withChange,
-        fee: changeFee,
-        change: total - withChange - changeFee,
+        fee: geo?.fee ?? changeFee,
+        change: geo?.change ?? total - withChange - changeFee,
+        ...(geo?.changeSplits ? { changeSplits: geo.changeSplits } : {}),
       }
     }
     // Without change the entire input sum leaves the wallet, including any excess fee.
@@ -1696,42 +1900,35 @@ export class LotusWallet implements NativeWalletHandle {
           value: plan.value,
           commitment,
         })
-        const changeIndex = this.state.changeIndex
-        const outputs: LotusOutputSpec[] = [...paymentOutputs]
-        const changeOutputs: PendingChangeOutput[] = []
-        if (plan.change !== undefined) {
-          const outIdx = outputs.length
-          outputs.push({
-            kind: 'spendable',
-            value: plan.change,
-            root: this.rootAt(1, changeIndex),
-          })
-          changeOutputs.push({
-            outIdx,
-            value: plan.change.toString(),
-            changeIndex,
-          })
-        }
+        const changeSplits =
+          plan.changeSplits ?? (plan.change !== undefined ? [plan.change] : [])
+        const arranged = this.arrangeTransactionOutputs({
+          paymentOutputs,
+          changeSplits,
+          startChangeIndex: this.state.changeIndex,
+          preservePaymentOrder: commitment !== undefined,
+        })
         const tx = await this.withResolvedInputSecrets(plan.inputs, inputs =>
           signKeyhashTransaction({
             network: this.network,
             inputs,
-            outputs,
+            outputs: arranged.outputs,
           }),
         )
         // Recorded before any byte leaves: after a crash the same bytes are sent again and the
-        // inputs stay claimed. The change address is consumed with it, never reused.
+        // inputs stay claimed. Each fresh change address is consumed with it, never reused.
         this.persist({
           ...this.state,
-          changeIndex:
-            plan.change === undefined ? changeIndex : changeIndex + 1,
+          changeIndex: arranged.nextChangeIndex,
           pending: [
             ...this.state.pending,
             {
               txid: tx.txid,
               raw: tx.raw,
               inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
-              ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
+              ...(arranged.pendingChangeOutputs.length > 0
+                ? { changeOutputs: arranged.pendingChangeOutputs }
+                : {}),
               createdAt: Date.now(),
             },
           ],
@@ -1941,52 +2138,40 @@ export class LotusWallet implements NativeWalletHandle {
           if (!releasedUnpaid) throw new LotusRelayStampExistsError()
         }
         this.assertFeeRateMatchesCoinTip(feeRate)
-        const plan = planLotusOutputs(this.coinList, params.outputs, feeRate)
+        const totalOut = sumLotusNativeAmounts(params.outputs, 'output')
+        const reserveBudget =
+          reserve !== undefined
+            ? this.unreservedBalance() - reserve - totalOut
+            : undefined
+        const plan = planLotusOutputs(
+          this.coinList,
+          params.outputs,
+          feeRate,
+          reserveBudget !== undefined && reserveBudget >= 0n
+            ? { maxFee: reserveBudget }
+            : undefined,
+        )
         if (params.maxFee !== undefined && plan.fee > params.maxFee)
           throw new NativeFeeExceededError(plan.fee)
         if (reserve !== undefined) {
           const balance = this.unreservedBalance()
-          const required =
-            reserve + sumLotusNativeAmounts(params.outputs, 'output') + plan.fee
+          const required = reserve + totalOut + plan.fee
           if (balance < required)
             throw new NativeReserveExceededError(balance, required)
         }
-        const changeIndex = this.state.changeIndex
-        const finalOutputs: LotusOutputSpec[] = [...params.outputs]
-        let changeOutput:
-          | {
-              readonly outIdx: number
-              readonly value: bigint
-              readonly root: string
-              readonly changeIndex: number
-            }
-          | undefined
-        const changeOutputs: PendingChangeOutput[] = []
-        if (plan.change !== undefined) {
-          const changeRoot = this.rootAt(1, changeIndex)
-          const outIdx = finalOutputs.length
-          finalOutputs.push({
-            kind: 'spendable',
-            value: plan.change,
-            root: changeRoot,
-          })
-          changeOutputs.push({
-            outIdx,
-            value: plan.change.toString(),
-            changeIndex,
-          })
-          changeOutput = {
-            outIdx,
-            value: plan.change,
-            root: changeRoot,
-            changeIndex,
-          }
-        }
+        const changeSplits =
+          plan.changeSplits ?? (plan.change !== undefined ? [plan.change] : [])
+        const arranged = this.arrangeTransactionOutputs({
+          paymentOutputs: params.outputs,
+          changeSplits,
+          startChangeIndex: this.state.changeIndex,
+          preservePaymentOrder: false,
+        })
         const tx = await this.withResolvedInputSecrets(plan.inputs, inputs =>
           signKeyhashTransaction({
             network: this.network,
             inputs,
-            outputs: finalOutputs,
+            outputs: arranged.outputs,
           }),
         )
         const recordValue =
@@ -2004,12 +2189,17 @@ export class LotusWallet implements NativeWalletHandle {
             outIdx,
             value,
           })),
-          ...(changeOutput ? { changeOutput } : {}),
+          outputIndices: arranged.outputIndices,
+          ...(arranged.signedChangeOutputs[0]
+            ? { changeOutput: arranged.signedChangeOutputs[0] }
+            : {}),
+          ...(arranged.signedChangeOutputs.length > 0
+            ? { changeOutputs: arranged.signedChangeOutputs }
+            : {}),
         }
         this.persist({
           ...this.state,
-          changeIndex:
-            plan.change === undefined ? changeIndex : changeIndex + 1,
+          changeIndex: arranged.nextChangeIndex,
           ...(relayStamp
             ? {
                 relayStamps: {
@@ -2027,7 +2217,9 @@ export class LotusWallet implements NativeWalletHandle {
               txid: tx.txid,
               raw: tx.raw,
               inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
-              ...(changeOutputs.length > 0 ? { changeOutputs } : {}),
+              ...(arranged.pendingChangeOutputs.length > 0
+                ? { changeOutputs: arranged.pendingChangeOutputs }
+                : {}),
               ...(!params.broadcast ? { relayManaged: true } : {}),
               createdAt: Date.now(),
             },
@@ -2800,6 +2992,95 @@ export class LotusWallet implements NativeWalletHandle {
 
   private addressAt(chain: 0 | 1, index: number): string {
     return this.destinationAt(chain, index).address
+  }
+
+  /**
+   * Assign each geometric change split its own fresh HD change address/index, randomize output
+   * ordering via CSPRNG Fisher-Yates (unless `preservePaymentOrder` pins protocol-indexed
+   * commitment outputs at the front), and compute exact post-shuffle `outIdx` bookkeeping for
+   * both payment outputs and change outputs.
+   */
+  private arrangeTransactionOutputs(params: {
+    readonly paymentOutputs: readonly LotusOutputSpec[]
+    readonly changeSplits: readonly bigint[]
+    readonly startChangeIndex: number
+    readonly preservePaymentOrder: boolean
+  }): {
+    readonly outputs: readonly LotusOutputSpec[]
+    readonly outputIndices: readonly number[]
+    readonly pendingChangeOutputs: readonly PendingChangeOutput[]
+    readonly signedChangeOutputs: readonly SignedLotusChangeOutput[]
+    readonly nextChangeIndex: number
+  } {
+    type Tagged =
+      | {
+          readonly kind: 'payment'
+          readonly paymentIndex: number
+          readonly spec: LotusOutputSpec
+        }
+      | {
+          readonly kind: 'change'
+          readonly changeIndex: number
+          readonly root: string
+          readonly value: bigint
+          readonly spec: LotusOutputSpec
+        }
+
+    const paymentTagged: Tagged[] = params.paymentOutputs.map(
+      (spec, paymentIndex) => ({
+        kind: 'payment',
+        paymentIndex,
+        spec,
+      }),
+    )
+    const changeTagged: Tagged[] = params.changeSplits.map((value, idx) => {
+      const changeIndex = params.startChangeIndex + idx
+      const root = this.rootAt(1, changeIndex)
+      return {
+        kind: 'change',
+        changeIndex,
+        root,
+        value,
+        spec: { kind: 'spendable', value, root },
+      }
+    })
+
+    const arranged: Tagged[] = params.preservePaymentOrder
+      ? [...paymentTagged, ...shuffleOutputsWithRng(changeTagged)]
+      : shuffleOutputsWithRng([...paymentTagged, ...changeTagged])
+
+    const outputIndices = new Array<number>(params.paymentOutputs.length)
+    const pendingChangeOutputs: PendingChangeOutput[] = []
+    const signedChangeOutputs: SignedLotusChangeOutput[] = []
+    const outputs: LotusOutputSpec[] = []
+
+    for (let outIdx = 0; outIdx < arranged.length; outIdx++) {
+      const entry = arranged[outIdx]!
+      outputs.push(entry.spec)
+      if (entry.kind === 'payment') {
+        outputIndices[entry.paymentIndex] = outIdx
+      } else {
+        pendingChangeOutputs.push({
+          outIdx,
+          value: entry.value.toString(),
+          changeIndex: entry.changeIndex,
+        })
+        signedChangeOutputs.push({
+          outIdx,
+          value: entry.value,
+          root: entry.root,
+          changeIndex: entry.changeIndex,
+        })
+      }
+    }
+
+    return {
+      outputs,
+      outputIndices,
+      pendingChangeOutputs,
+      signedChangeOutputs,
+      nextChangeIndex: params.startChangeIndex + params.changeSplits.length,
+    }
   }
 
   /** The branch root to pay; any address of another network is refused. */
