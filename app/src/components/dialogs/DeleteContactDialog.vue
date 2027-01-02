@@ -6,10 +6,18 @@
   >
     <UiCardSection>
       <div class="text-h6">
-        {{ $t('chatRightDrawer.deleteContactAndConversations') }}
+        {{
+          capturedConversationOnly
+            ? $t('chatListMenu.deleteChat')
+            : $t('chatRightDrawer.deleteContactAndConversations')
+        }}
       </div>
       <p class="q-mt-sm q-mb-none">
-        {{ $t('deleteContactDialog.message', { name: capturedName }) }}
+        {{
+          capturedConversationOnly
+            ? `${$t('deleteChatDialog.message')} ${capturedName}?`
+            : $t('deleteContactDialog.message', { name: capturedName })
+        }}
       </p>
       <div
         v-if="failed"
@@ -17,7 +25,11 @@
         class="text-negative q-mt-sm"
         data-test="delete-contact-error"
       >
-        {{ $t('deleteContactDialog.failed') }}
+        {{
+          capturedConversationOnly
+            ? $t('deleteChatDialog.failed')
+            : $t('deleteContactDialog.failed')
+        }}
       </div>
     </UiCardSection>
     <UiCardActions align="right">
@@ -31,7 +43,11 @@
       <UiButton
         flat
         color="negative"
-        :label="$t('deleteContactDialog.delete')"
+        :label="
+          capturedConversationOnly
+            ? $t('chatListMenu.deleteChat')
+            : $t('deleteContactDialog.delete')
+        "
         :loading="deleting"
         :disable="deleting"
         data-test="delete-contact-confirm"
@@ -51,7 +67,12 @@ import {
   UiCardSection,
 } from 'src/components/ui'
 
-const props = defineProps<{ address: string; name: string }>()
+const props = defineProps<{
+  address: string
+  name: string
+  conversationId?: string
+  conversationOnly?: boolean
+}>()
 const emit = defineEmits<{
   (event: 'cancel'): void
   (event: 'deleted'): void
@@ -61,6 +82,8 @@ const revision = accountSession.state.revision
 const account = accountSession.state.account
 const capturedAddress = props.address
 const capturedName = props.name || props.address
+const capturedConversationId = props.conversationId ?? ''
+const capturedConversationOnly = Boolean(props.conversationOnly)
 const contacts = useContactStore()
 const deleting = ref(false)
 const failed = ref(false)
@@ -74,7 +97,15 @@ async function confirm() {
       accountSession.state.account !== account
     )
       throw new Error('Account changed before contact deletion')
-    await contacts.deleteContact(capturedAddress)
+    if (capturedConversationOnly) {
+      if (!capturedConversationId) {
+        throw new Error('Missing conversation ID for conversation deletion')
+      }
+      const { useChatStore } = await import('src/stores/chats')
+      await useChatStore().deleteChat(capturedConversationId)
+    } else {
+      await contacts.deleteContact(capturedAddress)
+    }
     emit('deleted')
   } catch {
     failed.value = true

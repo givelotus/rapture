@@ -492,8 +492,8 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
     })
   })
 
-  describe('sidebar non-occluding bottom balance pill', () => {
-    it('styles the balance footer as an in-flow flex pill without absolute positioning or scroll padding hacks', () => {
+  describe('sidebar floating translucent balance pill', () => {
+    it('styles the balance footer as a self-sized frosted-glass floating pill without a top separator', () => {
       const drawerSfc = fs.readFileSync(
         path.join(__dirname, 'LeftDrawer.vue'),
         'utf8',
@@ -505,19 +505,21 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       expect(footerTemplateMatch).not.toBeNull()
       expect(footerTemplateMatch![0]).not.toContain('<UiSeparator')
 
-      expect(drawerSfc).not.toContain('list-column--with-balance-pill')
-      expect(drawerSfc).not.toMatch(/padding-bottom:\s*56px/)
+      expect(drawerSfc).toMatch(/\.list-column\s*\{[^}]*position:\s*relative/)
       expect(drawerSfc).toMatch(
-        /\.drawer-balance-footer\s*\{[^}]*flex:\s*0 0 auto/,
+        /\.list-column--with-balance-pill\s*:deep\(\.ui-scroll-area__content\)\s*\{[^}]*padding-bottom:\s*68px/,
       )
       expect(drawerSfc).toMatch(
-        /\.drawer-balance-footer\s*\{[^}]*padding:\s*8px 12px 12px/,
-      )
-      expect(drawerSfc).not.toMatch(
         /\.drawer-balance-footer\s*\{[^}]*position:\s*absolute/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-footer\s*\{[^}]*pointer-events:\s*none/,
       )
       expect(drawerSfc).not.toMatch(
         /\.drawer-balance-footer\s*\{[^}]*(?:min-|max-)?height:\s*(?:85|93)px/,
+      )
+      expect(drawerSfc).toMatch(
+        /\.drawer-balance-item\s*\{[^}]*pointer-events:\s*auto/,
       )
       expect(drawerSfc).toMatch(/\.drawer-balance-item\s*\{[^}]*height:\s*auto/)
       expect(drawerSfc).toMatch(
@@ -547,12 +549,10 @@ describe('LeftDrawer Wallet rail tab (#399)', () => {
       )
     })
 
-    it('renders the 1-line balance pill in flow inside .list-column when setup is ready', () => {
+    it('renders the floating 1-line balance pill hooks and scroll clearance class when setup is ready', () => {
       const wrapper = mountDrawer(true)
       const listColumn = wrapper.get('.list-column')
-      expect(listColumn.classes()).not.toContain(
-        'list-column--with-balance-pill',
-      )
+      expect(listColumn.classes()).toContain('list-column--with-balance-pill')
       expect(listColumn.find('.drawer-balance-footer').exists()).toBe(true)
       expect(listColumn.find('.drawer-balance-item').exists()).toBe(true)
       const trigger = wrapper.get('.drawer-balance-trigger')

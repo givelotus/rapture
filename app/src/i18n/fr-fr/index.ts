@@ -1272,6 +1272,8 @@ export const rawFrFR = {
     viewAction: 'Voir',
   },
   chatRightDrawer: {
+    addToContacts: 'Ajouter aux contacts',
+    contactAdded: 'Ajouté aux contacts.',
     deleteContactAndConversations: 'Supprimer le contact et les conversations',
     stampPrice: 'Prix du timbre',
     sendLotus: 'Envoyer des Lotus',
@@ -2449,6 +2451,7 @@ export const rawFrFR = {
     delete: 'Effacer',
     message:
       "Êtes-vous sûr de vouloir effacer tout l'historique des discussions avec",
+    failed: 'La suppression de cette conversation a échoué. Réessayez.',
   },
   deleteMessageDialog: {
     cancel: 'Annuler',

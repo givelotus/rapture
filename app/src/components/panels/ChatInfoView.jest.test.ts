@@ -12,8 +12,18 @@ jest.mock('src/utils/clipboard', () => ({
 }))
 
 const mockAddressCopiedNotify = jest.fn()
+const mockInfoNotify = jest.fn()
+const mockErrorNotify = jest.fn()
 jest.mock('../../utils/notifications', () => ({
   addressCopiedNotify: () => mockAddressCopiedNotify(),
+  infoNotify: (msg: string) => mockInfoNotify(msg),
+  errorNotify: (err: unknown) => mockErrorNotify(err),
+}))
+
+const mockIsOwnAddress = jest.fn(async (_address: string) => false)
+jest.mock('src/utils/own-address', () => ({
+  ...jest.requireActual('src/utils/own-address'),
+  isOwnAddress: (address: string) => mockIsOwnAddress(address),
 }))
 
 let mockRelayUrl = 'https://first-relay.test'
@@ -32,8 +42,19 @@ jest.mock('@frank/wallet/chain', () => ({
   },
 }))
 
+const DEFAULT_TEST_ADDRESS = '0x1111111111111111111111111111111111111111'
 const mockDeleteContact = jest.fn(async (..._args: unknown[]) => undefined)
-const mockAddContact = jest.fn()
+const mockSavedContacts = ref<Set<string>>(
+  new Set([DEFAULT_TEST_ADDRESS.toLowerCase()]),
+)
+const mockRefresh = jest.fn(async () => undefined)
+const mockAddContact = jest.fn(
+  ({ address }: { address: string; contact: unknown }) => {
+    const next = new Set(mockSavedContacts.value)
+    next.add(address.toLowerCase())
+    mockSavedContacts.value = next
+  },
+)
 const mockCuratedDefaults = ref<
   {
     address: string
@@ -46,6 +67,9 @@ jest.mock('src/stores/contacts', () => ({
   useContactStore: () => ({
     deleteContact: (...args: unknown[]) => mockDeleteContact(...args),
     addContact: mockAddContact,
+    refresh: mockRefresh,
+    isContact: (address: string) =>
+      mockSavedContacts.value.has(address.toLowerCase()),
     get curatedDefaults() {
       return mockCuratedDefaults.value
     },
@@ -55,6 +79,7 @@ jest.mock('src/stores/contacts', () => ({
 }))
 
 let mockMentionOverrideEnabled = true
+const mockDeleteChat = jest.fn(async (..._args: unknown[]) => undefined)
 const mockSetConversationMentionNotify = jest.fn(
   ({ enabled }: { conversationId: string; enabled: boolean }) => {
     mockMentionOverrideEnabled = enabled
@@ -62,6 +87,7 @@ const mockSetConversationMentionNotify = jest.fn(
 )
 jest.mock('src/stores/chats', () => ({
   useChatStore: () => ({
+    deleteChat: (...args: unknown[]) => mockDeleteChat(...args),
     isMuted: () => false,
     setConversationMute: jest.fn(),
     getConversationsForAddress: () => [],
@@ -115,7 +141,28 @@ const QBtnStub = defineComponent({
   },
 })
 
+const UiBadgeStub = defineComponent({
+  props: {
+    label: { type: String, default: '' },
+  },
+  setup(props, { slots }) {
+    return () => h('span', slots.default ? slots.default() : props.label)
+  },
+})
+
 describe('ChatInfoView contact profile display and actions', () => {
+  beforeEach(() => {
+    mockSavedContacts.value = new Set([DEFAULT_TEST_ADDRESS.toLowerCase()])
+    mockIsOwnAddress.mockReset()
+    mockIsOwnAddress.mockResolvedValue(false)
+    mockAddContact.mockClear()
+    mockDeleteContact.mockClear()
+    mockDeleteChat.mockClear()
+    mockRefresh.mockClear()
+    mockInfoNotify.mockClear()
+    mockErrorNotify.mockClear()
+  })
+
   const contactWithProfile = {
     profile: {
       name: 'Alice Wonderland',
@@ -143,6 +190,7 @@ describe('ChatInfoView contact profile display and actions', () => {
           UiPageContainer: passthrough,
           UiPage: passthrough,
           UiButton: QBtnStub,
+          UiBadge: UiBadgeStub,
         },
         components: {
           QPageContainer: passthrough,
@@ -166,7 +214,11 @@ describe('ChatInfoView contact profile display and actions', () => {
             const translations: Record<string, string> = {
               'chat.sendMessage': 'Send Message',
               'chatList.directMessages': 'Direct Messages',
+              'chatMessage.notInContacts': 'Not in your contacts',
+              'chatRightDrawer.addToContacts': 'Add to Contacts',
+              'chatRightDrawer.contactAdded': 'Added to contacts.',
               'chatRightDrawer.unknownContact': 'Unknown Contact',
+              'chatListMenu.deleteChat': 'Delete Conversation',
               'a11y.copyAddress': 'Copy Address',
             }
             return translations[key] ?? key
@@ -458,5 +510,214 @@ describe('ChatInfoView contact profile display and actions', () => {
       conversationId: convId,
       enabled: false,
     })
+  })
+
+  it('shows Not in your contacts badge and 1-click Add to Contacts for a non-contact, and hides both after adding', async () => {
+    const strangerAddress = '0x2222222222222222222222222222222222222222'
+    const wrapper = mountView({
+      address: strangerAddress,
+      contact: {
+        profile: {
+          name: 'Bob Stranger',
+          username: 'bob',
+          bio: 'Group chat peer',
+          avatar: 'https://example.com/bob.png',
+          pubKey: null,
+        },
+      },
+    })
+    await flushPromises()
+
+    const badge = wrapper.find('[data-test="info-not-in-contacts"]')
+    expect(badge.exists()).toBe(true)
+    expect(badge.text()).toContain('Not in your contacts')
+
+    const addBtn = wrapper.find('[data-test="info-add-contact"]')
+    expect(addBtn.exists()).toBe(true)
+    expect(addBtn.attributes('data-icon')).toBe('person_add')
+    expect(addBtn.attributes('data-label')).toBe('Add to Contacts')
+
+    await addBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockAddContact).toHaveBeenCalledWith({
+      address: strangerAddress,
+      contact: {
+        profile: expect.objectContaining({
+          name: 'Bob Stranger',
+          username: 'bob',
+          bio: 'Group chat peer',
+          avatar: 'https://example.com/bob.png',
+          pubKey: null,
+        }),
+      },
+    })
+    expect(mockRefresh).toHaveBeenCalledWith(strangerAddress)
+    expect(mockInfoNotify).toHaveBeenCalledWith('Added to contacts.')
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(false)
+  })
+
+  it('notifies and preserves the Add to Contacts button when adding a contact fails', async () => {
+    const strangerAddress = '0x3333333333333333333333333333333333333333'
+    const failure = new Error('invalid address')
+    mockAddContact.mockImplementationOnce(() => {
+      throw failure
+    })
+    const wrapper = mountView({ address: strangerAddress })
+    await flushPromises()
+
+    await wrapper.get('[data-test="info-add-contact"]').trigger('click')
+    await flushPromises()
+
+    expect(mockErrorNotify).toHaveBeenCalledWith(failure)
+    expect(mockInfoNotify).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      true,
+    )
+  })
+
+  it('does not show Not in your contacts or Add to Contacts for an already-saved contact', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="info-delete-contact"]').text()).toContain(
+      'chatRightDrawer.deleteContactAndConversations',
+    )
+  })
+
+  it('does not show Not in your contacts or Add to Contacts for the user’s own address', async () => {
+    const ownAddress = '0x4444444444444444444444444444444444444444'
+    mockIsOwnAddress.mockResolvedValue(true)
+    const wrapper = mountView({ address: ownAddress })
+    await flushPromises()
+
+    expect(mockIsOwnAddress).toHaveBeenCalledWith(ownAddress)
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(false)
+  })
+
+  it('hides Not in your contacts and Add to Contacts while isOwnAddress is pending and when switching address props', async () => {
+    const strangerAddress = '0x4444444444444444444444444444444444444441'
+    const ownAddress = '0x4444444444444444444444444444444444444442'
+
+    let resolveFirst!: (val: boolean) => void
+    const firstPromise = new Promise<boolean>(resolve => {
+      resolveFirst = resolve
+    })
+    let resolveSecond!: (val: boolean) => void
+    const secondPromise = new Promise<boolean>(resolve => {
+      resolveSecond = resolve
+    })
+
+    mockIsOwnAddress
+      .mockReturnValueOnce(firstPromise)
+      .mockReturnValueOnce(secondPromise)
+
+    const wrapper = mountView({ address: strangerAddress })
+
+    // Before isOwnAddress resolves, neither badge nor Add to Contacts renders.
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(false)
+
+    // Resolve first address as non-self -> badge and button appear.
+    resolveFirst(false)
+    await flushPromises()
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(true)
+
+    // Switch address prop -> synchronously hides badge and button while pending.
+    await wrapper.setProps({ address: ownAddress })
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(false)
+
+    // Resolve second address as own -> remains hidden.
+    resolveSecond(true)
+    await flushPromises()
+    expect(wrapper.find('[data-test="info-not-in-contacts"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="info-add-contact"]').exists()).toBe(false)
+  })
+
+  it('respects explicit null from confirmedRelayUsernameOf instead of falling back to cached username when adding', async () => {
+    const strangerAddress = '0x4444444444444444444444444444444444444443'
+    rememberRelayUsernames(mockRelayUrl, new Map([[strangerAddress, null]]))
+    const wrapper = mountView({
+      address: strangerAddress,
+      contact: {
+        profile: {
+          name: 'Revoked Handle User',
+          username: 'stale_handle',
+          pubKey: null,
+        },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-test="info-add-contact"]').trigger('click')
+    await flushPromises()
+
+    expect(mockAddContact).toHaveBeenCalledWith({
+      address: strangerAddress,
+      contact: {
+        profile: expect.objectContaining({
+          name: 'Revoked Handle User',
+          username: null,
+        }),
+      },
+    })
+  })
+
+  it('disables Delete Conversation for a non-contact with no conversation and uses conversation-only deletion when a conversation exists', async () => {
+    const strangerAddress = '0x5555555555555555555555555555555555555555'
+    const convId = '33333333-3333-4333-8333-333333333333'
+    const noConv = mountView({ address: strangerAddress })
+    await flushPromises()
+
+    const disabledDelete = noConv.get('[data-test="info-delete-contact"]')
+    expect(disabledDelete.text()).toContain('Delete Conversation')
+    await disabledDelete.trigger('click')
+    expect(
+      noConv.find('[data-test="info-delete-contact-sheet"]').exists(),
+    ).toBe(false)
+
+    const withConv = mountView({
+      address: strangerAddress,
+      conversationId: convId,
+    })
+    await flushPromises()
+
+    const enabledDelete = withConv.get('[data-test="info-delete-contact"]')
+    expect(enabledDelete.text()).toContain('Delete Conversation')
+    await enabledDelete.trigger('click')
+    const sheet = withConv.get('[data-test="info-delete-contact-sheet"]')
+    expect(sheet.text()).toContain('Delete Conversation')
+    expect(sheet.text()).toContain('deleteChatDialog.message')
+    expect(sheet.text()).not.toContain(
+      'chatRightDrawer.deleteContactAndConversations',
+    )
+
+    await withConv.get('[data-test="delete-contact-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(mockDeleteChat).toHaveBeenCalledWith(convId)
+    expect(mockDeleteContact).not.toHaveBeenCalled()
+    expect(withConv.emitted('deleted')).toHaveLength(1)
   })
 })

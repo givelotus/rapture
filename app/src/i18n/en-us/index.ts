@@ -1236,6 +1236,8 @@ export const rawEnUS = {
     viewAction: 'View',
   },
   chatRightDrawer: {
+    addToContacts: 'Add to Contacts',
+    contactAdded: 'Added to contacts.',
     deleteContactAndConversations: 'Delete Contact and Conversations',
     stampPrice: 'Stamp Price',
     sendLotus: 'Send Lotus',
@@ -2383,6 +2385,7 @@ export const rawEnUS = {
     cancel: 'Cancel',
     delete: 'Delete',
     message: 'Are you sure you want to delete all chat history with',
+    failed: 'Could not finish deleting this conversation. Please try again.',
   },
   deleteMessageDialog: {
     cancel: 'Cancel',
