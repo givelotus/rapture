@@ -1,7 +1,9 @@
 # Nakamoto audit (Phase 0)
 
-This audit records the original in-repository implementation. The package and
-benchmark now live in the [Lotus SDK](https://github.com/givelotus/lotus/tree/main/sdk/typescript/nakamoto).
+> [!NOTE]
+> **Superseded / Historical Reference:** This audit records the original in-repository implementation. The canonical package and benchmark now live in `givelotus/lotus`:
+>
+> - Shared SDK package: `@givelotus/nakamoto` ([`sdk/typescript/nakamoto`](https://github.com/givelotus/lotus/tree/main/sdk/typescript/nakamoto))
 
 
 Audit of `packages/bitcore-lib-xpi` and of the encryption and stamp-attribution code that a replacement has to respect. No production code was changed for this document. Benchmarks were run outside the repo, in a throwaway directory, on this machine.

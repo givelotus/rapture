@@ -1,5 +1,11 @@
 # Lotus v2 as Frank's base coin — stage 1 contract (local regtest)
 
+> [!NOTE]
+> **Superseded / Historical Reference:** This file records the historical local-regtest Stage 1–3 change contract. Canonical Lotus protocol specifications and shared TypeScript SDK packages now live in `givelotus/lotus`:
+>
+> - Canonical protocol docs: [`docs/lotus/README.md`](https://github.com/givelotus/lotus/blob/main/docs/lotus/README.md)
+> - Shared SDK packages: `@givelotus/nakamoto` ([`sdk/typescript/nakamoto`](https://github.com/givelotus/lotus/tree/main/sdk/typescript/nakamoto)) and `@givelotus/lotus-wallet` ([`sdk/typescript/lotus-wallet`](https://github.com/givelotus/lotus/tree/main/sdk/typescript/lotus-wallet))
+
 Status: stages 1 and 2 landed; stage 3 (Lotus v2 as the main balance) on a task branch, not yet reviewed. This file is the change contract required by
 AGENTS.md §7: what owns what today, what owns it after this change, the dependency direction,
 the formats it creates, what it deliberately does not do, and the evidence that it works.
