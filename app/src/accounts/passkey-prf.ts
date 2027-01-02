@@ -10,7 +10,19 @@ import {
   walletPrfInput,
   type WalletEnvelope,
 } from '@givelotus/passkey-envelope'
+import {
+  base64UrlToBytes as envelopeBase64UrlToBytes,
+  bytesToBase64Url,
+  createPasskeyPrfCredential,
+  extractCredentialIdBytes as envelopeExtractCredentialIdBytes,
+  extractPrfBytes,
+  getPasskeyPrfAssertion,
+  mapWebAuthnError as envelopeMapWebAuthnError,
+  supportsPasskeyPrf,
+} from '@givelotus/passkey-envelope/browser'
 import { getActiveBrand } from '../config/brand'
+
+export { bytesToBase64Url, extractPrfBytes, supportsPasskeyPrf }
 
 export type PasskeyAccountAction = 'create' | 'login'
 export type PasskeyFailureCode =
@@ -122,12 +134,6 @@ export interface PasskeyWebAuthnAdapter {
   }): Promise<PasskeyWebAuthnResult>
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(bytes.byteLength)
-  copy.set(bytes)
-  return copy.buffer
-}
-
 function envelopePolicy(vaultId: string, envelopeAad?: string) {
   return {
     aad: envelopeAad ?? `${PASSKEY_PRF_SALT_DOMAIN}|${vaultId}`,
@@ -135,42 +141,12 @@ function envelopePolicy(vaultId: string, envelopeAad?: string) {
   } as const
 }
 
-export function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = ''
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]!)
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
 export function base64UrlToBytes(text: string): Uint8Array {
-  if (typeof text !== 'string' || !/^[A-Za-z0-9_-]+$/.test(text)) {
-    throw new PasskeyAccountError('failed')
+  try {
+    return envelopeBase64UrlToBytes(text)
+  } catch (error) {
+    throw mapWebAuthnError(error)
   }
-  const padded =
-    text.replace(/-/g, '+').replace(/_/g, '/') +
-    '='.repeat((4 - (text.length % 4)) % 4)
-  const binary = atob(padded)
-  const out = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) {
-    out[i] = binary.charCodeAt(i)
-  }
-  return out
-}
-
-export function supportsPasskeyPrf(): boolean {
-  return (
-    globalThis.isSecureContext === true &&
-    typeof globalThis.PublicKeyCredential !== 'undefined' &&
-    typeof globalThis.navigator?.credentials?.create === 'function' &&
-    typeof globalThis.navigator?.credentials?.get === 'function' &&
-    typeof globalThis.crypto?.subtle?.digest === 'function' &&
-    typeof globalThis.crypto?.subtle?.importKey === 'function' &&
-    typeof globalThis.crypto?.subtle?.deriveKey === 'function' &&
-    typeof globalThis.crypto?.subtle?.encrypt === 'function' &&
-    typeof globalThis.crypto?.subtle?.decrypt === 'function' &&
-    typeof globalThis.crypto?.getRandomValues === 'function'
-  )
 }
 
 /**
@@ -463,138 +439,28 @@ export function createLocalStoragePasskeyVaultStore(
   }
 }
 
-interface PrfExtensionResults {
-  readonly prf?: {
-    readonly enabled?: boolean
-    readonly results?: {
-      readonly first?: unknown
-    }
-  }
-}
-
-function copyPlainByteArray(
-  raw: readonly unknown[],
-  expectedLength?: number,
-): Uint8Array | undefined {
-  if (
-    expectedLength !== undefined
-      ? raw.length !== expectedLength
-      : raw.length === 0
-  ) {
-    return undefined
-  }
-  const bytes = new Uint8Array(raw.length)
-  for (let i = 0; i < raw.length; i++) {
-    if (!Object.prototype.hasOwnProperty.call(raw, i)) {
-      bytes.fill(0)
-      return undefined
-    }
-    const byte: unknown = raw[i]
-    if (
-      typeof byte !== 'number' ||
-      !Number.isInteger(byte) ||
-      byte < 0 ||
-      byte > 255
-    ) {
-      bytes.fill(0)
-      return undefined
-    }
-    bytes[i] = byte
-  }
-  return bytes
-}
-
-export function extractPrfBytes(raw: unknown): Uint8Array | undefined {
-  if (!raw) return undefined
-  if (Array.isArray(raw)) {
-    return copyPlainByteArray(raw, 32)
-  }
-  if (
-    raw instanceof ArrayBuffer ||
-    Object.prototype.toString.call(raw) === '[object ArrayBuffer]'
-  ) {
-    return new Uint8Array(raw as ArrayBuffer).slice()
-  }
-  if (ArrayBuffer.isView(raw)) {
-    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice()
-  }
-  return undefined
-}
-
 export function extractCredentialIdBytes(
   credential: PublicKeyCredential,
 ): Uint8Array {
-  const rawId: unknown = (credential as { rawId?: unknown }).rawId
-  let bytes: Uint8Array | undefined
-  if (Array.isArray(rawId)) {
-    bytes = copyPlainByteArray(rawId)
-  } else if (
-    rawId instanceof ArrayBuffer ||
-    Object.prototype.toString.call(rawId) === '[object ArrayBuffer]'
-  ) {
-    bytes = new Uint8Array(rawId as ArrayBuffer).slice()
-  } else if (ArrayBuffer.isView(rawId)) {
-    bytes = new Uint8Array(
-      rawId.buffer,
-      rawId.byteOffset,
-      rawId.byteLength,
-    ).slice()
+  try {
+    return envelopeExtractCredentialIdBytes(credential)
+  } catch (error) {
+    throw mapWebAuthnError(error)
   }
-  if (bytes && bytes.byteLength > 0) {
-    return bytes
-  }
-  const id: unknown = (credential as { id?: unknown }).id
-  if (typeof id === 'string' && id.length > 0) {
-    try {
-      const decoded = base64UrlToBytes(id)
-      if (decoded.byteLength > 0) {
-        return decoded
-      }
-    } catch {
-      // Fall through to PasskeyAccountError('failed')
-    }
-  }
-  throw new PasskeyAccountError('failed')
 }
 
 function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
   return {
     async createCredential({ rp, user, challenge, prfSalt }) {
-      const credential = (await globalThis.navigator.credentials.create({
-        publicKey: {
+      try {
+        return await createPasskeyPrfCredential({
           rp,
-          user: {
-            id: toArrayBuffer(user.id),
-            name: user.name,
-            displayName: user.displayName,
-          },
-          challenge: toArrayBuffer(challenge),
-          pubKeyCredParams: [
-            { type: 'public-key', alg: -7 },
-            { type: 'public-key', alg: -257 },
-          ],
-          authenticatorSelection: {
-            residentKey: 'required',
-            userVerification: 'required',
-          },
-          extensions: {
-            prf: {
-              eval: {
-                first: toArrayBuffer(prfSalt),
-              },
-            },
-          } as AuthenticationExtensionsClientInputs,
-        },
-      })) as PublicKeyCredential | null
-      if (!credential) {
-        throw new PasskeyAccountError('cancelled')
-      }
-      const ext = (credential.getClientExtensionResults?.() ??
-        {}) as PrfExtensionResults
-      return {
-        credentialId: extractCredentialIdBytes(credential),
-        prfEnabled: ext.prf?.enabled,
-        prfOutput: extractPrfBytes(ext.prf?.results?.first),
+          user,
+          challenge,
+          prfSalt,
+        })
+      } catch (error) {
+        throw mapWebAuthnError(error)
       }
     },
     async getCredential({
@@ -608,36 +474,15 @@ function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
         ...(allowCredentialIds ?? []),
         ...(allowCredentialId ? [allowCredentialId] : []),
       ]
-      const credential = (await globalThis.navigator.credentials.get({
-        publicKey: {
+      try {
+        return await getPasskeyPrfAssertion({
           rpId,
-          challenge: toArrayBuffer(challenge),
-          userVerification: 'required',
-          ...(allowedIds.length > 0
-            ? {
-                allowCredentials: allowedIds.map(id => ({
-                  type: 'public-key' as const,
-                  id: toArrayBuffer(id),
-                })),
-              }
-            : {}),
-          extensions: {
-            prf: {
-              eval: {
-                first: toArrayBuffer(prfSalt),
-              },
-            },
-          } as AuthenticationExtensionsClientInputs,
-        },
-      })) as PublicKeyCredential | null
-      if (!credential) {
-        throw new PasskeyAccountError('cancelled')
-      }
-      const ext = (credential.getClientExtensionResults?.() ??
-        {}) as PrfExtensionResults
-      return {
-        credentialId: extractCredentialIdBytes(credential),
-        prfOutput: extractPrfBytes(ext.prf?.results?.first),
+          challenge,
+          prfSalt,
+          ...(allowedIds.length > 0 ? { allowCredentialIds: allowedIds } : {}),
+        })
+      } catch (error) {
+        throw mapWebAuthnError(error)
       }
     },
   }
@@ -645,30 +490,7 @@ function browserWebAuthnAdapter(): PasskeyWebAuthnAdapter {
 
 function mapWebAuthnError(error: unknown): PasskeyAccountError {
   if (error instanceof PasskeyAccountError) return error
-  const failure = error as {
-    code?: string
-    name?: string
-    cause?: { name?: string }
-  }
-  const name = failure?.name ?? ''
-  const causeName = failure?.cause?.name ?? ''
-  if (
-    name === 'NotAllowedError' ||
-    name === 'AbortError' ||
-    causeName === 'NotAllowedError' ||
-    causeName === 'AbortError'
-  ) {
-    return new PasskeyAccountError('cancelled')
-  }
-  if (
-    name === 'SecurityError' ||
-    name === 'NotSupportedError' ||
-    causeName === 'SecurityError' ||
-    causeName === 'NotSupportedError'
-  ) {
-    return new PasskeyAccountError('unsupported')
-  }
-  return new PasskeyAccountError('failed')
+  return new PasskeyAccountError(envelopeMapWebAuthnError(error).code)
 }
 
 /**
