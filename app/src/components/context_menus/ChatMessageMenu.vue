@@ -69,7 +69,7 @@
             @click="select('pinClick')"
           >
             <template #avatar>
-              <UiIcon name="tag" size="xs" />
+              <UiIcon :name="pushPinIcon" size="xs" />
             </template>
             {{
               isPinned ? $t('chatMessageMenu.unpin') : $t('chatMessageMenu.pin')
@@ -175,7 +175,13 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
-import { UiIcon, UiList, UiListItem, UiSeparator } from 'src/components/ui'
+import {
+  PUSH_PIN_ICON,
+  UiIcon,
+  UiList,
+  UiListItem,
+  UiSeparator,
+} from 'src/components/ui'
 import { copyToClipboard } from 'src/utils/clipboard'
 import type { Message } from '@frank/cashweb/types/messages'
 import { joinConsecutiveTextItems } from '@frank/wallet/message-item-plugins/text/long-text'
@@ -272,6 +278,7 @@ export default defineComponent({
       posY: 0,
       targetEl: null as HTMLElement | null,
       quickEmojis: QUICK_REACTION_EMOJIS,
+      pushPinIcon: PUSH_PIN_ICON,
     }
   },
   mounted() {

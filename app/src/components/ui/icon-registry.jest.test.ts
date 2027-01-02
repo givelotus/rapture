@@ -8,6 +8,7 @@ import {
   FA_PLUG_ICON,
 } from 'src/utils/extension-download'
 import {
+  PUSH_PIN_ICON,
   UI_ICON_REGISTRY,
   isRawSvgPathSpec,
   parseSvgIconSpec,
@@ -184,5 +185,20 @@ describe('UI Icon SVG Registry (C9)', () => {
     expect(plugWrapper.findAll('path')).toHaveLength(1)
     expect(plugWrapper.find('path').attributes('d')).toMatch(/^M96 0/)
     plugWrapper.unmount()
+
+    expect(isRawSvgPathSpec(PUSH_PIN_ICON)).toBe(true)
+    const pinParsed = parseSvgIconSpec(PUSH_PIN_ICON)
+    expect(pinParsed.viewBox).toBe('0 0 24 24')
+    expect(pinParsed.paths).toHaveLength(1)
+    const pinWrapper = mount(UiIcon, {
+      props: {
+        name: PUSH_PIN_ICON,
+        size: '16px',
+      },
+    })
+    expect(pinWrapper.find('svg').attributes('viewBox')).toBe('0 0 24 24')
+    expect(pinWrapper.findAll('path')).toHaveLength(1)
+    expect(pinWrapper.find('path').attributes('d')).toMatch(/^M16 9V4/)
+    pinWrapper.unmount()
   })
 })

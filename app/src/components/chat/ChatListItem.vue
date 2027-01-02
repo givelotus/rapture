@@ -76,7 +76,7 @@
                 </div>
                 <UiIcon
                   v-if="isPinned"
-                  name="tag"
+                  :name="pushPinIcon"
                   size="xs"
                   class="q-ml-xs text-muted chat-pinned-icon"
                   :title="$t('chatListMenu.pinnedLabel')"
@@ -243,7 +243,7 @@
           "
         >
           <template #avatar>
-            <UiIcon name="tag" size="xs" />
+            <UiIcon :name="pushPinIcon" size="xs" />
           </template>
           {{
             isPinned ? $t('chatListMenu.unpinChat') : $t('chatListMenu.pinChat')
@@ -381,6 +381,7 @@ import {
 } from 'src/utils/chat-attribution'
 import { groupAvatarDataUrl } from '../../utils/group-invite-link'
 import {
+  PUSH_PIN_ICON,
   UiAvatar,
   UiBadge,
   UiContextMenu,
@@ -428,6 +429,7 @@ export default defineComponent({
       deleteDialogOpen,
       attemptedGroupSenderRefreshes,
       profileAvatar,
+      pushPinIcon: PUSH_PIN_ICON,
       ownAddress: useReactiveOwnCanonicalAddress(),
     }
   },

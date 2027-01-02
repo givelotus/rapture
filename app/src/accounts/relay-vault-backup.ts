@@ -11,9 +11,13 @@ import {
   type WalletWrapCredential,
 } from '@givelotus/passkey-envelope'
 import {
+  createLocalStoragePasskeyVaultStore,
   derivePasskeyBackupId,
   evaluateBrowserPasskeyPrf,
+  PASSKEY_PRF_SALT_DOMAIN,
   PasskeyAccountError,
+  type PasskeyVaultStore,
+  type PasskeyWrappedSeedVault,
 } from './passkey-prf'
 import { PASSWORD_MIN_LENGTH } from '../utils/password-entropy'
 
@@ -111,6 +115,13 @@ export interface RelayVaultBackupOptions {
   readonly nowMs?: () => number
   readonly signal?: AbortSignal
   readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+  readonly passkeyVaultStore?: PasskeyVaultStore
+  /**
+   * When false, skips hydrating a local `PasskeyWrappedSeedVault` entry during
+   * restore (used when the caller already persists a bound vault directly).
+   * Defaults to true.
+   */
+  readonly hydrateLocalVault?: boolean
 }
 
 export interface RelayVaultBackupConfig {
@@ -470,6 +481,52 @@ export function writeCachedRelayVaultBackup(
   }
 }
 
+/**
+ * Hydrates a local `PasskeyWrappedSeedVault` entry into `PasskeyVaultStore`
+ * whenever a restored relay backup envelope contains one or more `'webauthn-prf'`
+ * passkey wraps, so synced passkeys work locally immediately after restore.
+ */
+export function hydrateLocalPasskeyVaultFromRelayEnvelope(
+  envelope: WalletEnvelope,
+  options?: {
+    readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+    readonly passkeyVaultStore?: PasskeyVaultStore
+    readonly vaultId?: string
+    readonly label?: string
+    readonly nowMs?: () => number
+  },
+): PasskeyWrappedSeedVault | null {
+  const prfWraps = envelope.Wraps.filter(w => w.Kind === 'webauthn-prf')
+  if (prfWraps.length === 0) return null
+  const vaultStore =
+    options?.passkeyVaultStore ??
+    (getDefaultStorage(options?.storage)
+      ? createLocalStoragePasskeyVaultStore(getDefaultStorage(options?.storage))
+      : undefined)
+  if (!vaultStore) return null
+  const createdAt = new Date(options?.nowMs?.() ?? Date.now()).toISOString()
+  const vault: PasskeyWrappedSeedVault = {
+    version: 2,
+    domain: PASSKEY_PRF_SALT_DOMAIN,
+    vaultId: options?.vaultId ?? `relay-backup:${prfWraps[0]!.CredentialID}`,
+    envelopeAad: RELAY_VAULT_ENVELOPE_AAD,
+    envelope,
+    slots: prfWraps.map(wrap => ({
+      credentialId: wrap.CredentialID,
+      wrapId: wrap.CredentialID,
+      keyEpoch: wrap.KeyEpoch,
+      ...(options?.label ? { label: options.label } : {}),
+      createdAt,
+    })),
+  }
+  try {
+    vaultStore.saveVault(vault)
+    return vault
+  } catch {
+    return null
+  }
+}
+
 export function clearCachedRelayVaultBackup(
   ownerPubKey: Uint8Array | string,
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
@@ -710,6 +767,13 @@ export async function fetchRelayVaultBackupByPasskey(
     options,
   )
   result.unlocked.dek.fill(0)
+  if (options?.hydrateLocalVault !== false) {
+    hydrateLocalPasskeyVaultFromRelayEnvelope(result.envelope, {
+      storage: options?.storage,
+      passkeyVaultStore: options?.passkeyVaultStore,
+      nowMs: options?.nowMs,
+    })
+  }
   return {
     seed: result.unlocked.seed,
     envelope: result.envelope,
@@ -1082,6 +1146,13 @@ export async function restoreRelayVaultBackupWithOpaquePassword(
     options,
   )
   result.unlocked.dek.fill(0)
+  if (options?.hydrateLocalVault !== false) {
+    hydrateLocalPasskeyVaultFromRelayEnvelope(result.envelope, {
+      storage: options?.storage,
+      passkeyVaultStore: options?.passkeyVaultStore,
+      nowMs: options?.nowMs,
+    })
+  }
   return {
     seed: result.unlocked.seed,
     envelope: result.envelope,

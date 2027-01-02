@@ -3483,7 +3483,7 @@ export function createAccountSession(deps: {
             (!options?.method && hasPasskey)
           ) {
             unsealedSecret = await getPasskeyAccountRoot('login', {
-              omitAllowCredentials: options?.omitAllowCredentials ?? true,
+              omitAllowCredentials: options?.omitAllowCredentials ?? false,
               ...(options?.relayBaseUrl
                 ? { relayBaseUrl: options.relayBaseUrl }
                 : {}),

@@ -1028,7 +1028,7 @@ export const rawEnUS = {
     screenerFilterEmpty: 'No paid stranger requests waiting.',
     allConversationsFilter: 'All',
     screenerBannerTitle:
-      'Tollbooth Screener: Sender paid {value} in stamps to reach you',
+      'Message request: Sender paid {value} in stamps to reach you',
     screenerApprove: 'Approve & Add Contact',
     screenerReplyOnce: 'Reply Once',
     screenerDismissKeepStamp: 'Dismiss & Keep Stamp',
