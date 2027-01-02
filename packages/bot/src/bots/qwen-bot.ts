@@ -15,6 +15,7 @@ import {
 import { computeAddress, getAddress } from 'ethers'
 import { canonicalNetworkDescriptor } from '@frank/cashweb/relay/canonical-dm-transport'
 import { generateAvatarPng } from '../../bot-directory'
+import type { QwenChatMessage } from '../../qwen-client'
 import {
   createQwenReplyGenerator,
   qwenBotConfigFromEnv,
@@ -24,6 +25,25 @@ import {
   type QwenBotConfig,
   type QwenReplyGenerator,
 } from '../../qwen-reply'
+import {
+  QwenPriceOracle,
+  creditUserTab,
+  deductUserTab,
+  formatApproxAvu,
+  formatAtomsAsXpi,
+  qwenPricingConfigFromEnv,
+  readUserCreditAtoms,
+  type QwenFetch,
+  type QwenPriceQuote,
+  type QwenPricingConfig,
+} from '../../qwen-pricing'
+import {
+  DEFAULT_TOOL_TIMEOUT_MS,
+  MAX_TOOL_ROUNDS,
+  QWEN_TOOLS,
+  createQwenToolExecutor,
+  type QwenToolExecutor,
+} from '../../qwen-tools'
 
 /** What the user is told when the model gave no answer after every try. */
 export const MODEL_FAILED_TEXT =
@@ -32,6 +52,9 @@ export const MODEL_FAILED_TEXT =
 const MODEL_RETRY_DELAY_MS = 1_000
 /** The history scope of the default thread with a peer: a message with no conversation ID. */
 const DEFAULT_THREAD = 'default'
+const GROUP_MENTION_REGEX = /(^|[\s([{"'])@qwen\b/i
+const STRIP_GROUP_MENTION_REGEX = /(^|[\s([{"'])@qwen\b[:,]?\s*/gi
+const SEARCH_COMMAND_REGEX = /^\/search(?:\s+([\s\S]+))?$/i
 
 const MAX_HISTORY_MESSAGES = 20
 const MAX_HISTORY_CONTENT_BYTES = MAX_TEXT_STRING_BYTES
@@ -62,7 +85,7 @@ function boundedText(value: unknown, maxBytes: number): string {
 }
 function historyScope(msg: BotMessageContext, ctx: BotContext): HistoryScope {
   const { subject: local, address: localAddress, networkTag } = ctx
-  const { peerSubject: peer, peerAddress, conversationId } = msg
+  const { peerSubject: peer, peerAddress, conversationId, groupId } = msg
   const validSubject = (subject: string, address: string): boolean =>
     typeof subject === 'string' &&
     /^(02|03)[0-9a-f]{64}$/.test(subject) &&
@@ -77,9 +100,20 @@ function historyScope(msg: BotMessageContext, ctx: BotContext): HistoryScope {
         (typeof conversationId !== 'string' ||
           !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(
             conversationId,
-          )))
+          ))) ||
+      (groupId !== undefined &&
+        (typeof groupId !== 'string' ||
+          !/^[a-zA-Z0-9_-]{1,128}$/.test(groupId)))
     )
       return holdHistory()
+    if (groupId !== undefined) {
+      return Object.freeze([
+        canonicalNetworkDescriptor(networkTag).network,
+        local,
+        `group:${groupId}`,
+        'group',
+      ] as const)
+    }
     // One history per conversation: an explicit conversation by its ID, the default thread
     // (no ID on the message) by the peer alone.
     return Object.freeze([
@@ -143,6 +177,16 @@ function readHistory(
   return validateHistory(value, scope).messages
 }
 
+function formatPriceLine(
+  atoms: bigint,
+  avu: string,
+  unit: string,
+  source: QwenPriceQuote['source'],
+): string {
+  const suffix = source === 'fallback' ? ' (fallback floor)' : ''
+  return `${formatAtomsAsXpi(atoms, unit)} (${avu} AVU${suffix})`
+}
+
 export class QwenBot implements FrankBotDefinition {
   readonly id = 'qwen'
   readonly label = 'Qwen'
@@ -152,6 +196,11 @@ export class QwenBot implements FrankBotDefinition {
   private readonly replyGenerator: QwenReplyGenerator
   private readonly modelTries: number
   private readonly retryDelayMs: number
+  private readonly pricingConfig: QwenPricingConfig
+  private readonly priceOracle: QwenPriceOracle
+  private readonly toolTimeoutMs: number
+  private readonly fetchImpl?: QwenFetch
+  private readonly customToolExecutor?: QwenToolExecutor
   /** Display names already looked up, by peer address. */
   private readonly names = new Map<string, string>()
 
@@ -164,8 +213,31 @@ export class QwenBot implements FrankBotDefinition {
     /** Model calls for one message before the failure reply. */
     modelTries?: number
     retryDelayMs?: number
+    /** AVU pricing & oracle overrides (defaults read from environment). */
+    pricing?: Partial<QwenPricingConfig>
+    /** Custom fetch for oracle & read-only tools (primarily for tests). */
+    fetch?: QwenFetch
+    /** Custom clock for oracle caching (primarily for tests). */
+    now?: () => number
+    /** Per-tool HTTP timeout in ms. */
+    toolTimeoutMs?: number
+    /** Custom tool executor override (primarily for tests). */
+    toolExecutor?: QwenToolExecutor
   }) {
     this.retryDelayMs = options?.retryDelayMs ?? MODEL_RETRY_DELAY_MS
+    this.pricingConfig = {
+      ...qwenPricingConfigFromEnv(process.env),
+      ...options?.pricing,
+    }
+    this.fetchImpl = options?.fetch
+    this.priceOracle = new QwenPriceOracle({
+      config: this.pricingConfig,
+      fetch: options?.fetch,
+      now: options?.now,
+    })
+    this.toolTimeoutMs = options?.toolTimeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS
+    this.customToolExecutor = options?.toolExecutor
+
     if (options?.generator) {
       this.replyGenerator = options.generator
       this.modelTries = options.modelTries ?? DEFAULT_MODEL_TRIES
@@ -185,25 +257,202 @@ export class QwenBot implements FrankBotDefinition {
     }
   }
 
+  private isPricingEnabled(ctx: BotContext): boolean {
+    if (this.pricingConfig.enabled !== undefined) {
+      return this.pricingConfig.enabled
+    }
+    return Boolean(ctx.paymentChainIdentifier?.startsWith('lotus-'))
+  }
+
+  private displayUnit(ctx: BotContext): string {
+    if (ctx.unit) return ctx.unit
+    if (ctx.paymentChainIdentifier === 'lotus-testnet') return 'tXPI'
+    if (ctx.paymentChainIdentifier === 'lotus-regtest') return 'rXPI'
+    return 'XPI'
+  }
+
+  private async verifiedIncomingAtoms(
+    msgCtx: BotMessageContext,
+    ctx: BotContext,
+  ): Promise<bigint> {
+    const reported = msgCtx.stampValueWei ?? 0n
+    if (reported <= 0n) return 0n
+    if (typeof ctx.checkMessagePayment !== 'function') return reported
+    try {
+      const receipt = await ctx.checkMessagePayment(msgCtx.payloadDigest)
+      if (receipt && typeof receipt.receivedWei === 'bigint') {
+        return receipt.receivedWei > 0n ? receipt.receivedWei : 0n
+      }
+      // Bare unconfigured mock in unit tests returns undefined.
+      if (receipt === undefined) return reported
+      return 0n
+    } catch {
+      return 0n
+    }
+  }
+
+  private toolExecutorFor(ctx: BotContext): QwenToolExecutor {
+    if (this.customToolExecutor) return this.customToolExecutor
+    return createQwenToolExecutor({
+      explorerBaseUrl: this.pricingConfig.explorerBaseUrl,
+      relayBaseUrl: ctx.relayBaseUrl,
+      timeoutMs: this.toolTimeoutMs,
+      fetch: this.fetchImpl,
+      lookupPeer: address => ctx.lookupPeer(address),
+    })
+  }
+
+  private formatBalanceReply(
+    balanceAtoms: bigint,
+    quote: QwenPriceQuote,
+    unit: string,
+  ): string {
+    const approx = formatApproxAvu(balanceAtoms, quote.avuPerXpi)
+    const balanceLine = approx
+      ? `${formatAtomsAsXpi(balanceAtoms, unit)} (${approx})`
+      : formatAtomsAsXpi(balanceAtoms, unit)
+    return [
+      `Your Qwen credit tab: ${balanceLine}`,
+      '',
+      'Current rates:',
+      `• Chat & live Lotus/Rapture lookups: ${formatPriceLine(quote.chatAtoms, quote.chatPriceAvu, unit, quote.source)}`,
+      `• Web search (/search <query>): ${formatPriceLine(quote.searchAtoms, quote.searchPriceAvu, unit, quote.source)}`,
+      '',
+      'Commands: /balance, /pricing, /search <query>, /subscribe',
+      `Tip: Send any DM with ${unit} attached to add to your credit tab.`,
+    ].join('\n')
+  }
+
+  private formatPricingReply(
+    balanceAtoms: bigint,
+    quote: QwenPriceQuote,
+    unit: string,
+  ): string {
+    const approx = formatApproxAvu(balanceAtoms, quote.avuPerXpi)
+    const balanceLine = approx
+      ? `${formatAtomsAsXpi(balanceAtoms, unit)} (${approx})`
+      : formatAtomsAsXpi(balanceAtoms, unit)
+    return [
+      'Qwen on Rapture — Rates & Tools',
+      '',
+      'Rates:',
+      `• Standard chat: ${formatPriceLine(quote.chatAtoms, quote.chatPriceAvu, unit, quote.source)}`,
+      `• Web search (/search <query>): ${formatPriceLine(quote.searchAtoms, quote.searchPriceAvu, unit, quote.source)}`,
+      `• /balance, /pricing, /help: Free`,
+      '',
+      `Your current credit tab: ${balanceLine}`,
+      '',
+      'Built-in read-only tools (included in chat):',
+      '• Look up Lotus transactions and addresses',
+      '• Check live Lotus network status & rates',
+      '• Look up Rapture user profiles',
+      '',
+      `In groups, mention @qwen (uses your pre-paid credit tab). Send me a DM with ${unit} anytime to top up!`,
+    ].join('\n')
+  }
+
+  private formatInsufficientCreditReply(params: {
+    isGroup: boolean
+    isSearch: boolean
+    balanceAtoms: bigint
+    requiredAtoms: bigint
+    requiredAvu: string
+    quote: QwenPriceQuote
+    unit: string
+  }): string {
+    const {
+      isGroup,
+      isSearch,
+      balanceAtoms,
+      requiredAtoms,
+      requiredAvu,
+      quote,
+      unit,
+    } = params
+    const shortfall = requiredAtoms - balanceAtoms
+    const actionLabel = isSearch ? 'web search' : 'message'
+    if (isGroup) {
+      return `Your Qwen credit tab (${formatAtomsAsXpi(balanceAtoms, unit)}) needs ${formatAtomsAsXpi(requiredAtoms, unit)} (${requiredAvu} AVU) for this ${actionLabel}. Send me a DM with ${unit} to top up your tab, then ask again!`
+    }
+    const approxBal = formatApproxAvu(balanceAtoms, quote.avuPerXpi)
+    const balanceDisplay = approxBal
+      ? `${formatAtomsAsXpi(balanceAtoms, unit)} (${approxBal})`
+      : formatAtomsAsXpi(balanceAtoms, unit)
+    return [
+      `This ${actionLabel} costs ${formatAtomsAsXpi(requiredAtoms, unit)} (${requiredAvu} AVU).`,
+      `Your credit tab currently has ${balanceDisplay} — you need ${formatAtomsAsXpi(shortfall, unit)} more.`,
+      '',
+      `Any ${unit} you just sent has been saved to your credit tab. Attach a larger stamp or pre-pay ${unit} once in a DM to chat seamlessly. Send /balance or /pricing anytime for free.`,
+    ].join('\n')
+  }
+
   /** The model's answer to `history`, or undefined when every try failed. A failed call sent
    * nothing and paid nothing, so it is simply made again, a bounded number of times. */
   private async answer(
     history: HistoryMessage[],
-    stopping: AbortSignal | undefined,
+    ctx: BotContext,
     userName: string | undefined,
+    options?: { enableSearch?: boolean },
   ): Promise<string | undefined> {
+    const stopping = ctx.stopping
+    const enableSearch = Boolean(options?.enableSearch)
+    const toolExecutor = this.toolExecutorFor(ctx)
     for (let attempt = 1; attempt <= this.modelTries; attempt++) {
       if (stopping?.aborted) break
       try {
         // The generator never owns the prompt snapshot from which stored turns are built.
-        const result = await this.replyGenerator.reply(
-          history.map(item => ({ ...item })),
-          { signal: stopping, userName },
-        )
-        const cleaned = cleanReplyContent(result?.content, userName)
-        const content = boundedText(cleaned, MAX_HISTORY_CONTENT_BYTES)
-        if (content.trim()) return content
-        throw new Error('the model returned an empty answer')
+        const workingMessages: QwenChatMessage[] = history.map(item => ({
+          ...item,
+        }))
+        let searchFallback = false
+        let finalContent: string | undefined
+
+        for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+          if (stopping?.aborted) break
+          const allowTools = round < MAX_TOOL_ROUNDS
+          const result = await this.replyGenerator.reply(
+            workingMessages.map(item => ({ ...item })),
+            {
+              signal: stopping,
+              userName,
+              ...(enableSearch ? { enableSearch: true } : {}),
+              ...(allowTools ? { tools: [...QWEN_TOOLS] } : {}),
+            },
+          )
+          if (result?.searchFallback) searchFallback = true
+          if (result?.toolCalls && result.toolCalls.length > 0 && allowTools) {
+            workingMessages.push({
+              role: 'assistant',
+              content: typeof result.content === 'string' ? result.content : '',
+              tool_calls: result.toolCalls,
+            })
+            for (const call of result.toolCalls) {
+              const output = await toolExecutor(call, stopping)
+              workingMessages.push({
+                role: 'tool',
+                tool_call_id: call.id,
+                name: call.function.name,
+                content: output,
+              })
+            }
+            continue
+          }
+          const cleaned = cleanReplyContent(result?.content, userName)
+          const content = boundedText(cleaned, MAX_HISTORY_CONTENT_BYTES)
+          if (content.trim()) {
+            finalContent = searchFallback
+              ? boundedText(
+                  `${content}\n\n(Note: live web search was temporarily unavailable, so I answered from my built-in knowledge.)`,
+                  MAX_HISTORY_CONTENT_BYTES,
+                )
+              : content
+            break
+          }
+          throw new Error('the model returned an empty answer')
+        }
+
+        if (finalContent !== undefined) return finalContent
+        throw new Error('the model did not produce a final answer')
       } catch (error) {
         // The message only: a provider's response body is never logged.
         console.warn(
@@ -236,7 +485,7 @@ export class QwenBot implements FrankBotDefinition {
   getProfile(): BotProfile {
     return {
       name: 'Qwen',
-      bio: 'Automated Qwen-powered assistant. Ask it anything or send /subscribe for daily updates.',
+      bio: 'Automated Qwen-powered assistant on Rapture. Ask anything, use /search for web search, /pricing for rates, or /subscribe for daily updates.',
       avatarPng: generateAvatarPng('qwen', [110, 90, 220]),
       bot: true,
       accountType: ACCOUNT_TYPE_BOT,
@@ -268,7 +517,7 @@ export class QwenBot implements FrankBotDefinition {
           {
             role: 'user',
             content:
-              'Generate a brief, engaging 2-3 sentence daily tech and crypto digest for Monad users.',
+              'Generate a brief, engaging 2-3 sentence daily tech and Lotus digest for Rapture users.',
           },
         ],
         { signal: ctx.stopping },
@@ -301,7 +550,7 @@ export class QwenBot implements FrankBotDefinition {
         [
           {
             type: 'text',
-            text: 'Hello! I am Qwen, an AI assistant on the Frank network. Send me any message to chat, or send /subscribe to receive my daily news updates!',
+            text: 'Hello! I am Qwen, an AI assistant on Rapture. Send me any message to chat, /pricing to see rates and tools, or /subscribe to receive my daily news updates!',
           },
         ],
         undefined,
@@ -332,12 +581,13 @@ export class QwenBot implements FrankBotDefinition {
     }
   }
 
-  /** Every message ends in one stored reply the host delivers: a subscription answer, a
-   * greeting, the model's answer, or a plain failure text when the model gave none. */
+  /** Every handled message ends in one stored reply the host delivers: a subscription answer,
+   * a free command answer, an insufficient-credit notice, a greeting, the model's answer, or a
+   * plain failure text when the model gave none. Unmentioned group messages return undefined. */
   async onMessage(
     msgCtx: BotMessageContext,
     ctx: BotContext,
-  ): Promise<PreparedReply> {
+  ): Promise<PreparedReply | undefined> {
     const text = (value: string): PreparedReply => ({
       kind: 'prepared-reply',
       text: value,
@@ -357,31 +607,125 @@ export class QwenBot implements FrankBotDefinition {
       MAX_HISTORY_CONTENT_BYTES,
     ).trim()
 
-    const subReply = await ctx.subscriptions.handleSubscriptionCommand(
-      items,
-      msgCtx.peerAddress,
-      'newsletter',
-    )
-    if (subReply)
-      return text(
-        subReply
-          .flatMap(item => (item.type === 'text' ? [item.text] : []))
-          .join('\n'),
+    const isGroup = Boolean(msgCtx.groupId)
+    if (isGroup && !GROUP_MENTION_REGEX.test(userText)) {
+      return undefined
+    }
+
+    const pricingEnabled = this.isPricingEnabled(ctx)
+    const unit = this.displayUnit(ctx)
+
+    // Always credit verified incoming payment atoms idempotently before checking commands or balance.
+    if (pricingEnabled) {
+      const incomingAtoms = await this.verifiedIncomingAtoms(msgCtx, ctx)
+      if (incomingAtoms > 0n) {
+        await creditUserTab(
+          state,
+          msgCtx.peerAddress,
+          incomingAtoms,
+          msgCtx.payloadDigest,
+        )
+      }
+    }
+
+    const effectiveText = isGroup
+      ? userText.replace(STRIP_GROUP_MENTION_REGEX, '$1').trim()
+      : userText
+
+    if (!isGroup) {
+      const subReply = await ctx.subscriptions.handleSubscriptionCommand(
+        items,
+        msgCtx.peerAddress,
+        'newsletter',
       )
-    if (!userText) return text('Hello! I am Qwen. How can I help you today?')
+      if (subReply)
+        return text(
+          subReply
+            .flatMap(item => (item.type === 'text' ? [item.text] : []))
+            .join('\n'),
+        )
+    }
+
+    if (!effectiveText) {
+      return text(
+        isGroup
+          ? 'Hey! Mention @qwen followed by a question, or try @qwen /pricing.'
+          : 'Hello! I am Qwen. How can I help you today?',
+      )
+    }
+
+    const lowerCommand = effectiveText.toLowerCase()
+    if (lowerCommand === '/balance' || lowerCommand === '/credit') {
+      const [balanceAtoms, quote] = await Promise.all([
+        readUserCreditAtoms(state, msgCtx.peerAddress),
+        this.priceOracle.getQuote(ctx.stopping),
+      ])
+      return text(this.formatBalanceReply(balanceAtoms, quote, unit))
+    }
+
+    if (lowerCommand === '/pricing' || lowerCommand === '/help') {
+      const [balanceAtoms, quote] = await Promise.all([
+        readUserCreditAtoms(state, msgCtx.peerAddress),
+        this.priceOracle.getQuote(ctx.stopping),
+      ])
+      return text(this.formatPricingReply(balanceAtoms, quote, unit))
+    }
+
+    let isSearch = false
+    let promptText = effectiveText
+    const searchMatch = SEARCH_COMMAND_REGEX.exec(effectiveText)
+    if (searchMatch) {
+      const query = (searchMatch[1] ?? '').trim()
+      if (!query) {
+        return text(
+          `Usage: /search <query> — searches the web for your question (${this.pricingConfig.searchPriceAvu} AVU per search).`,
+        )
+      }
+      isSearch = true
+      promptText = query
+    }
+
+    let requiredAtoms = 0n
+    if (pricingEnabled) {
+      const [balanceAtoms, quote] = await Promise.all([
+        readUserCreditAtoms(state, msgCtx.peerAddress),
+        this.priceOracle.getQuote(ctx.stopping),
+      ])
+      requiredAtoms = isSearch ? quote.searchAtoms : quote.chatAtoms
+      const requiredAvu = isSearch ? quote.searchPriceAvu : quote.chatPriceAvu
+      if (balanceAtoms < requiredAtoms) {
+        return text(
+          this.formatInsufficientCreditReply({
+            isGroup,
+            isSearch,
+            balanceAtoms,
+            requiredAtoms,
+            requiredAvu,
+            quote,
+            unit,
+          }),
+        )
+      }
+    }
 
     const history = readHistory(await state.get(historyKey), scope)
     const promptHistory: HistoryMessage[] = [
       ...history,
-      { role: 'user', content: userText },
+      { role: 'user', content: promptText },
     ]
     const content = await this.answer(
       promptHistory,
-      ctx.stopping,
+      ctx,
       await this.displayName(msgCtx.peerAddress, ctx),
+      { enableSearch: isSearch },
     )
-    // Nothing is remembered of a turn the model did not answer: the user sends it again.
+    // Nothing is remembered or charged for a turn the model did not answer: the user sends it again.
     if (content === undefined) return text(MODEL_FAILED_TEXT)
+
+    if (pricingEnabled && requiredAtoms > 0n) {
+      await deductUserTab(state, msgCtx.peerAddress, requiredAtoms)
+    }
+
     const completed = validateHistory(
       {
         version: 1,

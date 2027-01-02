@@ -415,10 +415,10 @@ describe('model configuration', () => {
   it('is the offline stub only when asked for, and says so', async () => {
     process.env.QWEN_BOT_MODE = 'stub'
     const stub = new QwenBot()
-    expect((await stub.onMessage(msg, ctx)).text).toMatch(/^\[STUB/)
+    expect((await stub.onMessage(msg, ctx))?.text).toMatch(/^\[STUB/)
     expect(
       (await new QwenBot({ config: { mode: 'stub' } }).onMessage(msg, ctx))
-        .text,
+        ?.text,
     ).toMatch(/^\[STUB/)
   })
 
@@ -431,5 +431,333 @@ describe('model configuration', () => {
       /LIVE mode.*timeout 45000 ms, thinking off/,
     )
     expect(JSON.stringify(log.mock.calls)).not.toContain('"k"')
+  })
+})
+
+describe('branding, AVU pricing, credit tab, tools, /search, and group @qwen', () => {
+  const lotusCtx = (): BotContext => ({
+    ...ctx,
+    paymentChainIdentifier: 'lotus-mainnet',
+    unit: 'XPI',
+    decimals: 6,
+    checkMessagePayment: jest.fn(async (digest: string) => ({
+      payloadDigest: digest,
+      receivedWei: 0n,
+      statedWei: 0n,
+      payments: [],
+    })),
+  })
+
+  const oracleFetch = (avuPerXpi = '0.25') =>
+    jest.fn(async (input: string | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/explorer/price')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({ data: { avu_per_xpi: avuPerXpi } }),
+        }
+      }
+      return { ok: false, status: 404, text: async () => '{}' }
+    })
+
+  it('uses Rapture branding in onNewUser welcome greeting', async () => {
+    await bot.onNewUser({ address: peer.address, registeredAtMs: 1 }, ctx)
+    const sentItems = (ctx.sendMessage as jest.Mock).mock.calls[0][1]
+    expect(sentItems[0].text).toContain('on Rapture')
+    expect(sentItems[0].text).not.toContain('Frank')
+  })
+
+  it('serves /balance and /pricing for free without calling the model', async () => {
+    const pricedBot = new QwenBot({
+      generator: { mode: 'stub', describe: () => 'fixture', reply: generator },
+      retryDelayMs: 1,
+      fetch: oracleFetch('0.25'),
+    })
+    const lctx = lotusCtx()
+
+    const bal = await pricedBot.onMessage(
+      { ...msg, items: [{ type: 'text', text: '/balance' }] },
+      lctx,
+    )
+    expect(bal?.text).toContain('0 XPI')
+    expect(bal?.text).toContain('2 XPI (0.5 AVU)')
+    expect(bal?.text).toContain('8 XPI (2 AVU)')
+
+    const pricing = await pricedBot.onMessage(
+      { ...msg, items: [{ type: 'text', text: '/pricing' }] },
+      lctx,
+    )
+    expect(pricing?.text).toContain('Qwen on Rapture')
+    expect(pricing?.text).toContain('2 XPI (0.5 AVU)')
+    expect(pricing?.text).toContain('8 XPI (2 AVU)')
+    expect(generator).not.toHaveBeenCalled()
+  })
+
+  it('credits incoming stamp, keeps it on insufficient balance, deduplicates digests, and deducts only on success', async () => {
+    const pricedBot = new QwenBot({
+      generator: { mode: 'stub', describe: () => 'fixture', reply: generator },
+      retryDelayMs: 1,
+      modelTries: 1,
+      fetch: oracleFetch('0.25'), // 0.5 AVU = 2 XPI, 2 AVU = 8 XPI
+    })
+    const lctx = lotusCtx()
+    ;(lctx.checkMessagePayment as jest.Mock).mockImplementation(
+      async (digest: string) => ({
+        payloadDigest: digest,
+        receivedWei: digest === 'd1' ? 1_000_000n : 2_000_000n,
+        statedWei: digest === 'd1' ? 1_000_000n : 2_000_000n,
+        payments: [],
+      }),
+    )
+
+    // 1. Send 1 XPI (< 2 XPI needed): credited to tab, LLM skipped, clear insufficient reply
+    const shortReply = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd1',
+        stampValueWei: 1_000_000n,
+        items: [{ type: 'text', text: 'hi' }],
+      },
+      lctx,
+    )
+    expect(shortReply?.text).toContain('2 XPI (0.5 AVU)')
+    expect(shortReply?.text).toContain('1 XPI')
+    expect(generator).not.toHaveBeenCalled()
+
+    // 2. Duplicate digest 'd1' must not double-credit
+    const dupReply = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd1',
+        stampValueWei: 1_000_000n,
+        items: [{ type: 'text', text: 'hi' }],
+      },
+      lctx,
+    )
+    expect(dupReply?.text).toContain('need 1 XPI more')
+    expect(generator).not.toHaveBeenCalled()
+
+    // 3. Send 2 XPI more (tab = 3 XPI), but model fails -> balance stays 3 XPI (no charge)
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    generator.mockRejectedValueOnce(new Error('upstream 503'))
+    const failReply = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd2',
+        stampValueWei: 2_000_000n,
+        items: [{ type: 'text', text: 'hi' }],
+      },
+      lctx,
+    )
+    expect(failReply).toEqual(text(MODEL_FAILED_TEXT))
+    const balAfterFail = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd3',
+        stampValueWei: 0n,
+        items: [{ type: 'text', text: '/balance' }],
+      },
+      lctx,
+    )
+    expect(balAfterFail?.text).toContain('3 XPI')
+
+    // 4. Retry succeeds without new stamp -> deducts 2 XPI, leaving 1 XPI on tab
+    generator.mockResolvedValueOnce({ content: 'hello back', reasoning: '' })
+    const okReply = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd4',
+        stampValueWei: 0n,
+        items: [{ type: 'text', text: 'hi again' }],
+      },
+      lctx,
+    )
+    expect(okReply).toEqual(text('hello back'))
+    const balAfterSuccess = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd5',
+        stampValueWei: 0n,
+        items: [{ type: 'text', text: '/balance' }],
+      },
+      lctx,
+    )
+    expect(balAfterSuccess?.text).toContain('1 XPI')
+  })
+
+  it('charges 2 AVU for /search, passes enableSearch, and handles searchFallback', async () => {
+    const pricedBot = new QwenBot({
+      generator: { mode: 'stub', describe: () => 'fixture', reply: generator },
+      retryDelayMs: 1,
+      fetch: oracleFetch('0.5'), // 0.5 AVU = 1 XPI, 2 AVU = 4 XPI
+    })
+    const lctx = lotusCtx()
+    ;(lctx.checkMessagePayment as jest.Mock).mockResolvedValue({
+      payloadDigest: 'd-topup',
+      receivedWei: 5_000_000n,
+      statedWei: 5_000_000n,
+      payments: [],
+    })
+
+    generator.mockResolvedValueOnce({
+      content: 'Latest Lotus news',
+      reasoning: '',
+      searchFallback: true,
+    })
+
+    const res = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd-topup',
+        stampValueWei: 5_000_000n,
+        items: [{ type: 'text', text: '/search latest lotus news' }],
+      },
+      lctx,
+    )
+    expect(generator).toHaveBeenCalledWith(
+      [{ role: 'user', content: 'latest lotus news' }],
+      expect.objectContaining({ enableSearch: true }),
+    )
+    expect(res?.text).toContain('Latest Lotus news')
+    expect(res?.text).toContain('live web search was temporarily unavailable')
+
+    // 5 XPI - 4 XPI = 1 XPI remaining
+    const bal = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'd-bal',
+        stampValueWei: 0n,
+        items: [{ type: 'text', text: '/balance' }],
+      },
+      lctx,
+    )
+    expect(bal?.text).toContain('1 XPI')
+  })
+
+  it('executes read-only tool calls in a bounded loop and feeds results back to the model', async () => {
+    const toolExecutor = jest.fn(async () =>
+      JSON.stringify({ ok: true, tipHeight: '99999' }),
+    )
+    const toolBot = new QwenBot({
+      generator: { mode: 'stub', describe: () => 'fixture', reply: generator },
+      retryDelayMs: 1,
+      toolExecutor,
+    })
+    generator
+      .mockResolvedValueOnce({
+        content: '',
+        reasoning: '',
+        toolCalls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'lotus_network_summary', arguments: '{}' },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        content: 'Lotus is at block 99999.',
+        reasoning: '',
+      })
+
+    const reply = await toolBot.onMessage(
+      {
+        ...msg,
+        items: [{ type: 'text', text: 'What is the Lotus block height?' }],
+      },
+      ctx,
+    )
+    expect(reply).toEqual(text('Lotus is at block 99999.'))
+    expect(toolExecutor).toHaveBeenCalledTimes(1)
+    expect(generator).toHaveBeenCalledTimes(2)
+    expect(generator.mock.calls[1][0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: 'tool', tool_call_id: 'call_1' }),
+      ]),
+    )
+  })
+
+  it('handles group @qwen mentions, stays silent when unmentioned, and charges sender pre-paid tab', async () => {
+    const pricedBot = new QwenBot({
+      generator: { mode: 'stub', describe: () => 'fixture', reply: generator },
+      retryDelayMs: 1,
+      fetch: oracleFetch('0.5'), // 0.5 AVU = 1 XPI
+    })
+    const lctx = lotusCtx()
+    const groupId = 'ef'.repeat(32)
+
+    // Unmentioned group message -> silent
+    const silent = await pricedBot.onMessage(
+      {
+        ...msg,
+        groupId,
+        payloadDigest: 'g1',
+        items: [{ type: 'text', text: 'hello everyone' }],
+      },
+      lctx,
+    )
+    expect(silent).toBeUndefined()
+    expect(generator).not.toHaveBeenCalled()
+
+    // Mentioned without credit -> brief group top-up notice
+    const lowTab = await pricedBot.onMessage(
+      {
+        ...msg,
+        groupId,
+        payloadDigest: 'g2',
+        items: [{ type: 'text', text: '@qwen what is 2+2?' }],
+      },
+      lctx,
+    )
+    expect(lowTab?.text).toContain('DM')
+    expect(lowTab?.text).toContain('1 XPI')
+    expect(generator).not.toHaveBeenCalled()
+
+    // Top up via DM /balance with 2 XPI stamp
+    ;(lctx.checkMessagePayment as jest.Mock).mockResolvedValueOnce({
+      payloadDigest: 'dm-topup',
+      receivedWei: 2_000_000n,
+      statedWei: 2_000_000n,
+      payments: [],
+    })
+    await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'dm-topup',
+        stampValueWei: 2_000_000n,
+        items: [{ type: 'text', text: '/balance' }],
+      },
+      lctx,
+    )
+
+    // Now group @qwen mention succeeds and deducts 1 XPI
+    generator.mockResolvedValueOnce({ content: '4!', reasoning: '' })
+    const groupAnswer = await pricedBot.onMessage(
+      {
+        ...msg,
+        groupId,
+        payloadDigest: 'g3',
+        items: [{ type: 'text', text: '@qwen what is 2+2?' }],
+      },
+      lctx,
+    )
+    expect(groupAnswer).toEqual(text('4!'))
+    expect(generator).toHaveBeenCalledWith(
+      [{ role: 'user', content: 'what is 2+2?' }],
+      expect.any(Object),
+    )
+
+    const bal = await pricedBot.onMessage(
+      {
+        ...msg,
+        payloadDigest: 'dm-bal-2',
+        stampValueWei: 0n,
+        items: [{ type: 'text', text: '/balance' }],
+      },
+      lctx,
+    )
+    expect(bal?.text).toContain('1 XPI')
   })
 })
