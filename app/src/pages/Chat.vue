@@ -718,6 +718,7 @@
     </UiFooter>
     <UiDialog
       :open="stealthDialog"
+      :title="$t('sendStealthDialog.sendStealthTo')"
       size="md"
       hide-header
       :dismissible="!sendingMessage"
