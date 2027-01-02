@@ -4069,80 +4069,87 @@ async function send(
         replacedDeadUnpaid = true
       }
       if (!attempt) {
-        const minimum = await payer.minimumPaymentAtoms()
-        const value = stampValueWei ?? minimum
-        if (value < minimum)
-          throw new DirectMessageStampBelowFeeError(value, minimum)
-        const sender = await directory.selfCurrent()
-        const roles = owner.roles.create(directory.network, sender)
-        let sealed
-        try {
-          sealed = prepareDirectMessage({
-            network: lotusNetwork,
-            directoryNetwork: directory.network,
-            senderCurrent: sender,
-            recipientCurrent: peer.current,
-            messageId,
-            conversationId,
-            ...conversationName,
-            items,
-            roles,
-            ...(params.sealedSender ? { sealedSender: true } : {}),
-          })
-        } finally {
-          roles.dispose()
-        }
-        const digest = recipientPayloadDigest(lotusNetwork, sealed.payload)
-        const inspected = inspectCanonicalPreparedEnvelope(
-          sealed.payload,
-          sealed.context,
-        )
-        await params.onBeforeExposure?.(toHex(digest))
-        attempted = true
-        if (!originalLotus) {
-          await owner.messages.bindLotusStamp(id, {
-            network: lotusNetwork,
-            pending: true,
-          })
-        }
-        try {
-          await payer.payStamp(
-            {
-              stampKey: inspected.stampKey,
-              sharedPoint: inspected.payload.sharedPoint,
-              childIndex: 0,
-              valueAtoms: value,
-              payloadDigest: digest,
-            },
-            {
-              id,
-              freeze: async payment => {
-                const request = freezeLotusPaidDirectMessage({
-                  network: lotusNetwork,
-                  sealed,
-                  digest,
-                  recipientAccount: inspected.payload.recipient,
-                  recipientStampKey: inspected.stampKey,
-                  dleqProof: inspected.payload.dleqProof,
-                  stampPayments: [payment],
-                })
-                await owner.messages.setLotusStampRequest(id, {
-                  body: toHex(request.body),
-                  contentType: request.contentType,
-                })
-                return {
-                  digest: toHex(digest),
-                  recipient: peer.subject,
-                  value: value.toString(),
-                  destination: payment.branchRootHex,
-                  held: params.onEnvelopeDurable !== undefined,
-                  ...(params.onAttemptCreated ? { linkPending: true } : {}),
-                }
-              },
-            },
+        const payAndFreeze = async () => {
+          const minimum = await payer.minimumPaymentAtoms()
+          const value = stampValueWei ?? minimum
+          if (value < minimum)
+            throw new DirectMessageStampBelowFeeError(value, minimum)
+          const sender = await directory.selfCurrent()
+          const roles = owner.roles.create(directory.network, sender)
+          let sealed
+          try {
+            sealed = prepareDirectMessage({
+              network: lotusNetwork,
+              directoryNetwork: directory.network,
+              senderCurrent: sender,
+              recipientCurrent: peer.current,
+              messageId,
+              conversationId,
+              ...conversationName,
+              items,
+              roles,
+              ...(params.sealedSender ? { sealedSender: true } : {}),
+            })
+          } finally {
+            roles.dispose()
+          }
+          const digest = recipientPayloadDigest(lotusNetwork, sealed.payload)
+          const inspected = inspectCanonicalPreparedEnvelope(
+            sealed.payload,
+            sealed.context,
           )
-        } catch (error) {
-          if (!(error instanceof LotusRelayStampExistsError)) throw error
+          await params.onBeforeExposure?.(toHex(digest))
+          attempted = true
+          if (!originalLotus) {
+            await owner.messages.bindLotusStamp(id, {
+              network: lotusNetwork,
+              pending: true,
+            })
+          }
+          try {
+            await payer.payStamp(
+              {
+                stampKey: inspected.stampKey,
+                sharedPoint: inspected.payload.sharedPoint,
+                childIndex: 0,
+                valueAtoms: value,
+                payloadDigest: digest,
+              },
+              {
+                id,
+                freeze: async payment => {
+                  const request = freezeLotusPaidDirectMessage({
+                    network: lotusNetwork,
+                    sealed,
+                    digest,
+                    recipientAccount: inspected.payload.recipient,
+                    recipientStampKey: inspected.stampKey,
+                    dleqProof: inspected.payload.dleqProof,
+                    stampPayments: [payment],
+                  })
+                  await owner.messages.setLotusStampRequest(id, {
+                    body: toHex(request.body),
+                    contentType: request.contentType,
+                  })
+                  return {
+                    digest: toHex(digest),
+                    recipient: peer.subject,
+                    value: value.toString(),
+                    destination: payment.branchRootHex,
+                    held: params.onEnvelopeDurable !== undefined,
+                    ...(params.onAttemptCreated ? { linkPending: true } : {}),
+                  }
+                },
+              },
+            )
+          } catch (error) {
+            if (!(error instanceof LotusRelayStampExistsError)) throw error
+          }
+        }
+        if (typeof payer.withSyncSnapshot === 'function') {
+          await payer.withSyncSnapshot(payAndFreeze)
+        } else {
+          await payAndFreeze()
         }
         attempt = (await payer.attempts())[id]
       }

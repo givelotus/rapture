@@ -868,6 +868,7 @@ describe('deliverPaidGroupWrite (Lotus burn payments)', () => {
     const evmWallet = groupWriteTestPayer('monad-testnet')
     const markSubmitted = jest.fn(async () => undefined)
     const releaseIfUnknown = jest.fn(async () => true)
+    const withSyncSnapshot = jest.fn(async <T>(fn: () => Promise<T>) => fn())
     const buildBurn = jest.fn(async () => ({
       network: 'lotus-mainnet',
       txid: burnTxid,
@@ -892,6 +893,7 @@ describe('deliverPaidGroupWrite (Lotus burn payments)', () => {
           buildBurn,
           markSubmitted,
           releaseIfUnknown,
+          withSyncSnapshot,
         }
       },
       submit,
@@ -903,6 +905,7 @@ describe('deliverPaidGroupWrite (Lotus burn payments)', () => {
       settled: true,
     })
     expect(evmWallet.events).toEqual([])
+    expect(withSyncSnapshot).toHaveBeenCalledTimes(1)
     expect(buildBurn).toHaveBeenCalledTimes(1)
     expect(submit).toHaveBeenCalledWith(
       { network: 'lotus-mainnet', raw_transaction: burnRaw },

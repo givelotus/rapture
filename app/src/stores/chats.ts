@@ -1574,6 +1574,18 @@ export function hasConversationIdSalt(): boolean {
 /** The wallet a group write pays through when its caller names none: the messaging wallet. */
 let groupWritePayer: () => GroupWritePayer | undefined = messagingWallet
 
+/** Run `fn` inside `wallet.withSyncSnapshot(...)` when the wallet handle supports single-pass UTXO snapshots. */
+function withWalletSyncSnapshot<T>(
+  wallet: unknown,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const snapshotter = wallet as
+    { withSyncSnapshot?: <R>(work: () => Promise<R>) => Promise<R> } | undefined
+  return typeof snapshotter?.withSyncSnapshot === 'function'
+    ? snapshotter.withSyncSnapshot(fn)
+    : fn()
+}
+
 /** The Lotus wallet resolver a Lotus-denominated group write pays through. */
 let lotusGroupWritePayer: (
   network: string,
@@ -4934,16 +4946,19 @@ export const useChatStore = defineStore('chats', {
             strict: !!financialOperations?.length,
           })
         })
-        const outcome = await this.runOutgoing({
-          wallet,
-          address: displayAddress,
-          id: pendingMessageId,
-          manual: false,
-          // A fresh id is never locked by anyone else; if the lock could not be had at all the
-          // send takes it the ordinary way.
-          lockHeld: await lock.held,
-          onPreparationProgress,
-        })
+        const lockHeldResult = await lock.held
+        const outcome = await withWalletSyncSnapshot(wallet, () =>
+          this.runOutgoing({
+            wallet,
+            address: displayAddress,
+            id: pendingMessageId,
+            manual: false,
+            // A fresh id is never locked by anyone else; if the lock could not be had at all the
+            // send takes it the ordinary way.
+            lockHeld: lockHeldResult,
+            onPreparationProgress,
+          }),
+        )
         if (
           discardOnPreflightInsufficientFunds &&
           outcome.state === 'failed' &&
@@ -8354,41 +8369,44 @@ export const useChatStore = defineStore('chats', {
         // Persist the plan and the signed bytes, submit them with the write, and only once
         // the relay holds the write let the wallet authorize and broadcast them. A retry
         // carries the same bytes; nothing is signed or paid twice.
-        const delivery = await deliverPaidGroupWrite({
-          groupIdHex: state.groupIdHex,
-          envelope,
-          stored: message.groupWritePayment,
-          // The creator's signed price, checked against the group's key.
-          policy: () => this.readGroupWritePolicy(conv.id, client),
-          // Never more than the member was shown.
-          maxPriceWei: BigInt(message.groupWriteShownPriceWei ?? '0'),
-          persist: async next => {
-            checkGroup()
-            message.groupWritePayment = next
-            if (
-              next.released ||
-              next.releasing ||
-              next.discarded ||
-              (next.fundedElsewhere && !next.spent)
-            ) {
-              delete message.stampPayments
-            }
-            await this.saveOutgoing(conv.address, payloadDigest, {
-              strict: true,
-            })
-            checkGroup()
-            await this.flushPersistence?.()
-          },
-          wallet: wallet ?? groupWritePayer(),
-          lotusWallet: lotusGroupWritePayer,
-          submit: (payment, relayStamp) =>
-            client.sendGroupMessage(
-              state.groupIdHex,
-              envelope,
-              payment,
-              relayStamp,
-            ),
-        })
+        const resolvedGroupPayer = wallet ?? groupWritePayer()
+        const delivery = await withWalletSyncSnapshot(resolvedGroupPayer, () =>
+          deliverPaidGroupWrite({
+            groupIdHex: state.groupIdHex,
+            envelope,
+            stored: message.groupWritePayment,
+            // The creator's signed price, checked against the group's key.
+            policy: () => this.readGroupWritePolicy(conv.id, client),
+            // Never more than the member was shown.
+            maxPriceWei: BigInt(message.groupWriteShownPriceWei ?? '0'),
+            persist: async next => {
+              checkGroup()
+              message.groupWritePayment = next
+              if (
+                next.released ||
+                next.releasing ||
+                next.discarded ||
+                (next.fundedElsewhere && !next.spent)
+              ) {
+                delete message.stampPayments
+              }
+              await this.saveOutgoing(conv.address, payloadDigest, {
+                strict: true,
+              })
+              checkGroup()
+              await this.flushPersistence?.()
+            },
+            wallet: resolvedGroupPayer,
+            lotusWallet: lotusGroupWritePayer,
+            submit: (payment, relayStamp) =>
+              client.sendGroupMessage(
+                state.groupIdHex,
+                envelope,
+                payment,
+                relayStamp,
+              ),
+          }),
+        )
         checkGroup()
         if (delivery.state === 'discarded') {
           // A discard a restart cut short finished here: its coin is back.

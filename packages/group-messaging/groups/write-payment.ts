@@ -126,6 +126,7 @@ export interface LotusGroupWritePayer {
   }): Promise<LotusGroupWriteBurnPayment>
   markSubmitted(txid: string): Promise<void>
   releaseIfUnknown(txid: string): Promise<boolean>
+  withSyncSnapshot?<T>(fn: () => Promise<T>): Promise<T>
 }
 
 /** This wallet cannot pay the host this write is addressed to. Nothing was signed for it. */
@@ -646,44 +647,53 @@ async function deliverLotusPaidGroupWrite<
       throw new GroupWritePaymentUnavailableError(
         `This wallet cannot build a Lotus relay admission stamp on ${stored.network}`,
       )
-    const burn = await params.lotusPayer.buildBurn({
-      groupIdHex: params.groupIdHex,
-      epoch: params.envelope.epoch,
-      signingDigest: params.digest,
-      burnAtoms: BigInt(stored.amountWei),
-    })
-    if (burn.network !== stored.network) {
-      await params.lotusPayer.releaseIfUnknown(burn.txid).catch(() => undefined)
-      throw new Error(
-        `Lotus group write burn network ${burn.network} differs from ${stored.network}`,
-      )
-    }
-    let stamp: LotusGroupWriteBurnPayment | undefined
-    if (params.relayStampPolicy) {
-      try {
-        stamp = await params.lotusPayer.buildRelayStamp!({
-          hostOrigin: params.relayStampPolicy.hostOrigin,
-          groupIdHex: params.groupIdHex,
-          epoch: params.envelope.epoch,
-          signingDigest: params.digest,
-          payeeBranchRoot: params.relayStampPolicy.payeeBranchRoot,
-          stampAtoms: params.relayStampPolicy.minStampAtoms,
-        })
-        if (stamp.network !== stored.network) {
-          await params.lotusPayer
-            .releaseIfUnknown(stamp.txid)
-            .catch(() => undefined)
-          throw new Error(
-            `Lotus group relay stamp network ${stamp.network} differs from ${stored.network}`,
-          )
-        }
-      } catch (error) {
+    const buildPayments = async () => {
+      const burn = await params.lotusPayer.buildBurn({
+        groupIdHex: params.groupIdHex,
+        epoch: params.envelope.epoch,
+        signingDigest: params.digest,
+        burnAtoms: BigInt(stored.amountWei),
+      })
+      if (burn.network !== stored.network) {
         await params.lotusPayer
           .releaseIfUnknown(burn.txid)
           .catch(() => undefined)
-        throw error
+        throw new Error(
+          `Lotus group write burn network ${burn.network} differs from ${stored.network}`,
+        )
       }
+      let stamp: LotusGroupWriteBurnPayment | undefined
+      if (params.relayStampPolicy) {
+        try {
+          stamp = await params.lotusPayer.buildRelayStamp!({
+            hostOrigin: params.relayStampPolicy.hostOrigin,
+            groupIdHex: params.groupIdHex,
+            epoch: params.envelope.epoch,
+            signingDigest: params.digest,
+            payeeBranchRoot: params.relayStampPolicy.payeeBranchRoot,
+            stampAtoms: params.relayStampPolicy.minStampAtoms,
+          })
+          if (stamp.network !== stored.network) {
+            await params.lotusPayer
+              .releaseIfUnknown(stamp.txid)
+              .catch(() => undefined)
+            throw new Error(
+              `Lotus group relay stamp network ${stamp.network} differs from ${stored.network}`,
+            )
+          }
+        } catch (error) {
+          await params.lotusPayer
+            .releaseIfUnknown(burn.txid)
+            .catch(() => undefined)
+          throw error
+        }
+      }
+      return { burn, stamp }
     }
+    const { burn, stamp } =
+      typeof params.lotusPayer.withSyncSnapshot === 'function'
+        ? await params.lotusPayer.withSyncSnapshot(buildPayments)
+        : await buildPayments()
     await persist({
       ...stored,
       rawTransaction: burn.raw,
