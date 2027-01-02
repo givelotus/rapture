@@ -161,6 +161,13 @@ The process starts in this order:
 Shutdown stops accepting writes, drains or checkpoints local delivery jobs, stops federation, and
 then closes RocksDB.
 
+### Current production storage & enrollment invariants (Lotus / FoundationDB)
+
+In production clustered deployments (`relay.rapture.im`), shared durable state runs on **FoundationDB** plus GCS large-value storage — never replica-local RocksDB:
+
+- **`Registry.lotus_forum`:** stored in shared FoundationDB under `<subspace_prefix>forum-lotus-v1/` with an isolated GCS `lotus-forum` large-values namespace ([`backend/cashweb/cashweb-registry/src/registry.rs`](../backend/cashweb/cashweb-registry/src/registry.rs), [`backend/cashweb/cashweb-registry/src/store/forum.rs`](../backend/cashweb/cashweb-registry/src/store/forum.rs)). Startup probes FDB readability and `RegistryConf::replica_local_owners()` ([`backend/cashweb/cashweb-config/src/lib.rs`](../backend/cashweb/cashweb-config/src/lib.rs)) must report **`0` replica-local owners** in production (cluster mode refuses to start with any replica-local owner unless `preview_replica_local_owners = true`). Never hardcode RocksDB for `lotus_forum`.
+- **Paid account enrollment burn:** configured via `min_enrollment_burn_atoms` in [`backend/cashweb/cashweb-config/src/lib.rs`](../backend/cashweb/cashweb-config/src/lib.rs) and advertised by `GET /api/v1/relay/info` as `minEnrollmentBurnAtoms` (`10_000_000` = `10 XPI` on `relay.rapture.im`).
+
 ### Relay network and chain adapters (today's `cashwebd`)
 
 `[registry] network` names the relay's network: a canonical chain identifier from

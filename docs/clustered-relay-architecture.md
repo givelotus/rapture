@@ -5,6 +5,10 @@
 **Related Issues**: #10, #88, #110, #453, #454, #455, #457, #981, #982, #983, #986, #998, #971, #974  
 **Primary Invariant**: **Zero-overhead, zero-external-dependency standalone operation MUST remain the default.** Laypeople, single-node self-hosters, CI runners, and unit/integration tests must never be forced to run external cluster services.
 
+> [!NOTE]
+> **Production Clustered Storage & Paid Enrollment (`relay.rapture.im`):**
+> Production multi-replica deployments run shared relay state — including **`Registry.lotus_forum`** — on **FoundationDB** (`<subspace_prefix>forum-lotus-v1/`) paired with an isolated GCS **`lotus-forum`** large-values object namespace ([`backend/cashweb/cashweb-registry/src/registry.rs`](../backend/cashweb/cashweb-registry/src/registry.rs), [`backend/cashweb/cashweb-registry/src/store/forum.rs`](../backend/cashweb/cashweb-registry/src/store/forum.rs)). Production clusters enforce **`0` replica-local owners** via `RegistryConf::replica_local_owners()` ([`backend/cashweb/cashweb-config/src/lib.rs`](../backend/cashweb/cashweb-config/src/lib.rs)) — never hardcode RocksDB for `lotus_forum` or other shared stores. Account enrollment on `relay.rapture.im` requires a paid Lotus burn of `min_enrollment_burn_atoms = 10_000_000` (`10 XPI`), exposed via `GET /api/v1/relay/info` as `minEnrollmentBurnAtoms`.
+
 ---
 
 ## 1. Executive Summary & Design Principles
