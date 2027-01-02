@@ -519,6 +519,28 @@ fn forum_backend(
     }
 }
 
+/// Where the Lotus forum keeps its state, selected by `registry.cluster.driver`: `None` for this
+/// replica's RocksDB beside the registry database, or the shared FoundationDB store under
+/// `<fdb_subspace_prefix>forum-lotus-v1/`.
+fn lotus_forum_backend(
+    driver: &RelayStorageDriver,
+) -> Result<Option<Arc<dyn cashweb_registry::store::kv_store::RelayKvStore>>> {
+    match driver {
+        RelayStorageDriver::RocksDb => Ok(None),
+        #[cfg(feature = "foundationdb")]
+        RelayStorageDriver::FoundationDb {
+            cluster_file,
+            subspace_prefix,
+        } => Ok(Some(foundationdb_store(
+            cluster_file,
+            subspace_prefix,
+            "forum-lotus-v1",
+        )?)),
+        #[cfg(not(feature = "foundationdb"))]
+        RelayStorageDriver::FoundationDb { .. } => unreachable!("refused by require_driver_built"),
+    }
+}
+
 /// Log the cluster shape once at startup: the shared backend and every owner whose state still
 /// lives on this replica. Validation already refused cluster mode without the preview flag.
 fn log_cluster_shape(registry: &cashweb_config::RegistryConf, driver: &RelayStorageDriver) {
@@ -546,6 +568,12 @@ fn log_cluster_shape(registry: &cashweb_config::RegistryConf, driver: &RelayStor
             info!(
                 subspace_prefix = %subspace_prefix,
                 "The forum is stored in FoundationDB under {subspace_prefix}forum-v1/"
+            );
+        }
+        if registry.lotus_payment.is_some() {
+            info!(
+                subspace_prefix = %subspace_prefix,
+                "The Lotus forum is stored in FoundationDB under {subspace_prefix}forum-lotus-v1/"
             );
         }
     }
@@ -631,6 +659,7 @@ async fn probe_shared_directory(
 /// The store is created (bound to the forum's network and burn policy) by its first write.
 async fn probe_shared_forum(
     forum: Option<&Arc<dyn cashweb_registry::store::kv_store::RelayKvStore>>,
+    label: &'static str,
 ) -> Result<()> {
     use cashweb_registry::store::kv_store::{KvError, Transact};
     let Some(store) = forum.cloned() else {
@@ -641,10 +670,10 @@ async fn probe_shared_forum(
         .wrap_err("FoundationDB probe task failed")?
         .map_err(|error: KvError| {
             bitcoinsuite_error::Report::msg(format!(
-                "Reading the FoundationDB forum store: {error}"
+                "Reading the FoundationDB {label} store: {error}"
             ))
         })?;
-    info!("FoundationDB forum store is readable");
+    info!("FoundationDB {label} store is readable");
     Ok(())
 }
 
@@ -730,7 +759,11 @@ async fn run(
     }
     let forum = forum_backend(&driver)?;
     if conf.registry.forum.is_some() {
-        probe_shared_forum(forum.as_ref()).await?;
+        probe_shared_forum(forum.as_ref(), "forum").await?;
+    }
+    let lotus_forum = lotus_forum_backend(&driver)?;
+    if conf.registry.lotus_payment.is_some() {
+        probe_shared_forum(lotus_forum.as_ref(), "Lotus forum").await?;
     }
     if check_db {
         return Ok(());
@@ -822,6 +855,7 @@ async fn run(
             objects,
             messages,
             forum,
+            lotus_forum,
         },
     ));
     // Collect unreferenced large values. Replicas compete for one lease; the others skip.

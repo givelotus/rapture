@@ -141,6 +141,9 @@ pub(crate) const STORE_SUFFIX: &str = ".forum-kv-v1";
 pub(crate) const OLD_STORE_SUFFIXES: &[&str] = &[".forum-cbor-v1"];
 /// The forum's namespace in the shared object store.
 pub(crate) const OBJECT_NAMESPACE: &str = "forum";
+/// The Lotus forum's namespace in the shared object store (distinct from [`OBJECT_NAMESPACE`] so
+/// the two stores' [`LargeValues`] indexes never collide on `<namespace>/claim`).
+pub(crate) const LOTUS_OBJECT_NAMESPACE: &str = "lotus-forum";
 const HEADER: &[u8] = b"h";
 const FRAMES: &[u8] = b"e/";
 const STATES: &[u8] = b"o/";
@@ -617,10 +620,35 @@ impl std::fmt::Debug for Store {
 impl Store {
     /// Open the store on `kv`. Without `create`, a store with no format marker is `None` and
     /// nothing is written. A store of another format, or bound to another network or burn
-    /// policy, is refused (`Unavailable`) with `reset` logged: it is never adopted or rewritten.
+    /// Open the store at `kv` with the default [`OBJECT_NAMESPACE`].
+    #[cfg(test)]
     pub(crate) fn open(
         kv: Arc<dyn RelayKvStore>,
         objects: Arc<dyn ObjectStore>,
+        network: &str,
+        policy: TopicBurnPolicy,
+        create: bool,
+        reset: &str,
+    ) -> Result<Option<Self>> {
+        Self::open_with_namespace(
+            kv,
+            objects,
+            OBJECT_NAMESPACE,
+            network,
+            policy,
+            create,
+            reset,
+        )
+    }
+
+    /// Open the store at `kv` using `object_namespace` for [`LargeValues`].
+    ///
+    /// A store whose header names another network, chain id or burn address than `network` and
+    /// `policy` is refused (`Unavailable`) with `reset` logged: it is never adopted or rewritten.
+    pub(crate) fn open_with_namespace(
+        kv: Arc<dyn RelayKvStore>,
+        objects: Arc<dyn ObjectStore>,
+        object_namespace: &'static str,
         network: &str,
         policy: TopicBurnPolicy,
         create: bool,
@@ -666,7 +694,7 @@ impl Store {
         })?;
         match found {
             Found::Ready => Ok(Some(Self {
-                large: LargeValues::new(kv.clone(), objects, LARGE_VALUES, OBJECT_NAMESPACE),
+                large: LargeValues::new(kv.clone(), objects, LARGE_VALUES, object_namespace),
                 kv,
                 network: network.into(),
                 policy,
