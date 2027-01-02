@@ -40,7 +40,9 @@ jest.mock('@frank/cashweb/groups/group-relay-client', () => {
   }
 })
 
-const mockAccountStatus = { status: 'ready' as 'ready' | 'signed-out' }
+const mockAccountStatus = {
+  status: 'ready' as 'ready' | 'signed-out' | 'locked',
+}
 jest.mock('../accounts/session', () => ({
   get accountStatus() {
     return mockAccountStatus
@@ -56,7 +58,7 @@ jest.mock('../stores/chats', () => ({
 
 const slotStub = defineComponent({
   setup(_, { slots, attrs }) {
-    return () => h('div', attrs, slots.default?.())
+    return () => h('div', attrs, [slots.default?.(), slots.action?.()])
   },
 })
 
@@ -210,11 +212,62 @@ describe('JoinGroup.vue', () => {
     await wrapper.find('[data-test="join-group-submit-btn"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[data-test="join-group-request-error"]').text()).toBe(
-      'groupChat.inviteIdentityUnavailable',
-    )
+    expect(
+      wrapper.find('[data-test="join-group-request-error"]').text(),
+    ).toContain('groupChat.inviteIdentityUnavailable')
+    expect(
+      wrapper.find('[data-test="join-group-error-unlock-btn"]').exists(),
+    ).toBe(true)
+    await wrapper
+      .get('[data-test="join-group-error-unlock-btn"]')
+      .trigger('click')
+    expect(mockPush).toHaveBeenCalledWith({
+      path: '/onboard',
+      query: { redirect: `/join-group?p=${mockRouteQuery.p}` },
+    })
     expect(wrapper.find('[data-test="join-group-pending"]').exists()).toBe(
       false,
     )
+  })
+
+  test('shows unlock button when accountStatus is locked and routes to onboard with redirect', async () => {
+    mockAccountStatus.status = 'locked'
+    const groupId = 'cd'.repeat(32)
+    const material = createFreshGroupInviteMaterial()
+    const url = buildGroupInviteUrl(
+      {
+        groupId,
+        homeRelay: 'https://relay.rapture.im',
+        inviteToken: material.inviteTokenHex,
+        previewKey: material.previewKeyHex,
+      },
+      'https://rapture.im',
+    )
+    mockRouteQuery = { p: url.split('?p=')[1]! }
+    const encryptedPreview = encryptGroupInvitePreview(
+      groupId,
+      {
+        groupName: 'Wave 3 Launch',
+        memberCount: 2,
+      },
+      material.previewKeyHex,
+    )
+    mockGetPreview.mockResolvedValue({
+      inviteId: material.inviteId,
+      encryptedPreview,
+      expiresAt: null,
+    })
+
+    const wrapper = mountJoinGroup()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="join-group-unlock-btn"]').exists()).toBe(
+      true,
+    )
+    await wrapper.get('[data-test="join-group-unlock-btn"]').trigger('click')
+    expect(mockPush).toHaveBeenCalledWith({
+      path: '/onboard',
+      query: { redirect: `/join-group?p=${mockRouteQuery.p}` },
+    })
   })
 })

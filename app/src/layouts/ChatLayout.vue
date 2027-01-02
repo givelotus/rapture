@@ -243,32 +243,73 @@
                   <template #avatar><UiIcon name="info" /></template>
                   {{ $t('chatLayout.info') }}
                 </UiListItem>
-                <!-- Muting is per contact: a group or a note to self has nothing to mute. -->
                 <UiListItem
-                  v-if="hasNotifyToggle"
+                  v-if="hasNotifyToggle && isConversationMuted"
                   clickable
                   role="menuitem"
-                  data-testid="chat-menu-notify"
+                  data-testid="chat-menu-unmute"
                   @click="
                     () => {
-                      notifications = !notifications
+                      setConversationMute('unmute')
                       close()
                     }
                   "
                 >
                   <template #avatar>
-                    <UiIcon
-                      :name="
-                        notifications ? 'notifications' : 'notifications_off'
-                      "
-                    />
+                    <UiIcon name="notifications" />
                   </template>
-                  {{
-                    notifications
-                      ? $t('chatLayout.mute')
-                      : $t('chatLayout.unmute')
-                  }}
+                  {{ $t('chatListMenu.unmute') }}
                 </UiListItem>
+                <template v-else-if="hasNotifyToggle">
+                  <UiListItem
+                    clickable
+                    role="menuitem"
+                    data-testid="chat-menu-mute-1h"
+                    @click="
+                      () => {
+                        setConversationMute('1h')
+                        close()
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="notifications_off" />
+                    </template>
+                    {{ $t('chatListMenu.mute1h') }}
+                  </UiListItem>
+                  <UiListItem
+                    clickable
+                    role="menuitem"
+                    data-testid="chat-menu-mute-8h"
+                    @click="
+                      () => {
+                        setConversationMute('8h')
+                        close()
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="notifications_off" />
+                    </template>
+                    {{ $t('chatListMenu.mute8h') }}
+                  </UiListItem>
+                  <UiListItem
+                    clickable
+                    role="menuitem"
+                    data-testid="chat-menu-mute-forever"
+                    @click="
+                      () => {
+                        setConversationMute('forever')
+                        close()
+                      }
+                    "
+                  >
+                    <template #avatar>
+                      <UiIcon name="notifications_off" />
+                    </template>
+                    {{ $t('chatListMenu.muteForever') }}
+                  </UiListItem>
+                </template>
                 <UiListItem
                   v-if="
                     activeConversation && activeConversation.kind !== 'group'
@@ -487,6 +528,7 @@ import {
   resolveConversation,
   useChatStore,
   type Conversation,
+  type ConversationMuteDuration,
 } from 'src/stores/chats'
 import { startupRestoration } from 'src/boot/startup-state'
 import { useProfileStore } from 'src/stores/my-profile'
@@ -784,6 +826,14 @@ export default defineComponent({
       }
       void openChat(this.$router, target)
     },
+    setConversationMute(duration: ConversationMuteDuration) {
+      const conversationId = this.activeConversation?.id
+      if (!conversationId) return
+      useChatStore().setConversationMute?.({
+        conversationId,
+        duration,
+      })
+    },
     // Deletion succeeds before selecting a neighbour. Contact removal in Info keeps the thread.
     onChatDeleted(conversationId: string) {
       if (
@@ -983,23 +1033,20 @@ export default defineComponent({
         : this.contactProfile?.avatar || undefined
     },
     hasNotifyToggle(): boolean {
+      const conv = this.activeConversation
+      if (!conv?.id) return false
+      if (this.isGroup || conv.kind === 'group') return true
       return Boolean(
         this.effectiveAddress &&
         isChainAddress(this.effectiveAddress) &&
         !sameCanonicalAddress(this.effectiveAddress, this.ownAddress),
       )
     },
-    notifications: {
-      get(): boolean {
-        return this.effectiveAddress && isChainAddress(this.effectiveAddress)
-          ? (this.getNotify(this.effectiveAddress) ?? false)
-          : false
-      },
-      set(value: boolean) {
-        if (this.effectiveAddress && isChainAddress(this.effectiveAddress)) {
-          this.setNotify({ address: this.effectiveAddress, value })
-        }
-      },
+    isConversationMuted(): boolean {
+      const conv = this.activeConversation
+      if (!conv) return false
+      if (conv.mutedUntil && conv.mutedUntil > Date.now()) return true
+      return useChatStore().isMuted?.(conv.id) ?? false
     },
     // Ticket #50: a spoofing/impersonation cue -- a colored ring around the contact's avatar,
     // derived from their public key. Same name/avatar with a suddenly-different ring color is

@@ -890,6 +890,90 @@ describe('stores/chats.ts — End-to-End Group Chat Sync & Roster Rotation (#70,
     }
   })
 
+  it('auto-approves valid pending join requests once when autoApproveInviteLink is enabled and skips when disabled', async () => {
+    const alice = await makeGroup()
+    currentOwnAddress = ALICE
+    const pubKeyHex =
+      '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+    const validReq = {
+      requestId: 'req-auto-1',
+      inviteId: 'inv-1',
+      pkInvite: pubKeyHex,
+      identityPubKey: pubKeyHex,
+      requestNonce: '00'.repeat(16),
+      inviteProof: '00'.repeat(64),
+      joinerSig: '00'.repeat(64),
+      createdAtMs: Date.now(),
+    }
+    const failingReq = {
+      ...validReq,
+      requestId: 'req-auto-bad',
+      identityPubKey: 'not-a-valid-key',
+    }
+
+    jest
+      .spyOn(alice.client, 'listGroupJoinRequests')
+      .mockResolvedValue([validReq, failingReq])
+
+    let resolveApprove!: () => void
+    const approveGate = new Promise<void>(resolve => {
+      resolveApprove = resolve
+    })
+    const approveSpy = jest
+      .spyOn(alice.chats, 'approveGroupJoinRequest')
+      .mockImplementation(async ({ request }) => {
+        await approveGate
+        const conv = alice.chats.conversations[alice.group.id]
+        conv.groupState!.pendingJoinRequests = (
+          conv.groupState!.pendingJoinRequests ?? []
+        ).filter(r => r.requestId !== request.requestId)
+        return conv
+      })
+
+    // Default (OFF): refreshGroupJoinRequests does NOT auto-approve
+    await alice.chats.refreshGroupJoinRequests({
+      conversationId: alice.group.id,
+      relayClient: alice.client,
+    })
+    expect(approveSpy).not.toHaveBeenCalled()
+    expect(alice.group.groupState!.pendingJoinRequests).toHaveLength(2)
+
+    // Enable auto-approve: immediately starts approving validReq once; concurrent call is deduplicated
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const togglePromise = alice.chats.setGroupAutoApproveInviteLink({
+        conversationId: alice.group.id,
+        enabled: true,
+        relayClient: alice.client,
+      })
+      const concurrentRefresh = alice.chats.autoApprovePendingJoinRequests({
+        conversationId: alice.group.id,
+        relayClient: alice.client,
+      })
+      resolveApprove()
+      await Promise.all([togglePromise, concurrentRefresh])
+
+      expect(approveSpy).toHaveBeenCalledTimes(1)
+      expect(approveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: alice.group.id,
+          request: validReq,
+        }),
+      )
+      // validReq was cleared; failingReq was marked failed and will not loop
+      expect(
+        alice.group.groupState!.pendingJoinRequests?.map(r => r.requestId),
+      ).toEqual(['req-auto-bad'])
+      await alice.chats.autoApprovePendingJoinRequests({
+        conversationId: alice.group.id,
+        relayClient: alice.client,
+      })
+      expect(approveSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('cancels an in-flight durable read before persistence when stop-following wins', async () => {
     const physicalOpen = guardPhysicalStoreOpen()
     try {

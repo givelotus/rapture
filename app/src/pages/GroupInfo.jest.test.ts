@@ -30,6 +30,21 @@ const mockStore = {
   leaveGroupConversation: jest.fn(async (): Promise<void> => undefined),
   updateGroupProfile: jest.fn(async (): Promise<void> => undefined),
   revokeGroupInviteLink: jest.fn(async (): Promise<void> => undefined),
+  setGroupAutoApproveInviteLink: jest.fn(
+    async ({
+      conversationId,
+      enabled,
+    }: {
+      conversationId: string
+      enabled: boolean
+    }): Promise<void> => {
+      const conv = mockStore.conversations[conversationId]
+      if (conv?.groupState) {
+        ;(conv.groupState as Record<string, unknown>).autoApproveInviteLink =
+          enabled
+      }
+    },
+  ),
 }
 const mockContactRefresh = jest.fn(async (): Promise<void> => undefined)
 const mockCompressAvatar = jest.fn(async () => ({
@@ -187,6 +202,24 @@ const stubs = {
           value: props.modelValue,
           onInput: (event: Event) =>
             emit('update:modelValue', (event.target as HTMLInputElement).value),
+        }),
+  }),
+  UiSwitch: defineComponent({
+    props: ['modelValue', 'label', 'disable'],
+    emits: ['update:modelValue'],
+    setup:
+      (props, { emit, attrs }) =>
+      () =>
+        h('input', {
+          ...attrs,
+          type: 'checkbox',
+          checked: Boolean(props.modelValue),
+          disabled: Boolean(props.disable),
+          onChange: (event: Event) =>
+            emit(
+              'update:modelValue',
+              (event.target as HTMLInputElement).checked,
+            ),
         }),
   }),
 }
@@ -816,6 +849,93 @@ it('renders a compact invite link row and opens a dedicated QR code modal on cli
   })
   expect(wrapper.find('[data-test="group-invite-qr-dialog"]').exists()).toBe(
     false,
+  )
+  wrapper.unmount()
+})
+
+it('keeps invite link action buttons non-wrapping, omits bulky mute section, and toggles auto-approve invite link', async () => {
+  const fs = require('node:fs') as typeof import('node:fs')
+  const path = require('node:path') as typeof import('node:path')
+  const sfcSource = fs.readFileSync(
+    path.join(__dirname, 'GroupInfo.vue'),
+    'utf8',
+  )
+  expect(sfcSource).toMatch(
+    /\.group-invite-link-pill\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/s,
+  )
+  expect(sfcSource).toMatch(
+    /\.group-invite-link-action\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/s,
+  )
+
+  const wrapperNoInvite = open()
+  await flushPromises()
+  // Bulky notification mute section is removed from GroupInfo (mute lives in the contextual menu).
+  expect(
+    wrapperNoInvite.find('[data-test="group-notifications-section"]').exists(),
+  ).toBe(false)
+  // Auto-approve toggle is hidden when there is no active invite link.
+  expect(
+    wrapperNoInvite.find('[data-test="group-auto-approve-toggle"]').exists(),
+  ).toBe(false)
+  wrapperNoInvite.unmount()
+
+  ;(
+    mockStore.conversations[FIRST].groupState as Record<string, unknown>
+  ).activeInvite = {
+    inviteId: 'inv-99',
+    url: 'https://app.rapture.im/#/join/group/inv-99-very-long-token-segment',
+  }
+
+  const wrapper = open()
+  await flushPromises()
+
+  for (const selector of [
+    '[data-test="copy-group-invite-btn"]',
+    '[data-test="show-group-invite-qr-btn"]',
+    '[data-test="revoke-group-invite-btn"]',
+  ]) {
+    expect(wrapper.get(selector).classes()).toContain(
+      'group-invite-link-action',
+    )
+  }
+
+  // Toggle defaults to false (OFF) and persists when toggled on/off.
+  const toggle = wrapper.get('[data-test="group-auto-approve-toggle"]')
+  expect((toggle.element as HTMLInputElement).checked).toBe(false)
+
+  await toggle.setValue(true)
+  await flushPromises()
+  expect(mockStore.setGroupAutoApproveInviteLink).toHaveBeenCalledWith({
+    conversationId: FIRST,
+    enabled: true,
+  })
+  expect(
+    (mockStore.conversations[FIRST].groupState as Record<string, unknown>)
+      .autoApproveInviteLink,
+  ).toBe(true)
+  expect((toggle.element as HTMLInputElement).checked).toBe(true)
+
+  await toggle.setValue(false)
+  await flushPromises()
+  expect(mockStore.setGroupAutoApproveInviteLink).toHaveBeenCalledWith({
+    conversationId: FIRST,
+    enabled: false,
+  })
+  expect(
+    (mockStore.conversations[FIRST].groupState as Record<string, unknown>)
+      .autoApproveInviteLink,
+  ).toBe(false)
+
+  // i18n parity check for new keys
+  expect(enUS.groupChat.autoApproveInviteLinkLabel).toBe(
+    'Auto-approve invite link',
+  )
+  expect(frFR.groupChat.autoApproveInviteLinkLabel).not.toBe(
+    enUS.groupChat.autoApproveInviteLinkLabel,
+  )
+  expect(enUS.groupChat.declineJoinRequestBtn).toBe('Decline')
+  expect(frFR.groupChat.declineJoinRequestBtn).not.toBe(
+    enUS.groupChat.declineJoinRequestBtn,
   )
   wrapper.unmount()
 })
