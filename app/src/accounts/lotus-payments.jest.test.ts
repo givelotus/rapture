@@ -362,7 +362,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
             {
               network: 'lotus-regtest',
               txHash: paid.txid,
-              vout: 0,
+              vout: paid.vout,
               destinationAddress: paid.branchRootHex,
               valueWei: 3_500n,
               childIndex: 0,
@@ -390,7 +390,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
           {
             network: 'lotus-regtest',
             txHash: paid.txid,
-            vout: 0,
+            vout: paid.vout,
             destinationAddress: paid.branchRootHex,
             valueWei: 3_500n,
             childIndex: 0,
@@ -404,7 +404,7 @@ describe('app Lotus payment discovery, Forum dispatch, and incoming DM stamp cla
     expect(claimed).toHaveLength(1)
     expect(claimed[0]).toEqual({
       txid: paid.txid,
-      outIdx: 0,
+      outIdx: paid.vout,
       value: 3_500n,
       branchRoot: paid.branchRootHex,
     })

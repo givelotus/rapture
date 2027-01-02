@@ -16,8 +16,27 @@
  * Reopening requires custody to re-import keys; this backend never persists private keys.
  */
 import type { ChronikClient, ScriptUtxo } from 'chronik-client'
-import { Address, Ecc, Script, shaRmd160, Tx, sha256d } from 'ecash-lib'
+import {
+  ALL_BIP143,
+  Address,
+  calcTxFee,
+  DEFAULT_DUST_SATS,
+  DEFAULT_FEE_SATS_PER_KB,
+  Ecc,
+  P2PKH_OUTPUT_SIZE,
+  P2PKHSignatory,
+  Script,
+  shaRmd160,
+  Tx,
+  TxBuilder,
+  sha256d,
+} from 'ecash-lib'
+import type { TxOutput } from 'ecash-lib'
 import { secp256k1 } from '@noble/curves/secp256k1'
+import {
+  planGeometricRadixChangeSplits,
+  shuffleOutputsCsprng,
+} from './evm-change-distribution'
 import type { EcashNativeOperation } from './ecash-operation-store'
 import { buildXecHtlcSpend, xecAddressPrefix } from './ecash-htlc'
 import type { XecHtlcBranch, XecHtlcSpend } from './ecash-htlc'
@@ -79,6 +98,13 @@ export interface EcashBalanceObservation {
   >
 }
 
+export interface EcashChangeOutputReference {
+  readonly txid: string
+  readonly outIdx: number
+  readonly address: string
+  readonly satoshis: bigint
+}
+
 export interface EcashNativeConstruction {
   readonly transactions: ReadonlyArray<{
     readonly txid: string
@@ -87,6 +113,8 @@ export interface EcashNativeConstruction {
   readonly selectedInputs: ReadonlyArray<
     EcashInputReference & { readonly satoshis: bigint }
   >
+  /** Created change outputs with their exact post-shuffle output indices. */
+  readonly changeOutputs?: ReadonlyArray<EcashChangeOutputReference>
   /** Actual input sum minus output sum, including any change below dust. */
   readonly fee: bigint
   /** Must be durably allocated by the future operation owner before exposure. */
@@ -351,6 +379,13 @@ export class EcashSdkBackend implements EcashWalletBackend {
         (sum, input) => sum + BigInt(input.satoshis),
         0n,
       ) - tx.outputs.reduce((sum, output) => sum + output.sats, 0n)
+    const recipientScriptHex = recipient.toScript().toHex()
+    const recipientValue = BigInt(operation.intent.value)
+    const hasRecipientOutput = tx.outputs.some(
+      output =>
+        output.sats === recipientValue &&
+        output.script.toHex() === recipientScriptHex,
+    )
     if (
       txid !== operation.transactions[0].txid ||
       recipient.prefix !== this.prefix ||
@@ -359,8 +394,7 @@ export class EcashSdkBackend implements EcashWalletBackend {
         (input, i) => outpointKey(input) !== outpointKey(operation.inputs[i]),
       ) ||
       new Set(inputs.map(outpointKey)).size !== inputs.length ||
-      tx.outputs[0]?.sats !== BigInt(operation.intent.value) ||
-      tx.outputs[0]?.script.toHex() !== recipient.toScript().toHex() ||
+      !hasRecipientOutput ||
       fee < 0n ||
       fee !== BigInt(operation.fee) ||
       (operation.intent.maxFee !== undefined &&
@@ -581,6 +615,7 @@ export class EcashSdkBackend implements EcashWalletBackend {
         coin,
       ]),
     )
+    const initialChangeIndex = view.changeIndex
     const built = view
       .action({
         outputs: [{ address: recipient.toString(), sats: params.value }],
@@ -590,8 +625,9 @@ export class EcashSdkBackend implements EcashWalletBackend {
       throw new Error(
         'eCash construction must not add consolidation transactions',
       )
-    const transaction = built.builtTxs[0]
-    const selectedInputs = transaction.tx.inputs.map(({ prevOut }) => {
+    const initialTx = built.builtTxs[0].tx
+    const selectedCoins: Array<ScriptUtxo & { address: string }> = []
+    const selectedInputs = initialTx.inputs.map(({ prevOut }) => {
       const reference = {
         txid:
           typeof prevOut.txid === 'string'
@@ -602,21 +638,120 @@ export class EcashSdkBackend implements EcashWalletBackend {
       const coin = available.get(outpointKey(reference))
       if (coin === undefined)
         throw new Error('eCash construction selected an unavailable input')
+      selectedCoins.push(coin)
       return Object.freeze({ ...reference, satoshis: coin.sats })
     })
+    const inputSum = selectedInputs.reduce(
+      (sum, coin) => sum + coin.satoshis,
+      0n,
+    )
+    const marginalOutputFee = calcTxFee(
+      P2PKH_OUTPUT_SIZE,
+      DEFAULT_FEE_SATS_PER_KB,
+    )
+    const hadChange = initialTx.outputs.length > 1
+    const baseTxSize = initialTx.serSize() - (hadChange ? P2PKH_OUTPUT_SIZE : 0)
+    const baseFeeWithoutChange = calcTxFee(baseTxSize, DEFAULT_FEE_SATS_PER_KB)
+    const availableForChange = inputSum - params.value - baseFeeWithoutChange
+    const changeSplits =
+      hadChange && availableForChange >= DEFAULT_DUST_SATS + marginalOutputFee
+        ? planGeometricRadixChangeSplits({
+            totalAvailable: availableForChange,
+            paymentAmount: params.value,
+            dustLimit: DEFAULT_DUST_SATS,
+            marginalOutputFee,
+            maxSplits: 5,
+          })
+        : []
+
+    type TaggedOutput =
+      | { readonly kind: 'recipient'; readonly output: TxOutput }
+      | {
+          readonly kind: 'change'
+          readonly address: string
+          readonly output: TxOutput
+        }
+
+    const taggedOutputs: TaggedOutput[] = [
+      {
+        kind: 'recipient',
+        output: { sats: params.value, script: recipient.toScript() },
+      },
+      ...changeSplits.map((sats, offset) => {
+        const address = view.getChangeAddress(initialChangeIndex + offset)
+        return {
+          kind: 'change' as const,
+          address,
+          output: {
+            sats,
+            script: Address.fromCashAddress(address).toScript(),
+          },
+        }
+      }),
+    ]
+    const shuffled = shuffleOutputsCsprng(
+      taggedOutputs,
+      entry => entry.output.script.bytecode[0] === 0x6a,
+    )
+    const builderInputs = selectedCoins.map(coin => {
+      const keypair = view.keypairs.get(coin.address)
+      if (keypair === undefined)
+        throw new Error(
+          `Missing eCash keypair for selected input ${coin.address}`,
+        )
+      return {
+        input: {
+          prevOut: {
+            txid: coin.outpoint.txid,
+            outIdx: coin.outpoint.outIdx,
+          },
+          signData: {
+            sats: coin.sats,
+            outputScript: keypair.script,
+          },
+        },
+        signatory: P2PKHSignatory(keypair.sk, keypair.pk, ALL_BIP143),
+      }
+    })
+    const signedTx = new TxBuilder({
+      inputs: builderInputs,
+      outputs: shuffled.map(entry => entry.output),
+    }).sign({ ecc: new Ecc() })
+    const serialized = signedTx.ser()
+    const txid = Buffer.from(sha256d(serialized)).reverse().toString('hex')
     const fee =
-      selectedInputs.reduce((sum, coin) => sum + coin.satoshis, 0n) -
-      transaction.tx.outputs.reduce((sum, output) => sum + output.sats, 0n)
+      inputSum - signedTx.outputs.reduce((sum, output) => sum + output.sats, 0n)
+    const requiredFee = calcTxFee(signedTx.serSize(), DEFAULT_FEE_SATS_PER_KB)
+    if (fee < requiredFee) {
+      throw new Error(
+        `eCash transaction underpaid fee: paid ${fee}, required ${requiredFee}`,
+      )
+    }
+    const changeOutputs = Object.freeze(
+      shuffled.flatMap((entry, outIdx) =>
+        entry.kind === 'change'
+          ? [
+              Object.freeze({
+                txid,
+                outIdx,
+                address: entry.address,
+                satoshis: entry.output.sats,
+              }),
+            ]
+          : [],
+      ),
+    )
     return Object.freeze({
       transactions: Object.freeze([
         Object.freeze({
-          txid: transaction.txid,
-          rawTransaction: Buffer.from(transaction.tx.ser()).toString('hex'),
+          txid,
+          rawTransaction: Buffer.from(serialized).toString('hex'),
         }),
       ]),
       selectedInputs: Object.freeze(selectedInputs),
+      changeOutputs,
       fee,
-      nextChangeIndex: view.changeIndex,
+      nextChangeIndex: initialChangeIndex + changeSplits.length,
     })
   }
 }

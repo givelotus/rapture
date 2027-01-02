@@ -594,7 +594,6 @@
           rpsDialog ||
           articleDialog ||
           invoiceDialog ||
-          stealthDialog ||
           swapDialog ||
           (forwardDialogOpen && messageToForward)
         "
@@ -646,18 +645,6 @@
             @cancel="invoiceDialog = false"
           />
         </UiCard>
-        <send-stealth-dialog
-          v-if="stealthDialog"
-          :contact="contact"
-          :address="recipientAddress"
-          :busy="sendingMessage"
-          :options="stealthAssets"
-          :quote="stealthQuote"
-          :load-available="loadStealthAvailable"
-          @review="reviewStealthPayment"
-          @send="sendStealthPayment"
-          @cancel="stealthDialog = false"
-        />
         <offer-swap-dialog
           v-if="swapDialog"
           :contact="contact"
@@ -729,6 +716,28 @@
         @cancelEdit="cancelMessageEdit"
       />
     </UiFooter>
+    <UiDialog
+      :open="stealthDialog"
+      :title="$t('sendStealthDialog.sendStealthTo')"
+      size="md"
+      hide-header
+      :dismissible="!sendingMessage"
+      content-class="send-stealth-modal"
+      @update:open="onStealthDialogOpenChange"
+    >
+      <send-stealth-dialog
+        v-if="stealthDialog"
+        :contact="contact"
+        :address="recipientAddress"
+        :busy="sendingMessage"
+        :options="stealthAssets"
+        :quote="stealthQuote"
+        :load-available="loadStealthAvailable"
+        @review="reviewStealthPayment"
+        @send="sendStealthPayment"
+        @cancel="stealthDialog = false"
+      />
+    </UiDialog>
   </div>
 </template>
 
@@ -895,6 +904,7 @@ import {
   UiBanner,
   UiButton,
   UiCard,
+  UiDialog,
   UiFooter,
   UiIcon,
   UiInnerLoading,
@@ -1157,6 +1167,7 @@ export default defineComponent({
     UiBanner,
     UiButton,
     UiCard,
+    UiDialog,
     UiFooter,
     UiIcon,
     UiInnerLoading,
@@ -2516,6 +2527,11 @@ export default defineComponent({
       this.closeInlineComposerSheets()
       this.rpsDialog = true
     },
+    onStealthDialogOpenChange(open: boolean) {
+      if (!open && !this.sendingMessage) {
+        this.stealthDialog = false
+      }
+    },
     async openStealthDialog() {
       this.closeInlineComposerSheets()
       this.stealthReviewSequence += 1
@@ -2526,8 +2542,10 @@ export default defineComponent({
       this.stealthDialog = true
       try {
         const relayBaseUrl = loadMonadChainConfigFromEnv().relayBaseUrl
+        const isTestnet = useSettingsStore().networkMode === 'testnet'
         const { options, unavailable } = await configuredStealthAssets({
           activeBalance: this.activeWalletBalance ?? undefined,
+          isTestnet,
           // Only networks this relay serves: another could be neither checked nor sent.
           relayServes: chainIdentifier =>
             relayServesWalletRoute(relayBaseUrl, chainIdentifier),

@@ -1267,7 +1267,7 @@ export const rawEnUS = {
     messageStamp: 'Message stamp',
 
     preparing: 'Preparing stealth payment: {amount}',
-    sendStealthTo: 'Send Stealth Payment to',
+    sendStealthTo: 'Send Private Payment to',
     subtitle:
       'Paid from your wallet to a one-time address only this contact can spend from',
     balanceLabel: 'Available for this payment:',
@@ -1277,7 +1277,7 @@ export const rawEnUS = {
     amountPlaceholder: '0.0',
     memoHint: 'Memo, sent with the payment (optional)',
     memoPlaceholder: 'Enter memo...',
-    sendBtnLabel: 'Send',
+    sendBtnLabel: 'Send payment',
     cancelBtnLabel: 'Cancel',
     sent: 'Payment sent',
     pending:

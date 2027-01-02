@@ -227,3 +227,109 @@ export function calculateDecoyJitterDelayMs(
   const rawDelay = -meanDelayMs * Math.log(u)
   return Math.min(maxDelayMs, Math.max(0, Math.round(rawDelay)))
 }
+
+/**
+ * Cryptographically secure uniform float in [0, 1) with 53 bits of precision,
+ * backed by `globalThis.crypto.getRandomValues`.
+ */
+export function cryptoRandomUnit(): number {
+  const words = new Uint32Array(2)
+  globalThis.crypto.getRandomValues(words)
+  const high = words[0]! >>> 11 // 21 bits
+  const low = words[1]! // 32 bits
+  return (high * 0x1_0000_0000 + low) / 0x20_0000_0000_0000
+}
+
+/**
+ * Unbiased CSPRNG integer in [0, bound) using rejection sampling.
+ */
+function cryptoRandomInt(bound: number): number {
+  if (!Number.isSafeInteger(bound) || bound <= 0 || bound > 0x1_0000_0000) {
+    throw new RangeError('Invalid CSPRNG integer bound')
+  }
+  if (bound === 1) return 0
+  const limit = Math.floor(0x1_0000_0000 / bound) * bound
+  const word = new Uint32Array(1)
+  for (;;) {
+    globalThis.crypto.getRandomValues(word)
+    if (word[0]! < limit) return word[0]! % bound
+  }
+}
+
+/**
+ * CSPRNG Fisher-Yates shuffle over transaction outputs. Any output where
+ * `isFixedIndex(item, index)` returns true (for example consensus-indexed
+ * `OP_RETURN` / SLP / ALP outputs) stays pinned at its original index.
+ */
+export function shuffleOutputsCsprng<T>(
+  outputs: readonly T[],
+  isFixedIndex?: (item: T, index: number) => boolean,
+): T[] {
+  const result = [...outputs]
+  const movable: number[] = []
+  for (let i = 0; i < result.length; i++) {
+    if (!isFixedIndex?.(result[i]!, i)) movable.push(i)
+  }
+  for (let i = movable.length - 1; i > 0; i--) {
+    const j = cryptoRandomInt(i + 1)
+    const left = movable[i]!
+    const right = movable[j]!
+    ;[result[left], result[right]] = [result[right]!, result[left]!]
+  }
+  return result
+}
+
+/**
+ * Plans geometric radix change splits for UTXO/eCash transactions using
+ * {@link computeGeometricRadixChangeSplits} as the single source of truth.
+ *
+ * - Excludes the payment amount's base-2 order-of-magnitude bucket whenever a
+ *   valid partition exists.
+ * - Gracefully falls back (without OOM exclusion) when small change cannot be
+ *   partitioned outside the payment's magnitude bucket, or returns `[]` when
+ *   change cannot cover dust + marginal output fee.
+ */
+export function planGeometricRadixChangeSplits(params: {
+  readonly totalAvailable: bigint
+  readonly paymentAmount?: bigint
+  readonly dustLimit: bigint
+  readonly marginalOutputFee: bigint
+  readonly maxSplits?: number
+  readonly random?: () => number
+}): bigint[] {
+  const {
+    totalAvailable,
+    paymentAmount,
+    dustLimit,
+    marginalOutputFee,
+    maxSplits = 5,
+    random = cryptoRandomUnit,
+  } = params
+  if (totalAvailable < dustLimit + marginalOutputFee || maxSplits <= 0) {
+    return []
+  }
+  if (paymentAmount !== undefined && paymentAmount > 0n) {
+    try {
+      return computeGeometricRadixChangeSplits({
+        totalAvailableWei: totalAvailable,
+        recipientAmountWei: paymentAmount,
+        dustThresholdWei: dustLimit,
+        minFeePerTxWei: marginalOutputFee,
+        maxOutputs: maxSplits,
+        random,
+      })
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      // No legal partition can avoid the payment's OOM bucket (e.g. small change
+      // sits squarely inside that bucket with no room to split below it). Fall
+      // back to geometric/single-output partitioning without OOM exclusion.
+    }
+  }
+  return computeGeometricRadixChangeSplits({
+    totalAvailableWei: totalAvailable,
+    dustThresholdWei: dustLimit,
+    minFeePerTxWei: marginalOutputFee,
+    maxOutputs: maxSplits,
+    random,
+  })
+}

@@ -1,14 +1,12 @@
 import type { StealthPaymentAsset } from '@frank/wallet/stealth-payment'
+import { getActivePinia } from 'pinia'
 import { getMessagingChain } from '../composables/useRelayClient'
 import {
   resolveChainAdapter,
   type ChainSupportedAssetDescriptor,
 } from '@frank/wallet/chain/chain-adapter'
-import {
-  PROTOCOL_CHAINS,
-  getChainRegistryEntry,
-  type ChainRegistryEntry,
-} from '@frank/wallet/chain/chains-registry'
+import type { ChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
+import { useSettingsStore } from '../stores/settings'
 import { WALLET_CONFIGS } from '../utils/wallet-configs'
 import { walletNetworkMetadata } from '../utils/wallet-support'
 import { stealthAssetKey, type StealthAssetOption } from './options'
@@ -28,6 +26,10 @@ export interface ConfiguredStealthAssetsContext {
     chainIdentifier: string,
     asset: StealthPaymentAsset,
   ) => bigint | undefined
+  /** Explicit network mode override (`true` for testnet, `false` for mainnet).
+   * Defaults to the active settings store network mode when Pinia is active,
+   * otherwise the messaging chain's testnet flag. */
+  readonly isTestnet?: boolean
   /** Whether the host relay serves a wallet route for this network (its `/chains`
    * advertisement). A network it does not serve is not offered: a payment there could not be
    * checked or sent through this relay. Absent: every configured network is offered. */
@@ -44,30 +46,23 @@ export async function configuredStealthAssets(
 }> {
   const messagingChain = getMessagingChain()
   const configured = messagingChain.chainIdentifier
-  const isTestnet = messagingChain.isTestnet ?? false
+  const isTestnet =
+    context?.isTestnet ??
+    (getActivePinia()
+      ? useSettingsStore().networkMode === 'testnet'
+      : (messagingChain.isTestnet ?? false))
   const options: StealthAssetOption[] = []
   const unavailable: { chainIdentifier: string; error: unknown }[] = []
   const seen = new Set<string>()
 
-  const configuredEntry = getChainRegistryEntry(configured)
   const chainEntries: ChainRegistryEntry[] = []
   for (const wallet of WALLET_CONFIGS) {
     if (!wallet.enabled) continue
     const entry = walletNetworkMetadata(wallet.id, isTestnet, configured)
-    if (entry?.wallet && !seen.has(entry.id)) {
+    if (entry?.wallet && entry.isTestnet === isTestnet && !seen.has(entry.id)) {
       seen.add(entry.id)
       chainEntries.push(entry)
     }
-  }
-  for (const entry of Object.values(PROTOCOL_CHAINS)) {
-    if (!entry.wallet || seen.has(entry.id)) continue
-    if (configuredEntry && entry.kind === configuredEntry.kind) {
-      if (entry.id !== configured) continue
-    } else if (entry.isTestnet !== isTestnet) {
-      continue
-    }
-    seen.add(entry.id)
-    chainEntries.push(entry)
   }
 
   const served = context?.relayServes

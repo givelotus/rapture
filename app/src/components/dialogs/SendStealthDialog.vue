@@ -1,19 +1,33 @@
 <template>
-  <UiCard class="dialog-medium" data-testid="send-stealth-dialog">
+  <UiCard flat class="dialog-medium" data-testid="send-stealth-dialog">
     <UiForm @submit="sendStealth">
       <UiCardSection class="q-pa-md q-pb-sm">
         <div class="column q-gutter-y-sm">
-          <div>
-            <div class="text-h6 send-stealth-title">
-              {{
-                $t('sendStealthDialog.sendStealthTo') +
-                ' ' +
-                (contact?.profile?.name || contact?.name || address)
-              }}
+          <div class="row items-start justify-between no-wrap q-gutter-x-sm">
+            <div class="col">
+              <div class="text-h6 send-stealth-title">
+                {{
+                  $t('sendStealthDialog.sendStealthTo') +
+                  ' ' +
+                  (contact?.profile?.name || contact?.name || address)
+                }}
+              </div>
+              <div
+                class="text-caption send-stealth-muted send-stealth-subtitle"
+              >
+                {{ $t('sendStealthDialog.subtitle') }}
+              </div>
             </div>
-            <div class="text-caption send-stealth-muted send-stealth-subtitle">
-              {{ $t('sendStealthDialog.subtitle') }}
-            </div>
+            <UiButton
+              flat
+              round
+              dense
+              icon="close"
+              :disable="busy"
+              :aria-label="$t('sendStealthDialog.cancelBtnLabel')"
+              data-testid="stealth-close-btn"
+              @click="onCancel"
+            />
           </div>
           <div>
             <div class="text-caption send-stealth-muted q-mb-xs">
@@ -88,12 +102,13 @@
       <UiCardActions align="right" class="send-stealth-actions">
         <UiButton
           flat
+          :disable="busy"
           :label="$t('sendStealthDialog.cancelBtnLabel')"
           color="primary"
           @click="onCancel"
         />
         <UiButton
-          flat
+          unelevated
           :disable="!canSend || busy"
           :loading="busy"
           :label="$t('sendStealthDialog.sendBtnLabel')"
@@ -464,6 +479,9 @@ export default defineComponent({
   max-width: 560px;
   min-width: 0;
   margin: 0 auto;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .send-stealth-title {
@@ -477,17 +495,21 @@ export default defineComponent({
 
 .send-stealth-actions {
   position: sticky;
-  // Sticky stops at the sheet's padding (Chat.vue `.chat-inline-sheet`, q-pa-sm = 8px); the
-  // memo field scrolled below showed through that strip under Send/Cancel. The row reaches the
-  // sheet's edge instead and keeps the same space inside itself.
-  bottom: -8px;
-  padding-bottom: 16px;
+  bottom: 0;
+  padding: 12px 16px;
   z-index: 1;
-  background: var(--q-color-bg-surface, var(--q-color-background));
+  border-top: 1px solid var(--ui-border-subtle, rgba(128, 128, 128, 0.18));
+  background: var(
+    --ui-surface-elevated,
+    var(--q-color-bg-surface, var(--q-color-background))
+  );
 }
 
 .body--dark .send-stealth-actions {
-  background: var(--q-color-bg-surface, var(--q-dark));
+  background: var(
+    --ui-surface-elevated,
+    var(--q-color-bg-surface, var(--q-dark))
+  );
 }
 
 // A short screen (a phone with its keyboard open): the subtitle gives way to the fields.

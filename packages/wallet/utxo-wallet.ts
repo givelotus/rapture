@@ -86,6 +86,10 @@ import type { ReceivedCoinItem } from '@frank/cashweb/types/messages'
 
 import { randomBytes } from '@frank/crypto-box'
 import {
+  planGeometricRadixChangeSplits,
+  shuffleOutputsCsprng,
+} from './evm-change-distribution'
+import {
   utxoStealthPaymentManifest,
   utxoRecipientMembers,
   observeUtxoStealthPayment,
@@ -634,6 +638,8 @@ export interface UtxoSendPlan {
   readonly fee: bigint
   /** Absent when the remainder is too small to be worth an output; it then goes to the fee. */
   readonly change?: bigint
+  /** Geometric radix change split amounts (sum === `change` when present). */
+  readonly changeSplits?: readonly bigint[]
 }
 
 /**
@@ -653,6 +659,7 @@ export function planUtxoSend(params: {
   }
   const outputVbytes = (script: Uint8Array) => 9 + script.length
   const changeScriptBytes = network.ownOutput === 'p2wpkh' ? 22 : 25
+  const marginalOutputFee = BigInt(9 + changeScriptBytes) * feeRate
   const candidates = params.coins
     .filter(coin => coin.state === 'unspent')
     .sort((left, right) =>
@@ -675,15 +682,23 @@ export function planUtxoSend(params: {
       network.overheadVbytes +
       inputs.length * network.inputVbytes +
       outputVbytes(params.recipientScript)
-    const feeWithChange = BigInt(base + 9 + changeScriptBytes) * feeRate
-    if (total >= value + feeWithChange + network.dust) {
-      return {
-        inputs,
-        fee: feeWithChange,
-        change: total - value - feeWithChange,
+    const feeWithoutChange = BigInt(base) * feeRate
+    const availableForChange = total - value - feeWithoutChange
+    if (availableForChange >= network.dust + marginalOutputFee) {
+      const changeSplits = planGeometricRadixChangeSplits({
+        totalAvailable: availableForChange,
+        paymentAmount: value,
+        dustLimit: network.dust,
+        marginalOutputFee,
+        maxSplits: 5,
+      })
+      if (changeSplits.length > 0) {
+        const change = changeSplits.reduce((sum, split) => sum + split, 0n)
+        const fee =
+          feeWithoutChange + BigInt(changeSplits.length) * marginalOutputFee
+        return { inputs, fee, change, changeSplits }
       }
     }
-    const feeWithoutChange = BigInt(base) * feeRate
     if (total >= value + feeWithoutChange) {
       // The remainder is below dust: it cannot be an output, so it is paid as fee.
       return { inputs, fee: total - value }
@@ -1339,19 +1354,18 @@ export class UtxoWallet implements NativeWalletHandle {
         throw new NativeFeeExceededError(plan.fee)
       }
       const changeIndex = this.state.changeIndex
-      const outputs = [{ value: params.value, scriptPubKey: recipientScript }]
-      if (plan.change !== undefined) {
-        outputs.push({
-          value: plan.change,
-          scriptPubKey: this.scriptAt(1, changeIndex),
-        })
-      }
+      const { outputs, nextChangeIndex } = this.buildShuffledOutputs(
+        recipientScript,
+        params.value,
+        plan,
+        changeIndex,
+      )
       const signed = this.sign(plan.inputs, outputs)
       // Recorded before any byte leaves: after a crash the same transaction is sent again and
-      // its inputs stay claimed. The change address is consumed with it, never reused.
+      // its inputs stay claimed. Each change address is consumed with it, never reused.
       this.persist({
         ...this.state,
-        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
+        changeIndex: nextChangeIndex,
         pending: [
           ...this.state.pending,
           {
@@ -1707,12 +1721,12 @@ export class UtxoWallet implements NativeWalletHandle {
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee)
       const changeIndex = this.state.changeIndex
-      const outputs = [{ value: params.value, scriptPubKey: recipientScript }]
-      if (plan.change !== undefined)
-        outputs.push({
-          value: plan.change,
-          scriptPubKey: this.scriptAt(1, changeIndex),
-        })
+      const { outputs, nextChangeIndex } = this.buildShuffledOutputs(
+        recipientScript,
+        params.value,
+        plan,
+        changeIndex,
+      )
       if (params.stealth) this.requireStealthCustody()
       const signed = this.sign(plan.inputs, outputs)
       const payment: StoredUtxoPayment = {
@@ -1729,7 +1743,7 @@ export class UtxoWallet implements NativeWalletHandle {
       }
       this.persist({
         ...this.state,
-        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
+        changeIndex: nextChangeIndex,
         operations: [...(this.state.operations ?? []), payment],
         ...(this.state.unsignedOperations
           ? {
@@ -2241,6 +2255,33 @@ export class UtxoWallet implements NativeWalletHandle {
   private coinPrivateKey(coin: UtxoCoin): Uint8Array {
     if (!coin.privKey) throw new Error('Coin has no signing capability')
     return coin.privKey
+  }
+
+  private buildShuffledOutputs(
+    recipientScript: Uint8Array,
+    value: bigint,
+    plan: UtxoSendPlan,
+    startChangeIndex: number,
+  ): {
+    outputs: ReadonlyArray<{ value: bigint; scriptPubKey: Uint8Array }>
+    nextChangeIndex: number
+  } {
+    const changeSplits =
+      plan.changeSplits ?? (plan.change !== undefined ? [plan.change] : [])
+    const outputs: Array<{ value: bigint; scriptPubKey: Uint8Array }> = [
+      { value, scriptPubKey: recipientScript },
+      ...changeSplits.map((splitValue, offset) => ({
+        value: splitValue,
+        scriptPubKey: this.scriptAt(1, startChangeIndex + offset),
+      })),
+    ]
+    return {
+      outputs: shuffleOutputsCsprng(
+        outputs,
+        output => output.scriptPubKey[0] === 0x6a,
+      ),
+      nextChangeIndex: startChangeIndex + changeSplits.length,
+    }
   }
 
   private sign(
