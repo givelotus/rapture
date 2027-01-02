@@ -1,4 +1,6 @@
 import { activeChain } from '@frank/wallet/chain'
+import { getChainRegistryEntry } from '@frank/wallet/chain/chains-registry'
+import { WALLET_CONFIGS } from '../utils/wallet-configs'
 import { configuredStealthAssets, nativeDecimals } from './configured-assets'
 
 const mockContext = jest.fn()
@@ -162,3 +164,62 @@ test.each([true, false])(
     }
   },
 )
+
+test('mainnet mode never lists monad-testnet or any testnet chain even when messaging chain is monad-testnet', async () => {
+  const originalChain = activeChain.chainIdentifier
+  const originalMode = activeChain.isTestnet
+  try {
+    activeChain.chainIdentifier = 'monad-testnet'
+    activeChain.isTestnet = false
+    const { options } = await configuredStealthAssets({
+      isTestnet: false,
+      relayServes: async () => true,
+    })
+    const chains = Array.from(new Set(options.map(o => o.chainIdentifier)))
+    expect(chains).not.toContain('monad-testnet')
+    expect(chains).toContain('monad-mainnet')
+    for (const chainId of chains) {
+      const entry = getChainRegistryEntry(chainId)
+      expect(entry?.isTestnet).toBe(false)
+    }
+  } finally {
+    activeChain.chainIdentifier = originalChain
+    activeChain.isTestnet = originalMode
+  }
+})
+
+test('only enabled WALLET_CONFIGS wallets appear in both mainnet and testnet modes', async () => {
+  const doge = WALLET_CONFIGS.find(w => w.id === 'dogecoin')
+  expect(doge).toBeDefined()
+  const originalEnabled = doge!.enabled
+  try {
+    doge!.enabled = false
+    const mainnet = await configuredStealthAssets({
+      isTestnet: false,
+      relayServes: async () => true,
+    })
+    expect(mainnet.options.map(o => o.chainIdentifier)).not.toContain(
+      'doge-mainnet',
+    )
+    expect(
+      mainnet.options.every(
+        o => getChainRegistryEntry(o.chainIdentifier)?.isTestnet === false,
+      ),
+    ).toBe(true)
+
+    const testnet = await configuredStealthAssets({
+      isTestnet: true,
+      relayServes: async () => true,
+    })
+    expect(testnet.options.map(o => o.chainIdentifier)).not.toContain(
+      'doge-testnet',
+    )
+    expect(
+      testnet.options.every(
+        o => getChainRegistryEntry(o.chainIdentifier)?.isTestnet === true,
+      ),
+    ).toBe(true)
+  } finally {
+    doge!.enabled = originalEnabled
+  }
+})
