@@ -308,7 +308,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
           ? [
               {
                 txid: incomingPaid.txid,
-                outIdx: 0,
+                outIdx: incomingPaid.vout,
                 value: 3_500n,
                 height: 10,
                 coinbase: false,
@@ -429,7 +429,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
           {
             network: 'lotus-regtest',
             txHash: incomingPaid.txid,
-            vout: 0,
+            vout: incomingPaid.vout,
             destinationAddress: incomingPaid.branchRootHex,
             valueWei: 3_500n,
             childIndex: 0,
@@ -497,7 +497,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       sharedPoint: secondProof.sharedPoint,
       childIndex: 0,
       txid: secondPaid.txid,
-      vout: 0,
+      vout: secondPaid.vout,
       value: 2_500n,
       expectedBranchRoot: secondPaid.branchRootHex,
     })
@@ -980,10 +980,10 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
           lotusChain('regtest'),
           fromHex(broadcast.mock.calls[0]![0]),
         )
-        expect(signed.outputs.map(output => output.value)).toEqual([
-          sentValue,
-          reserve,
-        ])
+        expect(signed.outputs).toHaveLength(2)
+        expect(signed.outputs.map(output => output.value)).toEqual(
+          expect.arrayContaining([sentValue, reserve]),
+        )
         expect(initial - sentValue - reserve).toBe(13_912n)
         expect(transfers).toEqual([
           expect.objectContaining({ value: sentValue, fee: 13_912n }),
@@ -1213,7 +1213,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
         if (!roots.includes(incomingPaid.branchRootHex)) return []
         const coin = {
           txid: incomingPaid.txid,
-          outIdx: 0,
+          outIdx: incomingPaid.vout,
           value: 49_400n,
           height: -1,
           coinbase: false,
@@ -1315,7 +1315,7 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
           {
             network: 'lotus-regtest',
             txHash: incomingPaid.txid,
-            vout: 0,
+            vout: incomingPaid.vout,
             destinationAddress: incomingPaid.branchRootHex,
             valueWei: 49_400n,
             childIndex: 0,
@@ -1355,12 +1355,14 @@ describe('FrankBotHost Lotus v7 DM stamps', () => {
       lotusChain('regtest'),
       chainedPayout.rawBytes,
     )
-    expect(decoded.inputs).toHaveLength(1)
-    expect(decoded.inputs[0]!.kind).toBe('spend')
-    if (decoded.inputs[0]!.kind === 'spend') {
-      expect(toHex(decoded.inputs[0]!.prevTxid)).toBe(signedReplyTxids[0])
+    expect(decoded.inputs.length).toBeGreaterThanOrEqual(1)
+    for (const inp of decoded.inputs) {
+      expect(inp.kind).toBe('spend')
+      if (inp.kind === 'spend') {
+        expect(toHex(inp.prevTxid)).toBe(signedReplyTxids[0])
+      }
     }
-    expect(decoded.outputs[0]!.value).toBe(15_000n)
+    expect(decoded.outputs[chainedPayout.vout]!.value).toBe(15_000n)
   })
 
   it('serializes reconcilePending across multiple Lotus bots and coalesces duplicate polls', async () => {

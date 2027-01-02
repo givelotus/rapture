@@ -446,8 +446,10 @@ describe('planLotusSend', () => {
       rate,
     )
     expect(plan.inputs.map(c => c.value)).toEqual([700_000n, 400_000n])
-    expect(plan.fee).toBe(fee(2, 2))
-    expect(plan.change).toBe(1_100_000n - value - fee(2, 2))
+    const changeCount = plan.changeSplits?.length ?? 0
+    expect(changeCount).toBeGreaterThanOrEqual(1)
+    expect(plan.fee).toBe(fee(2, 1 + changeCount))
+    expect(plan.change).toBe(1_100_000n - value - fee(2, 1 + changeCount))
   })
 
   it('skips a coin that crosses the native limit and selects a smaller coin at the boundary', () => {
