@@ -26,10 +26,12 @@ jest.mock('@frank/cashweb/relay', () => ({
 
 const mockPasskey = jest.fn()
 const mockCancel = jest.fn()
+const mockBeginRestore = jest.fn(async () => '')
 jest.mock('../accounts/ceremony', () => ({
   createAccountCeremony: () => ({
     cancel: mockCancel,
     beginPasskey: mockPasskey,
+    beginRestore: mockBeginRestore,
   }),
   recoveryErrorMessage: () => 'Account operation failed',
 }))
@@ -88,6 +90,11 @@ function render(locale: 'en' | 'fr' = 'en') {
         UiCardSection: { template: '<div><slot /></div>' },
         UiCardActions: true,
         UiAvatar: true,
+        UiTabs: {
+          props: ['modelValue', 'items'],
+          template:
+            '<div><button v-for="item in items" :key="item.value" :data-test="`restore-tab-${item.value}`" @click="$emit(\'tab-click\', item.value)">{{ item.label }}</button></div>',
+        },
         UiForm: {
           template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>',
         },
@@ -100,13 +107,8 @@ function render(locale: 'en' | 'fr' = 'en') {
     },
   })
 }
-async function choosePasskey(
-  view: ReturnType<typeof render>,
-  action: 'create' | 'login',
-) {
-  if (!view.find('[data-test="passkey-choices"]').exists())
-    await view.get('[data-test="passkey-continue"]').trigger('click')
-  await view.get(`[data-test="passkey-${action}"]`).trigger('click')
+async function clickPasskeySignIn(view: ReturnType<typeof render>) {
+  await view.get('[data-test="passkey-login"]').trigger('click')
 }
 beforeEach(async () => {
   setActivePinia(createPinia())
@@ -128,6 +130,7 @@ beforeEach(async () => {
   mockReplace.mockClear()
   mockPasskey.mockReset()
   mockCancel.mockClear()
+  mockBeginRestore.mockClear()
   jest.spyOn(mockSession, 'retry').mockResolvedValue(undefined)
   jest.spyOn(mockSession, 'initialize').mockResolvedValue(undefined)
   jest.spyOn(mockSession, 'reset').mockResolvedValue(undefined)
@@ -156,32 +159,48 @@ afterEach(() => {
 })
 
 test.each(['en', 'fr'] as const)(
-  'passkey actions remain distinct and failures localized in %s',
+  'passkey sign-in failures are localized in %s without duplicating not_found banners',
   async locale => {
     const view = render(locale)
     try {
       expect(view.get('[data-test="passkey-unsupported"]').text()).toBe(
         t(locale)('accountRecovery.passkey_unsupported'),
       )
-      for (const action of ['create', 'login'] as const) {
-        for (const code of [
-          'cancelled',
-          'unsupported',
-          'prf',
-          'not_found',
-          'failed',
-        ] as const) {
-          mockPasskey.mockRejectedValueOnce(new PasskeyAccountError(code))
-          await choosePasskey(view, action)
-          await flushPromises()
-          expect(mockPasskey).toHaveBeenLastCalledWith(action)
+      for (const code of [
+        'cancelled',
+        'unsupported',
+        'prf',
+        'not_found',
+        'failed',
+      ] as const) {
+        mockPasskey.mockRejectedValueOnce(new PasskeyAccountError(code))
+        await clickPasskeySignIn(view)
+        await flushPromises()
+        expect(mockPasskey).toHaveBeenLastCalledWith('login')
+        if (code === 'not_found') {
+          expect(view.find('[data-test="account-error"]').exists()).toBe(false)
+          const sheet = view.get(
+            '[data-test="passkey-not-found-recovery-sheet"]',
+          )
+          expect(sheet.text()).toContain(
+            t(locale)('accountRecovery.passkey_not_found_sheet_title'),
+          )
+          expect(sheet.text()).toContain(
+            t(locale)('accountRecovery.passkey_not_found_sheet_body'),
+          )
+        } else {
+          expect(
+            view
+              .find('[data-test="passkey-not-found-recovery-sheet"]')
+              .exists(),
+          ).toBe(false)
           expect(view.get('[data-test="account-error"]').text()).toBe(
             t(locale)(`accountRecovery.passkey_${code}`),
           )
-          expect(mockSession.stage).not.toHaveBeenCalled()
-          expect(mockSession.activatePending).not.toHaveBeenCalled()
-          expect(mockReplace).not.toHaveBeenCalled()
         }
+        expect(mockSession.stage).not.toHaveBeenCalled()
+        expect(mockSession.activatePending).not.toHaveBeenCalled()
+        expect(mockReplace).not.toHaveBeenCalled()
       }
     } finally {
       view.unmount()
@@ -197,10 +216,9 @@ test('passkey account replacement requires the existing explicit acknowledgement
   })
   const view = render()
   try {
-    const entry = view.get('[data-test="passkey-continue"]')
+    const entry = view.get('[data-test="passkey-login"]')
     expect(entry.attributes('disabled')).toBeDefined()
     await entry.trigger('click')
-    expect(view.find('[data-test="passkey-choices"]').exists()).toBe(false)
     expect(mockPasskey).not.toHaveBeenCalled()
   } finally {
     view.unmount()
@@ -234,7 +252,7 @@ test('successful passkey login enters pending review without activation or navig
   })
   const view = render()
   try {
-    await choosePasskey(view, 'login')
+    await clickPasskeySignIn(view)
     await flushPromises()
     expect(mockPasskey).toHaveBeenCalledWith('login')
     expect(view.find('[data-test="activate-account"]').exists()).toBe(true)
@@ -283,7 +301,7 @@ test.each([
     const view = render()
     let unmounted = false
     try {
-      await choosePasskey(view, 'login')
+      await clickPasskeySignIn(view)
       if (race === 'cancel') (view.vm as unknown as { cancel(): void }).cancel()
       if (race === 'unmount') {
         view.unmount()
@@ -338,7 +356,7 @@ test('a completed negative directory lookup is not retried by presentation', asy
   })
   const view = render()
   try {
-    await choosePasskey(view, 'login')
+    await clickPasskeySignIn(view)
     await flushPromises()
     expect(probe).not.toHaveBeenCalled()
     expect(getCustomRelayBaseUrl()).toBe(home)
@@ -351,36 +369,57 @@ test('a completed negative directory lookup is not retried by presentation', asy
 })
 
 test.each(['en', 'fr'] as const)(
-  'one Passkey entry reveals explicit choices in %s',
+  'choice screen has direct 1-click actions, header network toggle, and no duplicate passkey accordion in %s',
   async locale => {
     const view = render(locale)
     try {
-      const entry = view.get('[data-test="passkey-continue"]')
-      expect(entry.text()).toBe(t(locale)('accountRecovery.passkey_login'))
-      expect(view.find('[data-test="passkey-create"]').exists()).toBe(false)
-      expect(view.find('[data-test="passkey-login"]').exists()).toBe(false)
-      await entry.trigger('click')
-      expect(entry.attributes('aria-busy')).toBe('true')
-      expect(entry.attributes('disabled')).toBeDefined()
-      expect(mockPasskey).not.toHaveBeenCalled()
-      expect(view.get('[data-test="passkey-login"]').text()).toBe(
-        t(locale)('accountRecovery.passkey_existing'),
-      )
-      expect(view.get('[data-test="passkey-create"]').text()).toBe(
-        t(locale)('accountRecovery.passkey_new'),
-      )
-      // Rapid double-click while cooldown is active does not collapse choices.
-      await entry.trigger('click')
-      expect(view.find('[data-test="passkey-choices"]').exists()).toBe(true)
-      // After cooldown clears, clicking again toggles choices closed.
-      await new Promise(resolve => setTimeout(resolve, 220))
-      await entry.trigger('click')
+      // Network toggle lives in the top header row alongside the page status/title.
+      const headerRow = view.get('.setup-header-row')
+      expect(headerRow.find('[data-test="account-status"]').exists()).toBe(true)
+      expect(
+        headerRow.find('[data-test="setup-network-switcher"]').exists(),
+      ).toBe(true)
+
+      // No duplicate passkey accordion or competing passkey buttons.
+      expect(view.find('[data-test="passkey-continue"]').exists()).toBe(false)
       expect(view.find('[data-test="passkey-choices"]').exists()).toBe(false)
+      expect(view.find('[data-test="passkey-create"]').exists()).toBe(false)
+
+      // Clean hierarchy: Passkey primary CTA, Username & Password, Create New Account, quiet links.
+      expect(view.get('[data-test="passkey-login"]').text()).toBe(
+        t(locale)('accountRecovery.passkey_login'),
+      )
+      expect(view.get('[data-test="restore-account"]').text()).toBe(
+        t(locale)('accountRecovery.sign_in_with_password'),
+      )
+      expect(view.get('[data-test="new-account"]').text()).toBe(
+        t(locale)('accountRecovery.new_account'),
+      )
+      expect(view.get('[data-test="restore-backup-codes"]').text()).toBe(
+        t(locale)('accountRecovery.restore_backup_codes'),
+      )
+      expect(view.get('[data-test="pair-from-another-device"]').text()).toBe(
+        t(locale)('accountRecovery.pair_from_another_device'),
+      )
     } finally {
       view.unmount()
     }
   },
 )
+
+test('quiet Restore backup codes link opens the backup codes tab directly', async () => {
+  const view = render()
+  try {
+    await view.get('[data-test="restore-backup-codes"]').trigger('click')
+    await flushPromises()
+    expect(view.find('[data-test="restore-panel-codes"]').exists()).toBe(true)
+    expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+      false,
+    )
+  } finally {
+    view.unmount()
+  }
+})
 
 test.each(['existing', 'unverified', 'unreachable'] as const)(
   'fresh login activates automatically only with positive existing-account evidence: %s',
@@ -395,7 +434,7 @@ test.each(['existing', 'unverified', 'unreachable'] as const)(
     })
     const view = render()
     try {
-      await choosePasskey(view, 'login')
+      await clickPasskeySignIn(view)
       await flushPromises()
       expect(mockSession.activatePending).toHaveBeenCalledTimes(
         loginVerification === 'existing' ? 1 : 0,
@@ -425,7 +464,7 @@ test('positive evidence cannot activate a different staged attempt', async () =>
   })
   const view = render()
   try {
-    await choosePasskey(view, 'login')
+    await clickPasskeySignIn(view)
     await flushPromises()
     expect(mockSession.activatePending).not.toHaveBeenCalled()
   } finally {
@@ -461,7 +500,7 @@ test.each(['adopted', 'missing', 'unreachable'] as const)(
       .mockResolvedValue(profileOutcome)
     const view = render()
     try {
-      await choosePasskey(view, 'login')
+      await clickPasskeySignIn(view)
       await flushPromises()
       expect(mockSession.activatePending).toHaveBeenCalledWith(
         'attempt',
@@ -498,7 +537,7 @@ test('acknowledged local replacement still requires pending activation confirmat
   const view = render()
   try {
     await view.get('[data-test="replace-ack"]').setValue(true)
-    await choosePasskey(view, 'login')
+    await clickPasskeySignIn(view)
     await flushPromises()
     expect(mockPasskey).toHaveBeenCalledWith('login')
     expect(mockSession.activatePending).not.toHaveBeenCalled()
@@ -507,19 +546,56 @@ test('acknowledged local replacement still requires pending activation confirmat
   }
 })
 
-test('PasskeyAccountError(not_found) shows guided recovery sheet with pair-device and restore-code CTAs', async () => {
+test('PasskeyAccountError(not_found) shows single guided recovery card with password, pair-device, and backup-code CTAs', async () => {
   mockPasskey.mockRejectedValueOnce(new PasskeyAccountError('not_found'))
   const view = render()
   try {
-    await choosePasskey(view, 'login')
+    await clickPasskeySignIn(view)
     await flushPromises()
-    expect(
-      view.find('[data-test="passkey-not-found-recovery-sheet"]').exists(),
-    ).toBe(true)
+    // No redundant red error banner above the recovery card.
+    expect(view.find('[data-test="account-error"]').exists()).toBe(false)
+    const sheet = view.get('[data-test="passkey-not-found-recovery-sheet"]')
+    expect(sheet.text()).toContain('No local account or cloud backup was found')
+
+    const passwordBtn = view.get('[data-test="passkey-recovery-password"]')
     const pairBtn = view.get('[data-test="passkey-recovery-pair-device"]')
     const restoreBtn = view.get('[data-test="passkey-recovery-restore-code"]')
+    expect(passwordBtn.text()).toBe(
+      t('en')('accountRecovery.sign_in_with_password'),
+    )
     expect(pairBtn.attributes('to')).toBe('/pair-device/receive')
-    expect(restoreBtn.attributes('to')).toBe('/setup?mode=restore')
+    expect(restoreBtn.text()).toBe(
+      t('en')('accountRecovery.passkey_not_found_restore_code'),
+    )
+
+    // Clicking "Sign in with Username & Password" opens the password restore tab directly.
+    await passwordBtn.trigger('click')
+    await flushPromises()
+    expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+      true,
+    )
+    expect(
+      view.find('[data-test="passkey-not-found-recovery-sheet"]').exists(),
+    ).toBe(false)
+  } finally {
+    view.unmount()
+  }
+})
+
+test('PasskeyAccountError(not_found) recovery card backup-codes CTA opens the codes tab directly', async () => {
+  mockPasskey.mockRejectedValueOnce(new PasskeyAccountError('not_found'))
+  const view = render()
+  try {
+    await clickPasskeySignIn(view)
+    await flushPromises()
+    await view
+      .get('[data-test="passkey-recovery-restore-code"]')
+      .trigger('click')
+    await flushPromises()
+    expect(view.find('[data-test="restore-panel-codes"]').exists()).toBe(true)
+    expect(view.find('[data-test="restore-panel-password"]').exists()).toBe(
+      false,
+    )
   } finally {
     view.unmount()
   }
