@@ -894,15 +894,15 @@ export async function getPasskeyAccountRoot(
       if (options.fetchRelayBackupByPrf) {
         relaySeed = await options.fetchRelayBackupByPrf(prfOutput)
       } else {
-        const [{ fetchRelayVaultBackupByPasskey }, chainMod] =
-          await Promise.all([
-            import('./relay-vault-backup'),
-            import('@frank/wallet/chain'),
-          ])
-        const relayBaseUrl =
-          options.relayBaseUrl ||
-          chainMod.getCustomRelayBaseUrl() ||
-          chainMod.getDefaultRelayBaseUrl()
+        const { fetchRelayVaultBackupByPasskey } =
+          await import('./relay-vault-backup')
+        let relayBaseUrl = options.relayBaseUrl
+        if (!relayBaseUrl) {
+          const chainMod = await import('@frank/wallet/chain')
+          relayBaseUrl =
+            chainMod.getCustomRelayBaseUrl() ||
+            chainMod.getDefaultRelayBaseUrl()
+        }
         if (relayBaseUrl) {
           const restored = await fetchRelayVaultBackupByPasskey(
             relayBaseUrl,
