@@ -197,11 +197,7 @@ async function capability(name: string): Promise<void> {
     )
       throw 0
     if (unpatched) verifiedCapabilities.set(name, runtime)
-  } catch (err) {
-    console.warn(
-      '[account-vault] capability probe failed:',
-      err instanceof Error ? err.name : typeof err,
-    )
+  } catch {
     throw new VaultError('unavailable')
   } finally {
     plain?.fill(0)
