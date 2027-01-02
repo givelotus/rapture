@@ -33,6 +33,18 @@
           />
           <template v-else>{{ contact.profile.username }}</template>
         </div>
+        <div
+          v-if="showNotInContacts"
+          class="q-mt-xs"
+          data-test="info-not-in-contacts"
+        >
+          <UiBadge
+            outline
+            color="warning"
+            class="info-not-in-contacts-badge"
+            :label="$t('chatMessage.notInContacts')"
+          />
+        </div>
         <UiBanner
           v-if="contact?.profile?.usernameReassigned"
           dense
@@ -88,7 +100,9 @@
             data-test="info-contact-link-item"
           />
         </div>
-        <div class="q-mt-md">
+        <div
+          class="q-mt-md row q-gutter-sm justify-center items-center info-action-row"
+        >
           <UiButton
             color="primary"
             rounded
@@ -97,6 +111,19 @@
             :label="$t('chat.sendMessage') || $t('chatList.directMessages')"
             data-test="info-start-chat"
             @click="$emit('chat', address)"
+          />
+          <UiButton
+            v-if="showNotInContacts"
+            outline
+            color="primary"
+            rounded
+            no-caps
+            icon="person_add"
+            :loading="addingContact"
+            :disable="addingContact"
+            :label="$t('chatRightDrawer.addToContacts')"
+            data-test="info-add-contact"
+            @click="addToContacts"
           />
         </div>
       </div>
@@ -209,15 +236,19 @@
 
         <UiListItem
           clickable
-          :disable="!address"
+          :disable="!canDelete"
           data-test="info-delete-contact"
-          @click="confirmDeleteOpen = !!address"
+          @click="confirmDeleteOpen = canDelete"
         >
           <template #avatar>
             <UiIcon name="delete" color="negative" />
           </template>
           <span class="text-negative">
-            {{ $t('chatRightDrawer.deleteContactAndConversations') }}
+            {{
+              isSavedContact
+                ? $t('chatRightDrawer.deleteContactAndConversations')
+                : $t('chatListMenu.deleteChat')
+            }}
           </span>
         </UiListItem>
       </UiList>
@@ -251,7 +282,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent } from 'vue'
+import { computed, defineComponent, ref, watch } from 'vue'
 import { copyToClipboard } from 'src/utils/clipboard'
 
 import ClearHistoryDialog from '../dialogs/ClearHistoryDialog.vue'
@@ -259,13 +290,21 @@ import DeleteContactDialog from '../dialogs/DeleteContactDialog.vue'
 import { useContactStore } from 'src/stores/contacts'
 import { type ConversationMuteDuration, useChatStore } from 'src/stores/chats'
 import { getRelayClient } from 'src/composables/useRelayClient'
-import { formatContactDisplayAddress } from 'src/utils/own-address'
+import {
+  formatContactDisplayAddress,
+  isOwnAddress,
+} from 'src/utils/own-address'
 import { pubKeyToColor } from 'src/utils/formatting'
 import { profileAvatar } from 'src/utils/avatar'
-import { addressCopiedNotify } from '../../utils/notifications'
+import {
+  addressCopiedNotify,
+  errorNotify,
+  infoNotify,
+} from '../../utils/notifications'
 import UsernameHandle from '../contacts/UsernameHandle.vue'
 import { confirmedRelayUsernameOf } from '../../utils/contact-username'
 import {
+  UiBadge,
   UiBanner,
   UiButton,
   UiIcon,
@@ -290,6 +329,7 @@ export default defineComponent({
     ClearHistoryDialog,
     DeleteContactDialog,
     UsernameHandle,
+    UiBadge,
     UiBanner,
     UiButton,
     UiIcon,
@@ -304,17 +344,50 @@ export default defineComponent({
   setup(props) {
     const contactStore = useContactStore()
     const chatStore = useChatStore()
+    const isSelf = ref(false)
+    let ownCheckSeq = 0
+    watch(
+      () => props.address,
+      async addr => {
+        const seq = ++ownCheckSeq
+        if (!addr) {
+          isSelf.value = false
+          return
+        }
+        try {
+          const own = await isOwnAddress(addr)
+          if (seq === ownCheckSeq) {
+            isSelf.value = own
+          }
+        } catch {
+          if (seq === ownCheckSeq) {
+            isSelf.value = false
+          }
+        }
+      },
+      { immediate: true },
+    )
+    const isSavedContact = computed(() =>
+      Boolean(props.address && contactStore.isContact?.(props.address)),
+    )
+    const showNotInContacts = computed(
+      () => Boolean(props.address) && !isSavedContact.value && !isSelf.value,
+    )
     const curatedContact = computed(() =>
       contactStore.curatedDefaults?.find(
         entry => entry.address.toLowerCase() === props.address.toLowerCase(),
       ),
     )
     return {
+      contactStore,
       setNotify: contactStore.setNotify,
       getNotify: contactStore.getNotify,
       chatStore,
       profileAvatar,
       curatedContact,
+      isSelf,
+      isSavedContact,
+      showNotInContacts,
       verifiedUsername: computed(() => {
         const confirmed = confirmedRelayUsernameOf(props.address)
         return confirmed === undefined
@@ -340,9 +413,15 @@ export default defineComponent({
     return {
       confirmClearOpen: false,
       confirmDeleteOpen: false,
+      addingContact: false,
     }
   },
   computed: {
+    canDelete(): boolean {
+      return Boolean(
+        this.address && (this.isSavedContact || this.targetConversationId),
+      )
+    },
     targetConversationId(): string {
       if (this.conversationId) return this.conversationId
       const matching = this.chatStore
@@ -419,6 +498,52 @@ export default defineComponent({
     },
   },
   methods: {
+    addToContacts() {
+      if (
+        !this.address ||
+        this.addingContact ||
+        this.isSavedContact ||
+        this.isSelf
+      ) {
+        return
+      }
+      this.addingContact = true
+      try {
+        const rawName = this.contact?.profile?.name?.trim()
+        const resolvedName =
+          (rawName && rawName !== 'Loading...' ? rawName : null) ??
+          this.curatedContact?.profile?.name?.trim() ??
+          this.curatedContact?.name ??
+          null
+        const pubKey = this.contact?.profile?.pubKey ?? null
+        const profile = {
+          name: resolvedName,
+          signedName: this.contact?.profile?.signedName ?? undefined,
+          username:
+            this.verifiedUsername ?? this.contact?.profile?.username ?? null,
+          bio: this.contactBio ?? null,
+          avatar: this.contact?.profile?.avatar ?? null,
+          links: this.contactLinks.length ? this.contactLinks : undefined,
+          pubKey,
+          isBot: this.contact?.profile?.isBot,
+          accountType: this.contact?.profile?.accountType,
+          botRole: this.contact?.profile?.botRole,
+          botKindInferred: this.contact?.profile?.botKindInferred,
+        }
+        this.contactStore.addContact({
+          address: this.address,
+          contact: { profile },
+        })
+        if (!pubKey || profile.isBot === undefined) {
+          void this.contactStore.refresh?.(this.address)
+        }
+        infoNotify(this.$t('chatRightDrawer.contactAdded'))
+      } catch (err) {
+        errorNotify(err)
+      } finally {
+        this.addingContact = false
+      }
+    },
     setMute(duration: ConversationMuteDuration) {
       if (!this.targetConversationId) return
       this.chatStore.setConversationMute?.({
@@ -465,5 +590,13 @@ export default defineComponent({
 <style lang="scss" scoped>
 .info-contact-bio {
   color: var(--q-color-text-secondary);
+}
+
+.info-action-row {
+  flex-wrap: wrap;
+}
+
+.info-not-in-contacts-badge {
+  font-weight: 500;
 }
 </style>

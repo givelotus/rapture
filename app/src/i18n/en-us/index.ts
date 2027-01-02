@@ -1236,6 +1236,8 @@ export const rawEnUS = {
     viewAction: 'View',
   },
   chatRightDrawer: {
+    addToContacts: 'Add to Contacts',
+    contactAdded: 'Added to contacts.',
     deleteContactAndConversations: 'Delete Contact and Conversations',
     stampPrice: 'Stamp Price',
     sendLotus: 'Send Lotus',
