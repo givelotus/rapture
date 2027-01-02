@@ -2451,6 +2451,7 @@ export const rawFrFR = {
     delete: 'Effacer',
     message:
       "Êtes-vous sûr de vouloir effacer tout l'historique des discussions avec",
+    failed: 'La suppression de cette conversation a échoué. Réessayez.',
   },
   deleteMessageDialog: {
     cancel: 'Annuler',

@@ -2385,6 +2385,7 @@ export const rawEnUS = {
     cancel: 'Cancel',
     delete: 'Delete',
     message: 'Are you sure you want to delete all chat history with',
+    failed: 'Could not finish deleting this conversation. Please try again.',
   },
   deleteMessageDialog: {
     cancel: 'Cancel',

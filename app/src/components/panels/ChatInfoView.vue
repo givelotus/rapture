@@ -273,6 +273,8 @@
         <delete-contact-dialog
           :address="address"
           :name="contact?.profile?.name ?? ''"
+          :conversation-id="targetConversationId"
+          :conversation-only="!isSavedContact"
           @cancel="confirmDeleteOpen = false"
           @deleted="contactDeleted"
         />
@@ -344,7 +346,7 @@ export default defineComponent({
   setup(props) {
     const contactStore = useContactStore()
     const chatStore = useChatStore()
-    const isSelf = ref(false)
+    const isSelf = ref<boolean | null>(null)
     let ownCheckSeq = 0
     watch(
       () => props.address,
@@ -354,6 +356,7 @@ export default defineComponent({
           isSelf.value = false
           return
         }
+        isSelf.value = null
         try {
           const own = await isOwnAddress(addr)
           if (seq === ownCheckSeq) {
@@ -371,7 +374,10 @@ export default defineComponent({
       Boolean(props.address && contactStore.isContact?.(props.address)),
     )
     const showNotInContacts = computed(
-      () => Boolean(props.address) && !isSavedContact.value && !isSelf.value,
+      () =>
+        Boolean(props.address) &&
+        !isSavedContact.value &&
+        isSelf.value === false,
     )
     const curatedContact = computed(() =>
       contactStore.curatedDefaults?.find(
@@ -503,7 +509,7 @@ export default defineComponent({
         !this.address ||
         this.addingContact ||
         this.isSavedContact ||
-        this.isSelf
+        this.isSelf !== false
       ) {
         return
       }
@@ -520,7 +526,11 @@ export default defineComponent({
           name: resolvedName,
           signedName: this.contact?.profile?.signedName ?? undefined,
           username:
-            this.verifiedUsername ?? this.contact?.profile?.username ?? null,
+            this.verifiedUsername === null
+              ? null
+              : (this.verifiedUsername ??
+                this.contact?.profile?.username ??
+                null),
           bio: this.contactBio ?? null,
           avatar: this.contact?.profile?.avatar ?? null,
           links: this.contactLinks.length ? this.contactLinks : undefined,
